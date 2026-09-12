@@ -14,7 +14,128 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      horses: {
+        Row: {
+          created_at: string
+          id: string
+          multiplier: number
+          name: string
+          number: number
+          race_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          multiplier?: number
+          name: string
+          number: number
+          race_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          multiplier?: number
+          name?: string
+          number?: number
+          race_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "horses_race_id_fkey"
+            columns: ["race_id"]
+            isOneToOne: false
+            referencedRelation: "races"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      races: {
+        Row: {
+          created_at: string
+          id: string
+          owner_id: string
+          race_date: string
+          race_number: number
+          status: string
+          track: string
+          winner_horse_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          owner_id: string
+          race_date?: string
+          race_number: number
+          status?: string
+          track: string
+          winner_horse_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          owner_id?: string
+          race_date?: string
+          race_number?: number
+          status?: string
+          track?: string
+          winner_horse_id?: string | null
+        }
+        Relationships: []
+      }
+      tickets: {
+        Row: {
+          amount: number
+          code: string
+          created_at: string
+          horse_id: string
+          id: string
+          multiplier: number
+          payout: number
+          player_name: string
+          race_id: string
+          status: string
+        }
+        Insert: {
+          amount: number
+          code: string
+          created_at?: string
+          horse_id: string
+          id?: string
+          multiplier: number
+          payout?: number
+          player_name: string
+          race_id: string
+          status?: string
+        }
+        Update: {
+          amount?: number
+          code?: string
+          created_at?: string
+          horse_id?: string
+          id?: string
+          multiplier?: number
+          payout?: number
+          player_name?: string
+          race_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tickets_horse_id_fkey"
+            columns: ["horse_id"]
+            isOneToOne: false
+            referencedRelation: "horses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_race_id_fkey"
+            columns: ["race_id"]
+            isOneToOne: false
+            referencedRelation: "races"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
