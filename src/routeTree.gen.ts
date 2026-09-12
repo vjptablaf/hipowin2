@@ -12,7 +12,11 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedBanqueroRouteImport } from './routes/_authenticated/banquero'
+import { Route as AuthenticatedInicioRouteImport } from './routes/_authenticated/inicio'
+import { Route as AuthenticatedJugadoresRouteImport } from './routes/_authenticated/jugadores'
+import { Route as AuthenticatedVincularRouteImport } from './routes/_authenticated/vincular'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,36 +32,90 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedBanqueroRoute = AuthenticatedBanqueroRouteImport.update({
   id: '/banquero',
   path: '/banquero',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedInicioRoute = AuthenticatedInicioRouteImport.update({
+  id: '/inicio',
+  path: '/inicio',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedJugadoresRoute = AuthenticatedJugadoresRouteImport.update({
+  id: '/jugadores',
+  path: '/jugadores',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedVincularRoute = AuthenticatedVincularRouteImport.update({
+  id: '/vincular',
+  path: '/vincular',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/admin': typeof AuthenticatedAdminRoute
   '/banquero': typeof AuthenticatedBanqueroRoute
+  '/inicio': typeof AuthenticatedInicioRoute
+  '/jugadores': typeof AuthenticatedJugadoresRoute
+  '/vincular': typeof AuthenticatedVincularRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/admin': typeof AuthenticatedAdminRoute
   '/banquero': typeof AuthenticatedBanqueroRoute
+  '/inicio': typeof AuthenticatedInicioRoute
+  '/jugadores': typeof AuthenticatedJugadoresRoute
+  '/vincular': typeof AuthenticatedVincularRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/banquero': typeof AuthenticatedBanqueroRoute
+  '/_authenticated/inicio': typeof AuthenticatedInicioRoute
+  '/_authenticated/jugadores': typeof AuthenticatedJugadoresRoute
+  '/_authenticated/vincular': typeof AuthenticatedVincularRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/auth' | '/banquero'
+  fullPaths:
+    | '/'
+    | '/auth'
+    | '/admin'
+    | '/banquero'
+    | '/inicio'
+    | '/jugadores'
+    | '/vincular'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth' | '/banquero'
+  to:
+    | '/'
+    | '/auth'
+    | '/admin'
+    | '/banquero'
+    | '/inicio'
+    | '/jugadores'
+    | '/vincular'
   id:
-    '__root__' | '/' | '/_authenticated' | '/auth' | '/_authenticated/banquero'
+    | '__root__'
+    | '/'
+    | '/_authenticated'
+    | '/auth'
+    | '/_authenticated/admin'
+    | '/_authenticated/banquero'
+    | '/_authenticated/inicio'
+    | '/_authenticated/jugadores'
+    | '/_authenticated/vincular'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -89,6 +147,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/admin': {
+      id: '/_authenticated/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AuthenticatedAdminRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/banquero': {
       id: '/_authenticated/banquero'
       path: '/banquero'
@@ -96,15 +161,44 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedBanqueroRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/inicio': {
+      id: '/_authenticated/inicio'
+      path: '/inicio'
+      fullPath: '/inicio'
+      preLoaderRoute: typeof AuthenticatedInicioRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/jugadores': {
+      id: '/_authenticated/jugadores'
+      path: '/jugadores'
+      fullPath: '/jugadores'
+      preLoaderRoute: typeof AuthenticatedJugadoresRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/vincular': {
+      id: '/_authenticated/vincular'
+      path: '/vincular'
+      fullPath: '/vincular'
+      preLoaderRoute: typeof AuthenticatedVincularRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedBanqueroRoute: typeof AuthenticatedBanqueroRoute
+  AuthenticatedInicioRoute: typeof AuthenticatedInicioRoute
+  AuthenticatedJugadoresRoute: typeof AuthenticatedJugadoresRoute
+  AuthenticatedVincularRoute: typeof AuthenticatedVincularRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedBanqueroRoute: AuthenticatedBanqueroRoute,
+  AuthenticatedInicioRoute: AuthenticatedInicioRoute,
+  AuthenticatedJugadoresRoute: AuthenticatedJugadoresRoute,
+  AuthenticatedVincularRoute: AuthenticatedVincularRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
