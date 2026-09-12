@@ -49,6 +49,36 @@ export type Database = {
           },
         ]
       }
+      profiles: {
+        Row: {
+          banquero_id: string | null
+          created_at: string
+          display_name: string | null
+          email: string | null
+          id: string
+          invite_code: string | null
+          updated_at: string
+        }
+        Insert: {
+          banquero_id?: string | null
+          created_at?: string
+          display_name?: string | null
+          email?: string | null
+          id: string
+          invite_code?: string | null
+          updated_at?: string
+        }
+        Update: {
+          banquero_id?: string | null
+          created_at?: string
+          display_name?: string | null
+          email?: string | null
+          id?: string
+          invite_code?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       races: {
         Row: {
           created_at: string
@@ -91,6 +121,7 @@ export type Database = {
           id: string
           multiplier: number
           payout: number
+          player_id: string | null
           player_name: string
           race_id: string
           status: string
@@ -103,6 +134,7 @@ export type Database = {
           id?: string
           multiplier: number
           payout?: number
+          player_id?: string | null
           player_name: string
           race_id: string
           status?: string
@@ -115,6 +147,7 @@ export type Database = {
           id?: string
           multiplier?: number
           payout?: number
+          player_id?: string | null
           player_name?: string
           race_id?: string
           status?: string
@@ -136,15 +169,50 @@ export type Database = {
           },
         ]
       }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      admin_set_banquero: {
+        Args: { _enable: boolean; _user_id: string }
+        Returns: undefined
+      }
+      can_view_race: { Args: { _race_id: string }; Returns: boolean }
+      gen_invite_code: { Args: never; Returns: string }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      link_to_banquero: { Args: { _code: string }; Returns: string }
+      owns_race: { Args: { _race_id: string }; Returns: boolean }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "banquero" | "jugador"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -271,6 +339,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "banquero", "jugador"],
+    },
   },
 } as const
