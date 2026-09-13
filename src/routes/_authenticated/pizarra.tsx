@@ -1,0 +1,222 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { AppNav } from "@/components/AppNav";
+import { useSession } from "@/hooks/useSession";
+import { bs, statusLabel, type Horse, type Race, type Ticket } from "@/lib/tabla";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+export const Route = createFileRoute("/_authenticated/pizarra")({
+  head: () => ({
+    meta: [
+      { title: "Pizarra en vivo — Tabla Fija" },
+      {
+        name: "description",
+        content:
+          "Mira la tabla fija de tu banquero, calcula cuánto paga cada caballo y revisa tus tickets.",
+      },
+      { property: "og:title", content: "Pizarra en vivo — Tabla Fija" },
+      {
+        property: "og:description",
+        content: "Multiplicadores fijos, calculadora de pago y el estado de tus tickets.",
+      },
+    ],
+  }),
+  component: PizarraPage,
+});
+
+function PizarraPage() {
+  const { data: session } = useSession();
+  const [raceId, setRaceId] = useState<string | null>(null);
+  const [amount, setAmount] = useState("100");
+
+  const racesQ = useQuery({
+    queryKey: ["races"],
+    refetchInterval: 15_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("races")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data as Race[];
+    },
+  });
+
+  const races = racesQ.data ?? [];
+  const race = races.find((r) => r.id === raceId) ?? races[0] ?? null;
+
+  const horsesQ = useQuery({
+    queryKey: ["horses", race?.id],
+    enabled: !!race,
+    refetchInterval: 15_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("horses")
+        .select("*")
+        .eq("race_id", race!.id)
+        .order("number");
+      if (error) throw error;
+      return data as Horse[];
+    },
+  });
+
+  const ticketsQ = useQuery({
+    queryKey: ["my-tickets", session?.userId],
+    enabled: !!session,
+    refetchInterval: 20_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("tickets")
+        .select("*")
+        .eq("player_id", session!.userId)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data as Ticket[];
+    },
+  });
+
+  const horses = horsesQ.data ?? [];
+  const tickets = ticketsQ.data ?? [];
+  const monto = useMemo(() => Number.parseFloat(amount.replace(",", ".")) || 0, [amount]);
+  const sinBanquero = session?.role === "jugador" && !session.profile?.banquero_id;
+
+  return (
+    <main className="mx-auto w-full max-w-xl px-4 pb-20">
+      <AppNav title="Pizarra" />
+
+      {sinBanquero && (
+        <section className="rounded-2xl border border-primary/40 bg-card p-4">
+          <p className="text-sm text-muted-foreground">
+            Todavía no estás con ningún banquero. Pídele su código y vincúlate para ver su tabla.
+          </p>
+          <Link
+            to="/vincular"
+            className="mt-3 block rounded-md bg-primary px-4 py-2.5 text-center text-sm font-semibold uppercase text-primary-foreground"
+          >
+            Vincularme
+          </Link>
+        </section>
+      )}
+
+      {races.length > 1 && (
+        <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+          {races.map((r) => (
+            <button
+              key={r.id}
+              onClick={() => setRaceId(r.id)}
+              className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                r.id === race?.id
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card text-muted-foreground"
+              }`}
+            >
+              {r.track} · {r.race_number}ª
+            </button>
+          ))}
+        </div>
+      )}
+
+      {race ? (
+        <section className="rounded-2xl border bg-card p-4">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <h2 className="truncate text-2xl">
+              {race.track} — {race.race_number}ª
+            </h2>
+            <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-[11px] font-bold uppercase">
+              {statusLabel[race.status]}
+            </span>
+          </div>
+
+          <div className="mt-4 space-y-1.5">
+            <Label htmlFor="monto">¿Cuánto vas a jugar? (Bs)</Label>
+            <Input
+              id="monto"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+          </div>
+
+          <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
+            {horses.map((h) => {
+              const ganador = race.winner_horse_id === h.id;
+              return (
+                <li
+                  key={h.id}
+                  className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 ${
+                    ganador ? "bg-primary/15" : ""
+                  }`}
+                >
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
+                    {h.number}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">
+                      {h.name} {ganador && <span className="text-primary">· cruzó la raya</span>}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Paga Bs {bs(monto * Number(h.multiplier))}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-display text-lg text-primary">
+                    x{Number(h.multiplier).toFixed(2)}
+                  </span>
+                </li>
+              );
+            })}
+            {horses.length === 0 && (
+              <li className="px-3 py-5 text-center text-sm text-muted-foreground">
+                La tabla de esta carrera aún no está cargada.
+              </li>
+            )}
+          </ul>
+        </section>
+      ) : (
+        !sinBanquero && (
+          <p className="rounded-2xl border bg-card p-5 text-center text-sm text-muted-foreground">
+            Tu banquero todavía no ha montado carreras.
+          </p>
+        )
+      )}
+
+      <section className="mt-5 rounded-2xl border bg-card p-4">
+        <h2 className="text-2xl">Mis tickets ({tickets.length})</h2>
+        <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border">
+          {tickets.map((t) => (
+            <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{t.code}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  Bs {bs(Number(t.amount))} · x{Number(t.multiplier).toFixed(2)}
+                </p>
+              </div>
+              <span
+                className={`shrink-0 self-center text-sm font-bold ${
+                  t.status === "won"
+                    ? "text-primary"
+                    : t.status === "lost"
+                      ? "text-destructive"
+                      : "text-muted-foreground"
+                }`}
+              >
+                {t.status === "won"
+                  ? `Bs ${bs(Number(t.payout))}`
+                  : t.status === "lost"
+                    ? "No pegó"
+                    : "En juego"}
+              </span>
+            </li>
+          ))}
+          {tickets.length === 0 && (
+            <li className="px-3 py-5 text-center text-sm text-muted-foreground">
+              Aún no tienes tickets registrados por tu banquero.
+            </li>
+          )}
+        </ul>
+      </section>
+    </main>
+  );
+}

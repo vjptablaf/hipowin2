@@ -1,8 +1,10 @@
-import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { AppNav } from "@/components/AppNav";
+import { RoleGate } from "@/components/RoleGate";
 import { bs, newTicketCode, statusLabel, type Horse, type Race, type Ticket } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,12 +25,15 @@ export const Route = createFileRoute("/_authenticated/banquero")({
       },
     ],
   }),
-  component: BanqueroPage,
+  component: () => (
+    <RoleGate allow={["banquero", "admin"]}>
+      <BanqueroPage />
+    </RoleGate>
+  ),
 });
 
 function BanqueroPage() {
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const [raceId, setRaceId] = useState<string | null>(null);
 
   const racesQ = useQuery({
@@ -98,35 +103,10 @@ function BanqueroPage() {
     qc.invalidateQueries({ queryKey: ["races"] });
   }
 
-  async function signOut() {
-    await qc.cancelQueries();
-    qc.clear();
-    await supabase.auth.signOut();
-    navigate({ to: "/auth", replace: true });
-  }
-
   return (
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
-      <header className="turf-grain -mx-4 mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b px-4 pb-5 pt-6">
-        <div className="min-w-0">
-          <p className="text-[11px] uppercase tracking-[0.25em] text-primary">Panel</p>
-          <h1 className="truncate text-4xl">Banquero</h1>
-        </div>
-        <div className="flex shrink-0 gap-2">
-          <Link
-            to="/"
-            className="rounded-md border px-3 py-1.5 text-xs font-semibold uppercase text-muted-foreground"
-          >
-            Pizarra
-          </Link>
-          <button
-            onClick={signOut}
-            className="rounded-md border border-destructive/50 px-3 py-1.5 text-xs font-semibold uppercase text-destructive"
-          >
-            Salir
-          </button>
-        </div>
-      </header>
+      <AppNav title="Mis carreras" />
+
 
       <NewRaceForm onCreated={(id) => { setRaceId(id); refresh(); }} />
 
@@ -466,8 +446,24 @@ function TicketForm({
   onSaved: () => void;
 }) {
   const [player, setPlayer] = useState("");
+  const [playerId, setPlayerId] = useState("");
   const [horseId, setHorseId] = useState(horses[0]?.id ?? "");
   const [amount, setAmount] = useState("100");
+
+  const playersQ = useQuery({
+    queryKey: ["my-players-select"],
+    queryFn: async () => {
+      const { data: auth } = await supabase.auth.getUser();
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, display_name, email")
+        .eq("banquero_id", auth.user!.id)
+        .order("display_name");
+      if (error) throw error;
+      return data;
+    },
+  });
+  const players = playersQ.data ?? [];
 
   const horse = horses.find((h) => h.id === horseId) ?? horses[0];
   const value = (Number.parseFloat(amount.replace(",", ".")) || 0) * Number(horse?.multiplier ?? 0);
@@ -482,7 +478,12 @@ function TicketForm({
           race_id: race.id,
           horse_id: horse!.id,
           code,
-          player_name: player,
+          player_name:
+            player ||
+            players.find((p) => p.id === playerId)?.display_name ||
+            players.find((p) => p.id === playerId)?.email ||
+            "Jugador",
+          player_id: playerId || null,
           amount: Number(amount.replace(",", ".")),
           multiplier: Number(horse!.multiplier),
         });
@@ -492,12 +493,35 @@ function TicketForm({
         }
         toast.success(`Ticket ${code} registrado`);
         setPlayer("");
+        setPlayerId("");
         onSaved();
       }}
     >
       <h2 className="text-2xl">Registrar ticket</h2>
+      {players.length > 0 && (
+        <div className="space-y-1.5">
+          <Label htmlFor="playerId">Jugador vinculado</Label>
+          <select
+            id="playerId"
+            value={playerId}
+            onChange={(e) => {
+              setPlayerId(e.target.value);
+              const p = players.find((x) => x.id === e.target.value);
+              setPlayer(p ? (p.display_name ?? p.email ?? "") : "");
+            }}
+            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+          >
+            <option value="">Jugador de la calle (sin cuenta)</option>
+            {players.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.display_name ?? p.email}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="space-y-1.5">
-        <Label htmlFor="player">Jugador</Label>
+        <Label htmlFor="player">Nombre en el ticket</Label>
         <Input id="player" value={player} onChange={(e) => setPlayer(e.target.value)} required />
       </div>
       <div className="grid grid-cols-2 gap-3">
