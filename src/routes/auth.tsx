@@ -10,15 +10,15 @@ import { Label } from "@/components/ui/label";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Acceso Banquero — Tabla Fija" },
+      { title: "Entrar — Tabla Fija" },
       {
         name: "description",
-        content: "Entra a tu panel de banquero para montar carreras y registrar tickets.",
+        content: "Entra con tu cuenta para ver la pizarra de tu banquero o manejar tu banca.",
       },
-      { property: "og:title", content: "Acceso Banquero — Tabla Fija" },
+      { property: "og:title", content: "Entrar — Tabla Fija" },
       {
         property: "og:description",
-        content: "Entra a tu panel de banquero para montar carreras y registrar tickets.",
+        content: "Entra con tu cuenta para ver la pizarra de tu banquero o manejar tu banca.",
       },
     ],
   }),
@@ -72,11 +72,11 @@ function AuthPage() {
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5 py-10">
       <Link to="/" className="mb-6 text-xs uppercase tracking-widest text-muted-foreground">
-        ← Volver a la pizarra
+        ← Volver al inicio
       </Link>
-      <h1 className="text-4xl text-primary">Acceso Banquero</h1>
+      <h1 className="text-4xl text-primary">Entrar</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Monta las carreras, fija la tabla y paga a los jugadores.
+        Jugadores y banqueros entran por aquí. Al registrarte entras como jugador.
       </p>
 
       <form onSubmit={onSubmit} className="mt-6 space-y-4 rounded-xl border bg-card p-5">

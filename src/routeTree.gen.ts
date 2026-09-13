@@ -16,6 +16,7 @@ import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedBanqueroRouteImport } from './routes/_authenticated/banquero'
 import { Route as AuthenticatedInicioRouteImport } from './routes/_authenticated/inicio'
 import { Route as AuthenticatedJugadoresRouteImport } from './routes/_authenticated/jugadores'
+import { Route as AuthenticatedPizarraRouteImport } from './routes/_authenticated/pizarra'
 import { Route as AuthenticatedVincularRouteImport } from './routes/_authenticated/vincular'
 
 const IndexRoute = IndexRouteImport.update({
@@ -52,6 +53,11 @@ const AuthenticatedJugadoresRoute = AuthenticatedJugadoresRouteImport.update({
   path: '/jugadores',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPizarraRoute = AuthenticatedPizarraRouteImport.update({
+  id: '/pizarra',
+  path: '/pizarra',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedVincularRoute = AuthenticatedVincularRouteImport.update({
   id: '/vincular',
   path: '/vincular',
@@ -65,6 +71,7 @@ export interface FileRoutesByFullPath {
   '/banquero': typeof AuthenticatedBanqueroRoute
   '/inicio': typeof AuthenticatedInicioRoute
   '/jugadores': typeof AuthenticatedJugadoresRoute
+  '/pizarra': typeof AuthenticatedPizarraRoute
   '/vincular': typeof AuthenticatedVincularRoute
 }
 export interface FileRoutesByTo {
@@ -74,6 +81,7 @@ export interface FileRoutesByTo {
   '/banquero': typeof AuthenticatedBanqueroRoute
   '/inicio': typeof AuthenticatedInicioRoute
   '/jugadores': typeof AuthenticatedJugadoresRoute
+  '/pizarra': typeof AuthenticatedPizarraRoute
   '/vincular': typeof AuthenticatedVincularRoute
 }
 export interface FileRoutesById {
@@ -85,6 +93,7 @@ export interface FileRoutesById {
   '/_authenticated/banquero': typeof AuthenticatedBanqueroRoute
   '/_authenticated/inicio': typeof AuthenticatedInicioRoute
   '/_authenticated/jugadores': typeof AuthenticatedJugadoresRoute
+  '/_authenticated/pizarra': typeof AuthenticatedPizarraRoute
   '/_authenticated/vincular': typeof AuthenticatedVincularRoute
 }
 export interface FileRouteTypes {
@@ -96,6 +105,7 @@ export interface FileRouteTypes {
     | '/banquero'
     | '/inicio'
     | '/jugadores'
+    | '/pizarra'
     | '/vincular'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -105,6 +115,7 @@ export interface FileRouteTypes {
     | '/banquero'
     | '/inicio'
     | '/jugadores'
+    | '/pizarra'
     | '/vincular'
   id:
     | '__root__'
@@ -115,6 +126,7 @@ export interface FileRouteTypes {
     | '/_authenticated/banquero'
     | '/_authenticated/inicio'
     | '/_authenticated/jugadores'
+    | '/_authenticated/pizarra'
     | '/_authenticated/vincular'
   fileRoutesById: FileRoutesById
 }
@@ -175,6 +187,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedJugadoresRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/pizarra': {
+      id: '/_authenticated/pizarra'
+      path: '/pizarra'
+      fullPath: '/pizarra'
+      preLoaderRoute: typeof AuthenticatedPizarraRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/vincular': {
       id: '/_authenticated/vincular'
       path: '/vincular'
@@ -190,6 +209,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedBanqueroRoute: typeof AuthenticatedBanqueroRoute
   AuthenticatedInicioRoute: typeof AuthenticatedInicioRoute
   AuthenticatedJugadoresRoute: typeof AuthenticatedJugadoresRoute
+  AuthenticatedPizarraRoute: typeof AuthenticatedPizarraRoute
   AuthenticatedVincularRoute: typeof AuthenticatedVincularRoute
 }
 
@@ -198,6 +218,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedBanqueroRoute: AuthenticatedBanqueroRoute,
   AuthenticatedInicioRoute: AuthenticatedInicioRoute,
   AuthenticatedJugadoresRoute: AuthenticatedJugadoresRoute,
+  AuthenticatedPizarraRoute: AuthenticatedPizarraRoute,
   AuthenticatedVincularRoute: AuthenticatedVincularRoute,
 }
 
