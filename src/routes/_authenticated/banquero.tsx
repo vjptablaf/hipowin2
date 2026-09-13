@@ -103,35 +103,10 @@ function BanqueroPage() {
     qc.invalidateQueries({ queryKey: ["races"] });
   }
 
-  async function signOut() {
-    await qc.cancelQueries();
-    qc.clear();
-    await supabase.auth.signOut();
-    navigate({ to: "/auth", replace: true });
-  }
-
   return (
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
-      <header className="turf-grain -mx-4 mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b px-4 pb-5 pt-6">
-        <div className="min-w-0">
-          <p className="text-[11px] uppercase tracking-[0.25em] text-primary">Panel</p>
-          <h1 className="truncate text-4xl">Banquero</h1>
-        </div>
-        <div className="flex shrink-0 gap-2">
-          <Link
-            to="/"
-            className="rounded-md border px-3 py-1.5 text-xs font-semibold uppercase text-muted-foreground"
-          >
-            Pizarra
-          </Link>
-          <button
-            onClick={signOut}
-            className="rounded-md border border-destructive/50 px-3 py-1.5 text-xs font-semibold uppercase text-destructive"
-          >
-            Salir
-          </button>
-        </div>
-      </header>
+      <AppNav title="Mis carreras" />
+
 
       <NewRaceForm onCreated={(id) => { setRaceId(id); refresh(); }} />
 
