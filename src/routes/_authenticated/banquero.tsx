@@ -446,8 +446,24 @@ function TicketForm({
   onSaved: () => void;
 }) {
   const [player, setPlayer] = useState("");
+  const [playerId, setPlayerId] = useState("");
   const [horseId, setHorseId] = useState(horses[0]?.id ?? "");
   const [amount, setAmount] = useState("100");
+
+  const playersQ = useQuery({
+    queryKey: ["my-players-select"],
+    queryFn: async () => {
+      const { data: auth } = await supabase.auth.getUser();
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, display_name, email")
+        .eq("banquero_id", auth.user!.id)
+        .order("display_name");
+      if (error) throw error;
+      return data;
+    },
+  });
+  const players = playersQ.data ?? [];
 
   const horse = horses.find((h) => h.id === horseId) ?? horses[0];
   const value = (Number.parseFloat(amount.replace(",", ".")) || 0) * Number(horse?.multiplier ?? 0);
