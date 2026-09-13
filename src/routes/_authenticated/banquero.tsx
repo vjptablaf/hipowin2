@@ -25,12 +25,15 @@ export const Route = createFileRoute("/_authenticated/banquero")({
       },
     ],
   }),
-  component: BanqueroPage,
+  component: () => (
+    <RoleGate allow={["banquero", "admin"]}>
+      <BanqueroPage />
+    </RoleGate>
+  ),
 });
 
 function BanqueroPage() {
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const [raceId, setRaceId] = useState<string | null>(null);
 
   const racesQ = useQuery({
