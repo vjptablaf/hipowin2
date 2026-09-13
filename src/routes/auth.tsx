@@ -39,7 +39,7 @@ function AuthPage() {
       if (mode === "signin") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        navigate({ to: "/banquero" });
+        navigate({ to: "/inicio" });
       } else {
         const { data, error } = await supabase.auth.signUp({
           email,
@@ -47,7 +47,7 @@ function AuthPage() {
           options: { emailRedirectTo: window.location.origin },
         });
         if (error) throw error;
-        if (data.session) navigate({ to: "/banquero" });
+        if (data.session) navigate({ to: "/inicio" });
         else toast.success("Revisa tu correo para confirmar la cuenta.");
       }
     } catch (err) {
@@ -66,7 +66,7 @@ function AuthPage() {
       return;
     }
     if (result.redirected) return;
-    navigate({ to: "/banquero" });
+    navigate({ to: "/inicio" });
   }
 
   return (
