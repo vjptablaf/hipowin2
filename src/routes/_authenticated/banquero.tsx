@@ -478,7 +478,12 @@ function TicketForm({
           race_id: race.id,
           horse_id: horse!.id,
           code,
-          player_name: player,
+          player_name:
+            player ||
+            players.find((p) => p.id === playerId)?.display_name ||
+            players.find((p) => p.id === playerId)?.email ||
+            "Jugador",
+          player_id: playerId || null,
           amount: Number(amount.replace(",", ".")),
           multiplier: Number(horse!.multiplier),
         });
@@ -488,12 +493,35 @@ function TicketForm({
         }
         toast.success(`Ticket ${code} registrado`);
         setPlayer("");
+        setPlayerId("");
         onSaved();
       }}
     >
       <h2 className="text-2xl">Registrar ticket</h2>
+      {players.length > 0 && (
+        <div className="space-y-1.5">
+          <Label htmlFor="playerId">Jugador vinculado</Label>
+          <select
+            id="playerId"
+            value={playerId}
+            onChange={(e) => {
+              setPlayerId(e.target.value);
+              const p = players.find((x) => x.id === e.target.value);
+              setPlayer(p ? (p.display_name ?? p.email ?? "") : "");
+            }}
+            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+          >
+            <option value="">Jugador de la calle (sin cuenta)</option>
+            {players.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.display_name ?? p.email}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="space-y-1.5">
-        <Label htmlFor="player">Jugador</Label>
+        <Label htmlFor="player">Nombre en el ticket</Label>
         <Input id="player" value={player} onChange={(e) => setPlayer(e.target.value)} required />
       </div>
       <div className="grid grid-cols-2 gap-3">
