@@ -14,6 +14,44 @@ export type Database = {
   }
   public: {
     Tables: {
+      balance_movements: {
+        Row: {
+          actor_id: string | null
+          amount: number
+          created_at: string
+          id: string
+          player_id: string
+          reason: string
+          ticket_id: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          amount: number
+          created_at?: string
+          id?: string
+          player_id: string
+          reason: string
+          ticket_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          amount?: number
+          created_at?: string
+          id?: string
+          player_id?: string
+          reason?: string
+          ticket_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "balance_movements_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       horses: {
         Row: {
           created_at: string
@@ -51,6 +89,8 @@ export type Database = {
       }
       profiles: {
         Row: {
+          admin_id: string | null
+          balance: number
           banquero_id: string | null
           created_at: string
           display_name: string | null
@@ -60,6 +100,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          admin_id?: string | null
+          balance?: number
           banquero_id?: string | null
           created_at?: string
           display_name?: string | null
@@ -69,6 +111,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          admin_id?: string | null
+          balance?: number
           banquero_id?: string | null
           created_at?: string
           display_name?: string | null
@@ -115,6 +159,7 @@ export type Database = {
       tickets: {
         Row: {
           amount: number
+          banquero_id: string | null
           code: string
           created_at: string
           horse_id: string
@@ -128,6 +173,7 @@ export type Database = {
         }
         Insert: {
           amount: number
+          banquero_id?: string | null
           code: string
           created_at?: string
           horse_id: string
@@ -141,6 +187,7 @@ export type Database = {
         }
         Update: {
           amount?: number
+          banquero_id?: string | null
           code?: string
           created_at?: string
           horse_id?: string
@@ -208,8 +255,15 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_my_banquero: { Args: { _banquero: string }; Returns: boolean }
+      is_my_player: { Args: { _player: string }; Returns: boolean }
       link_to_banquero: { Args: { _code: string }; Returns: string }
+      my_admin_id: { Args: never; Returns: string }
       owns_race: { Args: { _race_id: string }; Returns: boolean }
+      set_player_balance: {
+        Args: { _delta: number; _player: string; _reason?: string }
+        Returns: number
+      }
     }
     Enums: {
       app_role: "admin" | "banquero" | "jugador"
