@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedBanqueroRouteImport } from './routes/_authenticated/banquero'
+import { Route as AuthenticatedCarrerasRouteImport } from './routes/_authenticated/carreras'
 import { Route as AuthenticatedInicioRouteImport } from './routes/_authenticated/inicio'
 import { Route as AuthenticatedJugadoresRouteImport } from './routes/_authenticated/jugadores'
 import { Route as AuthenticatedPizarraRouteImport } from './routes/_authenticated/pizarra'
@@ -43,6 +44,11 @@ const AuthenticatedBanqueroRoute = AuthenticatedBanqueroRouteImport.update({
   path: '/banquero',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedCarrerasRoute = AuthenticatedCarrerasRouteImport.update({
+  id: '/carreras',
+  path: '/carreras',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedInicioRoute = AuthenticatedInicioRouteImport.update({
   id: '/inicio',
   path: '/inicio',
@@ -69,6 +75,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/banquero': typeof AuthenticatedBanqueroRoute
+  '/carreras': typeof AuthenticatedCarrerasRoute
   '/inicio': typeof AuthenticatedInicioRoute
   '/jugadores': typeof AuthenticatedJugadoresRoute
   '/pizarra': typeof AuthenticatedPizarraRoute
@@ -79,6 +86,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/banquero': typeof AuthenticatedBanqueroRoute
+  '/carreras': typeof AuthenticatedCarrerasRoute
   '/inicio': typeof AuthenticatedInicioRoute
   '/jugadores': typeof AuthenticatedJugadoresRoute
   '/pizarra': typeof AuthenticatedPizarraRoute
@@ -91,6 +99,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/banquero': typeof AuthenticatedBanqueroRoute
+  '/_authenticated/carreras': typeof AuthenticatedCarrerasRoute
   '/_authenticated/inicio': typeof AuthenticatedInicioRoute
   '/_authenticated/jugadores': typeof AuthenticatedJugadoresRoute
   '/_authenticated/pizarra': typeof AuthenticatedPizarraRoute
@@ -103,6 +112,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/admin'
     | '/banquero'
+    | '/carreras'
     | '/inicio'
     | '/jugadores'
     | '/pizarra'
@@ -113,6 +123,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/admin'
     | '/banquero'
+    | '/carreras'
     | '/inicio'
     | '/jugadores'
     | '/pizarra'
@@ -124,6 +135,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/_authenticated/admin'
     | '/_authenticated/banquero'
+    | '/_authenticated/carreras'
     | '/_authenticated/inicio'
     | '/_authenticated/jugadores'
     | '/_authenticated/pizarra'
@@ -173,6 +185,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedBanqueroRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/carreras': {
+      id: '/_authenticated/carreras'
+      path: '/carreras'
+      fullPath: '/carreras'
+      preLoaderRoute: typeof AuthenticatedCarrerasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/inicio': {
       id: '/_authenticated/inicio'
       path: '/inicio'
@@ -207,6 +226,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedBanqueroRoute: typeof AuthenticatedBanqueroRoute
+  AuthenticatedCarrerasRoute: typeof AuthenticatedCarrerasRoute
   AuthenticatedInicioRoute: typeof AuthenticatedInicioRoute
   AuthenticatedJugadoresRoute: typeof AuthenticatedJugadoresRoute
   AuthenticatedPizarraRoute: typeof AuthenticatedPizarraRoute
@@ -216,6 +236,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedBanqueroRoute: AuthenticatedBanqueroRoute,
+  AuthenticatedCarrerasRoute: AuthenticatedCarrerasRoute,
   AuthenticatedInicioRoute: AuthenticatedInicioRoute,
   AuthenticatedJugadoresRoute: AuthenticatedJugadoresRoute,
   AuthenticatedPizarraRoute: AuthenticatedPizarraRoute,
