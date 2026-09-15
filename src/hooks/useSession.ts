@@ -8,7 +8,9 @@ export type Profile = {
   email: string | null;
   display_name: string | null;
   banquero_id: string | null;
+  admin_id: string | null;
   invite_code: string | null;
+  balance: number;
 };
 
 export type SessionInfo = {
@@ -32,7 +34,7 @@ export function useSession() {
         supabase.from("user_roles").select("role").eq("user_id", user.id),
         supabase
           .from("profiles")
-          .select("id, email, display_name, banquero_id, invite_code")
+          .select("id, email, display_name, banquero_id, admin_id, invite_code, balance")
           .eq("id", user.id)
           .maybeSingle(),
       ]);
@@ -62,5 +64,5 @@ export const roleLabel: Record<AppRole, string> = {
 };
 
 export function homeForRole(role: AppRole) {
-  return role === "admin" ? "/admin" : role === "banquero" ? "/banquero" : "/pizarra";
+  return role === "admin" ? "/carreras" : role === "banquero" ? "/banquero" : "/pizarra";
 }

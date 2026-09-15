@@ -5,11 +5,11 @@ import { roleLabel, useSession, type AppRole } from "@/hooks/useSession";
 
 const linksByRole: Record<AppRole, { to: string; label: string }[]> = {
   admin: [
-    { to: "/admin", label: "Usuarios y roles" },
-    { to: "/pizarra", label: "Pizarra" },
+    { to: "/carreras", label: "Carreras" },
+    { to: "/admin", label: "Mis banqueros" },
   ],
   banquero: [
-    { to: "/banquero", label: "Mis carreras" },
+    { to: "/banquero", label: "Vender" },
     { to: "/jugadores", label: "Mis jugadores" },
   ],
   jugador: [

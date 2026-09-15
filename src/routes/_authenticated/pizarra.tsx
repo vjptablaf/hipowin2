@@ -1,12 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
-import { bs, statusLabel, type Horse, type Race, type Ticket } from "@/lib/tabla";
+import { bs, newTicketCode, statusLabel, type Horse, type Race, type Ticket } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/pizarra")({
   head: () => ({
@@ -31,6 +33,8 @@ function PizarraPage() {
   const { data: session } = useSession();
   const [raceId, setRaceId] = useState<string | null>(null);
   const [amount, setAmount] = useState("100");
+  const [jugando, setJugando] = useState<string | null>(null);
+  const qc = useQueryClient();
 
   const racesQ = useQuery({
     queryKey: ["races"],
@@ -82,10 +86,58 @@ function PizarraPage() {
   const tickets = ticketsQ.data ?? [];
   const monto = useMemo(() => Number.parseFloat(amount.replace(",", ".")) || 0, [amount]);
   const sinBanquero = session?.role === "jugador" && !session.profile?.banquero_id;
+  const saldo = Number(session?.profile?.balance ?? 0);
+  const puedeJugar = session?.role === "jugador" && !!session.profile?.banquero_id;
+
+  async function jugar(h: Horse) {
+    if (!session || !race) return;
+    if (monto <= 0) {
+      toast.error("Escribe cuánto vas a jugar");
+      return;
+    }
+    if (monto > saldo) {
+      toast.error("No tienes saldo suficiente");
+      return;
+    }
+    setJugando(h.id);
+    const code = newTicketCode();
+    const { error } = await supabase.from("tickets").insert({
+      race_id: race.id,
+      horse_id: h.id,
+      code,
+      player_name: session.profile?.display_name ?? session.email ?? "Jugador",
+      player_id: session.userId,
+      banquero_id: session.profile!.banquero_id,
+      amount: monto,
+      multiplier: Number(h.multiplier),
+    });
+    setJugando(null);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(`Jugada ${code} registrada a ${h.name}`);
+    qc.invalidateQueries({ queryKey: ["my-tickets"] });
+    qc.invalidateQueries({ queryKey: ["session"] });
+  }
+
 
   return (
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Pizarra" />
+
+      {session?.role === "jugador" && !sinBanquero && (
+        <section className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border bg-card p-4">
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-widest text-muted-foreground">Tu saldo</p>
+            <p className="font-display text-3xl text-primary">Bs {bs(saldo)}</p>
+          </div>
+          <p className="max-w-[10rem] shrink-0 text-right text-xs text-muted-foreground">
+            Pídele una recarga a tu banquero cuando se te acabe.
+          </p>
+        </section>
+      )}
+
 
       {sinBanquero && (
         <section className="rounded-2xl border border-primary/40 bg-card p-4">
@@ -161,9 +213,20 @@ function PizarraPage() {
                       Paga Bs {bs(monto * Number(h.multiplier))}
                     </p>
                   </div>
-                  <span className="shrink-0 font-display text-lg text-primary">
-                    x{Number(h.multiplier).toFixed(2)}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="font-display text-lg text-primary">
+                      x{Number(h.multiplier).toFixed(2)}
+                    </span>
+                    {puedeJugar && race.status === "open" && (
+                      <Button
+                        size="sm"
+                        disabled={jugando !== null || monto <= 0 || monto > saldo}
+                        onClick={() => jugar(h)}
+                      >
+                        {jugando === h.id ? "…" : "Jugar"}
+                      </Button>
+                    )}
+                  </div>
                 </li>
               );
             })}

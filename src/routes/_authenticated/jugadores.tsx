@@ -1,11 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
 import { useSession } from "@/hooks/useSession";
+import { bs } from "@/lib/tabla";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/_authenticated/jugadores")({
   head: () => ({
@@ -13,10 +16,13 @@ export const Route = createFileRoute("/_authenticated/jugadores")({
       { title: "Mis jugadores — Tabla Fija" },
       {
         name: "description",
-        content: "Comparte tu código de invitación y revisa los jugadores vinculados a tu banca.",
+        content: "Comparte tu código, carga saldo a tus jugadores y revisa sus movimientos.",
       },
       { property: "og:title", content: "Mis jugadores — Tabla Fija" },
-      { property: "og:description", content: "Tu código de invitación y tus jugadores vinculados." },
+      {
+        property: "og:description",
+        content: "Código de invitación, saldo de cada jugador y recargas.",
+      },
     ],
   }),
   component: () => (
@@ -26,8 +32,17 @@ export const Route = createFileRoute("/_authenticated/jugadores")({
   ),
 });
 
+type PlayerRow = {
+  id: string;
+  display_name: string | null;
+  email: string | null;
+  balance: number;
+  created_at: string;
+};
+
 function JugadoresPage() {
   const { data: session } = useSession();
+  const qc = useQueryClient();
 
   const playersQ = useQuery({
     queryKey: ["my-players", session?.userId],
@@ -35,11 +50,11 @@ function JugadoresPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("id, display_name, email, created_at")
+        .select("id, display_name, email, balance, created_at")
         .eq("banquero_id", session!.userId)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data;
+      return data as PlayerRow[];
     },
   });
 
@@ -72,20 +87,77 @@ function JugadoresPage() {
 
       <section className="mt-5 rounded-2xl border bg-card p-4">
         <h2 className="text-2xl">Vinculados ({players.length})</h2>
-        <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border">
+        <ul className="mt-3 space-y-3">
           {players.map((p) => (
-            <li key={p.id} className="px-3 py-2.5">
-              <p className="truncate font-semibold">{p.display_name ?? "Sin nombre"}</p>
-              <p className="truncate text-xs text-muted-foreground">{p.email}</p>
-            </li>
+            <PlayerCard
+              key={p.id}
+              player={p}
+              onChanged={() => qc.invalidateQueries({ queryKey: ["my-players"] })}
+            />
           ))}
           {players.length === 0 && (
-            <li className="px-3 py-6 text-center text-sm text-muted-foreground">
+            <li className="rounded-xl border px-3 py-6 text-center text-sm text-muted-foreground">
               Nadie se ha vinculado todavía con tu código.
             </li>
           )}
         </ul>
       </section>
     </main>
+  );
+}
+
+function PlayerCard({ player, onChanged }: { player: PlayerRow; onChanged: () => void }) {
+  const [monto, setMonto] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function mover(signo: 1 | -1) {
+    const n = Number.parseFloat(monto.replace(",", ".")) || 0;
+    if (n <= 0) {
+      toast.error("Escribe un monto");
+      return;
+    }
+    setSaving(true);
+    const { error } = await supabase.rpc("set_player_balance", {
+      _player: player.id,
+      _delta: signo * n,
+      _reason: signo > 0 ? "recarga del banquero" : "retiro del banquero",
+    });
+    setSaving(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(signo > 0 ? "Saldo abonado" : "Saldo descontado");
+    setMonto("");
+    onChanged();
+  }
+
+  return (
+    <li className="rounded-xl border p-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+        <div className="min-w-0">
+          <p className="truncate font-semibold">{player.display_name ?? "Sin nombre"}</p>
+          <p className="truncate text-xs text-muted-foreground">{player.email}</p>
+        </div>
+        <span className="shrink-0 font-display text-xl text-primary">
+          Bs {bs(Number(player.balance))}
+        </span>
+      </div>
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
+        <Input
+          aria-label={`Monto para ${player.display_name ?? "el jugador"}`}
+          inputMode="decimal"
+          placeholder="Monto"
+          value={monto}
+          onChange={(e) => setMonto(e.target.value)}
+        />
+        <Button type="button" disabled={saving} onClick={() => mover(1)}>
+          Abonar
+        </Button>
+        <Button type="button" variant="outline" disabled={saving} onClick={() => mover(-1)}>
+          Quitar
+        </Button>
+      </div>
+    </li>
   );
 }
