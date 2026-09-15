@@ -30,6 +30,8 @@ export type Ticket = {
   status: "pending" | "won" | "lost";
   payout: number;
   created_at: string;
+  player_id: string | null;
+  banquero_id: string | null;
 };
 
 export const bs = (n: number) =>
