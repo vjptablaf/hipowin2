@@ -242,6 +242,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_delete_race: { Args: { _race_id: string }; Returns: undefined }
       admin_set_banquero: {
         Args: { _enable: boolean; _user_id: string }
         Returns: undefined
