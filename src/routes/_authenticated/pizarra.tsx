@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
+import { RaceDateFilter } from "@/components/RaceDateFilter";
 import { useSession } from "@/hooks/useSession";
 import { bs, newTicketCode, statusLabel, type Horse, type Race, type Ticket } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
@@ -34,6 +35,7 @@ function PizarraPage() {
   const [raceId, setRaceId] = useState<string | null>(null);
   const [amount, setAmount] = useState("100");
   const [jugando, setJugando] = useState<string | null>(null);
+  const [fecha, setFecha] = useState("");
   const qc = useQueryClient();
 
   const racesQ = useQuery({
@@ -153,6 +155,8 @@ function PizarraPage() {
           </Link>
         </section>
       )}
+
+      {!sinBanquero && <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />}
 
       {races.length > 1 && (
         <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
