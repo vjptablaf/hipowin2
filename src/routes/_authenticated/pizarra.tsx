@@ -197,50 +197,60 @@ function PizarraPage() {
             />
           </div>
 
-          <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
-            {horses.map((h) => {
-              const ganador = race.winner_horse_id === h.id;
-              return (
-                <li
-                  key={h.id}
-                  className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 ${
-                    ganador ? "bg-primary/15" : ""
-                  }`}
-                >
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
-                    {h.number}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold">
-                      {h.name} {ganador && <span className="text-primary">· cruzó la raya</span>}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Paga Bs {bs(monto * Number(h.multiplier))}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span className="font-display text-lg text-primary">
-                      x{Number(h.multiplier).toFixed(2)}
-                    </span>
-                    {puedeJugar && race.status === "open" && (
-                      <Button
-                        size="sm"
-                        disabled={jugando !== null || monto <= 0 || monto > saldo}
-                        onClick={() => jugar(h)}
-                      >
-                        {jugando === h.id ? "…" : "Jugar"}
-                      </Button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-            {horses.length === 0 && (
-              <li className="px-3 py-5 text-center text-sm text-muted-foreground">
-                La tabla de esta carrera aún no está cargada.
-              </li>
-            )}
-          </ul>
+       <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
+  {horses.map((h) => {
+    const ganador = race.winner_horse_id === h.id;
+    return (
+      <li
+        key={h.id}
+        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3 py-3 ${
+          ganador ? "bg-primary/15" : ""
+        }`}
+      >
+        {/* Izquierda: Número, Nombre y Estado */}
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
+            {h.number}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate font-semibold">
+              {h.name} {ganador && <span className="text-primary">· cruzó la raya</span>}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Paga Bs {bs(monto * Number(h.multiplier))}
+            </p>
+          </div>
+        </div>
+
+        {/* Derecha: Tus nuevas columnas, multiplicador y botón Jugar */}
+        <div className="flex items-center gap-4 justify-between sm:justify-end">
+          {/* 
+            👉 Coloca tus nuevas columnas o datos aquí 
+          */}
+
+          <span className="font-display text-lg text-primary">
+            x{Number(h.multiplier).toFixed(2)}
+          </span>
+
+          {puedeJugar && race.status === "open" && (
+            <Button
+              size="sm"
+              disabled={jugando !== null || monto <= 0 || monto > saldo}
+              onClick={() => jugar(h)}
+            >
+              {jugando === h.id ? "…" : "Jugar"}
+            </Button>
+          )}
+        </div>
+      </li>
+    );
+  })}
+  {horses.length === 0 && (
+    <li className="px-3 py-5 text-center text-sm text-muted-foreground">
+      La tabla de esta carrera aún no está cargada.
+    </li>
+  )}
+</ul>
         </section>
       ) : (
         !sinBanquero && (
