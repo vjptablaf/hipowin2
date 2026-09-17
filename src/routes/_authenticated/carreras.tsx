@@ -107,6 +107,9 @@ function CarrerasPage() {
     const pagado = tickets.reduce((s, t) => s + Number(t.payout), 0);
     const expuesto = horses.map((h) => ({
       horse: h,
+      jugado: tickets
+        .filter((t) => t.horse_id === h.id)
+        .reduce((s, t) => s + Number(t.amount), 0),
       pago: tickets
         .filter((t) => t.horse_id === h.id)
         .reduce((s, t) => s + Number(t.amount) * Number(t.multiplier), 0),
@@ -200,7 +203,6 @@ function CarrerasPage() {
               </Button>
             </div>
 
-
             <HorseForm
               raceId={race.id}
               nextNumber={(horses.at(-1)?.number ?? 0) + 1}
@@ -208,15 +210,18 @@ function CarrerasPage() {
             />
 
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
-              {horses.map((h) => (
-                <HorseRow
-                  key={h.id}
-                  horse={h}
-                  expuesto={totals.expuesto.find((e) => e.horse.id === h.id)?.pago ?? 0}
-                  jugadas={tickets.filter((t) => t.horse_id === h.id).length}
-                  onSaved={refresh}
-                />
-              ))}
+              {horses.map((h) => {
+                const itemExp = totals.expuesto.find((e) => e.horse.id === h.id);
+                return (
+                  <HorseRow
+                    key={h.id}
+                    horse={h}
+                    jugado={itemExp?.jugado ?? 0}
+                    expuesto={itemExp?.pago ?? 0}
+                    onSaved={refresh}
+                  />
+                );
+              })}
               {horses.length === 0 && (
                 <li className="px-3 py-5 text-center text-sm text-muted-foreground">
                   Agrega los caballos de esta carrera.
@@ -355,6 +360,7 @@ function CarrerasPage() {
                           ? "text-primary"
                           : t.status === "lost"
                             ? "text-destructive"
+                            ? " text-muted-foreground"
                             : "text-muted-foreground"
                       }`}
                     >
@@ -520,20 +526,33 @@ function HorseForm({
 
 function HorseRow({
   horse,
+  jugado,
   expuesto,
-  jugadas,
   onSaved,
 }: {
-  horse: Horse;
+  horse: Horse & { is_scratched?: boolean; is_locked?: boolean };
+  jugado: number;
   expuesto: number;
-  jugadas: number;
   onSaved: () => void;
 }) {
   const [edit, setEdit] = useState(false);
   const [name, setName] = useState(horse.name);
   const [mult, setMult] = useState(Number(horse.multiplier).toFixed(2));
   const [saving, setSaving] = useState(false);
-  const editable = jugadas === 0;
+  const editable = expuesto === 0; // O basado en jugadas si prefieres
+
+  async function toggleStatus(field: "is_scratched" | "is_locked", currentVal: boolean) {
+    const { error } = await supabase
+      .from("horses")
+      .update({ [field]: !currentVal })
+      .eq("id", horse.id);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success("Estado actualizado");
+    onSaved();
+  }
 
   if (edit) {
     return (
@@ -582,30 +601,69 @@ function HorseRow({
   }
 
   return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5">
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
-        {horse.number}
-      </span>
-      <div className="min-w-0">
-        <p className="truncate font-semibold">{horse.name}</p>
-        <p className="text-xs text-muted-foreground">Expuesto: Bs {bs(expuesto)}</p>
-        {editable ? (
-          <button
-            type="button"
-            className="mt-0.5 text-xs font-semibold text-primary underline"
-            onClick={() => setEdit(true)}
-          >
-            Modificar
-          </button>
-        ) : (
-          <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Ya tiene jugadas · no se puede modificar
+    <li className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-center gap-3 min-w-0">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
+          {horse.number}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate font-semibold flex items-center gap-2">
+            {horse.name}
+            {horse.is_scratched && (
+              <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] uppercase font-bold text-destructive">
+                Retirado
+              </span>
+            )}
+            {horse.is_locked && (
+              <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] uppercase font-bold text-amber-500">
+                Bloqueado
+              </span>
+            )}
           </p>
-        )}
+          <p className="text-xs text-muted-foreground">
+            Jugado: Bs {bs(jugado)} · Expuesto: Bs {bs(expuesto)}
+          </p>
+          {editable ? (
+            <button
+              type="button"
+              className="mt-0.5 text-xs font-semibold text-primary underline"
+              onClick={() => setEdit(true)}
+            >
+              Modificar
+            </button>
+          ) : (
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Ya tiene jugadas · no se puede modificar
+            </p>
+          )}
+        </div>
       </div>
-      <span className="shrink-0 font-display text-lg text-primary">
-        x{Number(horse.multiplier).toFixed(2)}
-      </span>
+
+      <div className="flex items-center justify-between sm:justify-end gap-2 border-t pt-2 sm:border-t-0 sm:pt-0">
+        <div className="flex items-center gap-1">
+          <Button
+            type="button"
+            variant={horse.is_scratched ? "destructive" : "outline"}
+            size="sm"
+            className="text-[11px] h-7 px-2"
+            onClick={() => toggleStatus("is_scratched", !!horse.is_scratched)}
+          >
+            {horse.is_scratched ? "Retirado" : "Retirar"}
+          </Button>
+          <Button
+            type="button"
+            variant={horse.is_locked ? "secondary" : "outline"}
+            size="sm"
+            className="text-[11px] h-7 px-2"
+            onClick={() => toggleStatus("is_locked", !!horse.is_locked)}
+          >
+            {horse.is_locked ? "Bloqueado" : "Bloquear"}
+          </Button>
+        </div>
+        <span className="shrink-0 font-display text-lg text-primary">
+          x{Number(horse.multiplier).toFixed(2)}
+        </span>
+      </div>
     </li>
   );
 }
