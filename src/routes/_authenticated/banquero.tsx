@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -108,10 +109,18 @@ function BanqueroPage() {
   const tickets = ticketsQ.data ?? [];
   const players = playersQ.data ?? [];
 
-  // Solo caballos que estén totalmente disponibles (no retirados ni bloqueados)
-  const activeHorses = useMemo(() => {
-    return horses.filter((h) => !h.retired && !h.blocked);
-  }, [horses]);
+  // Estado global de carga para el botón de actualizar
+  const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching || playersQ.isFetching;
+
+  async function handleRefresh() {
+    await Promise.all([
+      racesQ.refetch(),
+      race ? horsesQ.refetch() : Promise.resolve(),
+      race && session ? ticketsQ.refetch() : Promise.resolve(),
+      session ? playersQ.refetch() : Promise.resolve(),
+    ]);
+    toast.success("Panel actualizado");
+  }
 
   const totals = useMemo(() => {
     const vendido = tickets.reduce((s, t) => s + Number(t.amount), 0);
@@ -128,6 +137,20 @@ function BanqueroPage() {
   return (
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Vender" />
+
+      {/* Botón superior para actualizar datos de inmediato */}
+      <div className="mb-4 flex justify-end">
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-2"
+          disabled={isRefreshing}
+          onClick={handleRefresh}
+        >
+          <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Actualizando..." : "Actualizar"}
+        </Button>
+      </div>
 
       {!session?.profile?.admin_id && (
         <section className="mb-4 rounded-2xl border border-primary/40 bg-card p-4">
@@ -296,7 +319,6 @@ function SellForm({
   players: PlayerRow[];
   onSaved: () => void;
 }) {
-  // Inicializar con el primer caballo disponible que no esté retirado ni bloqueado
   const firstAvailable = horses.find((h) => !h.retired && !h.blocked);
   const [playerId, setPlayerId] = useState("");
   const [street, setStreet] = useState("");
@@ -319,7 +341,6 @@ function SellForm({
         e.preventDefault();
         if (!horse) return;
 
-        // Doble validación estricta de seguridad
         if (horse.retired || horse.blocked) {
           toast.error("Acción denegada: Este caballo está retirado o bloqueado y no permite ventas.");
           return;
