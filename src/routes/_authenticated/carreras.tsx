@@ -171,6 +171,36 @@ function CarrerasPage() {
               </span>
             </div>
 
+            <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+              <p className="text-xs text-muted-foreground">Fecha: {race.race_date}</p>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-destructive"
+                onClick={async () => {
+                  if (
+                    !window.confirm(
+                      `¿Borrar la carrera ${race.track} ${race.race_number}ª? Se borran sus caballos y tickets.`,
+                    )
+                  )
+                    return;
+                  const { error } = await supabase.rpc("admin_delete_race", {
+                    _race_id: race.id,
+                  });
+                  if (error) {
+                    toast.error(error.message);
+                    return;
+                  }
+                  toast.success("Carrera borrada");
+                  setRaceId(null);
+                  refresh();
+                }}
+              >
+                Borrar carrera
+              </Button>
+            </div>
+
+
             <HorseForm
               raceId={race.id}
               nextNumber={(horses.at(-1)?.number ?? 0) + 1}
