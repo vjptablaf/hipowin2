@@ -108,11 +108,11 @@ function CarrerasPage() {
     const expuesto = horses.map((h) => ({
       horse: h,
       pago: tickets
-        .filter((t) => t.horse_id === h.id)
+        .filter((t) => t.horse_id === h.id && t.status !== "cancelled")
         .reduce((s, t) => s + Number(t.amount) * Number(t.multiplier), 0),
     }));
     const porBanquero = banqueros.map((b) => {
-      const suyos = tickets.filter((t) => t.banquero_id === b.id);
+      const suyos = tickets.filter((t) => t.banquero_id === b.id && t.status !== "cancelled");
       const vendido = suyos.reduce((s, t) => s + Number(t.amount), 0);
       const premios = suyos.reduce((s, t) => s + Number(t.payout), 0);
       return { ...b, tickets: suyos.length, vendido, premios, neto: vendido - premios };
@@ -124,6 +124,7 @@ function CarrerasPage() {
     qc.invalidateQueries({ queryKey: ["my-races"] });
     qc.invalidateQueries({ queryKey: ["horses"] });
     qc.invalidateQueries({ queryKey: ["tickets"] });
+    qc.invalidateQueries({ queryKey: ["session"] });
   }
 
   return (
@@ -200,7 +201,6 @@ function CarrerasPage() {
               </Button>
             </div>
 
-
             <HorseForm
               raceId={race.id}
               nextNumber={(horses.at(-1)?.number ?? 0) + 1}
@@ -213,7 +213,7 @@ function CarrerasPage() {
                   key={h.id}
                   horse={h}
                   expuesto={totals.expuesto.find((e) => e.horse.id === h.id)?.pago ?? 0}
-                  jugadas={tickets.filter((t) => t.horse_id === h.id).length}
+                  jugadas={tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled").length}
                   onSaved={refresh}
                 />
               ))}
@@ -252,8 +252,8 @@ function CarrerasPage() {
                     key={h.id}
                     variant="outline"
                     onClick={async () => {
-                      const winnerTickets = tickets.filter((t) => t.horse_id === h.id);
-                      const loserTickets = tickets.filter((t) => t.horse_id !== h.id);
+                      const winnerTickets = tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled");
+                      const loserTickets = tickets.filter((t) => t.horse_id !== h.id && t.status !== "cancelled");
                       for (const t of winnerTickets) {
                         await supabase
                           .from("tickets")
@@ -354,15 +354,19 @@ function CarrerasPage() {
                         t.status === "won"
                           ? "text-primary"
                           : t.status === "lost"
-                            ? "text-destructive"
-                            : "text-muted-foreground"
+                          ? "text-destructive"
+                          : t.status === "cancelled"
+                          ? "text-muted-foreground line-through"
+                          : "text-muted-foreground"
                       }`}
                     >
                       {t.status === "won"
                         ? `Bs ${bs(Number(t.payout))}`
                         : t.status === "lost"
-                          ? "No pegó"
-                          : "En juego"}
+                        ? "No pegó"
+                        : t.status === "cancelled"
+                        ? "Retirado"
+                        : "En juego"}
                     </span>
                   </li>
                 );
@@ -535,6 +539,44 @@ function HorseRow({
   const [saving, setSaving] = useState(false);
   const editable = jugadas === 0;
 
+  // Lógica para retirar el caballo y devolver saldos
+  async function handleRetirar() {
+    if (!window.confirm(`¿Seguro que deseas retirar al ejemplar ${horse.number} · ${horse.name}? Se anularán sus jugadas y se reembolsará el dinero a los jugadores.`)) {
+      return;
+    }
+
+    try {
+      const { error } = await supabase.rpc("retirar_caballo_y_abonar", {
+        p_horse_id: horse.id,
+      });
+
+      if (error) throw error;
+
+      toast.success("Caballo retirado y saldos reembolsados correctamente.");
+      onSaved();
+    } catch (err: any) {
+      toast.error("Error al retirar el caballo: " + err.message);
+    }
+  }
+
+  // Lógica para bloquear el caballo (cambiando activo_ok a 0 o manejando estatus)
+  async function handleBloquear() {
+    try {
+      const nuevoEstado = horse.activo_ok === 0 ? 1 : 0;
+      const { error } = await supabase
+        .from("horses")
+        .update({ activo_ok: nuevoEstado })
+        .eq("id", horse.id);
+
+      if (error) throw error;
+
+      toast.success(nuevoEstado === 0 ? "Caballo bloqueado" : "Caballo desbloqueado");
+      onSaved();
+    } catch (err: any) {
+      toast.error("Error al cambiar estado del caballo: " + err.message);
+    }
+  }
+
   if (edit) {
     return (
       <li className="px-3 py-2.5">
@@ -582,61 +624,60 @@ function HorseRow({
   }
 
   return (
-    <li className="flex flex-col gap-3 rounded-xl border bg-card px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-  {/* Izquierda: Número, Nombre y Expuesto */}
-  <div className="flex items-center gap-3 min-w-0">
-    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
-      {horse.number}
-    </span>
-    <div className="min-w-0">
-      <p className="truncate font-semibold">{horse.name}</p>
-      <p className="text-xs text-muted-foreground">Expuesto: Bs {bs(expuesto)}</p>
-      {editable ? (
-        <button
-          type="button"
-          className="mt-0.5 text-xs font-semibold text-primary underline"
-          onClick={() => setEdit(true)}
-        >
-          Modificar
-        </button>
-      ) : (
-        <p className="mt-0.5 text-[11px] text-muted-foreground">
-          Ya tiene jugadas · no se puede modificar
-        </p>
-      )}
-    </div>
-  </div>
+    <li className={`flex flex-col gap-3 rounded-xl border bg-card px-3 py-3 sm:flex-row sm:items-center sm:justify-between ${horse.activo_ok === 0 ? "opacity-60" : ""}`}>
+      {/* Izquierda: Número, Nombre y Expuesto */}
+      <div className="flex items-center gap-3 min-w-0">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
+          {horse.number}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate font-semibold flex items-center gap-2">
+            {horse.name}
+            {horse.activo_ok === 0 && <span className="text-[10px] bg-destructive/10 text-destructive px-1.5 py-0.5 rounded">Bloqueado / Retirado</span>}
+          </p>
+          <p className="text-xs text-muted-foreground">Expuesto: Bs {bs(expuesto)}</p>
+          {editable ? (
+            <button
+              type="button"
+              className="mt-0.5 text-xs font-semibold text-primary underline"
+              onClick={() => setEdit(true)}
+            >
+              Modificar
+            </button>
+          ) : (
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Ya tiene jugadas · no se puede modificar
+            </p>
+          )}
+        </div>
+      </div>
 
-  {/* Derecha: Multiplicador y Botones de Retirar / Bloquear */}
-  <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
-    <span className="font-display text-lg text-primary">
-      x{Number(horse.multiplier).toFixed(2)}
-    </span>
+      {/* Derecha: Multiplicador y Botones de Retirar / Bloquear */}
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+        <span className="font-display text-lg text-primary">
+          x{Number(horse.multiplier).toFixed(2)}
+        </span>
 
-    <div className="flex items-center gap-2">
-      {/* Botón Retirar */}
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => {
-          /* Lógica para retirar el caballo */
-        }}
-      >
-        Retirar
-      </Button>
+        <div className="flex items-center gap-2">
+          {/* Botón Retirar */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleRetirar}
+          >
+            Retirar
+          </Button>
 
-      {/* Botón Bloquear */}
-      <Button
-        variant="secondary"
-        size="sm"
-        onClick={() => {
-          /* Lógica para bloquear el caballo */
-        }}
-      >
-        Bloquear
-      </Button>
-    </div>
-  </div>
-</li>
+          {/* Botón Bloquear */}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleBloquear}
+          >
+            {horse.activo_ok === 0 ? "Desbloquear" : "Bloquear"}
+          </Button>
+        </div>
+      </div>
+    </li>
   );
 }
