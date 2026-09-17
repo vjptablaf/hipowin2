@@ -70,7 +70,7 @@ function BanqueroPage() {
         .eq("race_id", race!.id)
         .order("number");
       if (error) throw error;
-      return data as Horse[];
+      return data as (Horse & { retired?: boolean; blocked?: boolean })[];
     },
   });
 
@@ -107,6 +107,11 @@ function BanqueroPage() {
   const horses = horsesQ.data ?? [];
   const tickets = ticketsQ.data ?? [];
   const players = playersQ.data ?? [];
+
+  // Filtrar caballos activos (que no estén retirados ni bloqueados) para el formulario de venta
+  const activeHorses = useMemo(() => {
+    return horses.filter((h) => !h.retired && !h.blocked);
+  }, [horses]);
 
   const totals = useMemo(() => {
     const vendido = tickets.reduce((s, t) => s + Number(t.amount), 0);
@@ -165,20 +170,39 @@ function BanqueroPage() {
             </div>
 
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
-              {horses.map((h) => (
-                <li
-                  key={h.id}
-                  className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5"
-                >
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
-                    {h.number}
-                  </span>
-                  <p className="min-w-0 truncate font-semibold">{h.name}</p>
-                  <span className="shrink-0 font-display text-lg text-primary">
-                    x{Number(h.multiplier).toFixed(2)}
-                  </span>
-                </li>
-              ))}
+              {horses.map((h) => {
+                const isInactivo = h.retired || h.blocked;
+                return (
+                  <li
+                    key={h.id}
+                    className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 ${
+                      isInactivo ? "opacity-60 bg-muted/30" : ""
+                    }`}
+                  >
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
+                      {h.number}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold flex items-center gap-2">
+                        {h.name}
+                        {h.retired && (
+                          <span className="text-[10px] bg-destructive/10 text-destructive px-1.5 py-0.5 rounded">
+                            Retirado
+                          </span>
+                        )}
+                        {h.blocked && (
+                          <span className="text-[10px] bg-destructive/10 text-destructive px-1.5 py-0.5 rounded">
+                            Bloqueado
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-display text-lg text-primary">
+                      x{Number(h.multiplier).toFixed(2)}
+                    </span>
+                  </li>
+                );
+              })}
               {horses.length === 0 && (
                 <li className="px-3 py-5 text-center text-sm text-muted-foreground">
                   El administrador aún no ha cargado la tabla de esta carrera.
@@ -187,8 +211,8 @@ function BanqueroPage() {
             </ul>
           </section>
 
-          {race.status === "open" && horses.length > 0 && (
-            <SellForm race={race} horses={horses} players={players} onSaved={refresh} />
+          {race.status === "open" && activeHorses.length > 0 && (
+            <SellForm race={race} horses={activeHorses} players={players} onSaved={refresh} />
           )}
 
           <section className="mt-5 rounded-2xl border bg-card p-4">
@@ -231,15 +255,15 @@ function BanqueroPage() {
                         t.status === "won"
                           ? "text-primary"
                           : t.status === "lost"
-                            ? "text-destructive"
-                            : "text-muted-foreground"
+                          ? "text-destructive"
+                          : "text-muted-foreground"
                       }`}
                     >
                       {t.status === "won"
                         ? `Bs ${bs(Number(t.payout))}`
                         : t.status === "lost"
-                          ? "No pegó"
-                          : "En juego"}
+                        ? "No pegó"
+                        : "En juego"}
                     </span>
                   </li>
                 );
@@ -268,7 +292,7 @@ function SellForm({
   onSaved,
 }: {
   race: Race;
-  horses: Horse[];
+  horses: (Horse & { retired?: boolean; blocked?: boolean })[];
   players: PlayerRow[];
   onSaved: () => void;
 }) {
@@ -291,10 +315,18 @@ function SellForm({
       onSubmit={async (e) => {
         e.preventDefault();
         if (!horse) return;
+
+        // Validación defensiva por si el caballo está retirado o bloqueado
+        if (horse.retired || horse.blocked) {
+          toast.error("No se puede vender tickets para un caballo retirado o bloqueado");
+          return;
+        }
+
         if (sinSaldo) {
           toast.error("Ese jugador no tiene saldo suficiente");
           return;
         }
+
         const { data: auth } = await supabase.auth.getUser();
         const code = newTicketCode();
         setSaving(true);
@@ -380,7 +412,7 @@ function SellForm({
         <p className="text-xs text-muted-foreground">Si pega, paga Bs {bs(paga)}</p>
       </div>
 
-      <Button type="submit" className="w-full" disabled={saving || sinSaldo || monto <= 0}>
+      <Button type="submit" className="w-full" disabled={saving || sinSaldo || monto <= 0 || horses.length === 0}>
         Registrar jugada
       </Button>
     </form>
