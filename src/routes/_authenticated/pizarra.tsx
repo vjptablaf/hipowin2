@@ -66,7 +66,7 @@ function PizarraPage() {
         .eq("race_id", race!.id)
         .order("number");
       if (error) throw error;
-      return data as Horse[];
+      return data as (Horse & { retired?: boolean; blocked?: boolean })[];
     },
   });
 
@@ -92,8 +92,15 @@ function PizarraPage() {
   const saldo = Number(session?.profile?.balance ?? 0);
   const puedeJugar = session?.role === "jugador" && !!session.profile?.banquero_id;
 
-  async function jugar(h: Horse) {
+  async function jugar(h: Horse & { retired?: boolean; blocked?: boolean }) {
     if (!session || !race) return;
+
+    // Validación defensiva estricta por si el caballo está retirado o bloqueado
+    if (h.retired || h.blocked) {
+      toast.error("Este caballo está retirado o bloqueado y no permite jugadas.");
+      return;
+    }
+
     if (monto <= 0) {
       toast.error("Escribe cuánto vas a jugar");
       return;
@@ -124,7 +131,6 @@ function PizarraPage() {
     qc.invalidateQueries({ queryKey: ["session"] });
   }
 
-
   return (
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Pizarra" />
@@ -140,7 +146,6 @@ function PizarraPage() {
           </p>
         </section>
       )}
-
 
       {sinBanquero && (
         <section className="rounded-2xl border border-primary/40 bg-card p-4">
@@ -197,60 +202,69 @@ function PizarraPage() {
             />
           </div>
 
-       <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
-  {horses.map((h) => {
-    const ganador = race.winner_horse_id === h.id;
-    return (
-      <li
-        key={h.id}
-        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3 py-3 ${
-          ganador ? "bg-primary/15" : ""
-        }`}
-      >
-        {/* Izquierda: Número, Nombre y Estado */}
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
-            {h.number}
-          </span>
-          <div className="min-w-0">
-            <p className="truncate font-semibold">
-              {h.name} {ganador && <span className="text-primary">· cruzó la raya</span>}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Paga Bs {bs(monto * Number(h.multiplier))}
-            </p>
-          </div>
-        </div>
+          <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
+            {horses.map((h) => {
+              const ganador = race.winner_horse_id === h.id;
+              const isInactivo = h.retired || h.blocked;
+              return (
+                <li
+                  key={h.id}
+                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3 py-3 ${
+                    ganador ? "bg-primary/15" : ""
+                  } ${isInactivo ? "opacity-60 bg-destructive/5" : ""}`}
+                >
+                  {/* Izquierda: Número, Nombre y Estado */}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
+                      {h.number}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold flex items-center gap-2">
+                        {h.name} {ganador && <span className="text-primary">· cruzó la raya</span>}
+                        {h.retired && (
+                          <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
+                            RETIRADO
+                          </span>
+                        )}
+                        {h.blocked && (
+                          <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
+                            BLOQUEADO
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {!isInactivo
+                          ? `Paga Bs ${bs(monto * Number(h.multiplier))}`
+                          : "No disponible para jugar"}
+                      </p>
+                    </div>
+                  </div>
 
-        {/* Derecha: Tus nuevas columnas, multiplicador y botón Jugar */}
-        <div className="flex items-center gap-4 justify-between sm:justify-end">
-          {/* 
-            👉 Coloca tus nuevas columnas o datos aquí 
-          */}
+                  {/* Derecha: Multiplicador y botón Jugar */}
+                  <div className="flex items-center gap-4 justify-between sm:justify-end">
+                    <span className="font-display text-lg text-primary">
+                      x{Number(h.multiplier).toFixed(2)}
+                    </span>
 
-          <span className="font-display text-lg text-primary">
-            x{Number(h.multiplier).toFixed(2)}
-          </span>
-
-          {puedeJugar && race.status === "open" && (
-            <Button
-              size="sm"
-              disabled={jugando !== null || monto <= 0 || monto > saldo}
-              onClick={() => jugar(h)}
-            >
-              {jugando === h.id ? "…" : "Jugar"}
-            </Button>
-          )}
-        </div>
-      </li>
-    );
-  })}
-  {horses.length === 0 && (
-    <li className="px-3 py-5 text-center text-sm text-muted-foreground">
-      La tabla de esta carrera aún no está cargada.
-    </li>
-  )}
-</ul>
+                    {puedeJugar && race.status === "open" && (
+                      <Button
+                        size="sm"
+                        disabled={jugando !== null || monto <= 0 || monto > saldo || isInactivo}
+                        onClick={() => jugar(h)}
+                      >
+                        {jugando === h.id ? "…" : "Jugar"}
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+            {horses.length === 0 && (
+              <li className="px-3 py-5 text-center text-sm text-muted-foreground">
+                La tabla de esta carrera aún no está cargada.
+              </li>
+            )}
+          </ul>
         </section>
       ) : (
         !sinBanquero && (
@@ -276,15 +290,15 @@ function PizarraPage() {
                   t.status === "won"
                     ? "text-primary"
                     : t.status === "lost"
-                      ? "text-destructive"
-                      : "text-muted-foreground"
+                    ? "text-destructive"
+                    : "text-muted-foreground"
                 }`}
               >
                 {t.status === "won"
                   ? `Bs ${bs(Number(t.payout))}`
                   : t.status === "lost"
-                    ? "No pegó"
-                    : "En juego"}
+                  ? "No pegó"
+                  : "En juego"}
               </span>
             </li>
           ))}
