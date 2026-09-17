@@ -209,23 +209,13 @@ function CarrerasPage() {
 
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
               {horses.map((h) => (
-                <li
+                <HorseRow
                   key={h.id}
-                  className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5"
-                >
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
-                    {h.number}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold">{h.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      Expuesto: Bs {bs(totals.expuesto.find((e) => e.horse.id === h.id)?.pago ?? 0)}
-                    </p>
-                  </div>
-                  <span className="shrink-0 font-display text-lg text-primary">
-                    x{Number(h.multiplier).toFixed(2)}
-                  </span>
-                </li>
+                  horse={h}
+                  expuesto={totals.expuesto.find((e) => e.horse.id === h.id)?.pago ?? 0}
+                  jugadas={tickets.filter((t) => t.horse_id === h.id).length}
+                  onSaved={refresh}
+                />
               ))}
               {horses.length === 0 && (
                 <li className="px-3 py-5 text-center text-sm text-muted-foreground">
@@ -525,5 +515,97 @@ function HorseForm({
         Agregar caballo a la tabla
       </Button>
     </form>
+  );
+}
+
+function HorseRow({
+  horse,
+  expuesto,
+  jugadas,
+  onSaved,
+}: {
+  horse: Horse;
+  expuesto: number;
+  jugadas: number;
+  onSaved: () => void;
+}) {
+  const [edit, setEdit] = useState(false);
+  const [name, setName] = useState(horse.name);
+  const [mult, setMult] = useState(Number(horse.multiplier).toFixed(2));
+  const [saving, setSaving] = useState(false);
+  const editable = jugadas === 0;
+
+  if (edit) {
+    return (
+      <li className="px-3 py-2.5">
+        <form
+          className="grid grid-cols-[minmax(0,1fr)_4.5rem] gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSaving(true);
+            const { error } = await supabase
+              .from("horses")
+              .update({ name, multiplier: Number(mult.replace(",", ".")) })
+              .eq("id", horse.id);
+            setSaving(false);
+            if (error) {
+              toast.error(error.message);
+              return;
+            }
+            toast.success("Caballo actualizado");
+            setEdit(false);
+            onSaved();
+          }}
+        >
+          <Input
+            aria-label={`Nombre de ${horse.name}`}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+          <Input
+            aria-label={`Multiplicador de ${horse.name}`}
+            inputMode="decimal"
+            value={mult}
+            onChange={(e) => setMult(e.target.value)}
+            required
+          />
+          <Button type="submit" disabled={saving} size="sm">
+            Guardar
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setEdit(false)}>
+            Cancelar
+          </Button>
+        </form>
+      </li>
+    );
+  }
+
+  return (
+    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
+        {horse.number}
+      </span>
+      <div className="min-w-0">
+        <p className="truncate font-semibold">{horse.name}</p>
+        <p className="text-xs text-muted-foreground">Expuesto: Bs {bs(expuesto)}</p>
+        {editable ? (
+          <button
+            type="button"
+            className="mt-0.5 text-xs font-semibold text-primary underline"
+            onClick={() => setEdit(true)}
+          >
+            Modificar
+          </button>
+        ) : (
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            Ya tiene jugadas · no se puede modificar
+          </p>
+        )}
+      </div>
+      <span className="shrink-0 font-display text-lg text-primary">
+        x{Number(horse.multiplier).toFixed(2)}
+      </span>
+    </li>
   );
 }
