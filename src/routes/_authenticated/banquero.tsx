@@ -108,7 +108,7 @@ function BanqueroPage() {
   const tickets = ticketsQ.data ?? [];
   const players = playersQ.data ?? [];
 
-  // Filtrar caballos activos (que no estén retirados ni bloqueados) para el formulario de venta
+  // Solo caballos que estén totalmente disponibles (no retirados ni bloqueados)
   const activeHorses = useMemo(() => {
     return horses.filter((h) => !h.retired && !h.blocked);
   }, [horses]);
@@ -176,7 +176,7 @@ function BanqueroPage() {
                   <li
                     key={h.id}
                     className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 ${
-                      isInactivo ? "opacity-60 bg-muted/30" : ""
+                      isInactivo ? "opacity-60 bg-destructive/5" : ""
                     }`}
                   >
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
@@ -186,13 +186,13 @@ function BanqueroPage() {
                       <p className="truncate font-semibold flex items-center gap-2">
                         {h.name}
                         {h.retired && (
-                          <span className="text-[10px] bg-destructive/10 text-destructive px-1.5 py-0.5 rounded">
-                            Retirado
+                          <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
+                            RETIRADO
                           </span>
                         )}
                         {h.blocked && (
-                          <span className="text-[10px] bg-destructive/10 text-destructive px-1.5 py-0.5 rounded">
-                            Bloqueado
+                          <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
+                            BLOQUEADO
                           </span>
                         )}
                       </p>
@@ -211,8 +211,8 @@ function BanqueroPage() {
             </ul>
           </section>
 
-          {race.status === "open" && activeHorses.length > 0 && (
-            <SellForm race={race} horses={activeHorses} players={players} onSaved={refresh} />
+          {race.status === "open" && horses.length > 0 && (
+            <SellForm race={race} horses={horses} players={players} onSaved={refresh} />
           )}
 
           <section className="mt-5 rounded-2xl border bg-card p-4">
@@ -296,18 +296,21 @@ function SellForm({
   players: PlayerRow[];
   onSaved: () => void;
 }) {
+  // Inicializar con el primer caballo disponible que no esté retirado ni bloqueado
+  const firstAvailable = horses.find((h) => !h.retired && !h.blocked);
   const [playerId, setPlayerId] = useState("");
   const [street, setStreet] = useState("");
-  const [horseId, setHorseId] = useState(horses[0]?.id ?? "");
+  const [horseId, setHorseId] = useState(firstAvailable?.id ?? horses[0]?.id ?? "");
   const [amount, setAmount] = useState("100");
   const [saving, setSaving] = useState(false);
 
-  const horse = horses.find((h) => h.id === horseId) ?? horses[0];
+  const horse = horses.find((h) => h.id === horseId) ?? firstAvailable;
   const monto = Number.parseFloat(amount.replace(",", ".")) || 0;
   const paga = monto * Number(horse?.multiplier ?? 0);
   const player = players.find((p) => p.id === playerId) ?? null;
   const saldo = player ? Number(player.balance) : null;
   const sinSaldo = saldo !== null && monto > saldo;
+  const isHorseInvalid = !horse || horse.retired || horse.blocked;
 
   return (
     <form
@@ -316,9 +319,9 @@ function SellForm({
         e.preventDefault();
         if (!horse) return;
 
-        // Validación defensiva por si el caballo está retirado o bloqueado
+        // Doble validación estricta de seguridad
         if (horse.retired || horse.blocked) {
-          toast.error("No se puede vender tickets para un caballo retirado o bloqueado");
+          toast.error("Acción denegada: Este caballo está retirado o bloqueado y no permite ventas.");
           return;
         }
 
@@ -392,12 +395,21 @@ function SellForm({
           onChange={(e) => setHorseId(e.target.value)}
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
         >
-          {horses.map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.number} · {h.name} · x{Number(h.multiplier).toFixed(2)}
-            </option>
-          ))}
+          {horses.map((h) => {
+            const desc = h.retired ? " [RETIRADO]" : h.blocked ? " [BLOQUEADO]" : "";
+            return (
+              <option key={h.id} value={h.id} disabled={h.retired || h.blocked}>
+                {h.number} · {h.name} · x{Number(h.multiplier).toFixed(2)}
+                {desc}
+              </option>
+            );
+          })}
         </select>
+        {isHorseInvalid && (
+          <p className="text-xs font-semibold text-destructive">
+            El caballo seleccionado está retirado o bloqueado. Por favor elija otro.
+          </p>
+        )}
       </div>
 
       <div className="space-y-1.5">
@@ -412,7 +424,11 @@ function SellForm({
         <p className="text-xs text-muted-foreground">Si pega, paga Bs {bs(paga)}</p>
       </div>
 
-      <Button type="submit" className="w-full" disabled={saving || sinSaldo || monto <= 0 || horses.length === 0}>
+      <Button
+        type="submit"
+        className="w-full"
+        disabled={saving || sinSaldo || monto <= 0 || isHorseInvalid || horses.length === 0}
+      >
         Registrar jugada
       </Button>
     </form>
