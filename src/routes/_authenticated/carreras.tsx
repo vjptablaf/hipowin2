@@ -137,8 +137,12 @@ function CarrerasPage() {
         }}
       />
 
+      <div className="mt-5">
+        <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />
+      </div>
+
       {races.length > 0 && (
-        <div className="mt-5 flex gap-2 overflow-x-auto pb-1">
+        <div className="flex gap-2 overflow-x-auto pb-1">
           {races.map((r) => (
             <button
               key={r.id}
