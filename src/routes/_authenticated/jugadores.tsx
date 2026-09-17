@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -86,7 +87,23 @@ function JugadoresPage() {
       </section>
 
       <section className="mt-5 rounded-2xl border bg-card p-4">
-        <h2 className="text-2xl">Vinculados ({players.length})</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-2xl">Vinculados ({players.length})</h2>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2"
+            disabled={playersQ.isFetching}
+            onClick={() => {
+              playersQ.refetch();
+              toast.success("Lista actualizada");
+            }}
+          >
+            <RefreshCw className={`h-4 w-4 ${playersQ.isFetching ? "animate-spin" : ""}`} />
+            {playersQ.isFetching ? "Actualizando..." : "Actualizar"}
+          </Button>
+        </div>
+
         <ul className="mt-3 space-y-3">
           {players.map((p) => (
             <PlayerCard
