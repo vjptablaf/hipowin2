@@ -49,7 +49,8 @@ function PizarraPage() {
     },
   });
 
-  const races = racesQ.data ?? [];
+  const allRaces = racesQ.data ?? [];
+  const races = fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces;
   const race = races.find((r) => r.id === raceId) ?? races[0] ?? null;
 
   const horsesQ = useQuery({
