@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
+import { RaceDateFilter } from "@/components/RaceDateFilter";
 import { RoleGate } from "@/components/RoleGate";
 import { bs, statusLabel, type Horse, type Race, type Ticket } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
@@ -36,6 +37,7 @@ export const Route = createFileRoute("/_authenticated/carreras")({
 function CarrerasPage() {
   const qc = useQueryClient();
   const [raceId, setRaceId] = useState<string | null>(null);
+  const [fecha, setFecha] = useState("");
 
   const racesQ = useQuery({
     queryKey: ["my-races"],
@@ -51,7 +53,8 @@ function CarrerasPage() {
     },
   });
 
-  const races = racesQ.data ?? [];
+  const allRaces = racesQ.data ?? [];
+  const races = fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces;
   const race = races.find((r) => r.id === raceId) ?? races[0] ?? null;
 
   const horsesQ = useQuery({
@@ -134,8 +137,12 @@ function CarrerasPage() {
         }}
       />
 
+      <div className="mt-5">
+        <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />
+      </div>
+
       {races.length > 0 && (
-        <div className="mt-5 flex gap-2 overflow-x-auto pb-1">
+        <div className="flex gap-2 overflow-x-auto pb-1">
           {races.map((r) => (
             <button
               key={r.id}
@@ -163,6 +170,36 @@ function CarrerasPage() {
                 {statusLabel[race.status]}
               </span>
             </div>
+
+            <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+              <p className="text-xs text-muted-foreground">Fecha: {race.race_date}</p>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-destructive"
+                onClick={async () => {
+                  if (
+                    !window.confirm(
+                      `¿Borrar la carrera ${race.track} ${race.race_number}ª? Se borran sus caballos y tickets.`,
+                    )
+                  )
+                    return;
+                  const { error } = await supabase.rpc("admin_delete_race", {
+                    _race_id: race.id,
+                  });
+                  if (error) {
+                    toast.error(error.message);
+                    return;
+                  }
+                  toast.success("Carrera borrada");
+                  setRaceId(null);
+                  refresh();
+                }}
+              >
+                Borrar carrera
+              </Button>
+            </div>
+
 
             <HorseForm
               raceId={race.id}

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
+import { RaceDateFilter } from "@/components/RaceDateFilter";
 import { RoleGate } from "@/components/RoleGate";
 import { useSession } from "@/hooks/useSession";
 import { bs, newTicketCode, statusLabel, type Horse, type Race, type Ticket } from "@/lib/tabla";
@@ -40,6 +41,7 @@ function BanqueroPage() {
   const qc = useQueryClient();
   const { data: session } = useSession();
   const [raceId, setRaceId] = useState<string | null>(null);
+  const [fecha, setFecha] = useState("");
 
   const racesQ = useQuery({
     queryKey: ["races"],
@@ -54,7 +56,8 @@ function BanqueroPage() {
     },
   });
 
-  const races = racesQ.data ?? [];
+  const allRaces = racesQ.data ?? [];
+  const races = fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces;
   const race = races.find((r) => r.id === raceId) ?? races[0] ?? null;
 
   const horsesQ = useQuery({
@@ -128,6 +131,8 @@ function BanqueroPage() {
           </p>
         </section>
       )}
+
+      <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />
 
       {races.length > 0 && (
         <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
