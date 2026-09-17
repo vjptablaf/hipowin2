@@ -54,28 +54,34 @@ export type Database = {
       }
       horses: {
         Row: {
+          blocked: boolean
           created_at: string
           id: string
           multiplier: number
           name: string
           number: number
           race_id: string
+          retired: boolean
         }
         Insert: {
+          blocked?: boolean
           created_at?: string
           id?: string
           multiplier?: number
           name: string
           number: number
           race_id: string
+          retired?: boolean
         }
         Update: {
+          blocked?: boolean
           created_at?: string
           id?: string
           multiplier?: number
           name?: string
           number?: number
           race_id?: string
+          retired?: boolean
         }
         Relationships: [
           {

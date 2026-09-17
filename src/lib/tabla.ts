@@ -17,6 +17,8 @@ export type Horse = {
   number: number;
   name: string;
   multiplier: number;
+  retired: boolean;
+  blocked: boolean;
 };
 
 export type Ticket = {
