@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -92,10 +93,21 @@ function PizarraPage() {
   const saldo = Number(session?.profile?.balance ?? 0);
   const puedeJugar = session?.role === "jugador" && !!session.profile?.banquero_id;
 
+  // Estado global de carga para el botón de actualizar
+  const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching;
+
+  async function handleRefresh() {
+    await Promise.all([
+      racesQ.refetch(),
+      race ? horsesQ.refetch() : Promise.resolve(),
+      ticketsQ.refetch(),
+    ]);
+    toast.success("Pizarra actualizada");
+  }
+
   async function jugar(h: Horse & { retired?: boolean; blocked?: boolean }) {
     if (!session || !race) return;
 
-    // Validación defensiva estricta por si el caballo está retirado o bloqueado
     if (h.retired || h.blocked) {
       toast.error("Este caballo está retirado o bloqueado y no permite jugadas.");
       return;
@@ -134,6 +146,20 @@ function PizarraPage() {
   return (
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Pizarra" />
+
+      {/* Botón flotante/superior para actualizar datos de inmediato */}
+      <div className="mb-4 flex justify-end">
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-2"
+          disabled={isRefreshing}
+          onClick={handleRefresh}
+        >
+          <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Actualizando..." : "Actualizar"}
+        </Button>
+      </div>
 
       {session?.role === "jugador" && !sinBanquero && (
         <section className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border bg-card p-4">
@@ -213,7 +239,6 @@ function PizarraPage() {
                     ganador ? "bg-primary/15" : ""
                   } ${isInactivo ? "opacity-60 bg-destructive/5" : ""}`}
                 >
-                  {/* Izquierda: Número, Nombre y Estado */}
                   <div className="flex items-center gap-3 min-w-0">
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
                       {h.number}
@@ -240,7 +265,6 @@ function PizarraPage() {
                     </div>
                   </div>
 
-                  {/* Derecha: Multiplicador y botón Jugar */}
                   <div className="flex items-center gap-4 justify-between sm:justify-end">
                     <span className="font-display text-lg text-primary">
                       x{Number(h.multiplier).toFixed(2)}
