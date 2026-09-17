@@ -582,30 +582,61 @@ function HorseRow({
   }
 
   return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5">
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
-        {horse.number}
-      </span>
-      <div className="min-w-0">
-        <p className="truncate font-semibold">{horse.name}</p>
-        <p className="text-xs text-muted-foreground">Expuesto: Bs {bs(expuesto)}</p>
-        {editable ? (
-          <button
-            type="button"
-            className="mt-0.5 text-xs font-semibold text-primary underline"
-            onClick={() => setEdit(true)}
-          >
-            Modificar
-          </button>
-        ) : (
-          <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Ya tiene jugadas · no se puede modificar
-          </p>
-        )}
-      </div>
-      <span className="shrink-0 font-display text-lg text-primary">
-        x{Number(horse.multiplier).toFixed(2)}
-      </span>
-    </li>
+    <li className="flex flex-col gap-3 rounded-xl border bg-card px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+  {/* Izquierda: Número, Nombre y Expuesto */}
+  <div className="flex items-center gap-3 min-w-0">
+    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
+      {horse.number}
+    </span>
+    <div className="min-w-0">
+      <p className="truncate font-semibold">{horse.name}</p>
+      <p className="text-xs text-muted-foreground">Expuesto: Bs {bs(expuesto)}</p>
+      {editable ? (
+        <button
+          type="button"
+          className="mt-0.5 text-xs font-semibold text-primary underline"
+          onClick={() => setEdit(true)}
+        >
+          Modificar
+        </button>
+      ) : (
+        <p className="mt-0.5 text-[11px] text-muted-foreground">
+          Ya tiene jugadas · no se puede modificar
+        </p>
+      )}
+    </div>
+  </div>
+
+  {/* Derecha: Multiplicador y Botones de Retirar / Bloquear */}
+  <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+    <span className="font-display text-lg text-primary">
+      x{Number(horse.multiplier).toFixed(2)}
+    </span>
+
+    <div className="flex items-center gap-2">
+      {/* Botón Retirar */}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          /* Lógica para retirar el caballo */
+        }}
+      >
+        Retirar
+      </Button>
+
+      {/* Botón Bloquear */}
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => {
+          /* Lógica para bloquear el caballo */
+        }}
+      >
+        Bloquear
+      </Button>
+    </div>
+  </div>
+</li>
   );
 }
