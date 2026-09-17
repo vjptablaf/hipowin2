@@ -528,7 +528,7 @@ function HorseRow({
   jugadas,
   onSaved,
 }: {
-  horse: Horse;
+  horse: Horse & { retired?: boolean; blocked?: boolean };
   expuesto: number;
   jugadas: number;
   onSaved: () => void;
@@ -539,18 +539,27 @@ function HorseRow({
   const [saving, setSaving] = useState(false);
   const editable = jugadas === 0;
 
-  // Lógica para retirar el caballo y devolver saldos
+  // Lógica para retirar el caballo (actualiza la columna 'retired' o llama al RPC de reembolso)
   async function handleRetirar() {
     if (!window.confirm(`¿Seguro que deseas retirar al ejemplar ${horse.number} · ${horse.name}? Se anularán sus jugadas y se reembolsará el dinero a los jugadores.`)) {
       return;
     }
 
     try {
-      const { error } = await supabase.rpc("retirar_caballo_y_abonar", {
+      // 1. Llamada a la función RPC si maneja el reembolso de saldo
+      const { error: rpcError } = await supabase.rpc("retirar_caballo_y_abonar", {
         p_horse_id: horse.id,
       });
 
-      if (error) throw error;
+      if (rpcError) throw rpcError;
+
+      // 2. Marcar explícitamente como retirado en la tabla horses
+      const { error: updateError } = await supabase
+        .from("horses")
+        .update({ retired: true })
+        .eq("id", horse.id);
+
+      if (updateError) throw updateError;
 
       toast.success("Caballo retirado y saldos reembolsados correctamente.");
       onSaved();
@@ -559,18 +568,18 @@ function HorseRow({
     }
   }
 
-  // Lógica para bloquear el caballo (cambiando activo_ok a 0 o manejando estatus)
+  // Lógica para bloquear/desbloquear usando la columna 'blocked'
   async function handleBloquear() {
     try {
-      const nuevoEstado = horse.activo_ok === 0 ? 1 : 0;
+      const nuevoBloqueo = !horse.blocked;
       const { error } = await supabase
         .from("horses")
-        .update({ activo_ok: nuevoEstado })
+        .update({ blocked: nuevoBloqueo })
         .eq("id", horse.id);
 
       if (error) throw error;
 
-      toast.success(nuevoEstado === 0 ? "Caballo bloqueado" : "Caballo desbloqueado");
+      toast.success(nuevoBloqueo ? "Caballo bloqueado" : "Caballo desbloqueado");
       onSaved();
     } catch (err: any) {
       toast.error("Error al cambiar estado del caballo: " + err.message);
@@ -624,7 +633,7 @@ function HorseRow({
   }
 
   return (
-    <li className={`flex flex-col gap-3 rounded-xl border bg-card px-3 py-3 sm:flex-row sm:items-center sm:justify-between ${horse.activo_ok === 0 ? "opacity-60" : ""}`}>
+    <li className={`flex flex-col gap-3 rounded-xl border bg-card px-3 py-3 sm:flex-row sm:items-center sm:justify-between ${horse.retired || horse.blocked ? "opacity-60" : ""}`}>
       {/* Izquierda: Número, Nombre y Expuesto */}
       <div className="flex items-center gap-3 min-w-0">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
@@ -633,10 +642,11 @@ function HorseRow({
         <div className="min-w-0">
           <p className="truncate font-semibold flex items-center gap-2">
             {horse.name}
-            {horse.activo_ok === 0 && <span className="text-[10px] bg-destructive/10 text-destructive px-1.5 py-0.5 rounded">Bloqueado / Retirado</span>}
+            {horse.retired && <span className="text-[10px] bg-destructive/10 text-destructive px-1.5 py-0.5 rounded">Retirado</span>}
+            {horse.blocked && <span className="text-[10px] bg-destructive/10 text-destructive px-1.5 py-0.5 rounded">Bloqueado</span>}
           </p>
           <p className="text-xs text-muted-foreground">Expuesto: Bs {bs(expuesto)}</p>
-          {editable ? (
+          {editable && !horse.retired ? (
             <button
               type="button"
               className="mt-0.5 text-xs font-semibold text-primary underline"
@@ -646,35 +656,35 @@ function HorseRow({
             </button>
           ) : (
             <p className="mt-0.5 text-[11px] text-muted-foreground">
-              Ya tiene jugadas · no se puede modificar
+              {horse.retired ? "Ejemplar retirado" : "Ya tiene jugadas · no se puede modificar"}
             </p>
           )}
         </div>
       </div>
 
-      {/* Derecha: Multiplicador y Botones de Retirar / Bloquear */}
+      {/* Derecha: Multiplicador y Botones */}
       <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
         <span className="font-display text-lg text-primary">
           x{Number(horse.multiplier).toFixed(2)}
         </span>
 
         <div className="flex items-center gap-2">
-          {/* Botón Retirar */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRetirar}
-          >
-            Retirar
-          </Button>
+          {!horse.retired && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRetirar}
+            >
+              Retirar
+            </Button>
+          )}
 
-          {/* Botón Bloquear */}
           <Button
             variant="secondary"
             size="sm"
             onClick={handleBloquear}
           >
-            {horse.activo_ok === 0 ? "Desbloquear" : "Bloquear"}
+            {horse.blocked ? "Desbloquear" : "Bloquear"}
           </Button>
         </div>
       </div>
