@@ -121,12 +121,21 @@ function CarrerasPage() {
   const totals = useMemo(() => {
     const recaudado = tickets.reduce((s, t) => s + Number(t.amount), 0);
     const pagado = tickets.reduce((s, t) => s + Number(t.payout), 0);
+    const valorTicketBase = race?.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1;
+
     const expuesto = horses.map((h) => ({
       horse: h,
       pago: tickets
         .filter((t) => t.horse_id === h.id && t.status !== "cancelled")
-        .reduce((s, t) => s + Number(t.amount) * Number(t.multiplier), 0),
+        .reduce((s, t) => {
+          const cantidadTablas = Math.round(Number(t.amount) / valorTicketBase);
+          const payoutTicket = cantidadTablas > 0
+            ? cantidadTablas * valorTicketBase * Number(t.multiplier)
+            : Number(t.amount) * Number(t.multiplier);
+          return s + payoutTicket;
+        }, 0),
     }));
+
     const porBanquero = banqueros.map((b) => {
       const suyos = tickets.filter((t) => t.banquero_id === b.id && t.status !== "cancelled");
       const vendido = suyos.reduce((s, t) => s + Number(t.amount), 0);
@@ -134,7 +143,7 @@ function CarrerasPage() {
       return { ...b, tickets: suyos.length, vendido, premios, neto: vendido - premios };
     });
     return { recaudado, pagado, neto: recaudado - pagado, expuesto, porBanquero };
-  }, [tickets, horses, banqueros]);
+  }, [tickets, horses, banqueros, race]);
 
   function refresh() {
     qc.invalidateQueries({ queryKey: ["my-races"] });
@@ -283,14 +292,21 @@ function CarrerasPage() {
                     key={h.id}
                     variant="outline"
                     onClick={async () => {
+                      const valorTicketBase = race.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1;
                       const winnerTickets = tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled");
                       const loserTickets = tickets.filter((t) => t.horse_id !== h.id && t.status !== "cancelled");
+
                       for (const t of winnerTickets) {
+                        const cantidadTablas = Math.round(Number(t.amount) / valorTicketBase);
+                        const payoutCalculado = cantidadTablas > 0
+                          ? cantidadTablas * valorTicketBase * Number(t.multiplier)
+                          : Number(t.amount) * Number(t.multiplier);
+
                         await supabase
                           .from("tickets")
                           .update({
                             status: "won",
-                            payout: Number(t.amount) * Number(t.multiplier),
+                            payout: payoutCalculado,
                           })
                           .eq("id", t.id);
                       }
@@ -306,7 +322,7 @@ function CarrerasPage() {
                         .eq("id", race.id);
                       if (error) toast.error(error.message);
                       else {
-                        toast.success(`${h.name} cruzó la raya`);
+                        toast.success(`${h.number} · ${h.name} cruzó la raya`);
                         refresh();
                       }
                     }}
