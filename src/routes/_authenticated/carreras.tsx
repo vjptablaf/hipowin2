@@ -154,7 +154,7 @@ function CarrerasPage() {
                   : "border-border bg-card text-muted-foreground"
               }`}
             >
-              {r.track} · {r.race_number}ª
+              {r.track} · {r.race_number}ª {r.valor_ticket ? `(Val: ${bs(r.valor_ticket)})` : ""}
             </button>
           ))}
         </div>
@@ -172,8 +172,10 @@ function CarrerasPage() {
               </span>
             </div>
 
-            <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-              <p className="text-xs text-muted-foreground">Fecha: {race.race_date}</p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground">
+                Fecha: {race.race_date} {race.valor_ticket ? `· Valor del ticket: Bs ${bs(race.valor_ticket)}` : ""}
+              </p>
               <Button
                 variant="ghost"
                 size="sm"
@@ -389,6 +391,7 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
   const [track, setTrack] = useState("La Rinconada");
   const [number, setNumber] = useState("1");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [valorTicket, setValorTicket] = useState("10.00");
   const [saving, setSaving] = useState(false);
 
   if (!open) {
@@ -413,6 +416,7 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
             track,
             race_number: Number(number),
             race_date: date,
+            valor_ticket: Number(valorTicket.replace(",", ".")),
           })
           .select()
           .single();
@@ -431,7 +435,7 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
         <Label htmlFor="track">Hipódromo</Label>
         <Input id="track" value={track} onChange={(e) => setTrack(e.target.value)} required />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="num">Nº carrera</Label>
           <Input
@@ -443,10 +447,20 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
             required
           />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="date">Fecha</Label>
-          <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <div className="space-y-1.5 col-span-2">
+          <Label htmlFor="valor">Valor del Ticket (Bs)</Label>
+          <Input
+            id="valor"
+            inputMode="decimal"
+            value={valorTicket}
+            onChange={(e) => setValorTicket(e.target.value)}
+            required
+          />
         </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="date">Fecha</Label>
+        <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </div>
       <div className="flex gap-2">
         <Button type="submit" disabled={saving} className="flex-1">
