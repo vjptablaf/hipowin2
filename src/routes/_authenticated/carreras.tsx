@@ -539,21 +539,18 @@ function HorseRow({
   const [saving, setSaving] = useState(false);
   const editable = jugadas === 0;
 
-  // Lógica para retirar el caballo (actualiza la columna 'retired' o llama al RPC de reembolso)
   async function handleRetirar() {
     if (!window.confirm(`¿Seguro que deseas retirar al ejemplar ${horse.number} · ${horse.name}? Se anularán sus jugadas y se reembolsará el dinero a los jugadores.`)) {
       return;
     }
 
     try {
-      // 1. Llamada a la función RPC si maneja el reembolso de saldo
       const { error: rpcError } = await supabase.rpc("retirar_caballo_y_abonar", {
         p_horse_id: horse.id,
       });
 
       if (rpcError) throw rpcError;
 
-      // 2. Marcar explícitamente como retirado en la tabla horses
       const { error: updateError } = await supabase
         .from("horses")
         .update({ retired: true })
@@ -568,7 +565,6 @@ function HorseRow({
     }
   }
 
-  // Lógica para bloquear/desbloquear usando la columna 'blocked'
   async function handleBloquear() {
     try {
       const nuevoBloqueo = !horse.blocked;
@@ -590,7 +586,7 @@ function HorseRow({
     return (
       <li className="px-3 py-2.5">
         <form
-          className="grid grid-cols-[minmax(0,1fr)_4.5rem] gap-2"
+          className="flex flex-col gap-2 sm:flex-row sm:items-center"
           onSubmit={async (e) => {
             e.preventDefault();
             setSaving(true);
@@ -612,6 +608,7 @@ function HorseRow({
             aria-label={`Nombre de ${horse.name}`}
             value={name}
             onChange={(e) => setName(e.target.value)}
+            className="flex-1"
             required
           />
           <Input
@@ -619,14 +616,17 @@ function HorseRow({
             inputMode="decimal"
             value={mult}
             onChange={(e) => setMult(e.target.value)}
+            className="w-full sm:w-24"
             required
           />
-          <Button type="submit" disabled={saving} size="sm">
-            Guardar
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setEdit(false)}>
-            Cancelar
-          </Button>
+          <div className="flex gap-2 justify-end">
+            <Button type="submit" disabled={saving} size="sm">
+              Guardar
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setEdit(false)}>
+              Cancelar
+            </Button>
+          </div>
         </form>
       </li>
     );
@@ -634,7 +634,6 @@ function HorseRow({
 
   return (
     <li className={`flex flex-col gap-3 rounded-xl border bg-card px-3 py-3 sm:flex-row sm:items-center sm:justify-between ${horse.retired || horse.blocked ? "opacity-60" : ""}`}>
-      {/* Izquierda: Número, Nombre y Expuesto */}
       <div className="flex items-center gap-3 min-w-0">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
           {horse.number}
@@ -662,7 +661,6 @@ function HorseRow({
         </div>
       </div>
 
-      {/* Derecha: Multiplicador y Botones */}
       <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
         <span className="font-display text-lg text-primary">
           x{Number(horse.multiplier).toFixed(2)}
