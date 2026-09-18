@@ -340,11 +340,9 @@ function SellForm({
   const montoTotal = Number.parseFloat(amount.replace(",", ".")) || 0;
   const valorTicketBase = Number(race.valor_ticket) || 100;
   
-  // Cálculo de cuántos tickets equivalen según el valor configurado
   const cantidadTickets = Math.floor(montoTotal / valorTicketBase);
   const restoMonto = montoTotal % valorTicketBase;
 
-  // Pago potencial total basado en todos los tickets que se van a generar
   const pagaTotal = montoTotal * Number(horse?.multiplier ?? 0);
 
   const player = players.find((p) => p.id === playerId) ?? null;
@@ -382,7 +380,6 @@ function SellForm({
         const { data: auth } = await supabase.auth.getUser();
         setSaving(true);
 
-        // Generar múltiples tickets según la cantidad calculada
         const ticketsAInsertar = [];
         for (let i = 0; i < cantidadTickets; i++) {
           ticketsAInsertar.push({
