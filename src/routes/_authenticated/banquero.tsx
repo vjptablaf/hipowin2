@@ -325,10 +325,12 @@ function SellForm({
   const [playerId, setPlayerId] = useState("");
   const [street, setStreet] = useState("");
   const [horseId, setHorseId] = useState(firstAvailable?.id ?? horses[0]?.id ?? "");
+  
+  // Se inicializa utilizando race.valor_ticket, asegurando que si no existe use un respaldo numérico válido.
   const [amount, setAmount] = useState(() => String(race.valor_ticket ?? "100"));
   const [saving, setSaving] = useState(false);
 
-  // Actualizar el monto predeterminado si cambia la carrera
+  // Sincroniza automáticamente si el administrador actualiza el valor o cambia de carrera
   useEffect(() => {
     if (race.valor_ticket) {
       setAmount(String(race.valor_ticket));
