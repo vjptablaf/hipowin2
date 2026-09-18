@@ -83,7 +83,7 @@ function BanqueroPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tickets")
-        .select("id, amount, race_id")
+        .select("id, multiplier, race_id")
         .eq("banquero_id", session!.userId);
       if (error) throw error;
       return data;
@@ -125,8 +125,9 @@ function BanqueroPage() {
   const players = playersQ.data ?? [];
   const allMySales = allMySalesQ.data ?? [];
 
-  const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 10);
-  const totalTablasVendidas = allMySales.length;
+  const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
+  // Sumamos la cantidad de tablas reales de cada ticket (usando multiplier o la columna de cantidad)
+  const totalTablasVendidas = allMySales.reduce((acc, t) => acc + Number(t.multiplier || 1), 0);
   const hasExceededLimit = totalTablasVendidas >= maxTablasPermitidas;
 
   const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching || playersQ.isFetching;
@@ -189,7 +190,7 @@ function BanqueroPage() {
         <section className="mb-4 flex items-center gap-2 rounded-2xl border border-destructive/50 bg-destructive/10 p-4 text-destructive">
           <AlertCircle className="h-5 w-5 shrink-0" />
           <p className="text-xs font-semibold">
-            Has alcanzado o superado el límite máximo de {maxTablasPermitidas} tablas permitidas por tu administrador. No puedes realizar más ventas.
+            Has alcanzado o superado el límite máximo de {maxTablasPermitidas} tablas permitidas. No puedes realizar más ventas.
           </p>
         </section>
       )}
@@ -313,7 +314,8 @@ function BanqueroPage() {
               horses={horses}
               players={players}
               onSaved={refresh}
-              hasExceededLimit={hasExceededLimit}
+              totalTablasVendidas={totalTablasVendidas}
+              maxTablasPermitidas={maxTablasPermitidas}
             />
           )}
 
@@ -392,21 +394,23 @@ function SellForm({
   horses,
   players,
   onSaved,
-  hasExceededLimit,
+  totalTablasVendidas,
+  maxTablasPermitidas,
 }: {
   race: Race;
   horses: (Horse & { retired?: boolean; blocked?: boolean })[];
   players: PlayerRow[];
   onSaved: () => void;
-  hasExceededLimit: boolean;
+  totalTablasVendidas: number;
+  maxTablasPermitidas: number;
 }) {
   const firstAvailable = horses.find((h) => !h.retired && !h.blocked);
   const [playerId, setPlayerId] = useState("");
   const [street, setStreet] = useState("");
   const [horseId, setHorseId] = useState(firstAvailable?.id ?? horses[0]?.id ?? "");
   
-  const [quantity, setQuantity] = useState("1"); // Cantidad de tablas (ej. 10)
-  const [unitAmount, setUnitAmount] = useState(() => String(race.valor_ticket ?? "300")); // Valor de cada tabla (ej. 300)
+  const [quantity, setQuantity] = useState("1");
+  const [unitAmount, setUnitAmount] = useState(() => String(race.valor_ticket ?? "300"));
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -430,6 +434,9 @@ function SellForm({
   const sinSaldo = saldo !== null && montoTotal > saldo;
   const isHorseInvalid = !horse || horse.retired || horse.blocked;
 
+  // Validación en tiempo real para el formulario de venta
+  const excederiaLimite = (totalTablasVendidas + numTablas) > maxTablasPermitidas;
+
   return (
     <form
       className="mt-5 space-y-3 rounded-2xl border bg-card p-4"
@@ -437,8 +444,8 @@ function SellForm({
         e.preventDefault();
         if (!horse) return;
 
-        if (hasExceededLimit) {
-          toast.error("Límite excedido: Has alcanzado el número máximo de tablas permitidas.");
+        if (excederiaLimite) {
+          toast.error(`Límite excedido: Intentas vender ${numTablas} tablas, pero solo te quedan ${maxTablasPermitidas - totalTablasVendidas} disponibles.`);
           return;
         }
 
@@ -469,7 +476,7 @@ function SellForm({
           player_id: playerId || null,
           banquero_id: auth.user!.id,
           amount: montoTotal,
-          multiplier: rawMultiplier,
+          multiplier: numTablas, // Guardamos la cantidad de tablas en el multiplicador o la columna correspondiente
         });
 
         setSaving(false);
@@ -574,14 +581,19 @@ function SellForm({
           Resumen: <strong className="text-foreground">{numTablas} tablas</strong> x <strong className="text-foreground">Bs {bs(valorUnitario)}</strong> = <strong className="text-primary font-bold">Bs {bs(montoTotal)}</strong>
         </p>
         <p>Si pega, premio total: Bs {bs(pagaTotal)}</p>
+        {excederiaLimite && (
+          <p className="text-destructive font-bold pt-1">
+            ⚠️ Supera el límite permitido ({totalTablasVendidas + numTablas}/{maxTablasPermitidas} tablas)
+          </p>
+        )}
       </div>
 
       <Button
         type="submit"
         className="w-full"
-        disabled={saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || hasExceededLimit}
+        disabled={saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite}
       >
-        {hasExceededLimit ? "Límite de tablas alcanzado" : "Registrar jugada"}
+        {excederiaLimite ? "Supera el límite de tablas" : "Registrar jugada"}
       </Button>
     </form>
   );
