@@ -343,7 +343,10 @@ function SellForm({
   const cantidadTickets = Math.floor(montoTotal / valorTicketBase);
   const restoMonto = montoTotal % valorTicketBase;
 
-  const pagaTotal = montoTotal * Number(horse?.multiplier ?? 0);
+  // Corrección del cálculo: El pago total es la cantidad de tickets multiplicada por el valor base y el multiplicador
+  const multiplierNum = Number(horse?.multiplier ?? 0);
+  const payoutPorTicket = valorTicketBase * multiplierNum;
+  const pagaTotal = cantidadTickets * payoutPorTicket;
 
   const player = players.find((p) => p.id === playerId) ?? null;
   const saldo = player ? Number(player.balance) : null;
@@ -391,7 +394,7 @@ function SellForm({
             player_id: playerId || null,
             banquero_id: auth.user!.id,
             amount: valorTicketBase,
-            multiplier: Number(horse.multiplier),
+            multiplier: multiplierNum,
           });
         }
 
