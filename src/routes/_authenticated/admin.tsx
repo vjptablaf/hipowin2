@@ -76,6 +76,7 @@ function AdminPage() {
   }
 
   async function actualizarLimite(userId: string, currentMax: number | null) {
+    // Tomamos el valor directamente del estado local o del valor actual que trae la BD
     const valStr = limites[userId] !== undefined ? limites[userId] : String(currentMax ?? 10);
     const parsed = Number.parseInt(valStr, 10);
 
@@ -110,6 +111,8 @@ function AdminPage() {
           {users.map((u) => {
             const isBanquero = u.roles.includes("banquero");
             const isAdmin = u.roles.includes("admin");
+            
+            // Si el usuario ya modificó el input, usamos ese valor; de lo contrario, el de la base de datos o por defecto 10
             const currentVal = limites[u.id] !== undefined ? limites[u.id] : String(u.max_tablas ?? 10);
 
             return (
@@ -150,7 +153,7 @@ function AdminPage() {
                         className="h-8 text-sm"
                         value={currentVal}
                         onChange={(e) =>
-                          setLimites({ ...limites, [u.id]: e.target.value })
+                          setLimites((prev) => ({ ...prev, [u.id]: e.target.value }))
                         }
                       />
                     </div>
