@@ -340,11 +340,8 @@ function SellForm({
   const montoTotal = Number.parseFloat(amount.replace(",", ".")) || 0;
   const valorTicketBase = Number(race.valor_ticket) || 100;
 
-  // Corrección: Si el multiplicador en BD viene como 300 en lugar de 3, lo normalizamos dividiendo entre 100
   const rawMultiplier = Number(horse?.multiplier ?? 0);
   const multiplierNum = rawMultiplier > 10 ? rawMultiplier / 100 : rawMultiplier;
-
-  // Cálculo del pago total sobre el monto total ingresado
   const pagaTotal = montoTotal * multiplierNum;
 
   const player = players.find((p) => p.id === playerId) ?? null;
@@ -377,7 +374,6 @@ function SellForm({
         const { data: auth } = await supabase.auth.getUser();
         setSaving(true);
 
-        // Se inserta UN SOLO registro (ticket) con el monto total de la jugada
         const { error } = await supabase.from("tickets").insert({
           race_id: race.id,
           horse_id: horse.id,
