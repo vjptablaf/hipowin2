@@ -76,7 +76,6 @@ function BanqueroPage() {
     },
   });
 
-  // Consulta global de todas las ventas del banquero para validar el límite total de tablas permitidas
   const allMySalesQ = useQuery({
     queryKey: ["all-my-sales", session?.userId],
     enabled: !!session,
@@ -126,7 +125,6 @@ function BanqueroPage() {
   const players = playersQ.data ?? [];
   const allMySales = allMySalesQ.data ?? [];
 
-  // Límite de tablas asignado al banquero en su perfil
   const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 10);
   const totalTablasVendidas = allMySales.length;
   const hasExceededLimit = totalTablasVendidas >= maxTablasPermitidas;
@@ -407,17 +405,20 @@ function SellForm({
   const [street, setStreet] = useState("");
   const [horseId, setHorseId] = useState(firstAvailable?.id ?? horses[0]?.id ?? "");
   
-  const [amount, setAmount] = useState(() => String(race.valor_ticket ?? "100"));
+  const [quantity, setQuantity] = useState("1"); // Cantidad de tablas (ej. 10)
+  const [unitAmount, setUnitAmount] = useState(() => String(race.valor_ticket ?? "300")); // Valor de cada tabla (ej. 300)
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (race.valor_ticket) {
-      setAmount(String(race.valor_ticket));
+      setUnitAmount(String(race.valor_ticket));
     }
   }, [race.id, race.valor_ticket]);
 
   const horse = horses.find((h) => h.id === horseId) ?? firstAvailable;
-  const montoTotal = Number.parseFloat(amount.replace(",", ".")) || 0;
+  const numTablas = Number.parseInt(quantity, 10) || 1;
+  const valorUnitario = Number.parseFloat(unitAmount.replace(",", ".")) || 0;
+  const montoTotal = numTablas * valorUnitario;
   const valorTicketBase = Number(race.valor_ticket) || 100;
 
   const rawMultiplier = Number(horse?.multiplier ?? 0);
@@ -451,8 +452,8 @@ function SellForm({
           return;
         }
 
-        if (montoTotal < valorTicketBase) {
-          toast.error(`El monto mínimo de venta debe ser de al menos Bs ${bs(valorTicketBase)}`);
+        if (valorUnitario < valorTicketBase) {
+          toast.error(`El valor unitario mínimo debe ser de al menos Bs ${bs(valorTicketBase)}`);
           return;
         }
 
@@ -478,10 +479,11 @@ function SellForm({
           return;
         }
 
-        toast.success(`Se registró el ticket exitosamente por Bs ${bs(montoTotal)}`);
+        toast.success(`Se registró el ticket exitosamente (${numTablas} tablas por Bs ${bs(montoTotal)})`);
         setStreet("");
         setPlayerId("");
-        setAmount(String(race.valor_ticket ?? "100"));
+        setQuantity("1");
+        setUnitAmount(String(race.valor_ticket ?? "300"));
         onSaved();
       }}
     >
@@ -542,18 +544,36 @@ function SellForm({
         )}
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="monto">Monto total (Bs)</Label>
-        <Input
-          id="monto"
-          inputMode="decimal"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          required
-        />
-        <p className="text-xs text-muted-foreground">
-          Jugada única de Bs {bs(montoTotal)}. Si pega, paga total Bs {bs(pagaTotal)}
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="qty">Cantidad de tablas</Label>
+          <Input
+            id="qty"
+            type="number"
+            min="1"
+            inputMode="numeric"
+            value={quantity}
+            onChange={(e) => setQuantity(e.target.value)}
+            required
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="monto">Valor por tabla (Bs)</Label>
+          <Input
+            id="monto"
+            inputMode="decimal"
+            value={unitAmount}
+            onChange={(e) => setUnitAmount(e.target.value)}
+            required
+          />
+        </div>
+      </div>
+
+      <div className="rounded-md bg-muted/50 p-2.5 text-xs text-muted-foreground space-y-1">
+        <p>
+          Resumen: <strong className="text-foreground">{numTablas} tablas</strong> x <strong className="text-foreground">Bs {bs(valorUnitario)}</strong> = <strong className="text-primary font-bold">Bs {bs(montoTotal)}</strong>
         </p>
+        <p>Si pega, premio total: Bs {bs(pagaTotal)}</p>
       </div>
 
       <Button
