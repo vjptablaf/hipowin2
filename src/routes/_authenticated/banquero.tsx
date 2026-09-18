@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -43,6 +43,7 @@ function BanqueroPage() {
   const { data: session } = useSession();
   const [raceId, setRaceId] = useState<string | null>(null);
   const [fecha, setFecha] = useState("");
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const racesQ = useQuery({
     queryKey: ["races"],
@@ -133,6 +134,12 @@ function BanqueroPage() {
     qc.invalidateQueries({ queryKey: ["session"] });
   }
 
+  const scrollBy = (offset: number) => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollBy({ left: offset, behavior: "smooth" });
+    }
+  };
+
   return (
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Vender" />
@@ -161,20 +168,46 @@ function BanqueroPage() {
       <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />
 
       {races.length > 0 && (
-        <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-          {races.map((r) => (
-            <button
-              key={r.id}
-              onClick={() => setRaceId(r.id)}
-              className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold ${
-                r.id === race?.id
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground"
-              }`}
-            >
-              {r.track} · {r.race_number}ª {r.valor_ticket ? `(Val: ${bs(r.valor_ticket)})` : ""}
-            </button>
-          ))}
+        <div className="mb-4 flex items-center gap-1 rounded-md border bg-card p-1.5 shadow-sm">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 shrink-0 rounded bg-muted/50 hover:bg-muted"
+            onClick={() => scrollBy(-200)}
+            title="Desplazar a la izquierda"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+
+          <div
+            ref={scrollContainerRef}
+            className="flex flex-1 gap-2 overflow-x-auto scroll-smooth px-1 py-1 [scrollbar-width:thin]"
+            style={{ scrollbarColor: "hsl(var(--muted-foreground) / 0.5) transparent" }}
+          >
+            {races.map((r) => (
+              <button
+                key={r.id}
+                onClick={() => setRaceId(r.id)}
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  r.id === race?.id
+                    ? "border-primary bg-primary text-primary-foreground shadow"
+                    : "border-border bg-background text-muted-foreground hover:bg-muted/50"
+                }`}
+              >
+                {r.track} · {r.race_number}ª {r.valor_ticket ? `(Val: ${bs(r.valor_ticket)})` : ""}
+              </button>
+            ))}
+          </div>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 shrink-0 rounded bg-muted/50 hover:bg-muted"
+            onClick={() => scrollBy(200)}
+            title="Desplazar a la derecha"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
         </div>
       )}
 
