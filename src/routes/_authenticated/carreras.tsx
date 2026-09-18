@@ -128,18 +128,15 @@ function CarrerasPage() {
   const totals = useMemo(() => {
     const recaudado = tickets.reduce((s, t) => s + Number(t.amount), 0);
     const pagado = tickets.reduce((s, t) => s + Number(t.payout), 0);
-    const valorTicketBase = race?.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1;
+    const valorTicketBase = race?.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 10;
 
     const expuesto = horses.map((h) => {
       const horseMultiplier = Number(h.multiplier) || 0;
       const pago = tickets
         .filter((t) => t.horse_id === h.id && t.status !== "cancelled")
         .reduce((s, t) => {
-          const cantidadTablas = Math.round(Number(t.amount) / valorTicketBase);
-          // Corrección: El pago por tabla es cantidad de tablas * valor base del ticket * multiplicador del caballo
-          const payoutTicket = cantidadTablas > 0
-            ? cantidadTablas * valorTicketBase * horseMultiplier
-            : Number(t.amount) * horseMultiplier;
+          const cantidadTablas = Number(t.amount) / valorTicketBase;
+          const payoutTicket = cantidadTablas * horseMultiplier;
           return s + payoutTicket;
         }, 0);
       return { horse: h, pago };
@@ -294,16 +291,14 @@ function CarrerasPage() {
                     key={h.id}
                     variant="outline"
                     onClick={async () => {
-                      const valorTicketBase = race.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1;
+                      const valorTicketBase = race.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 10;
                       const winnerTickets = tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled");
                       const loserTickets = tickets.filter((t) => t.horse_id !== h.id && t.status !== "cancelled");
                       const horseMultiplier = Number(h.multiplier) || 0;
 
                       for (const t of winnerTickets) {
-                        const cantidadTablas = Math.round(Number(t.amount) / valorTicketBase);
-                        const payoutCalculado = cantidadTablas > 0
-                          ? cantidadTablas * valorTicketBase * horseMultiplier
-                          : Number(t.amount) * horseMultiplier;
+                        const cantidadTablas = Number(t.amount) / valorTicketBase;
+                        const payoutCalculado = cantidadTablas * horseMultiplier;
 
                         await supabase
                           .from("tickets")
@@ -388,8 +383,8 @@ function CarrerasPage() {
             <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border">
               {tickets.map((t) => {
                 const h = horses.find((x) => x.id === t.horse_id);
-                const valorTicketBase = race.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1;
-                const cantidadTablas = Math.round(Number(t.amount) / valorTicketBase);
+                const valorTicketBase = race.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 10;
+                const cantidadTablas = Number(t.amount) / valorTicketBase;
 
                 return (
                   <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2.5">
