@@ -197,6 +197,9 @@ function BanqueroPage() {
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
               {horses.map((h) => {
                 const isInactivo = h.retired || h.blocked;
+                // Mostrar el multiplicador ajustado visualmente dividiendo entre 100 si viene en formato entero grande
+                const rawM = Number(h.multiplier) || 0;
+                const displayM = rawM > 10 ? rawM / 100 : rawM;
                 return (
                   <li
                     key={h.id}
@@ -224,7 +227,7 @@ function BanqueroPage() {
                       </p>
                     </div>
                     <span className="shrink-0 font-display text-lg text-primary">
-                      x{Number(h.multiplier).toFixed(2)}
+                      x{displayM.toFixed(2)}
                     </span>
                   </li>
                 );
@@ -265,6 +268,8 @@ function BanqueroPage() {
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
               {tickets.map((t) => {
                 const h = horses.find((x) => x.id === t.horse_id);
+                const rawM = Number(t.multiplier) || 0;
+                const displayM = rawM > 10 ? rawM / 100 : rawM;
                 return (
                   <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2.5">
                     <div className="min-w-0">
@@ -273,7 +278,7 @@ function BanqueroPage() {
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
                         {h ? `${h.number} ${h.name}` : "—"} · Bs {bs(Number(t.amount))} x
-                        {Number(t.multiplier).toFixed(2)}
+                        {displayM.toFixed(2)}
                       </p>
                     </div>
                     <span
@@ -343,7 +348,7 @@ function SellForm({
   const cantidadTickets = Math.floor(montoTotal / valorTicketBase);
   const restoMonto = montoTotal % valorTicketBase;
 
-  // Corrección: Si el multiplicador en BD viene como 300 en lugar de 3, lo normalizamos dividiendo entre 100
+  // Corrección estricta: normalizamos el multiplicador dividiendo entre 100 si excede de 10
   const rawMultiplier = Number(horse?.multiplier ?? 0);
   const multiplierNum = rawMultiplier > 10 ? rawMultiplier / 100 : rawMultiplier;
 
@@ -396,7 +401,7 @@ function SellForm({
             player_id: playerId || null,
             banquero_id: auth.user!.id,
             amount: valorTicketBase,
-            multiplier: rawMultiplier, // Guardamos el valor original en la BD tal como lo genera el administrador
+            multiplier: rawMultiplier,
           });
         }
 
@@ -457,9 +462,11 @@ function SellForm({
         >
           {horses.map((h) => {
             const desc = h.retired ? " [RETIRADO]" : h.blocked ? " [BLOQUEADO]" : "";
+            const hRawM = Number(h.multiplier) || 0;
+            const hDisplayM = hRawM > 10 ? hRawM / 100 : hRawM;
             return (
               <option key={h.id} value={h.id} disabled={h.retired || h.blocked}>
-                {h.number} · {h.name} · x{Number(h.multiplier).toFixed(2)}
+                {h.number} · {h.name} · x{hDisplayM.toFixed(2)}
                 {desc}
               </option>
             );
