@@ -85,10 +85,11 @@ function AdminPage() {
       return;
     }
 
-    const { error } = await supabase
-      .from("profiles")
-      .update({ max_tablas: parsed })
-      .eq("id", userId);
+    // Usamos RPC para actualizar de forma segura saltando las políticas de RLS
+    const { error } = await supabase.rpc("admin_set_max_tablas", {
+      _user_id: userId,
+      _max_tablas: parsed,
+    });
 
     if (error) {
       toast.error(error.message);
