@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ChevronLeft, ChevronRight } from "lucide-react";
+import { RefreshCw, ChevronLeft, ChevronRight, AlertCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -76,6 +76,21 @@ function BanqueroPage() {
     },
   });
 
+  // Consulta global de todas las ventas del banquero para validar el límite total de tablas permitidas
+  const allMySalesQ = useQuery({
+    queryKey: ["all-my-sales", session?.userId],
+    enabled: !!session,
+    refetchInterval: 20_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("tickets")
+        .select("id, amount, race_id")
+        .eq("banquero_id", session!.userId);
+      if (error) throw error;
+      return data;
+    },
+  });
+
   const ticketsQ = useQuery({
     queryKey: ["my-sales", race?.id, session?.userId],
     enabled: !!race && !!session,
@@ -109,6 +124,12 @@ function BanqueroPage() {
   const horses = horsesQ.data ?? [];
   const tickets = ticketsQ.data ?? [];
   const players = playersQ.data ?? [];
+  const allMySales = allMySalesQ.data ?? [];
+
+  // Límite de tablas asignado al banquero en su perfil
+  const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 10);
+  const totalTablasVendidas = allMySales.length;
+  const hasExceededLimit = totalTablasVendidas >= maxTablasPermitidas;
 
   const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching || playersQ.isFetching;
 
@@ -117,6 +138,7 @@ function BanqueroPage() {
       racesQ.refetch(),
       race ? horsesQ.refetch() : Promise.resolve(),
       race && session ? ticketsQ.refetch() : Promise.resolve(),
+      allMySalesQ.refetch(),
       session ? playersQ.refetch() : Promise.resolve(),
     ]);
     toast.success("Panel actualizado");
@@ -130,6 +152,7 @@ function BanqueroPage() {
 
   function refresh() {
     qc.invalidateQueries({ queryKey: ["my-sales"] });
+    qc.invalidateQueries({ queryKey: ["all-my-sales"] });
     qc.invalidateQueries({ queryKey: ["my-players"] });
     qc.invalidateQueries({ queryKey: ["session"] });
   }
@@ -144,7 +167,14 @@ function BanqueroPage() {
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Vender" />
 
-      <div className="mb-4 flex justify-end">
+      <div className="mb-4 flex items-center justify-between">
+        <div className="rounded-xl border bg-card px-3 py-1.5 text-xs">
+          <span className="text-muted-foreground">Tablas vendidas: </span>
+          <span className={`font-bold ${hasExceededLimit ? "text-destructive" : "text-primary"}`}>
+            {totalTablasVendidas} / {maxTablasPermitidas}
+          </span>
+        </div>
+
         <Button
           variant="outline"
           size="sm"
@@ -156,6 +186,15 @@ function BanqueroPage() {
           {isRefreshing ? "Actualizando..." : "Actualizar"}
         </Button>
       </div>
+
+      {hasExceededLimit && (
+        <section className="mb-4 flex items-center gap-2 rounded-2xl border border-destructive/50 bg-destructive/10 p-4 text-destructive">
+          <AlertCircle className="h-5 w-5 shrink-0" />
+          <p className="text-xs font-semibold">
+            Has alcanzado o superado el límite máximo de {maxTablasPermitidas} tablas permitidas por tu administrador. No puedes realizar más ventas.
+          </p>
+        </section>
+      )}
 
       {!session?.profile?.admin_id && (
         <section className="mb-4 rounded-2xl border border-primary/40 bg-card p-4">
@@ -271,7 +310,13 @@ function BanqueroPage() {
           </section>
 
           {race.status === "open" && horses.length > 0 && (
-            <SellForm race={race} horses={horses} players={players} onSaved={refresh} />
+            <SellForm
+              race={race}
+              horses={horses}
+              players={players}
+              onSaved={refresh}
+              hasExceededLimit={hasExceededLimit}
+            />
           )}
 
           <section className="mt-5 rounded-2xl border bg-card p-4">
@@ -349,11 +394,13 @@ function SellForm({
   horses,
   players,
   onSaved,
+  hasExceededLimit,
 }: {
   race: Race;
   horses: (Horse & { retired?: boolean; blocked?: boolean })[];
   players: PlayerRow[];
   onSaved: () => void;
+  hasExceededLimit: boolean;
 }) {
   const firstAvailable = horses.find((h) => !h.retired && !h.blocked);
   const [playerId, setPlayerId] = useState("");
@@ -388,6 +435,11 @@ function SellForm({
       onSubmit={async (e) => {
         e.preventDefault();
         if (!horse) return;
+
+        if (hasExceededLimit) {
+          toast.error("Límite excedido: Has alcanzado el número máximo de tablas permitidas.");
+          return;
+        }
 
         if (horse.retired || horse.blocked) {
           toast.error("Acción denegada: Este caballo está retirado o bloqueado y no permite ventas.");
@@ -507,9 +559,9 @@ function SellForm({
       <Button
         type="submit"
         className="w-full"
-        disabled={saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0}
+        disabled={saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || hasExceededLimit}
       >
-        Registrar jugada
+        {hasExceededLimit ? "Límite de tablas alcanzado" : "Registrar jugada"}
       </Button>
     </form>
   );
