@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { toast } from "sonner";
 import { RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -109,7 +109,6 @@ function BanqueroPage() {
   const tickets = ticketsQ.data ?? [];
   const players = playersQ.data ?? [];
 
-  // Estado global de carga para el botón de actualizar
   const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching || playersQ.isFetching;
 
   async function handleRefresh() {
@@ -138,7 +137,6 @@ function BanqueroPage() {
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Vender" />
 
-      {/* Botón superior para actualizar datos de inmediato */}
       <div className="mb-4 flex justify-end">
         <Button
           variant="outline"
@@ -174,7 +172,7 @@ function BanqueroPage() {
                   : "border-border bg-card text-muted-foreground"
               }`}
             >
-              {r.track} · {r.race_number}ª
+              {r.track} · {r.race_number}ª {r.valor_ticket ? `(Val: ${bs(r.valor_ticket)})` : ""}
             </button>
           ))}
         </div>
@@ -191,6 +189,10 @@ function BanqueroPage() {
                 {statusLabel[race.status]}
               </span>
             </div>
+
+            <p className="mt-1 text-xs text-muted-foreground">
+              {race.valor_ticket ? `Valor predeterminado del ticket: Bs ${bs(race.valor_ticket)}` : ""}
+            </p>
 
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
               {horses.map((h) => {
@@ -323,8 +325,15 @@ function SellForm({
   const [playerId, setPlayerId] = useState("");
   const [street, setStreet] = useState("");
   const [horseId, setHorseId] = useState(firstAvailable?.id ?? horses[0]?.id ?? "");
-  const [amount, setAmount] = useState("100");
+  const [amount, setAmount] = useState(() => String(race.valor_ticket ?? "100"));
   const [saving, setSaving] = useState(false);
+
+  // Actualizar el monto predeterminado si cambia la carrera
+  useEffect(() => {
+    if (race.valor_ticket) {
+      setAmount(String(race.valor_ticket));
+    }
+  }, [race.id, race.valor_ticket]);
 
   const horse = horses.find((h) => h.id === horseId) ?? firstAvailable;
   const monto = Number.parseFloat(amount.replace(",", ".")) || 0;
