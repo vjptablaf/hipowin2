@@ -108,6 +108,13 @@ function CarrerasPage() {
 
   const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching || banquerosQ.isFetching;
 
+  function refresh() {
+    qc.invalidateQueries({ queryKey: ["my-races"] });
+    qc.invalidateQueries({ queryKey: ["horses"] });
+    qc.invalidateQueries({ queryKey: ["tickets"] });
+    qc.invalidateQueries({ queryKey: ["my-banqueros"] });
+  }
+
   async function handleRefresh() {
     await Promise.all([
       racesQ.refetch(),
@@ -144,13 +151,6 @@ function CarrerasPage() {
     });
     return { recaudado, pagado, neto: recaudado - pagado, expuesto, porBanquero };
   }, [tickets, horses, banqueros, race]);
-
-  function refresh() {
-    qc.invalidateQueries({ queryKey: ["my-races"] });
-    qc.invalidateQueries({ queryKey: ["horses"] });
-    qc.invalidateQueries({ queryKey: ["tickets"] });
-    qc.invalidateQueries({ queryKey: ["session"] });
-  }
 
   return (
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
