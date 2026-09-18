@@ -207,6 +207,7 @@ function BanqueroPage() {
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
                       {h.number}
                     </span>
+
                     <div className="min-w-0">
                       <p className="truncate font-semibold flex items-center gap-2">
                         {h.name}
@@ -326,11 +327,9 @@ function SellForm({
   const [street, setStreet] = useState("");
   const [horseId, setHorseId] = useState(firstAvailable?.id ?? horses[0]?.id ?? "");
   
-  // Se inicializa utilizando race.valor_ticket, asegurando que si no existe use un respaldo numérico válido.
   const [amount, setAmount] = useState(() => String(race.valor_ticket ?? "100"));
   const [saving, setSaving] = useState(false);
 
-  // Sincroniza automáticamente si el administrador actualiza el valor o cambia de carrera
   useEffect(() => {
     if (race.valor_ticket) {
       setAmount(String(race.valor_ticket));
@@ -338,11 +337,19 @@ function SellForm({
   }, [race.id, race.valor_ticket]);
 
   const horse = horses.find((h) => h.id === horseId) ?? firstAvailable;
-  const monto = Number.parseFloat(amount.replace(",", ".")) || 0;
-  const paga = monto * Number(horse?.multiplier ?? 0);
+  const montoTotal = Number.parseFloat(amount.replace(",", ".")) || 0;
+  const valorTicketBase = Number(race.valor_ticket) || 100;
+  
+  // Cálculo de cuántos tickets equivalen según el valor configurado
+  const cantidadTickets = Math.floor(montoTotal / valorTicketBase);
+  const restoMonto = montoTotal % valorTicketBase;
+
+  // Pago potencial total basado en todos los tickets que se van a generar
+  const pagaTotal = montoTotal * Number(horse?.multiplier ?? 0);
+
   const player = players.find((p) => p.id === playerId) ?? null;
   const saldo = player ? Number(player.balance) : null;
-  const sinSaldo = saldo !== null && monto > saldo;
+  const sinSaldo = saldo !== null && montoTotal > saldo;
   const isHorseInvalid = !horse || horse.retired || horse.blocked;
 
   return (
@@ -362,28 +369,47 @@ function SellForm({
           return;
         }
 
+        if (cantidadTickets <= 0) {
+          toast.error(`El monto mínimo de venta debe ser de al menos Bs ${bs(valorTicketBase)}`);
+          return;
+        }
+
+        if (restoMonto > 0) {
+          toast.error(`El monto debe ser múltiplo exacto del valor del ticket (Bs ${bs(valorTicketBase)})`);
+          return;
+        }
+
         const { data: auth } = await supabase.auth.getUser();
-        const code = newTicketCode();
         setSaving(true);
-        const { error } = await supabase.from("tickets").insert({
-          race_id: race.id,
-          horse_id: horse.id,
-          code,
-          player_name:
-            player?.display_name || player?.email || street.trim() || "Jugador de la calle",
-          player_id: playerId || null,
-          banquero_id: auth.user!.id,
-          amount: monto,
-          multiplier: Number(horse.multiplier),
-        });
+
+        // Generar múltiples tickets según la cantidad calculada
+        const ticketsAInsertar = [];
+        for (let i = 0; i < cantidadTickets; i++) {
+          ticketsAInsertar.push({
+            race_id: race.id,
+            horse_id: horse.id,
+            code: newTicketCode(),
+            player_name:
+              player?.display_name || player?.email || street.trim() || "Jugador de la calle",
+            player_id: playerId || null,
+            banquero_id: auth.user!.id,
+            amount: valorTicketBase,
+            multiplier: Number(horse.multiplier),
+          });
+        }
+
+        const { error } = await supabase.from("tickets").insert(ticketsAInsertar);
         setSaving(false);
+
         if (error) {
           toast.error(error.message);
           return;
         }
-        toast.success(`Ticket ${code} vendido`);
+
+        toast.success(`Se registraron ${cantidadTickets} tickets exitosamente`);
         setStreet("");
         setPlayerId("");
+        setAmount(String(race.valor_ticket ?? "100"));
         onSaved();
       }}
     >
@@ -445,7 +471,7 @@ function SellForm({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="monto">Monto (Bs)</Label>
+        <Label htmlFor="monto">Monto total (Bs)</Label>
         <Input
           id="monto"
           inputMode="decimal"
@@ -453,15 +479,17 @@ function SellForm({
           onChange={(e) => setAmount(e.target.value)}
           required
         />
-        <p className="text-xs text-muted-foreground">Si pega, paga Bs {bs(paga)}</p>
+        <p className="text-xs text-muted-foreground">
+          Equivale a <strong>{cantidadTickets}</strong> ticket(s) de Bs {bs(valorTicketBase)}. Si pega, paga total Bs {bs(pagaTotal)}
+        </p>
       </div>
 
       <Button
         type="submit"
         className="w-full"
-        disabled={saving || sinSaldo || monto <= 0 || isHorseInvalid || horses.length === 0}
+        disabled={saving || sinSaldo || montoTotal <= 0 || cantidadTickets <= 0 || restoMonto > 0 || isHorseInvalid || horses.length === 0}
       >
-        Registrar jugada
+        Registrar {cantidadTickets > 1 ? `${cantidadTickets} jugadas` : "jugada"}
       </Button>
     </form>
   );
