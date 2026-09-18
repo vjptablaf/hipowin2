@@ -369,7 +369,6 @@ function CarrerasPage() {
             <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border">
               {tickets.map((t) => {
                 const h = horses.find((x) => x.id === t.horse_id);
-                // Calculamos el número de tablas en base al valor del ticket de la carrera o dividiendo el monto total entre el multiplicador / valor unitario si aplica
                 const valorTicketBase = race.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1;
                 const cantidadTablas = Math.round(Number(t.amount) / valorTicketBase);
 
@@ -380,7 +379,7 @@ function CarrerasPage() {
                         {t.code} · {t.player_name}
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {h ? `${h.number} ${h.name}` : "—"} · {cantidadTablas > 0 ? `${cantidadTablas} Tablas x Bs ${bs(valorTicketBase)}` : `Bs ${bs(Number(t.amount))}`} x {Number(t.multiplier).toFixed(2)}
+                        {h ? `${h.number} ${h.name}` : "—"} · {cantidadTablas > 0 ? `${cantidadTablas} Tablas` : `Bs ${bs(Number(t.amount))}`} x{Number(t.multiplier).toFixed(2)}
                       </p>
                     </div>
                     <span
