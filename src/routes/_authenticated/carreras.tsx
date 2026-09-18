@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -41,6 +42,7 @@ function CarrerasPage() {
 
   const racesQ = useQuery({
     queryKey: ["my-races"],
+    refetchInterval: 20_000,
     queryFn: async () => {
       const { data: auth } = await supabase.auth.getUser();
       const { data, error } = await supabase
@@ -60,6 +62,7 @@ function CarrerasPage() {
   const horsesQ = useQuery({
     queryKey: ["horses", race?.id],
     enabled: !!race,
+    refetchInterval: 20_000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("horses")
@@ -67,13 +70,14 @@ function CarrerasPage() {
         .eq("race_id", race!.id)
         .order("number");
       if (error) throw error;
-      return data as Horse[];
+      return data as (Horse & { retired?: boolean; blocked?: boolean })[];
     },
   });
 
   const ticketsQ = useQuery({
     queryKey: ["tickets", race?.id],
     enabled: !!race,
+    refetchInterval: 20_000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tickets")
@@ -101,6 +105,18 @@ function CarrerasPage() {
   const horses = horsesQ.data ?? [];
   const tickets = ticketsQ.data ?? [];
   const banqueros = banquerosQ.data ?? [];
+
+  const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching || banquerosQ.isFetching;
+
+  async function handleRefresh() {
+    await Promise.all([
+      racesQ.refetch(),
+      race ? horsesQ.refetch() : Promise.resolve(),
+      race ? ticketsQ.refetch() : Promise.resolve(),
+      banquerosQ.refetch(),
+    ]);
+    toast.success("Panel actualizado");
+  }
 
   const totals = useMemo(() => {
     const recaudado = tickets.reduce((s, t) => s + Number(t.amount), 0);
@@ -131,6 +147,19 @@ function CarrerasPage() {
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Carreras" />
 
+      <div className="mb-4 flex justify-end">
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-2"
+          disabled={isRefreshing}
+          onClick={handleRefresh}
+        >
+          <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Actualizando..." : "Actualizar"}
+        </Button>
+      </div>
+
       <NewRaceForm
         onCreated={(id) => {
           setRaceId(id);
@@ -143,7 +172,7 @@ function CarrerasPage() {
       </div>
 
       {races.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="flex gap-2 overflow-x-auto pb-1 mt-2">
           {races.map((r) => (
             <button
               key={r.id}
