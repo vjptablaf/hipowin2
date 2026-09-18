@@ -197,9 +197,6 @@ function BanqueroPage() {
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
               {horses.map((h) => {
                 const isInactivo = h.retired || h.blocked;
-                // Mostrar el multiplicador ajustado visualmente dividiendo entre 100 si viene en formato entero grande
-                const rawM = Number(h.multiplier) || 0;
-                const displayM = rawM > 10 ? rawM / 100 : rawM;
                 return (
                   <li
                     key={h.id}
@@ -227,7 +224,7 @@ function BanqueroPage() {
                       </p>
                     </div>
                     <span className="shrink-0 font-display text-lg text-primary">
-                      x{displayM.toFixed(2)}
+                      x{Number(h.multiplier).toFixed(2)}
                     </span>
                   </li>
                 );
@@ -268,8 +265,6 @@ function BanqueroPage() {
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
               {tickets.map((t) => {
                 const h = horses.find((x) => x.id === t.horse_id);
-                const rawM = Number(t.multiplier) || 0;
-                const displayM = rawM > 10 ? rawM / 100 : rawM;
                 return (
                   <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2.5">
                     <div className="min-w-0">
@@ -278,7 +273,7 @@ function BanqueroPage() {
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
                         {h ? `${h.number} ${h.name}` : "—"} · Bs {bs(Number(t.amount))} x
-                        {displayM.toFixed(2)}
+                        {Number(t.multiplier).toFixed(2)}
                       </p>
                     </div>
                     <span
@@ -344,16 +339,13 @@ function SellForm({
   const horse = horses.find((h) => h.id === horseId) ?? firstAvailable;
   const montoTotal = Number.parseFloat(amount.replace(",", ".")) || 0;
   const valorTicketBase = Number(race.valor_ticket) || 100;
-  
-  const cantidadTickets = Math.floor(montoTotal / valorTicketBase);
-  const restoMonto = montoTotal % valorTicketBase;
 
-  // Corrección estricta: normalizamos el multiplicador dividiendo entre 100 si excede de 10
+  // Corrección: Si el multiplicador en BD viene como 300 en lugar de 3, lo normalizamos dividiendo entre 100
   const rawMultiplier = Number(horse?.multiplier ?? 0);
   const multiplierNum = rawMultiplier > 10 ? rawMultiplier / 100 : rawMultiplier;
 
-  const payoutPorTicket = valorTicketBase * multiplierNum;
-  const pagaTotal = cantidadTickets * payoutPorTicket;
+  // Cálculo del pago total sobre el monto total ingresado
+  const pagaTotal = montoTotal * multiplierNum;
 
   const player = players.find((p) => p.id === playerId) ?? null;
   const saldo = player ? Number(player.balance) : null;
@@ -377,35 +369,27 @@ function SellForm({
           return;
         }
 
-        if (cantidadTickets <= 0) {
+        if (montoTotal < valorTicketBase) {
           toast.error(`El monto mínimo de venta debe ser de al menos Bs ${bs(valorTicketBase)}`);
-          return;
-        }
-
-        if (restoMonto > 0) {
-          toast.error(`El monto debe ser múltiplo exacto del valor del ticket (Bs ${bs(valorTicketBase)})`);
           return;
         }
 
         const { data: auth } = await supabase.auth.getUser();
         setSaving(true);
 
-        const ticketsAInsertar = [];
-        for (let i = 0; i < cantidadTickets; i++) {
-          ticketsAInsertar.push({
-            race_id: race.id,
-            horse_id: horse.id,
-            code: newTicketCode(),
-            player_name:
-              player?.display_name || player?.email || street.trim() || "Jugador de la calle",
-            player_id: playerId || null,
-            banquero_id: auth.user!.id,
-            amount: valorTicketBase,
-            multiplier: rawMultiplier,
-          });
-        }
+        // Se inserta UN SOLO registro (ticket) con el monto total de la jugada
+        const { error } = await supabase.from("tickets").insert({
+          race_id: race.id,
+          horse_id: horse.id,
+          code: newTicketCode(),
+          player_name:
+            player?.display_name || player?.email || street.trim() || "Jugador de la calle",
+          player_id: playerId || null,
+          banquero_id: auth.user!.id,
+          amount: montoTotal,
+          multiplier: rawMultiplier,
+        });
 
-        const { error } = await supabase.from("tickets").insert(ticketsAInsertar);
         setSaving(false);
 
         if (error) {
@@ -413,7 +397,7 @@ function SellForm({
           return;
         }
 
-        toast.success(`Se registraron ${cantidadTickets} tickets exitosamente`);
+        toast.success(`Se registró el ticket exitosamente por Bs ${bs(montoTotal)}`);
         setStreet("");
         setPlayerId("");
         setAmount(String(race.valor_ticket ?? "100"));
@@ -462,11 +446,9 @@ function SellForm({
         >
           {horses.map((h) => {
             const desc = h.retired ? " [RETIRADO]" : h.blocked ? " [BLOQUEADO]" : "";
-            const hRawM = Number(h.multiplier) || 0;
-            const hDisplayM = hRawM > 10 ? hRawM / 100 : hRawM;
             return (
               <option key={h.id} value={h.id} disabled={h.retired || h.blocked}>
-                {h.number} · {h.name} · x{hDisplayM.toFixed(2)}
+                {h.number} · {h.name} · x{Number(h.multiplier).toFixed(2)}
                 {desc}
               </option>
             );
@@ -489,16 +471,16 @@ function SellForm({
           required
         />
         <p className="text-xs text-muted-foreground">
-          Equivale a <strong>{cantidadTickets}</strong> ticket(s) de Bs {bs(valorTicketBase)}. Si pega, paga total Bs {bs(pagaTotal)}
+          Jugada única de Bs {bs(montoTotal)}. Si pega, paga total Bs {bs(pagaTotal)}
         </p>
       </div>
 
       <Button
         type="submit"
         className="w-full"
-        disabled={saving || sinSaldo || montoTotal <= 0 || cantidadTickets <= 0 || restoMonto > 0 || isHorseInvalid || horses.length === 0}
+        disabled={saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0}
       >
-        Registrar {cantidadTickets > 1 ? `${cantidadTickets} jugadas` : "jugada"}
+        Registrar jugada
       </Button>
     </form>
   );
