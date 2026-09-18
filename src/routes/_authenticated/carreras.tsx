@@ -130,18 +130,20 @@ function CarrerasPage() {
     const pagado = tickets.reduce((s, t) => s + Number(t.payout), 0);
     const valorTicketBase = race?.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1;
 
-    const expuesto = horses.map((h) => ({
-      horse: h,
-      pago: tickets
+    const expuesto = horses.map((h) => {
+      const horseMultiplier = Number(h.multiplier) || 0;
+      const pago = tickets
         .filter((t) => t.horse_id === h.id && t.status !== "cancelled")
         .reduce((s, t) => {
           const cantidadTablas = Math.round(Number(t.amount) / valorTicketBase);
+          // Corrección: El pago por tabla es cantidad de tablas * valor base del ticket * multiplicador del caballo
           const payoutTicket = cantidadTablas > 0
-            ? cantidadTablas * valorTicketBase * Number(t.multiplier)
-            : Number(t.amount) * Number(t.multiplier);
+            ? cantidadTablas * valorTicketBase * horseMultiplier
+            : Number(t.amount) * horseMultiplier;
           return s + payoutTicket;
-        }, 0),
-    }));
+        }, 0);
+      return { horse: h, pago };
+    });
 
     const porBanquero = banqueros.map((b) => {
       const suyos = tickets.filter((t) => t.banquero_id === b.id && t.status !== "cancelled");
@@ -295,12 +297,13 @@ function CarrerasPage() {
                       const valorTicketBase = race.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1;
                       const winnerTickets = tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled");
                       const loserTickets = tickets.filter((t) => t.horse_id !== h.id && t.status !== "cancelled");
+                      const horseMultiplier = Number(h.multiplier) || 0;
 
                       for (const t of winnerTickets) {
                         const cantidadTablas = Math.round(Number(t.amount) / valorTicketBase);
                         const payoutCalculado = cantidadTablas > 0
-                          ? cantidadTablas * valorTicketBase * Number(t.multiplier)
-                          : Number(t.amount) * Number(t.multiplier);
+                          ? cantidadTablas * valorTicketBase * horseMultiplier
+                          : Number(t.amount) * horseMultiplier;
 
                         await supabase
                           .from("tickets")
@@ -395,7 +398,7 @@ function CarrerasPage() {
                         {t.code} · {t.player_name}
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {h ? `${h.number} ${h.name}` : "—"} · {cantidadTablas > 0 ? `${cantidadTablas} Tablas` : `Bs ${bs(Number(t.amount))}`} x{Number(t.multiplier).toFixed(2)}
+                        {h ? `${h.number} ${h.name}` : "—"} · {cantidadTablas > 0 ? `${cantidadTablas} Tablas` : `Bs ${bs(Number(t.amount))}`} x{Number(h?.multiplier ?? t.multiplier).toFixed(2)}
                       </p>
                     </div>
                     <span
