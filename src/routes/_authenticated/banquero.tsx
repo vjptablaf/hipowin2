@@ -343,8 +343,10 @@ function SellForm({
   const cantidadTickets = Math.floor(montoTotal / valorTicketBase);
   const restoMonto = montoTotal % valorTicketBase;
 
-  // Corrección del cálculo: El pago total es la cantidad de tickets multiplicada por el valor base y el multiplicador
-  const multiplierNum = Number(horse?.multiplier ?? 0);
+  // Corrección: Si el multiplicador en BD viene como 300 en lugar de 3, lo normalizamos dividiendo entre 100
+  const rawMultiplier = Number(horse?.multiplier ?? 0);
+  const multiplierNum = rawMultiplier > 10 ? rawMultiplier / 100 : rawMultiplier;
+
   const payoutPorTicket = valorTicketBase * multiplierNum;
   const pagaTotal = cantidadTickets * payoutPorTicket;
 
@@ -394,7 +396,7 @@ function SellForm({
             player_id: playerId || null,
             banquero_id: auth.user!.id,
             amount: valorTicketBase,
-            multiplier: multiplierNum,
+            multiplier: rawMultiplier, // Guardamos el valor original en la BD tal como lo genera el administrador
           });
         }
 
