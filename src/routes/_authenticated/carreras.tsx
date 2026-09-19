@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Printer } from "lucide-react";
+import { RefreshCw, Printer, Clock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -11,6 +11,21 @@ import { bs, statusLabel, type Horse, type Race, type Ticket } from "@/lib/tabla
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+
+// Función auxiliar para formatear la hora de cierre
+function formatCloseAt(closeAt: string | null | undefined): string {
+  if (!closeAt) return "No definida";
+  try {
+    const date = new Date(closeAt);
+    return date.toLocaleTimeString("es-VE", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+  } catch {
+    return "No definida";
+  }
+}
 
 export const Route = createFileRoute("/_authenticated/carreras")({
   head: () => ({
@@ -295,9 +310,16 @@ function CarrerasPage() {
             </div>
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-muted-foreground">
-                Fecha: {race.race_date} {race.valor_ticket ? `· Valor del ticket: Bs ${bs(race.valor_ticket)}` : ""}
-              </p>
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">
+                  Fecha: {race.race_date} {race.valor_ticket ? `· Valor del ticket: Bs ${bs(race.valor_ticket)}` : ""}
+                </p>
+                {/* Muestra de la hora de cierre de la carrera */}
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  <span>Cierre de apuestas: {formatCloseAt(race.close_at)}</span>
+                </p>
+              </div>
               <Button
                 variant="ghost"
                 size="sm"
