@@ -436,6 +436,7 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
   const [track, setTrack] = useState("La Rinconada");
   const [number, setNumber] = useState("1");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [horaCierre, setHoraCierre] = useState("14:30");
   const [valorTicket, setValorTicket] = useState("10.00");
   const [saving, setSaving] = useState(false);
 
@@ -454,6 +455,12 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
         e.preventDefault();
         setSaving(true);
         const { data: auth } = await supabase.auth.getUser();
+
+        // Convertir fecha y hora exacta de Venezuela (UTC-4) a ISO string
+        const closeAtIso = horaCierre
+          ? new Date(`${date}T${horaCierre}:00-04:00`).toISOString()
+          : null;
+
         const { data, error } = await supabase
           .from("races")
           .insert({
@@ -461,6 +468,7 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
             track,
             race_number: Number(number),
             race_date: date,
+            close_at: closeAtIso,
             valor_ticket: Number(valorTicket.replace(",", ".")),
           })
           .select()
@@ -503,9 +511,21 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
           />
         </div>
       </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="date">Fecha</Label>
-        <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="date">Fecha</Label>
+          <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="horaCierre">Hora de cierre (Vzla)</Label>
+          <Input
+            id="horaCierre"
+            type="time"
+            value={horaCierre}
+            onChange={(e) => setHoraCierre(e.target.value)}
+            required
+          />
+        </div>
       </div>
       <div className="flex gap-2">
         <Button type="submit" disabled={saving} className="flex-1">
@@ -735,9 +755,8 @@ function HorseRow({
               Retirar
             </Button>
           )}
-
           <Button
-            variant="secondary"
+            variant="ghost"
             size="sm"
             onClick={handleBloquear}
           >
