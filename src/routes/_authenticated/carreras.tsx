@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -106,7 +106,8 @@ function CarrerasPage() {
   const tickets = ticketsQ.data ?? [];
   const banqueros = banquerosQ.data ?? [];
 
-  const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching || banquerosQ.isFetching;
+  const isRefreshing =
+    racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching || banquerosQ.isFetching;
 
   function refresh() {
     qc.invalidateQueries({ queryKey: ["my-races"] });
@@ -151,62 +152,146 @@ function CarrerasPage() {
     return { recaudado, pagado, neto: recaudado - pagado, expuesto, porBanquero };
   }, [tickets, horses, banqueros, race]);
 
+  // Función para imprimir un ticket individual
+  const handlePrintTicket = (ticket: Ticket) => {
+    const horse = horses.find((h) => h.id === ticket.horse_id);
+    const valorTicketBase = race?.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 10;
+    const cantidadTablas = Number(ticket.amount) / valorTicketBase;
+
+    const printWindow = window.open("", "_blank", "width=400,height=600");
+    if (!printWindow) {
+      toast.error("Permite las ventanas emergentes para imprimir");
+      return;
+    }
+
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>Ticket ${ticket.code}</title>
+          <style>
+            body { font-family: monospace; padding: 10px; width: 280px; font-size: 12px; }
+            .text-center { text-align: center; }
+            .bold { font-weight: bold; }
+            .line { border-bottom: 1px dashed #000; margin: 8px 0; }
+            .row { display: flex; justify-content: space-between; margin: 3px 0; }
+          </style>
+        </head>
+        <body>
+          <div class="text-center bold" style="font-size: 16px;">TABLA FIJA</div>
+          <div class="text-center">${race?.track || "Hipódromo"} — Carrera ${race?.race_number || ""}</div>
+          <div class="text-center">Fecha: ${race?.race_date || ""}</div>
+          <div class="line"></div>
+          <div class="row"><span>TICKET:</span> <span class="bold">${ticket.code}</span></div>
+          <div class="row"><span>CLIENTE:</span> <span>${ticket.player_name || "Cliente"}</span></div>
+          <div class="line"></div>
+          <div class="row"><span>EJEMPLAR:</span> <span class="bold">#${horse?.number || "-"} ${horse?.name || ""}</span></div>
+          <div class="row"><span>TABLAS:</span> <span>${cantidadTablas > 0 ? cantidadTablas : "1"}</span></div>
+          <div class="row"><span>MULTIPLICADOR:</span> <span>x${Number(horse?.multiplier ?? ticket.multiplier).toFixed(2)}</span></div>
+          <div class="row"><span>MONTO:</span> <span class="bold">Bs ${bs(Number(ticket.amount))}</span></div>
+          <div class="line"></div>
+          <div class="text-center">ESTADO: ${ticket.status.toUpperCase()}</div>
+          ${
+            ticket.status === "won"
+              ? `<div class="text-center bold" style="font-size:14px; margin-top:5px;">PREMIO: Bs ${bs(Number(ticket.payout))}</div>`
+              : ""
+          }
+          <div class="line"></div>
+          <div class="text-center" style="margin-top:10px; font-size: 10px;">¡Gracias por su jugada!</div>
+        </body>
+      </html>
+    `);
+
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => {
+      printWindow.print();
+      printWindow.close();
+    }, 250);
+  };
+
+  // Función para imprimir el reporte completo de la carrera
+  const handlePrintRaceReport = () => {
+    window.print();
+  };
+
   return (
-    <main className="mx-auto w-full max-w-xl px-4 pb-20">
-      <AppNav title="Carreras" />
+    <main className="mx-auto w-full max-w-xl px-4 pb-20 print:p-0 print:max-w-none">
+      {/* Estilos CSS para optimizar la impresión */}
+      <style>{`
+        @media print {
+          body { background: white !important; color: black !important; }
+          .no-print, nav, button, form { display: none !important; }
+          .print-only { display: block !important; }
+          .border, .rounded-2xl, .rounded-xl { border: 1px solid #ccc !important; box-shadow: none !important; }
+        }
+      `}</style>
 
-      <div className="mb-4 flex justify-end">
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-2"
-          disabled={isRefreshing}
-          onClick={handleRefresh}
-        >
-          <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
-          {isRefreshing ? "Actualizando..." : "Actualizar"}
-        </Button>
-      </div>
-
-      <NewRaceForm
-        onCreated={(id) => {
-          setRaceId(id);
-          refresh();
-        }}
-      />
-
-      <div className="mt-5">
-        <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />
-      </div>
-
-      {races.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto pb-1 mt-2">
-          {races.map((r) => (
-            <button
-              key={r.id}
-              onClick={() => setRaceId(r.id)}
-              className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold ${
-                r.id === race?.id
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground"
-              }`}
-            >
-              {r.track} · {r.race_number}ª {r.valor_ticket ? `(Val: ${bs(r.valor_ticket)})` : ""}
-            </button>
-          ))}
+      <div className="no-print">
+        <AppNav title="Carreras" />
+        <div className="mb-4 flex justify-end">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2"
+            disabled={isRefreshing}
+            onClick={handleRefresh}
+          >
+            <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+            {isRefreshing ? "Actualizando..." : "Actualizar"}
+          </Button>
         </div>
-      )}
+
+        <NewRaceForm
+          onCreated={(id) => {
+            setRaceId(id);
+            refresh();
+          }}
+        />
+
+        <div className="mt-5">
+          <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />
+        </div>
+
+        {races.length > 0 && (
+          <div className="flex gap-2 overflow-x-auto pb-1 mt-2">
+            {races.map((r) => (
+              <button
+                key={r.id}
+                onClick={() => setRaceId(r.id)}
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                  r.id === race?.id
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-muted-foreground"
+                }`}
+              >
+                {r.track} · {r.race_number}ª {r.valor_ticket ? `(Val: ${bs(r.valor_ticket)})` : ""}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {race && (
         <>
           <section className="mt-4 rounded-2xl border bg-card p-4">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-              <h2 className="truncate text-2xl">
+              <h2 className="truncate text-2xl font-bold">
                 {race.track} — {race.race_number}ª
               </h2>
-              <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-[11px] font-bold uppercase">
-                {statusLabel[race.status]}
-              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="no-print gap-1.5"
+                  onClick={handlePrintRaceReport}
+                >
+                  <Printer className="h-4 w-4" />
+                  Imprimir Reporte
+                </Button>
+                <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-[11px] font-bold uppercase">
+                  {statusLabel[race.status]}
+                </span>
+              </div>
             </div>
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
@@ -216,7 +301,7 @@ function CarrerasPage() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-destructive"
+                className="text-destructive no-print"
                 onClick={async () => {
                   if (
                     !window.confirm(
@@ -240,11 +325,13 @@ function CarrerasPage() {
               </Button>
             </div>
 
-            <HorseForm
-              raceId={race.id}
-              nextNumber={(horses.at(-1)?.number ?? 0) + 1}
-              onSaved={refresh}
-            />
+            <div className="no-print">
+              <HorseForm
+                raceId={race.id}
+                nextNumber={(horses.at(-1)?.number ?? 0) + 1}
+                onSaved={refresh}
+              />
+            </div>
 
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
               {horses.map((h) => (
@@ -265,8 +352,8 @@ function CarrerasPage() {
           </section>
 
           <section className="mt-5 rounded-2xl border bg-card p-4">
-            <h2 className="text-2xl">Cierre y pago</h2>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <h2 className="text-2xl font-bold">Cierre y pago</h2>
+            <div className="mt-3 flex flex-wrap gap-2 no-print">
               {race.status === "open" && (
                 <Button
                   variant="secondary"
@@ -351,7 +438,7 @@ function CarrerasPage() {
           </section>
 
           <section className="mt-5 rounded-2xl border bg-card p-4">
-            <h2 className="text-2xl">Ventas por banquero</h2>
+            <h2 className="text-2xl font-bold">Ventas por banquero</h2>
             <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border">
               {totals.porBanquero.map((b) => (
                 <li key={b.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2.5">
@@ -379,7 +466,7 @@ function CarrerasPage() {
           </section>
 
           <section className="mt-5 rounded-2xl border bg-card p-4">
-            <h2 className="text-2xl">Tickets ({tickets.length})</h2>
+            <h2 className="text-2xl font-bold">Tickets ({tickets.length})</h2>
             <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border">
               {tickets.map((t) => {
                 const h = horses.find((x) => x.id === t.horse_id);
@@ -387,7 +474,7 @@ function CarrerasPage() {
                 const cantidadTablas = Number(t.amount) / valorTicketBase;
 
                 return (
-                  <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2.5">
+                  <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5">
                     <div className="min-w-0">
                       <p className="truncate font-semibold">
                         {t.code} · {t.player_name}
@@ -396,25 +483,38 @@ function CarrerasPage() {
                         {h ? `${h.number} ${h.name}` : "—"} · {cantidadTablas > 0 ? `${cantidadTablas} Tablas` : `Bs ${bs(Number(t.amount))}`} x{Number(h?.multiplier ?? t.multiplier).toFixed(2)}
                       </p>
                     </div>
-                    <span
-                      className={`shrink-0 self-center text-sm font-bold ${
-                        t.status === "won"
-                          ? "text-primary"
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span
+                        className={`text-sm font-bold ${
+                          t.status === "won"
+                            ? "text-primary"
+                            : t.status === "lost"
+                            ? "text-destructive"
+                            : t.status === "cancelled"
+                            ? "text-muted-foreground line-through"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        {t.status === "won"
+                          ? `Bs ${bs(Number(t.payout))}`
                           : t.status === "lost"
-                          ? "text-destructive"
+                          ? "No pegó"
                           : t.status === "cancelled"
-                          ? "text-muted-foreground line-through"
-                          : "text-muted-foreground"
-                      }`}
-                    >
-                      {t.status === "won"
-                        ? `Bs ${bs(Number(t.payout))}`
-                        : t.status === "lost"
-                        ? "No pegó"
-                        : t.status === "cancelled"
-                        ? "Retirado"
-                        : "En juego"}
-                    </span>
+                          ? "Retirado"
+                          : "En juego"}
+                      </span>
+
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 no-print"
+                        title="Imprimir ticket individual"
+                        onClick={() => handlePrintTicket(t)}
+                      >
+                        <Printer className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </li>
                 );
               })}
@@ -456,7 +556,6 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
         setSaving(true);
         const { data: auth } = await supabase.auth.getUser();
 
-        // Convertir fecha y hora exacta de Venezuela (UTC-4) a ISO string
         const closeAtIso = horaCierre
           ? new Date(`${date}T${horaCierre}:00-04:00`).toISOString()
           : null;
@@ -483,7 +582,7 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
         onCreated(data.id as string);
       }}
     >
-      <h2 className="text-2xl">Nueva carrera</h2>
+      <h2 className="text-2xl font-bold">Nueva carrera</h2>
       <div className="space-y-1.5">
         <Label htmlFor="track">Hipódromo</Label>
         <Input id="track" value={track} onChange={(e) => setTrack(e.target.value)} required />
@@ -714,7 +813,7 @@ function HorseRow({
   return (
     <li className={`flex flex-col gap-3 rounded-xl border bg-card px-3 py-3 sm:flex-row sm:items-center sm:justify-between ${horse.retired || horse.blocked ? "opacity-60" : ""}`}>
       <div className="flex items-center gap-3 min-w-0">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display font-bold">
           {horse.number}
         </span>
         <div className="min-w-0">
@@ -727,13 +826,13 @@ function HorseRow({
           {editable && !horse.retired ? (
             <button
               type="button"
-              className="mt-0.5 text-xs font-semibold text-primary underline"
+              className="mt-0.5 text-xs font-semibold text-primary underline no-print"
               onClick={() => setEdit(true)}
             >
               Modificar
             </button>
           ) : (
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 text-[11px] text-muted-foreground no-print">
               {horse.retired ? "Ejemplar retirado" : "Ya tiene jugadas · no se puede modificar"}
             </p>
           )}
@@ -741,11 +840,11 @@ function HorseRow({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
-        <span className="font-display text-lg text-primary">
+        <span className="font-display text-lg text-primary font-bold">
           x{Number(horse.multiplier).toFixed(2)}
         </span>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 no-print">
           {!horse.retired && (
             <Button
               variant="outline"
