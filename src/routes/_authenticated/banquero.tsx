@@ -212,13 +212,31 @@ function BanqueroPage() {
     }
 
     const encodedText = encodeURIComponent(text);
-    const phone = adminProfile?.phone ? adminProfile.phone.replace(/[^0-9]/g, "") : "";
 
-    if (phone) {
-      window.open(`https://wa.me/${phone}?text=${encodedText}`, "_blank");
-    } else {
-      window.open(`https://wa.me/?text=${encodedText}`, "_blank");
+    // Limpiar caracteres no numéricos
+    let rawPhone = adminProfile?.phone ? adminProfile.phone.replace(/[^0-9]/g, "") : "";
+
+    // Formatear código de país venezolano si viene en formato local
+    if (rawPhone.startsWith("0")) {
+      rawPhone = "58" + rawPhone.slice(1);
+    } else if (
+      rawPhone.length === 10 &&
+      (rawPhone.startsWith("414") ||
+        rawPhone.startsWith("424") ||
+        rawPhone.startsWith("412") ||
+        rawPhone.startsWith("416") ||
+        rawPhone.startsWith("426"))
+    ) {
+      rawPhone = "58" + rawPhone;
     }
+
+    // Generar la URL adecuada según si hay número o no
+    const whatsappUrl = rawPhone
+      ? `https://api.whatsapp.com/send?phone=${rawPhone}&text=${encodedText}`
+      : `https://api.whatsapp.com/send?text=${encodedText}`;
+
+    // Usar location.href para evitar bloqueo de ventanas emergentes en móviles
+    window.location.href = whatsappUrl;
   };
 
   return (
