@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ChevronLeft, ChevronRight, AlertCircle } from "lucide-react";
+import { RefreshCw, ChevronLeft, ChevronRight, AlertCircle, Share2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -120,13 +120,27 @@ function BanqueroPage() {
     },
   });
 
+  const adminProfileQ = useQuery({
+    queryKey: ["my-admin-profile", session?.profile?.admin_id],
+    enabled: !!session?.profile?.admin_id,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, display_name, phone")
+        .eq("id", session!.profile!.admin_id)
+        .single();
+      if (error) return null;
+      return data as { id: string; display_name: string | null; phone: string | null };
+    },
+  });
+
   const horses = horsesQ.data ?? [];
   const tickets = ticketsQ.data ?? [];
   const players = playersQ.data ?? [];
   const allMySales = allMySalesQ.data ?? [];
+  const adminProfile = adminProfileQ.data ?? null;
 
   const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
-  // Sumamos la cantidad de tablas reales de cada ticket (usando multiplier o la columna de cantidad)
   const totalTablasVendidas = allMySales.reduce((acc, t) => acc + Number(t.multiplier || 1), 0);
   const hasExceededLimit = totalTablasVendidas >= maxTablasPermitidas;
 
@@ -139,6 +153,7 @@ function BanqueroPage() {
       race && session ? ticketsQ.refetch() : Promise.resolve(),
       allMySalesQ.refetch(),
       session ? playersQ.refetch() : Promise.resolve(),
+      adminProfileQ.refetch(),
     ]);
     toast.success("Panel actualizado");
   }
@@ -159,6 +174,50 @@ function BanqueroPage() {
   const scrollBy = (offset: number) => {
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollBy({ left: offset, behavior: "smooth" });
+    }
+  };
+
+  const handleSendWhatsApp = () => {
+    if (!race) return;
+
+    let text = `*REPORTE DE VENTAS DE BANQUERO*\n`;
+    text += `*Banquero:* ${session?.profile?.display_name || "Banquero"}\n`;
+    text += `*Carrera:* ${race.track} - ${race.race_number}ª\n`;
+    text += `-----------------------------------\n`;
+    text += `*RESUMEN*\n`;
+    text += `💵 *Vendido:* Bs ${bs(totals.vendido)}\n`;
+    text += `🔴 *Pagado:* Bs ${bs(totals.pagado)}\n`;
+    text += `📊 *Balance:* Bs ${bs(totals.neto)}\n`;
+    text += `-----------------------------------\n`;
+    text += `*TICKETS VENDIDOS (${tickets.length})*\n\n`;
+
+    if (tickets.length === 0) {
+      text += `_Sin ventas en esta carrera._\n`;
+    } else {
+      tickets.forEach((t) => {
+        const h = horses.find((x) => x.id === t.horse_id);
+        const caballoInfo = h ? `#${h.number} ${h.name}` : "—";
+        const estado =
+          t.status === "won"
+            ? `🟢 Ganó: Bs ${bs(Number(t.payout))}`
+            : t.status === "lost"
+            ? `🔴 No pegó`
+            : `🟡 En juego`;
+
+        text += `• *${t.code}* - ${t.player_name}\n`;
+        text += `  Caballo: ${caballoInfo}\n`;
+        text += `  Monto: Bs ${bs(Number(t.amount))} (x${Number(t.multiplier).toFixed(2)})\n`;
+        text += `  Estado: ${estado}\n\n`;
+      });
+    }
+
+    const encodedText = encodeURIComponent(text);
+    const phone = adminProfile?.phone ? adminProfile.phone.replace(/[^0-9]/g, "") : "";
+
+    if (phone) {
+      window.open(`https://wa.me/${phone}?text=${encodedText}`, "_blank");
+    } else {
+      window.open(`https://wa.me/?text=${encodedText}`, "_blank");
     }
   };
 
@@ -320,7 +379,20 @@ function BanqueroPage() {
           )}
 
           <section className="mt-5 rounded-2xl border bg-card p-4">
-            <h2 className="text-2xl">Mis ventas</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-2xl">Mis ventas</h2>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-2 border-emerald-600 text-emerald-600 hover:bg-emerald-600 hover:text-white"
+                onClick={handleSendWhatsApp}
+              >
+                <Share2 className="h-4 w-4" />
+                Enviar a Admin
+              </Button>
+            </div>
+
             <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
               <div className="rounded-xl border p-3">
                 <dt className="text-[11px] uppercase text-muted-foreground">Vendido</dt>
@@ -408,7 +480,7 @@ function SellForm({
   const [playerId, setPlayerId] = useState("");
   const [street, setStreet] = useState("");
   const [horseId, setHorseId] = useState(firstAvailable?.id ?? horses[0]?.id ?? "");
-  
+
   const [quantity, setQuantity] = useState("1");
   const [unitAmount, setUnitAmount] = useState(() => String(race.valor_ticket ?? "300"));
   const [saving, setSaving] = useState(false);
@@ -434,8 +506,7 @@ function SellForm({
   const sinSaldo = saldo !== null && montoTotal > saldo;
   const isHorseInvalid = !horse || horse.retired || horse.blocked;
 
-  // Validación en tiempo real para el formulario de venta
-  const excederiaLimite = (totalTablasVendidas + numTablas) > maxTablasPermitidas;
+  const excederiaLimite = totalTablasVendidas + numTablas > maxTablasPermitidas;
 
   return (
     <form
@@ -445,7 +516,11 @@ function SellForm({
         if (!horse) return;
 
         if (excederiaLimite) {
-          toast.error(`Límite excedido: Intentas vender ${numTablas} tablas, pero solo te quedan ${maxTablasPermitidas - totalTablasVendidas} disponibles.`);
+          toast.error(
+            `Límite excedido: Intentas vender ${numTablas} tablas, pero solo te quedan ${
+              maxTablasPermitidas - totalTablasVendidas
+            } disponibles.`
+          );
           return;
         }
 
@@ -476,7 +551,7 @@ function SellForm({
           player_id: playerId || null,
           banquero_id: auth.user!.id,
           amount: montoTotal,
-          multiplier: numTablas, // Guardamos la cantidad de tablas en el multiplicador o la columna correspondiente
+          multiplier: numTablas,
         });
 
         setSaving(false);
@@ -578,7 +653,9 @@ function SellForm({
 
       <div className="rounded-md bg-muted/50 p-2.5 text-xs text-muted-foreground space-y-1">
         <p>
-          Resumen: <strong className="text-foreground">{numTablas} tablas</strong> x <strong className="text-foreground">Bs {bs(valorUnitario)}</strong> = <strong className="text-primary font-bold">Bs {bs(montoTotal)}</strong>
+          Resumen: <strong className="text-foreground">{numTablas} tablas</strong> x{" "}
+          <strong className="text-foreground">Bs {bs(valorUnitario)}</strong> ={" "}
+          <strong className="text-primary font-bold">Bs {bs(montoTotal)}</strong>
         </p>
         <p>Si pega, premio total: Bs {bs(pagaTotal)}</p>
         {excederiaLimite && (
@@ -591,7 +668,9 @@ function SellForm({
       <Button
         type="submit"
         className="w-full"
-        disabled={saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite}
+        disabled={
+          saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite
+        }
       >
         {excederiaLimite ? "Supera el límite de tablas" : "Registrar jugada"}
       </Button>
