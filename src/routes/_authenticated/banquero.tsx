@@ -526,7 +526,6 @@ function SellForm({
   const numTablas = Number.parseInt(quantity, 10) || 1;
   const valorPagoTabla = Number.parseFloat(unitAmount.replace(",", ".")) || 0;
   
-  // CORRECCIÓN AQUÍ: amount debe ser el total de la venta (cantidad * valor del caballo)
   const montoTotal = numTablas * valorPagoTabla; 
   const pagaTotal = numTablas * valorPagoTabla;
 
@@ -536,6 +535,7 @@ function SellForm({
   const sinSaldo = saldo !== null && montoTotal > saldo;
   const isHorseInvalid = !horse || horse.retired || horse.blocked;
 
+  // CÁLCULO CORREGIDO: Se filtran estrictamente las ventas del caballo actualmente seleccionado (`horse?.id`)
   const tablasActualesCaballo = allMySales
     .filter((t) => t.race_id === race.id && t.horse_id === horse?.id)
     .reduce((acc, t) => acc + Number(t.multiplier || 0), 0);
@@ -551,7 +551,7 @@ function SellForm({
 
         if (excederiaLimite) {
           toast.error(
-            `Límite excedido: Este caballo ya tiene ${tablasActualesCaballo} tablas. Con ${numTablas} más superarías el límite de ${maxTablasPermitidas} por caballo.`
+            `Límite excedido: Este caballo ya tiene ${tablasActualesCaballo} tablas vendidas. Con ${numTablas} más superarías el límite de ${maxTablasPermitidas} por caballo.`
           );
           return;
         }
@@ -577,7 +577,7 @@ function SellForm({
             player?.display_name || player?.email || street.trim() || "Jugador de la calle",
           player_id: playerId || null,
           banquero_id: auth.user!.id,
-          amount: montoTotal, // Guardamos el total correcto (ej. 15 * 300 = 4500)
+          amount: montoTotal,
           multiplier: numTablas,
         });
 
