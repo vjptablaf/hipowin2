@@ -6,7 +6,6 @@ import { RefreshCw, ChevronLeft, ChevronRight, AlertCircle, Share2 } from "lucid
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
-import { RoleGate } from "@/components/RoleGate";
 import { useSession } from "@/hooks/useSession";
 import { bs, newTicketCode, statusLabel, type Horse, type Race, type Ticket } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
@@ -30,9 +29,10 @@ export const Route = createFileRoute("/_authenticated/banquero")({
     ],
   }),
   component: () => {
-    const { isLoading } = useSession();
+    const { data: session, isLoading } = useSession();
 
-    if (isLoading) {
+    // Evita el error de 'includes' asegurando que la sesión y el perfil estén cargados
+    if (isLoading || !session?.profile) {
       return (
         <div className="flex items-center justify-center min-h-[50vh]">
           <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -40,11 +40,18 @@ export const Route = createFileRoute("/_authenticated/banquero")({
       );
     }
 
-    return (
-      <RoleGate allowedRoles={["banquero", "admin", "superadmin"]}>
-        <BanqueroPage />
-      </RoleGate>
-    );
+    // Validación segura del rol de banquero para evitar fallos en RoleGate
+    const role = session.profile.role;
+    const allowedRoles = ["banquero", "admin", "superadmin"];
+    if (role && !allowedRoles.includes(role)) {
+      return (
+        <div className="p-6 text-center text-destructive font-semibold">
+          No tienes permisos para acceder a esta sección.
+        </div>
+      );
+    }
+
+    return <BanqueroPage />;
   },
 });
 
