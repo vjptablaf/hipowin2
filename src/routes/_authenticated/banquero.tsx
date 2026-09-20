@@ -29,11 +29,23 @@ export const Route = createFileRoute("/_authenticated/banquero")({
       },
     ],
   }),
-  component: () => (
-    <RoleGate allow={["banquero"]}>
-      <BanqueroPage />
-    </RoleGate>
-  ),
+  component: () => {
+    const { isLoading } = useSession();
+
+    if (isLoading) {
+      return (
+        <div className="flex items-center justify-center min-h-[50vh]">
+          <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      );
+    }
+
+    return (
+      <RoleGate allowedRoles={["banquero", "admin", "superadmin"]}>
+        <BanqueroPage />
+      </RoleGate>
+    );
+  },
 });
 
 type PlayerRow = { id: string; display_name: string | null; email: string | null; balance: number };
@@ -83,7 +95,7 @@ function BanqueroPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tickets")
-        .select("id, multiplier, race_id")
+        .select("id, multiplier, race_id, horse_id")
         .eq("banquero_id", session!.userId);
       if (error) throw error;
       return data;
@@ -141,8 +153,6 @@ function BanqueroPage() {
   const adminProfile = adminProfileQ.data ?? null;
 
   const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
-  const totalTablasVendidas = allMySales.reduce((acc, t) => acc + Number(t.multiplier || 1), 0);
-  const hasExceededLimit = totalTablasVendidas >= maxTablasPermitidas;
 
   const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching || playersQ.isFetching;
 
@@ -206,17 +216,15 @@ function BanqueroPage() {
 
         text += `• *${t.code}* - ${t.player_name}\n`;
         text += `  Caballo: ${caballoInfo}\n`;
-        text += `  Monto: Bs ${bs(Number(t.amount))} (x${Number(t.multiplier).toFixed(2)})\n`;
+        text += `  Tablas: ${Number(t.multiplier)} | Monto: Bs ${bs(Number(t.amount))}\n`;
         text += `  Estado: ${estado}\n\n`;
       });
     }
 
     const encodedText = encodeURIComponent(text);
 
-    // Limpiar caracteres no numéricos
     let rawPhone = adminProfile?.phone ? adminProfile.phone.replace(/[^0-9]/g, "") : "";
 
-    // Formatear código de país venezolano si viene en formato local
     if (rawPhone.startsWith("0")) {
       rawPhone = "58" + rawPhone.slice(1);
     } else if (
@@ -230,12 +238,10 @@ function BanqueroPage() {
       rawPhone = "58" + rawPhone;
     }
 
-    // Generar la URL adecuada según si hay número o no
     const whatsappUrl = rawPhone
       ? `https://api.whatsapp.com/send?phone=${rawPhone}&text=${encodedText}`
       : `https://api.whatsapp.com/send?text=${encodedText}`;
 
-    // Usar location.href para evitar bloqueo de ventanas emergentes en móviles
     window.location.href = whatsappUrl;
   };
 
@@ -245,10 +251,7 @@ function BanqueroPage() {
 
       <div className="mb-4 flex items-center justify-between">
         <div className="rounded-xl border bg-card px-3 py-1.5 text-xs">
-          <span className="text-muted-foreground">Tablas vendidas: </span>
-          <span className={`font-bold ${hasExceededLimit ? "text-destructive" : "text-primary"}`}>
-            {totalTablasVendidas} / {maxTablasPermitidas}
-          </span>
+          <span className="text-muted-foreground">Panel de Banquero</span>
         </div>
 
         <Button
@@ -262,15 +265,6 @@ function BanqueroPage() {
           {isRefreshing ? "Actualizando..." : "Actualizar"}
         </Button>
       </div>
-
-      {hasExceededLimit && (
-        <section className="mb-4 flex items-center gap-2 rounded-2xl border border-destructive/50 bg-destructive/10 p-4 text-destructive">
-          <AlertCircle className="h-5 w-5 shrink-0" />
-          <p className="text-xs font-semibold">
-            Has alcanzado o superado el límite máximo de {maxTablasPermitidas} tablas permitidas. No puedes realizar más ventas.
-          </p>
-        </section>
-      )}
 
       {!session?.profile?.admin_id && (
         <section className="mb-4 rounded-2xl border border-primary/40 bg-card p-4">
@@ -345,6 +339,12 @@ function BanqueroPage() {
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
               {horses.map((h) => {
                 const isInactivo = h.retired || h.blocked;
+                const tablasCaballo = allMySales
+                  .filter((t) => t.race_id === race.id && t.horse_id === h.id)
+                  .reduce((acc, t) => acc + Number(t.multiplier || 0), 0);
+
+                const caballoLleno = tablasCaballo >= maxTablasPermitidas;
+
                 return (
                   <li
                     key={h.id}
@@ -370,6 +370,9 @@ function BanqueroPage() {
                           </span>
                         )}
                       </p>
+                      <p className={`text-[11px] font-medium ${caballoLleno ? "text-destructive" : "text-muted-foreground"}`}>
+                        Tablas vendidas: {tablasCaballo} / {maxTablasPermitidas}
+                      </p>
                     </div>
                     <span className="shrink-0 font-display text-lg text-primary">
                       x{Number(h.multiplier).toFixed(2)}
@@ -391,7 +394,7 @@ function BanqueroPage() {
               horses={horses}
               players={players}
               onSaved={refresh}
-              totalTablasVendidas={totalTablasVendidas}
+              allMySales={allMySales}
               maxTablasPermitidas={maxTablasPermitidas}
             />
           )}
@@ -440,8 +443,7 @@ function BanqueroPage() {
                         {t.code} · {t.player_name}
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {h ? `${h.number} ${h.name}` : "—"} · Bs {bs(Number(t.amount))} x
-                        {Number(t.multiplier).toFixed(2)}
+                        {h ? `${h.number} ${h.name}` : "—"} · {Number(t.multiplier)} tablas · Bs {bs(Number(t.amount))}
                       </p>
                     </div>
                     <span
@@ -484,14 +486,14 @@ function SellForm({
   horses,
   players,
   onSaved,
-  totalTablasVendidas,
+  allMySales,
   maxTablasPermitidas,
 }: {
   race: Race;
   horses: (Horse & { retired?: boolean; blocked?: boolean })[];
   players: PlayerRow[];
   onSaved: () => void;
-  totalTablasVendidas: number;
+  allMySales: { id: string; multiplier: number; race_id: string; horse_id: string }[];
   maxTablasPermitidas: number;
 }) {
   const firstAvailable = horses.find((h) => !h.retired && !h.blocked);
@@ -511,20 +513,28 @@ function SellForm({
 
   const horse = horses.find((h) => h.id === horseId) ?? firstAvailable;
   const numTablas = Number.parseInt(quantity, 10) || 1;
-  const valorUnitario = Number.parseFloat(unitAmount.replace(",", ".")) || 0;
-  const montoTotal = numTablas * valorUnitario;
+  
+  // valor_ticket ahora es cuánto paga la tabla por cada una jugada
+  const valorPagoTabla = Number.parseFloat(unitAmount.replace(",", ".")) || 0;
+  
+  // amount = monto total a cobrar (cantidad * valor que paga la tabla)
+  const montoTotal = numTablas * valorPagoTabla;
   const valorTicketBase = Number(race.valor_ticket) || 100;
 
-  const rawMultiplier = Number(horse?.multiplier ?? 0);
-  const multiplierNum = rawMultiplier > 10 ? rawMultiplier / 100 : rawMultiplier;
-  const pagaTotal = montoTotal * multiplierNum;
+  // Si pega, premio total: numTablas * valorPagoTabla
+  const pagaTotal = numTablas * valorPagoTabla;
 
   const player = players.find((p) => p.id === playerId) ?? null;
   const saldo = player ? Number(player.balance) : null;
   const sinSaldo = saldo !== null && montoTotal > saldo;
   const isHorseInvalid = !horse || horse.retired || horse.blocked;
 
-  const excederiaLimite = totalTablasVendidas + numTablas > maxTablasPermitidas;
+  // maxTablasPermitidas es por caballo individual
+  const tablasActualesCaballo = allMySales
+    .filter((t) => t.race_id === race.id && t.horse_id === horse?.id)
+    .reduce((acc, t) => acc + Number(t.multiplier || 0), 0);
+
+  const excederiaLimite = tablasActualesCaballo + numTablas > maxTablasPermitidas;
 
   return (
     <form
@@ -535,9 +545,7 @@ function SellForm({
 
         if (excederiaLimite) {
           toast.error(
-            `Límite excedido: Intentas vender ${numTablas} tablas, pero solo te quedan ${
-              maxTablasPermitidas - totalTablasVendidas
-            } disponibles.`
+            `Límite excedido: Este caballo ya tiene ${tablasActualesCaballo} tablas. Con ${numTablas} más superarías el límite de ${maxTablasPermitidas} por caballo.`
           );
           return;
         }
@@ -552,8 +560,8 @@ function SellForm({
           return;
         }
 
-        if (valorUnitario < valorTicketBase) {
-          toast.error(`El valor unitario mínimo debe ser de al menos Bs ${bs(valorTicketBase)}`);
+        if (valorPagoTabla < valorTicketBase) {
+          toast.error(`El valor por tabla mínimo debe ser de al menos Bs ${bs(valorTicketBase)}`);
           return;
         }
 
@@ -658,7 +666,7 @@ function SellForm({
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="monto">Valor por tabla (Bs)</Label>
+          <Label htmlFor="monto">Valor por tabla (Pago / Bs)</Label>
           <Input
             id="monto"
             inputMode="decimal"
@@ -672,13 +680,13 @@ function SellForm({
       <div className="rounded-md bg-muted/50 p-2.5 text-xs text-muted-foreground space-y-1">
         <p>
           Resumen: <strong className="text-foreground">{numTablas} tablas</strong> x{" "}
-          <strong className="text-foreground">Bs {bs(valorUnitario)}</strong> ={" "}
+          <strong className="text-foreground">Bs {bs(valorPagoTabla)}</strong> ={" "}
           <strong className="text-primary font-bold">Bs {bs(montoTotal)}</strong>
         </p>
         <p>Si pega, premio total: Bs {bs(pagaTotal)}</p>
         {excederiaLimite && (
           <p className="text-destructive font-bold pt-1">
-            ⚠️ Supera el límite permitido ({totalTablasVendidas + numTablas}/{maxTablasPermitidas} tablas)
+            ⚠️ Supera el límite permitido por este caballo ({tablasActualesCaballo + numTablas}/{maxTablasPermitidas} tablas)
           </p>
         )}
       </div>
