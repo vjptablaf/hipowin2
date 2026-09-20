@@ -221,7 +221,7 @@ function BanqueroPage() {
 
         text += `• *${t.code}* - ${t.player_name}\n`;
         text += `  Caballo: ${caballoInfo}\n`;
-        text += `  Tablas: ${Number(t.multiplier)} | Monto: Bs ${bs(Number(t.amount))}\n`;
+        text += `  Tablas: ${Number(t.multiplier)} | Monto (Valor del caballo): Bs ${bs(Number(t.amount))}\n`;
         text += `  Estado: ${estado}\n\n`;
       });
     }
@@ -349,6 +349,7 @@ function BanqueroPage() {
                   .reduce((acc, t) => acc + Number(t.multiplier || 0), 0);
 
                 const caballoLleno = tablasCaballo >= maxTablasPermitidas;
+                const valCaballo = h.valor_ticket ?? race.valor_ticket ?? 300;
 
                 return (
                   <li
@@ -376,7 +377,7 @@ function BanqueroPage() {
                         )}
                       </p>
                       <p className={`text-[11px] font-medium ${caballoLleno ? "text-destructive" : "text-muted-foreground"}`}>
-                        Tablas vendidas: {tablasCaballo} / {maxTablasPermitidas} {h.valor_ticket ? `· Val: Bs ${bs(h.valor_ticket)}` : ""}
+                        Tablas vendidas: {tablasCaballo} / {maxTablasPermitidas} · Val: Bs {bs(valCaballo)}
                       </p>
                     </div>
                     <span className="shrink-0 font-display text-lg text-primary">
@@ -448,7 +449,7 @@ function BanqueroPage() {
                         {t.code} · {t.player_name}
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {h ? `${h.number} ${h.name}` : "—"} · {Number(t.multiplier)} tablas · Bs {bs(Number(t.amount))}
+                        {h ? `${h.number} ${h.name}` : "—"} · {Number(t.multiplier)} tablas · Val Caballo: Bs {bs(Number(t.amount))}
                       </p>
                     </div>
                     <span
@@ -512,7 +513,6 @@ function SellForm({
 
   const horse = horses.find((h) => h.id === horseId) ?? firstAvailable;
 
-  // Actualizar el valor del input cuando cambia el caballo seleccionado
   useEffect(() => {
     if (horse) {
       const valorCaballo = horse.valor_ticket ?? race.valor_ticket ?? 300;
@@ -521,15 +521,20 @@ function SellForm({
   }, [horseId, horse, race.valor_ticket]);
 
   const numTablas = Number.parseInt(quantity, 10) || 1;
-  const valorPagoTabla = Number.parseFloat(unitAmount.replace(",", ".")) || 0;
+  const valorCaballo = Number.parseFloat(unitAmount.replace(",", ".")) || 0;
   
-  const montoTotal = numTablas * valorPagoTabla;
+  // Regla solicitada: amount = valor del caballo
+  const montoAmount = valorCaballo; 
   const valorTicketBase = Number(race.valor_ticket) || 100;
-  const pagaTotal = numTablas * valorPagoTabla;
+  
+  // Si juega 2 tablas al caballo 5 -> pagaTotal = multiplier * amount
+  const pagaTotal = numTablas * valorCaballo;
 
   const player = players.find((p) => p.id === playerId) ?? null;
   const saldo = player ? Number(player.balance) : null;
-  const sinSaldo = saldo !== null && montoTotal > saldo;
+  // Validación de saldo usando el monto total a descontar o cobrar al jugador (ej: numTablas * valorCaballo)
+  const costoTotalCobrar = numTablas * valorCaballo;
+  const sinSaldo = saldo !== null && costoTotalCobrar > saldo;
   const isHorseInvalid = !horse || horse.retired || horse.blocked;
 
   const tablasActualesCaballo = allMySales
@@ -562,8 +567,8 @@ function SellForm({
           return;
         }
 
-        if (valorPagoTabla < valorTicketBase) {
-          toast.error(`El valor por tabla mínimo debe ser de al menos Bs ${bs(valorTicketBase)}`);
+        if (valorCaballo < valorTicketBase) {
+          toast.error(`El valor del caballo mínimo debe ser de al menos Bs ${bs(valorTicketBase)}`);
           return;
         }
 
@@ -578,8 +583,8 @@ function SellForm({
             player?.display_name || player?.email || street.trim() || "Jugador de la calle",
           player_id: playerId || null,
           banquero_id: auth.user!.id,
-          amount: montoTotal,
-          multiplier: numTablas,
+          amount: montoAmount, // amount = valor del caballo
+          multiplier: numTablas, // multiplier = cantidad de tablas
         });
 
         setSaving(false);
@@ -589,7 +594,7 @@ function SellForm({
           return;
         }
 
-        toast.success(`Se registró el ticket exitosamente (${numTablas} tablas por Bs ${bs(montoTotal)})`);
+        toast.success(`Se registró el ticket exitosamente (${numTablas} tablas, valor del caballo: Bs ${bs(montoAmount)})`);
         setStreet("");
         setPlayerId("");
         setQuantity("1");
@@ -640,10 +645,10 @@ function SellForm({
         >
           {horses.map((h) => {
             const desc = h.retired ? " [RETIRADO]" : h.blocked ? " [BLOQUEADO]" : "";
-            const valCaballo = h.valor_ticket ?? race.valor_ticket ?? 300;
+            const valCab = h.valor_ticket ?? race.valor_ticket ?? 300;
             return (
               <option key={h.id} value={h.id} disabled={h.retired || h.blocked}>
-                {h.number} · {h.name} (Val: Bs {bs(valCaballo)})
+                {h.number} · {h.name} (Val: Bs {bs(valCab)})
                 {desc}
               </option>
             );
@@ -670,7 +675,7 @@ function SellForm({
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="monto">Valor del Caballo (Pago / Bs)</Label>
+          <Label htmlFor="monto">Valor del Caballo (Bs)</Label>
           <Input
             id="monto"
             inputMode="decimal"
@@ -683,11 +688,10 @@ function SellForm({
 
       <div className="rounded-md bg-muted/50 p-2.5 text-xs text-muted-foreground space-y-1">
         <p>
-          Resumen: <strong className="text-foreground">{numTablas} tablas</strong> x{" "}
-          <strong className="text-foreground">Bs {bs(valorPagoTabla)}</strong> ={" "}
-          <strong className="text-primary font-bold">Bs {bs(montoTotal)}</strong>
+          Resumen: <strong className="text-foreground">{numTablas} tablas</strong> al caballo con valor de{" "}
+          <strong className="text-primary font-bold">Bs {bs(valorCaballo)}</strong>
         </p>
-        <p>Si pega, premio total: Bs {bs(pagaTotal)}</p>
+        <p>Si pega, premio total ({numTablas} tablas x Bs {bs(valorCaballo)}): <strong className="text-foreground">Bs {bs(pagaTotal)}</strong></p>
         {excederiaLimite && (
           <p className="text-destructive font-bold pt-1">
             ⚠️ Supera el límite permitido por este caballo ({tablasActualesCaballo + numTablas}/{maxTablasPermitidas} tablas)
@@ -699,7 +703,7 @@ function SellForm({
         type="submit"
         className="w-full"
         disabled={
-          saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite
+          saving || sinSaldo || valorCaballo <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite
         }
       >
         {excederiaLimite ? "Supera el límite de tablas" : "Registrar jugada"}
