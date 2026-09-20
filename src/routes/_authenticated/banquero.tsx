@@ -29,12 +29,25 @@ export const Route = createFileRoute("/_authenticated/banquero")({
       },
     ],
   }),
-  component: () => (
-    <RoleGate allowedRoles={["banquero", "admin", "superadmin"]}>
-      <AppNav />
-      <BanqueroPage />
-    </RoleGate>
-  ),
+  component: () => {
+    const { data: session, isLoading } = useSession();
+
+    // Evita el error de 'includes' en undefined mientras carga la sesión
+    if (isLoading) {
+      return (
+        <div className="flex items-center justify-center min-h-[50vh]">
+          <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      );
+    }
+
+    return (
+      <RoleGate allowedRoles={["banquero", "admin", "superadmin"]}>
+        <AppNav />
+        <BanqueroPage />
+      </RoleGate>
+    );
+  },
 });
 
 type PlayerRow = { id: string; display_name: string | null; email: string | null; balance: number };
@@ -471,17 +484,10 @@ function SellForm({
   const horse = horses.find((h) => h.id === horseId) ?? firstAvailable;
   const numTablas = Number.parseInt(quantity, 10) || 1;
   
-  // valor_ticket ahora es cuánto paga la tabla por cada una jugada
   const valorPagoTabla = Number.parseFloat(unitAmount.replace(",", ".")) || 0;
-  
-  // Monto total a cobrar o monto del ticket (amount)
   const montoTotal = numTablas * valorPagoTabla;
   const valorTicketBase = Number(race.valor_ticket) || 100;
 
-  const rawMultiplier = Number(horse?.multiplier ?? 0);
-  const multiplierNum = rawMultiplier > 10 ? rawMultiplier / 100 : rawMultiplier;
-  
-  // Cálculo del premio total: cantidad de tablas * pago por tabla
   const pagaTotal = numTablas * valorPagoTabla;
 
   const player = players.find((p) => p.id === playerId) ?? null;
@@ -534,8 +540,8 @@ function SellForm({
             player?.display_name || player?.email || street.trim() || "Jugador de la calle",
           player_id: playerId || null,
           banquero_id: auth.user!.id,
-          amount: montoTotal, 
-          multiplier: numTablas, // multiplier = cantidad de tablas
+          amount: montoTotal,
+          multiplier: numTablas,
         });
 
         setSaving(false);
