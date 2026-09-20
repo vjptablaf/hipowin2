@@ -85,7 +85,7 @@ function CarrerasPage() {
         .eq("race_id", race!.id)
         .order("number");
       if (error) throw error;
-      return data as (Horse & { retired?: boolean; blocked?: boolean })[];
+      return data as (Horse & { retired?: boolean; blocked?: boolean; amount?: number; valor?: number })[];
     },
   });
 
@@ -144,14 +144,13 @@ function CarrerasPage() {
   const totals = useMemo(() => {
     const recaudado = tickets.reduce((s, t) => s + Number(t.amount), 0);
     const pagado = tickets.reduce((s, t) => s + Number(t.payout), 0);
-    const valorTicketBase = race?.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 10;
 
     const expuesto = horses.map((h) => {
       const horseMultiplier = Number(h.multiplier) || 0;
       const pago = tickets
         .filter((t) => t.horse_id === h.id && t.status !== "cancelled")
         .reduce((s, t) => {
-          const cantidadTablas = Number(t.amount) / valorTicketBase;
+          const cantidadTablas = Number(t.multiplier) || 1;
           const payoutTicket = cantidadTablas * horseMultiplier;
           return s + payoutTicket;
         }, 0);
@@ -165,13 +164,13 @@ function CarrerasPage() {
       return { ...b, tickets: suyos.length, vendido, premios, neto: vendido - premios };
     });
     return { recaudado, pagado, neto: recaudado - pagado, expuesto, porBanquero };
-  }, [tickets, horses, banqueros, race]);
+  }, [tickets, horses, banqueros]);
 
   // Función para imprimir un ticket individual
   const handlePrintTicket = (ticket: Ticket) => {
     const horse = horses.find((h) => h.id === ticket.horse_id);
-    const valorTicketBase = race?.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 10;
-    const cantidadTablas = Number(ticket.amount) / valorTicketBase;
+    const cantidadTablas = Number(ticket.multiplier) || 1;
+    const valorCaballo = Number(ticket.amount) / cantidadTablas;
 
     const printWindow = window.open("", "_blank", "width=400,height=600");
     if (!printWindow) {
@@ -200,9 +199,9 @@ function CarrerasPage() {
           <div class="row"><span>CLIENTE:</span> <span>${ticket.player_name || "Cliente"}</span></div>
           <div class="line"></div>
           <div class="row"><span>EJEMPLAR:</span> <span class="bold">#${horse?.number || "-"} ${horse?.name || ""}</span></div>
-          <div class="row"><span>TABLAS:</span> <span>${cantidadTablas > 0 ? cantidadTablas : "1"}</span></div>
-          <div class="row"><span>MULTIPLICADOR:</span> <span>x${Number(horse?.multiplier ?? ticket.multiplier).toFixed(2)}</span></div>
-          <div class="row"><span>MONTO:</span> <span class="bold">Bs ${bs(Number(ticket.amount))}</span></div>
+          <div class="row"><span>TABLAS:</span> <span>${cantidadTablas}</span></div>
+          <div class="row"><span>VALOR CABALLO:</span> <span>Bs ${bs(valorCaballo)}</span></div>
+          <div class="row"><span>MONTO TOTAL:</span> <span class="bold">Bs ${bs(Number(ticket.amount))}</span></div>
           <div class="line"></div>
           <div class="text-center">ESTADO: ${ticket.status.toUpperCase()}</div>
           ${
@@ -224,14 +223,12 @@ function CarrerasPage() {
     }, 250);
   };
 
-  // Función para imprimir el reporte completo de la carrera
   const handlePrintRaceReport = () => {
     window.print();
   };
 
   return (
     <main className="mx-auto w-full max-w-xl px-4 pb-20 print:p-0 print:max-w-none">
-      {/* Estilos CSS para optimizar la impresión */}
       <style>{`
         @media print {
           body { background: white !important; color: black !important; }
@@ -314,7 +311,6 @@ function CarrerasPage() {
                 <p className="text-xs text-muted-foreground">
                   Fecha: {race.race_date} {race.valor_ticket ? `· Valor del ticket: Bs ${bs(race.valor_ticket)}` : ""}
                 </p>
-                {/* Muestra de la hora de cierre de la carrera */}
                 <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
                   <Clock className="h-3.5 w-3.5 shrink-0" />
                   <span>Cierre de apuestas: {formatCloseAt(race.close_at)}</span>
@@ -400,13 +396,12 @@ function CarrerasPage() {
                     key={h.id}
                     variant="outline"
                     onClick={async () => {
-                      const valorTicketBase = race.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 10;
                       const winnerTickets = tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled");
                       const loserTickets = tickets.filter((t) => t.horse_id !== h.id && t.status !== "cancelled");
                       const horseMultiplier = Number(h.multiplier) || 0;
 
                       for (const t of winnerTickets) {
-                        const cantidadTablas = Number(t.amount) / valorTicketBase;
+                        const cantidadTablas = Number(t.multiplier) || 1;
                         const payoutCalculado = cantidadTablas * horseMultiplier;
 
                         await supabase
@@ -492,8 +487,8 @@ function CarrerasPage() {
             <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border">
               {tickets.map((t) => {
                 const h = horses.find((x) => x.id === t.horse_id);
-                const valorTicketBase = race.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 10;
-                const cantidadTablas = Number(t.amount) / valorTicketBase;
+                const cantidadTablas = Number(t.multiplier) || 1;
+                const valorCaballo = Number(t.amount) / cantidadTablas;
 
                 return (
                   <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5">
@@ -502,7 +497,7 @@ function CarrerasPage() {
                         {t.code} · {t.player_name}
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {h ? `${h.number} ${h.name}` : "—"} · {cantidadTablas > 0 ? `${cantidadTablas} Tablas` : `Bs ${bs(Number(t.amount))}`} x{Number(h?.multiplier ?? t.multiplier).toFixed(2)}
+                        {h ? `${h.number} ${h.name}` : "—"} · {cantidadTablas} Tablas x Bs {bs(valorCaballo)}
                       </p>
                     </div>
 
@@ -877,7 +872,7 @@ function HorseRow({
             </Button>
           )}
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={handleBloquear}
           >
