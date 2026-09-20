@@ -31,7 +31,6 @@ export const Route = createFileRoute("/_authenticated/banquero")({
   component: () => {
     const { data: session, isLoading } = useSession();
 
-    // Evita el error de 'includes' asegurando que la sesión y el perfil estén cargados
     if (isLoading || !session?.profile) {
       return (
         <div className="flex items-center justify-center min-h-[50vh]">
@@ -40,7 +39,6 @@ export const Route = createFileRoute("/_authenticated/banquero")({
       );
     }
 
-    // Validación segura del rol de banquero para evitar fallos en RoleGate
     const role = session.profile.role;
     const allowedRoles = ["banquero", "admin", "superadmin"];
     if (role && !allowedRoles.includes(role)) {
@@ -91,7 +89,7 @@ function BanqueroPage() {
         .eq("race_id", race!.id)
         .order("number");
       if (error) throw error;
-      return data as (Horse & { retired?: boolean; blocked?: boolean })[];
+      return data as (Horse & { retired?: boolean; blocked?: boolean; amount?: number; valor?: number; valor_ticket?: number })[];
     },
   });
 
@@ -351,6 +349,7 @@ function BanqueroPage() {
                   .reduce((acc, t) => acc + Number(t.multiplier || 0), 0);
 
                 const caballoLleno = tablasCaballo >= maxTablasPermitidas;
+                const valCaballo = Number(h.amount ?? h.valor ?? h.multiplier ?? 0);
 
                 return (
                   <li
@@ -382,7 +381,7 @@ function BanqueroPage() {
                       </p>
                     </div>
                     <span className="shrink-0 font-display text-lg text-primary">
-                      x{Number(h.multiplier).toFixed(2)}
+                      x{bs(valCaballo)}
                     </span>
                   </li>
                 );
@@ -497,7 +496,7 @@ function SellForm({
   maxTablasPermitidas,
 }: {
   race: Race;
-  horses: (Horse & { retired?: boolean; blocked?: boolean })[];
+  horses: (Horse & { retired?: boolean; blocked?: boolean; amount?: number; valor?: number; valor_ticket?: number })[];
   players: PlayerRow[];
   onSaved: () => void;
   allMySales: { id: string; multiplier: number; race_id: string; horse_id: string }[];
@@ -512,31 +511,34 @@ function SellForm({
   const [unitAmount, setUnitAmount] = useState(() => String(race.valor_ticket ?? "300"));
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (race.valor_ticket) {
-      setUnitAmount(String(race.valor_ticket));
-    }
-  }, [race.id, race.valor_ticket]);
-
   const horse = horses.find((h) => h.id === horseId) ?? firstAvailable;
+
+  // Actualizar el valor automáticamente cuando se selecciona un caballo
+  useEffect(() => {
+    if (horse) {
+      const valCaballo = Number(horse.amount ?? horse.valor ?? horse.multiplier ?? race.valor_ticket ?? 300);
+      setUnitAmount(String(valCaballo));
+    }
+  }, [horseId, horse, race.valor_ticket]);
+
   const numTablas = Number.parseInt(quantity, 10) || 1;
-  
-  // valor_ticket ahora es cuánto paga la tabla por cada una jugada
   const valorPagoTabla = Number.parseFloat(unitAmount.replace(",", ".")) || 0;
   
-  // amount = monto total a cobrar (cantidad * valor que paga la tabla)
-  const montoTotal = numTablas * valorPagoTabla;
+  // amount = valor del caballo (guardado en la BD al registrar)
+  const montoTotal = valorPagoTabla; 
   const valorTicketBase = Number(race.valor_ticket) || 100;
 
-  // Si pega, premio total: numTablas * valorPagoTabla
+  // Si pega, premio total: numTablas * valor del caballo seleccionado
   const pagaTotal = numTablas * valorPagoTabla;
 
   const player = players.find((p) => p.id === playerId) ?? null;
   const saldo = player ? Number(player.balance) : null;
-  const sinSaldo = saldo !== null && montoTotal > saldo;
+  
+  // El costo total a descontar al jugador es la cantidad de tablas por el valor del caballo
+  const costoTotalJugador = numTablas * valorPagoTabla;
+  const sinSaldo = saldo !== null && costoTotalJugador > saldo;
   const isHorseInvalid = !horse || horse.retired || horse.blocked;
 
-  // maxTablasPermitidas es por caballo individual
   const tablasActualesCaballo = allMySales
     .filter((t) => t.race_id === race.id && t.horse_id === horse?.id)
     .reduce((acc, t) => acc + Number(t.multiplier || 0), 0);
@@ -583,8 +585,8 @@ function SellForm({
             player?.display_name || player?.email || street.trim() || "Jugador de la calle",
           player_id: playerId || null,
           banquero_id: auth.user!.id,
-          amount: montoTotal,
-          multiplier: numTablas,
+          amount: montoTotal, // amount = valor del caballo
+          multiplier: numTablas, // multiplier = cantidad de tablas
         });
 
         setSaving(false);
@@ -594,11 +596,12 @@ function SellForm({
           return;
         }
 
-        toast.success(`Se registró el ticket exitosamente (${numTablas} tablas por Bs ${bs(montoTotal)})`);
+        toast.success(`Se registró el ticket exitosamente (${numTablas} tablas por Bs ${bs(costoTotalJugador)})`);
         setStreet("");
         setPlayerId("");
         setQuantity("1");
-        setUnitAmount(String(race.valor_ticket ?? "300"));
+        const defaultVal = Number(horse?.amount ?? horse?.valor ?? horse?.multiplier ?? race.valor_ticket ?? 300);
+        setUnitAmount(String(defaultVal));
         onSaved();
       }}
     >
@@ -644,9 +647,10 @@ function SellForm({
         >
           {horses.map((h) => {
             const desc = h.retired ? " [RETIRADO]" : h.blocked ? " [BLOQUEADO]" : "";
+            const valCab = Number(h.amount ?? h.valor ?? h.multiplier ?? 0);
             return (
               <option key={h.id} value={h.id} disabled={h.retired || h.blocked}>
-                {h.number} · {h.name} · x{Number(h.multiplier).toFixed(2)}
+                {h.number} · {h.name} · x{bs(valCab)}
                 {desc}
               </option>
             );
@@ -673,7 +677,7 @@ function SellForm({
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="monto">Valor por tabla (Pago / Bs)</Label>
+          <Label htmlFor="monto">Valor del caballo (Bs)</Label>
           <Input
             id="monto"
             inputMode="decimal"
@@ -688,7 +692,7 @@ function SellForm({
         <p>
           Resumen: <strong className="text-foreground">{numTablas} tablas</strong> x{" "}
           <strong className="text-foreground">Bs {bs(valorPagoTabla)}</strong> ={" "}
-          <strong className="text-primary font-bold">Bs {bs(montoTotal)}</strong>
+          <strong className="text-primary font-bold">Bs {bs(costoTotalJugador)}</strong>
         </p>
         <p>Si pega, premio total: Bs {bs(pagaTotal)}</p>
         {excederiaLimite && (
@@ -702,7 +706,7 @@ function SellForm({
         type="submit"
         className="w-full"
         disabled={
-          saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite
+          saving || sinSaldo || costoTotalJugador <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite
         }
       >
         {excederiaLimite ? "Supera el límite de tablas" : "Registrar jugada"}
