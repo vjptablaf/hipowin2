@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Printer, Clock } from "lucide-react";
+import { RefreshCw, Printer, Clock, Trophy } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -144,6 +144,7 @@ function CarrerasPage() {
   const totals = useMemo(() => {
     const recaudado = tickets.reduce((s, t) => s + Number(t.amount), 0);
     const pagado = tickets.reduce((s, t) => s + Number(t.payout), 0);
+    const valorTicketBase = race?.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 10;
 
     const expuesto = horses.map((h) => {
       const horseMultiplier = Number(h.multiplier) || 0;
@@ -151,7 +152,7 @@ function CarrerasPage() {
         .filter((t) => t.horse_id === h.id && t.status !== "cancelled")
         .reduce((s, t) => {
           const cantidadTablas = Number(t.multiplier) || 1;
-          const payoutTicket = cantidadTablas * horseMultiplier;
+          const payoutTicket = cantidadTablas * valorTicketBase; // CORREGIDO: premio = valor_ticket * multiplier
           return s + payoutTicket;
         }, 0);
       return { horse: h, pago };
@@ -164,7 +165,7 @@ function CarrerasPage() {
       return { ...b, tickets: suyos.length, vendido, premios, neto: vendido - premios };
     });
     return { recaudado, pagado, neto: recaudado - pagado, expuesto, porBanquero };
-  }, [tickets, horses, banqueros]);
+  }, [tickets, horses, banqueros, race]);
 
   // Función para imprimir un ticket individual
   const handlePrintTicket = (ticket: Ticket) => {
@@ -356,6 +357,7 @@ function CarrerasPage() {
                 <HorseRow
                   key={h.id}
                   horse={h}
+                  isWinner={race.winner_horse_id === h.id}
                   expuesto={totals.expuesto.find((e) => e.horse.id === h.id)?.pago ?? 0}
                   jugadas={tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled").length}
                   onSaved={refresh}
@@ -396,13 +398,13 @@ function CarrerasPage() {
                     key={h.id}
                     variant="outline"
                     onClick={async () => {
+                      const valorTicketBase = race.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 10;
                       const winnerTickets = tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled");
                       const loserTickets = tickets.filter((t) => t.horse_id !== h.id && t.status !== "cancelled");
-                      const horseMultiplier = Number(h.multiplier) || 0;
 
                       for (const t of winnerTickets) {
                         const cantidadTablas = Number(t.multiplier) || 1;
-                        const payoutCalculado = cantidadTablas * horseMultiplier;
+                        const payoutCalculado = cantidadTablas * valorTicketBase; // Fórmula: valor_ticket * multiplier
 
                         await supabase
                           .from("tickets")
@@ -433,6 +435,13 @@ function CarrerasPage() {
                   </Button>
                 ))}
             </div>
+
+            {race.winner_horse_id && (
+              <div className="mt-3 flex items-center gap-2 rounded-xl bg-primary/10 border border-primary/30 p-3 text-primary font-semibold">
+                <Trophy className="h-5 w-5 shrink-0" />
+                <span>Ejemplar ganador: #{horses.find(h => h.id === race.winner_horse_id)?.number} {horses.find(h => h.id === race.winner_horse_id)?.name}</span>
+              </div>
+            )}
 
             <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
               <div className="rounded-xl border p-3">
@@ -719,11 +728,13 @@ function HorseForm({
 
 function HorseRow({
   horse,
+  isWinner,
   expuesto,
   jugadas,
   onSaved,
 }: {
   horse: Horse & { retired?: boolean; blocked?: boolean };
+  isWinner: boolean;
   expuesto: number;
   jugadas: number;
   onSaved: () => void;
@@ -828,14 +839,25 @@ function HorseRow({
   }
 
   return (
-    <li className={`flex flex-col gap-3 rounded-xl border bg-card px-3 py-3 sm:flex-row sm:items-center sm:justify-between ${horse.retired || horse.blocked ? "opacity-60" : ""}`}>
+    <li className={`flex flex-col gap-3 rounded-xl border px-3 py-3 sm:flex-row sm:items-center sm:justify-between transition-colors ${
+      isWinner 
+        ? "bg-primary/10 border-primary shadow-md ring-2 ring-primary/30" 
+        : "bg-card"
+    } ${horse.retired || horse.blocked ? "opacity-60" : ""}`}>
       <div className="flex items-center gap-3 min-w-0">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display font-bold">
+        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-md font-display font-bold ${
+          isWinner ? "bg-primary text-primary-foreground shadow" : "bg-secondary"
+        }`}>
           {horse.number}
         </span>
         <div className="min-w-0">
           <p className="truncate font-semibold flex items-center gap-2">
             {horse.name}
+            {isWinner && (
+              <span className="flex items-center gap-1 text-[10px] bg-primary text-primary-foreground px-1.5 py-0.5 rounded font-bold uppercase">
+                <Trophy className="h-3 w-3" /> GANADOR
+              </span>
+            )}
             {horse.retired && <span className="text-[10px] bg-destructive/10 text-destructive px-1.5 py-0.5 rounded">Retirado</span>}
             {horse.blocked && <span className="text-[10px] bg-destructive/10 text-destructive px-1.5 py-0.5 rounded">Bloqueado</span>}
           </p>
