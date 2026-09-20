@@ -30,7 +30,8 @@ export const Route = createFileRoute("/_authenticated/banquero")({
     ],
   }),
   component: () => (
-    <RoleGate allow={["banquero"]}>
+    <RoleGate allowedRoles={["banquero", "admin", "superadmin"]}>
+      <AppNav />
       <BanqueroPage />
     </RoleGate>
   ),
@@ -83,7 +84,7 @@ function BanqueroPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tickets")
-        .select("id, multiplier, race_id")
+        .select("id, multiplier, race_id, horse_id")
         .eq("banquero_id", session!.userId);
       if (error) throw error;
       return data;
@@ -141,8 +142,6 @@ function BanqueroPage() {
   const adminProfile = adminProfileQ.data ?? null;
 
   const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
-  const totalTablasVendidas = allMySales.reduce((acc, t) => acc + Number(t.multiplier || 1), 0);
-  const hasExceededLimit = totalTablasVendidas >= maxTablasPermitidas;
 
   const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching || playersQ.isFetching;
 
@@ -206,17 +205,15 @@ function BanqueroPage() {
 
         text += `• *${t.code}* - ${t.player_name}\n`;
         text += `  Caballo: ${caballoInfo}\n`;
-        text += `  Monto: Bs ${bs(Number(t.amount))} (x${Number(t.multiplier).toFixed(2)})\n`;
+        text += `  Tablas: ${Number(t.multiplier)} | Monto: Bs ${bs(Number(t.amount))}\n`;
         text += `  Estado: ${estado}\n\n`;
       });
     }
 
     const encodedText = encodeURIComponent(text);
 
-    // Limpiar caracteres no numéricos
     let rawPhone = adminProfile?.phone ? adminProfile.phone.replace(/[^0-9]/g, "") : "";
 
-    // Formatear código de país venezolano si viene en formato local
     if (rawPhone.startsWith("0")) {
       rawPhone = "58" + rawPhone.slice(1);
     } else if (
@@ -230,64 +227,36 @@ function BanqueroPage() {
       rawPhone = "58" + rawPhone;
     }
 
-    // Generar la URL adecuada según si hay número o no
     const whatsappUrl = rawPhone
       ? `https://api.whatsapp.com/send?phone=${rawPhone}&text=${encodedText}`
       : `https://api.whatsapp.com/send?text=${encodedText}`;
 
-    // Usar location.href para evitar bloqueo de ventanas emergentes en móviles
     window.location.href = whatsappUrl;
   };
 
   return (
-    <main className="mx-auto w-full max-w-xl px-4 pb-20">
-      <AppNav title="Vender" />
-
-      <div className="mb-4 flex items-center justify-between">
-        <div className="rounded-xl border bg-card px-3 py-1.5 text-xs">
-          <span className="text-muted-foreground">Tablas vendidas: </span>
-          <span className={`font-bold ${hasExceededLimit ? "text-destructive" : "text-primary"}`}>
-            {totalTablasVendidas} / {maxTablasPermitidas}
-          </span>
-        </div>
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-2"
-          disabled={isRefreshing}
-          onClick={handleRefresh}
-        >
-          <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+    <div className="container mx-auto max-w-4xl p-4 space-y-6">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <RaceDateFilter fecha={fecha} setFecha={setFecha} />
+        <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isRefreshing}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
           {isRefreshing ? "Actualizando..." : "Actualizar"}
         </Button>
       </div>
 
-      {hasExceededLimit && (
-        <section className="mb-4 flex items-center gap-2 rounded-2xl border border-destructive/50 bg-destructive/10 p-4 text-destructive">
-          <AlertCircle className="h-5 w-5 shrink-0" />
-          <p className="text-xs font-semibold">
-            Has alcanzado o superado el límite máximo de {maxTablasPermitidas} tablas permitidas. No puedes realizar más ventas.
-          </p>
-        </section>
-      )}
-
       {!session?.profile?.admin_id && (
-        <section className="mb-4 rounded-2xl border border-primary/40 bg-card p-4">
-          <p className="text-sm text-muted-foreground">
-            Todavía ningún administrador te tiene aprobado como banquero, por eso no ves carreras.
-          </p>
-        </section>
+        <div className="rounded-lg border border-yellow-500/50 bg-yellow-500/10 p-4 text-sm text-yellow-600 dark:text-yellow-400 flex items-center gap-3">
+          <AlertCircle className="h-5 w-5 shrink-0" />
+          Todavía ningún administrador te tiene aprobado como banquero, por eso no ves carreras.
+        </div>
       )}
-
-      <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />
 
       {races.length > 0 && (
-        <div className="mb-4 flex items-center gap-1 rounded-md border bg-card p-1.5 shadow-sm">
+        <div className="relative flex items-center">
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 shrink-0 rounded bg-muted/50 hover:bg-muted"
+            className="absolute left-0 z-10 bg-background/80 backdrop-blur-sm shadow-sm"
             onClick={() => scrollBy(-200)}
             title="Desplazar a la izquierda"
           >
@@ -296,8 +265,7 @@ function BanqueroPage() {
 
           <div
             ref={scrollContainerRef}
-            className="flex flex-1 gap-2 overflow-x-auto scroll-smooth px-1 py-1 [scrollbar-width:thin]"
-            style={{ scrollbarColor: "hsl(var(--muted-foreground) / 0.5) transparent" }}
+            className="flex gap-2 overflow-x-auto scrollbar-none px-8 py-1 w-full scroll-smooth"
           >
             {races.map((r) => (
               <button
@@ -317,7 +285,7 @@ function BanqueroPage() {
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 shrink-0 rounded bg-muted/50 hover:bg-muted"
+            className="absolute right-0 z-10 bg-background/80 backdrop-blur-sm shadow-sm"
             onClick={() => scrollBy(200)}
             title="Desplazar a la derecha"
           >
@@ -328,62 +296,70 @@ function BanqueroPage() {
 
       {race ? (
         <>
-          <section className="rounded-2xl border bg-card p-4">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-              <h2 className="truncate text-2xl">
+          <div className="rounded-lg border bg-card p-5 space-y-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">
                 {race.track} — {race.race_number}ª
               </h2>
-              <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-[11px] font-bold uppercase">
+              <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-muted">
                 {statusLabel[race.status]}
               </span>
             </div>
 
-            <p className="mt-1 text-xs text-muted-foreground">
+            <div className="text-xs text-muted-foreground">
               {race.valor_ticket ? `Valor predeterminado del ticket: Bs ${bs(race.valor_ticket)}` : ""}
-            </p>
+            </div>
 
-            <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {horses.map((h) => {
                 const isInactivo = h.retired || h.blocked;
+                const tablasCaballo = allMySales
+                  .filter((t) => t.race_id === race.id && t.horse_id === h.id)
+                  .reduce((acc, t) => acc + Number(t.multiplier || 0), 0);
+
                 return (
-                  <li
+                  <div
                     key={h.id}
-                    className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 ${
-                      isInactivo ? "opacity-60 bg-destructive/5" : ""
+                    className={`flex items-center justify-between p-3 rounded-md border text-sm ${
+                      isInactivo ? "bg-muted/50 opacity-60" : "bg-background"
                     }`}
                   >
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
-                      {h.number}
-                    </span>
-
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold flex items-center gap-2">
-                        {h.name}
-                        {h.retired && (
-                          <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
-                            RETIRADO
-                          </span>
-                        )}
-                        {h.blocked && (
-                          <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
-                            BLOQUEADO
-                          </span>
-                        )}
-                      </p>
+                    <div className="flex items-center gap-3">
+                      <span className="font-bold w-6 h-6 flex items-center justify-center rounded-full bg-primary/10 text-primary">
+                        {h.number}
+                      </span>
+                      <div>
+                        <div className="font-semibold flex items-center gap-2">
+                          {h.name}
+                          {h.retired && (
+                            <span className="text-[10px] bg-destructive/10 text-destructive px-1.5 py-0.5 rounded">
+                              RETIRADO
+                            </span>
+                          )}
+                          {h.blocked && (
+                            <span className="text-[10px] bg-warning/10 text-warning px-1.5 py-0.5 rounded">
+                              BLOQUEADO
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          Tablas vendidas: {tablasCaballo} / {maxTablasPermitidas}
+                        </div>
+                      </div>
                     </div>
-                    <span className="shrink-0 font-display text-lg text-primary">
+                    <span className="font-mono font-medium text-xs">
                       x{Number(h.multiplier).toFixed(2)}
                     </span>
-                  </li>
+                  </div>
                 );
               })}
               {horses.length === 0 && (
-                <li className="px-3 py-5 text-center text-sm text-muted-foreground">
+                <div className="col-span-2 text-center py-6 text-sm text-muted-foreground">
                   El administrador aún no ha cargado la tabla de esta carrera.
-                </li>
+                </div>
               )}
-            </ul>
-          </section>
+            </div>
+          </div>
 
           {race.status === "open" && horses.length > 0 && (
             <SellForm
@@ -391,91 +367,74 @@ function BanqueroPage() {
               horses={horses}
               players={players}
               onSaved={refresh}
-              totalTablasVendidas={totalTablasVendidas}
+              allMySales={allMySales}
               maxTablasPermitidas={maxTablasPermitidas}
             />
           )}
 
-          <section className="mt-5 rounded-2xl border bg-card p-4">
+          <div className="rounded-lg border bg-card p-5 space-y-4 shadow-sm">
             <div className="flex items-center justify-between">
-              <h2 className="text-2xl">Mis ventas</h2>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="gap-2 border-emerald-600 text-emerald-600 hover:bg-emerald-600 hover:text-white"
-                onClick={handleSendWhatsApp}
-              >
-                <Share2 className="h-4 w-4" />
+              <h3 className="font-bold text-base">Mis ventas</h3>
+              <Button variant="outline" size="sm" onClick={handleSendWhatsApp} className="gap-2">
+                <Share2 className="h-4 w-4 text-green-600" />
                 Enviar a Admin
               </Button>
             </div>
 
-            <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl border p-3">
-                <dt className="text-[11px] uppercase text-muted-foreground">Vendido</dt>
-                <dd className="font-display text-xl">{bs(totals.vendido)}</dd>
+            <div className="grid grid-cols-3 gap-3 text-center p-3 rounded-lg bg-muted/50 text-sm">
+              <div>
+                <span className="block text-xs text-muted-foreground">Vendido</span>
+                <span className="font-bold">{bs(totals.vendido)}</span>
               </div>
-              <div className="rounded-xl border p-3">
-                <dt className="text-[11px] uppercase text-muted-foreground">Pagado</dt>
-                <dd className="font-display text-xl text-destructive">{bs(totals.pagado)}</dd>
+              <div>
+                <span className="block text-xs text-muted-foreground">Pagado</span>
+                <span className="font-bold">{bs(totals.pagado)}</span>
               </div>
-              <div className="rounded-xl border p-3">
-                <dt className="text-[11px] uppercase text-muted-foreground">Balance</dt>
-                <dd
-                  className={`font-display text-xl ${totals.neto >= 0 ? "text-primary" : "text-destructive"}`}
-                >
+              <div>
+                <span className="block text-xs text-muted-foreground">Balance</span>
+                <span className={`font-bold ${totals.neto >= 0 ? "text-primary" : "text-destructive"}`}>
                   {bs(totals.neto)}
-                </dd>
+                </span>
               </div>
-            </dl>
+            </div>
 
-            <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
+            <div className="space-y-2">
               {tickets.map((t) => {
                 const h = horses.find((x) => x.id === t.horse_id);
                 return (
-                  <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2.5">
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold">
+                  <div key={t.id} className="flex items-center justify-between p-3 rounded-md border text-sm">
+                    <div>
+                      <div className="font-semibold">
                         {t.code} · {t.player_name}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {h ? `${h.number} ${h.name}` : "—"} · Bs {bs(Number(t.amount))} x
-                        {Number(t.multiplier).toFixed(2)}
-                      </p>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {h ? `${h.number} ${h.name}` : "—"} · {Number(t.multiplier)} tablas · Bs {bs(Number(t.amount))}
+                      </div>
                     </div>
-                    <span
-                      className={`shrink-0 self-center text-sm font-bold ${
-                        t.status === "won"
-                          ? "text-primary"
-                          : t.status === "lost"
-                          ? "text-destructive"
-                          : "text-muted-foreground"
-                      }`}
-                    >
+                    <div className="text-right font-medium">
                       {t.status === "won"
                         ? `Bs ${bs(Number(t.payout))}`
                         : t.status === "lost"
                         ? "No pegó"
                         : "En juego"}
-                    </span>
-                  </li>
+                    </div>
+                  </div>
                 );
               })}
               {tickets.length === 0 && (
-                <li className="px-3 py-5 text-center text-sm text-muted-foreground">
+                <div className="text-center py-6 text-sm text-muted-foreground">
                   Todavía no has vendido en esta carrera.
-                </li>
+                </div>
               )}
-            </ul>
-          </section>
+            </div>
+          </div>
         </>
       ) : (
-        <p className="rounded-2xl border bg-card p-5 text-center text-sm text-muted-foreground">
+        <div className="text-center py-12 text-muted-foreground">
           Tu administrador todavía no ha montado carreras.
-        </p>
+        </div>
       )}
-    </main>
+    </div>
   );
 }
 
@@ -484,14 +443,14 @@ function SellForm({
   horses,
   players,
   onSaved,
-  totalTablasVendidas,
+  allMySales,
   maxTablasPermitidas,
 }: {
   race: Race;
   horses: (Horse & { retired?: boolean; blocked?: boolean })[];
   players: PlayerRow[];
   onSaved: () => void;
-  totalTablasVendidas: number;
+  allMySales: { id: string; multiplier: number; race_id: string; horse_id: string }[];
   maxTablasPermitidas: number;
 }) {
   const firstAvailable = horses.find((h) => !h.retired && !h.blocked);
@@ -511,33 +470,40 @@ function SellForm({
 
   const horse = horses.find((h) => h.id === horseId) ?? firstAvailable;
   const numTablas = Number.parseInt(quantity, 10) || 1;
-  const valorUnitario = Number.parseFloat(unitAmount.replace(",", ".")) || 0;
-  const montoTotal = numTablas * valorUnitario;
+  
+  // valor_ticket ahora es cuánto paga la tabla por cada una jugada
+  const valorPagoTabla = Number.parseFloat(unitAmount.replace(",", ".")) || 0;
+  
+  // Monto total a cobrar o monto del ticket (amount)
+  const montoTotal = numTablas * valorPagoTabla;
   const valorTicketBase = Number(race.valor_ticket) || 100;
 
   const rawMultiplier = Number(horse?.multiplier ?? 0);
   const multiplierNum = rawMultiplier > 10 ? rawMultiplier / 100 : rawMultiplier;
-  const pagaTotal = montoTotal * multiplierNum;
+  
+  // Cálculo del premio total: cantidad de tablas * pago por tabla
+  const pagaTotal = numTablas * valorPagoTabla;
 
   const player = players.find((p) => p.id === playerId) ?? null;
   const saldo = player ? Number(player.balance) : null;
   const sinSaldo = saldo !== null && montoTotal > saldo;
   const isHorseInvalid = !horse || horse.retired || horse.blocked;
 
-  const excederiaLimite = totalTablasVendidas + numTablas > maxTablasPermitidas;
+  const tablasActualesCaballo = allMySales
+    .filter((t) => t.race_id === race.id && t.horse_id === horse?.id)
+    .reduce((acc, t) => acc + Number(t.multiplier || 0), 0);
+
+  const excederiaLimite = tablasActualesCaballo + numTablas > maxTablasPermitidas;
 
   return (
     <form
-      className="mt-5 space-y-3 rounded-2xl border bg-card p-4"
       onSubmit={async (e) => {
         e.preventDefault();
         if (!horse) return;
 
         if (excederiaLimite) {
           toast.error(
-            `Límite excedido: Intentas vender ${numTablas} tablas, pero solo te quedan ${
-              maxTablasPermitidas - totalTablasVendidas
-            } disponibles.`
+            `Límite excedido: Este caballo ya tiene ${tablasActualesCaballo} tablas. Con ${numTablas} más superarías el límite de ${maxTablasPermitidas} por caballo.`
           );
           return;
         }
@@ -552,8 +518,8 @@ function SellForm({
           return;
         }
 
-        if (valorUnitario < valorTicketBase) {
-          toast.error(`El valor unitario mínimo debe ser de al menos Bs ${bs(valorTicketBase)}`);
+        if (valorPagoTabla < valorTicketBase) {
+          toast.error(`El valor por tabla mínimo debe ser de al menos Bs ${bs(valorTicketBase)}`);
           return;
         }
 
@@ -568,8 +534,8 @@ function SellForm({
             player?.display_name || player?.email || street.trim() || "Jugador de la calle",
           player_id: playerId || null,
           banquero_id: auth.user!.id,
-          amount: montoTotal,
-          multiplier: numTablas,
+          amount: montoTotal, 
+          multiplier: numTablas, // multiplier = cantidad de tablas
         });
 
         setSaving(false);
@@ -586,13 +552,13 @@ function SellForm({
         setUnitAmount(String(race.valor_ticket ?? "300"));
         onSaved();
       }}
+      className="rounded-lg border bg-card p-5 space-y-4 shadow-sm"
     >
-      <h2 className="text-2xl">Vender ticket</h2>
+      <h3 className="font-bold text-base">Vender ticket</h3>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="jug">Jugador</Label>
+      <div className="space-y-2">
+        <Label>Jugador</Label>
         <select
-          id="jug"
           value={playerId}
           onChange={(e) => setPlayerId(e.target.value)}
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -605,24 +571,22 @@ function SellForm({
           ))}
         </select>
         {saldo !== null ? (
-          <p className={`text-xs ${sinSaldo ? "text-destructive" : "text-muted-foreground"}`}>
+          <div className="text-xs text-muted-foreground">
             Saldo disponible: Bs {bs(saldo)}
             {sinSaldo && " · no le alcanza para esta jugada"}
-          </p>
+          </div>
         ) : (
           <Input
-            aria-label="Nombre del jugador de la calle"
-            placeholder="Nombre (opcional)"
+            placeholder="Nombre del jugador de la calle..."
             value={street}
             onChange={(e) => setStreet(e.target.value)}
           />
         )}
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="cab">Caballo</Label>
+      <div className="space-y-2">
+        <Label>Caballo</Label>
         <select
-          id="cab"
           value={horseId}
           onChange={(e) => setHorseId(e.target.value)}
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -638,30 +602,29 @@ function SellForm({
           })}
         </select>
         {isHorseInvalid && (
-          <p className="text-xs font-semibold text-destructive">
+          <div className="text-xs text-destructive">
             El caballo seleccionado está retirado o bloqueado. Por favor elija otro.
-          </p>
+          </div>
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="qty">Cantidad de tablas</Label>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label>Cantidad de tablas</Label>
           <Input
-            id="qty"
             type="number"
             min="1"
-            inputMode="numeric"
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
             required
           />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="monto">Valor por tabla (Bs)</Label>
+
+        <div className="space-y-2">
+          <Label>Valor por tabla (Pago / Bs)</Label>
           <Input
-            id="monto"
-            inputMode="decimal"
+            type="number"
+            step="any"
             value={unitAmount}
             onChange={(e) => setUnitAmount(e.target.value)}
             required
@@ -669,27 +632,21 @@ function SellForm({
         </div>
       </div>
 
-      <div className="rounded-md bg-muted/50 p-2.5 text-xs text-muted-foreground space-y-1">
-        <p>
-          Resumen: <strong className="text-foreground">{numTablas} tablas</strong> x{" "}
-          <strong className="text-foreground">Bs {bs(valorUnitario)}</strong> ={" "}
-          <strong className="text-primary font-bold">Bs {bs(montoTotal)}</strong>
-        </p>
-        <p>Si pega, premio total: Bs {bs(pagaTotal)}</p>
+      <div className="rounded-md bg-muted/50 p-3 text-xs space-y-1">
+        <div>
+          Resumen: {numTablas} tablas x Bs {bs(valorPagoTabla)} = Monto: Bs {bs(montoTotal)}
+        </div>
+        <div className="font-semibold text-primary">
+          Si pega, premio total: Bs {bs(pagaTotal)}
+        </div>
         {excederiaLimite && (
-          <p className="text-destructive font-bold pt-1">
-            ⚠️ Supera el límite permitido ({totalTablasVendidas + numTablas}/{maxTablasPermitidas} tablas)
-          </p>
+          <div className="text-destructive font-medium pt-1">
+            ⚠️ Supera el límite permitido por este caballo ({tablasActualesCaballo + numTablas}/{maxTablasPermitidas} tablas)
+          </div>
         )}
       </div>
 
-      <Button
-        type="submit"
-        className="w-full"
-        disabled={
-          saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite
-        }
-      >
+      <Button type="submit" className="w-full" disabled={saving || isHorseInvalid || sinSaldo || excederiaLimite}>
         {excederiaLimite ? "Supera el límite de tablas" : "Registrar jugada"}
       </Button>
     </form>
