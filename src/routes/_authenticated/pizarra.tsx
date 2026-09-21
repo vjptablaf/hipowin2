@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,6 +11,14 @@ import { bs, newTicketCode, statusLabel, type Horse, type Race, type Ticket } fr
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+
+type HorseRow = Horse & {
+  retired?: boolean;
+  blocked?: boolean;
+  amount?: number;
+  valor?: number;
+  valor_ticket?: number;
+};
 
 export const Route = createFileRoute("/_authenticated/pizarra")({
   head: () => ({
@@ -31,12 +39,22 @@ export const Route = createFileRoute("/_authenticated/pizarra")({
   component: PizarraPage,
 });
 
+function valorDe(h: HorseRow | undefined | null, race: Race | null) {
+  return Number(
+    h?.amount ?? h?.valor ?? h?.multiplier ?? (race as unknown as { valor_ticket?: number })?.valor_ticket ?? 0,
+  );
+}
+
 function PizarraPage() {
   const { data: session } = useSession();
   const [raceId, setRaceId] = useState<string | null>(null);
-  const [amount, setAmount] = useState("100");
-  const [jugando, setJugando] = useState<string | null>(null);
   const [fecha, setFecha] = useState("");
+  const [selectedHorseId, setSelectedHorseId] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [unitAmount, setUnitAmount] = useState("");
+  const [saving, setSaving] = useState(false);
+  const quantityInputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const qc = useQueryClient();
 
   const racesQ = useQuery({
@@ -67,7 +85,7 @@ function PizarraPage() {
         .eq("race_id", race!.id)
         .order("number");
       if (error) throw error;
-      return data as (Horse & { retired?: boolean; blocked?: boolean })[];
+      return data as HorseRow[];
     },
   });
 
@@ -88,12 +106,46 @@ function PizarraPage() {
 
   const horses = horsesQ.data ?? [];
   const tickets = ticketsQ.data ?? [];
-  const monto = useMemo(() => Number.parseFloat(amount.replace(",", ".")) || 0, [amount]);
   const sinBanquero = session?.role === "jugador" && !session.profile?.banquero_id;
   const saldo = Number(session?.profile?.balance ?? 0);
   const puedeJugar = session?.role === "jugador" && !!session.profile?.banquero_id;
+  const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
 
-  // Estado global de carga para el botón de actualizar
+  const primerDisponible = horses.find((h) => !h.retired && !h.blocked);
+  const horseId = selectedHorseId || primerDisponible?.id || horses[0]?.id || "";
+  const horse = horses.find((h) => h.id === horseId) ?? primerDisponible ?? null;
+
+  // El valor del ticket lo define el caballo seleccionado
+  useEffect(() => {
+    if (horse) setUnitAmount(String(valorDe(horse, race)));
+  }, [horseId, horse, race]);
+
+  // Al seleccionar un caballo, el cursor salta a "Cantidad de tablas"
+  useEffect(() => {
+    if (!selectedHorseId) return;
+    const t = setTimeout(() => {
+      quantityInputRef.current?.focus();
+      quantityInputRef.current?.select();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [selectedHorseId]);
+
+  const numTablas = Number.parseInt(quantity, 10) || 1;
+  const valorPagoTabla = Number.parseFloat(String(unitAmount).replace(",", ".")) || 0;
+  const montoTotal = numTablas * valorPagoTabla;
+
+  const misTablasCaballo = useMemo(
+    () =>
+      tickets
+        .filter((t) => t.race_id === race?.id && t.horse_id === horse?.id)
+        .reduce((acc, t) => acc + Number(t.multiplier || 0), 0),
+    [tickets, race?.id, horse?.id],
+  );
+  const excederiaLimite = misTablasCaballo + numTablas > maxTablasPermitidas;
+  const isHorseInvalid = !horse || !!horse.retired || !!horse.blocked;
+  const sinSaldo = montoTotal > saldo;
+  const cerrada = !race || race.status !== "open";
+
   const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching;
 
   async function handleRefresh() {
@@ -105,49 +157,63 @@ function PizarraPage() {
     toast.success("Pizarra actualizada");
   }
 
-  async function jugar(h: Horse & { retired?: boolean; blocked?: boolean }) {
-    if (!session || !race) return;
+  async function registrarJugada() {
+    if (!session || !race || !horse) return;
 
-    if (h.retired || h.blocked) {
-      toast.error("Este caballo está retirado o bloqueado y no permite jugadas.");
+    if (horse.retired || horse.blocked) {
+      toast.error("Acción denegada: este caballo está retirado o bloqueado y no permite jugadas.");
       return;
     }
-
-    if (monto <= 0) {
-      toast.error("Escribe cuánto vas a jugar");
+    if (excederiaLimite) {
+      toast.error(
+        `Límite excedido: ya tienes ${misTablasCaballo} tablas en este caballo. Con ${numTablas} más superarías el límite de ${maxTablasPermitidas}.`,
+      );
       return;
     }
-    if (monto > saldo) {
+    if (montoTotal <= 0) {
+      toast.error("Escribe cuántas tablas vas a jugar");
+      return;
+    }
+    if (sinSaldo) {
       toast.error("No tienes saldo suficiente");
       return;
     }
-    setJugando(h.id);
+
+    setSaving(true);
     const code = newTicketCode();
     const { error } = await supabase.from("tickets").insert({
       race_id: race.id,
-      horse_id: h.id,
+      horse_id: horse.id,
       code,
       player_name: session.profile?.display_name ?? session.email ?? "Jugador",
       player_id: session.userId,
       banquero_id: session.profile!.banquero_id,
-      amount: monto,
-      multiplier: Number(h.multiplier),
+      amount: montoTotal,
+      multiplier: numTablas,
     });
-    setJugando(null);
+    setSaving(false);
+
     if (error) {
       toast.error(error.message);
       return;
     }
-    toast.success(`Jugada ${code} registrada a ${h.name}`);
+
+    toast.success(`Jugada ${code} registrada: ${numTablas} tablas por Bs ${bs(montoTotal)}`);
+    setQuantity("1");
+    setUnitAmount(String(valorDe(horse, race)));
     qc.invalidateQueries({ queryKey: ["my-tickets"] });
     qc.invalidateQueries({ queryKey: ["session"] });
+    quantityInputRef.current?.focus();
+    quantityInputRef.current?.select();
   }
+
+  const bloqueado =
+    saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite || cerrada;
 
   return (
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Pizarra" />
 
-      {/* Botón flotante/superior para actualizar datos de inmediato */}
       <div className="mb-4 flex justify-end">
         <Button
           variant="outline"
@@ -194,7 +260,10 @@ function PizarraPage() {
           {races.map((r) => (
             <button
               key={r.id}
-              onClick={() => setRaceId(r.id)}
+              onClick={() => {
+                setRaceId(r.id);
+                setSelectedHorseId("");
+              }}
               className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold ${
                 r.id === race?.id
                   ? "border-primary bg-primary text-primary-foreground"
@@ -218,33 +287,31 @@ function PizarraPage() {
             </span>
           </div>
 
-          <div className="mt-4 space-y-1.5">
-            <Label htmlFor="monto">¿Cuánto vas a jugar? (Bs)</Label>
-            <Input
-              id="monto"
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          </div>
-
           <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
             {horses.map((h) => {
               const ganador = race.winner_horse_id === h.id;
               const isInactivo = h.retired || h.blocked;
+              const seleccionado = h.id === horseId;
+              const valCab = valorDe(h, race);
               return (
                 <li
                   key={h.id}
-                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3 py-3 ${
+                  onClick={() => {
+                    if (isInactivo) return;
+                    setSelectedHorseId(h.id);
+                  }}
+                  className={`flex cursor-pointer flex-col justify-between gap-3 px-3 py-3 sm:flex-row sm:items-center ${
                     ganador ? "bg-primary/15" : ""
-                  } ${isInactivo ? "opacity-60 bg-destructive/5" : ""}`}
+                  } ${seleccionado ? "ring-2 ring-inset ring-primary" : ""} ${
+                    isInactivo ? "cursor-not-allowed bg-destructive/5 opacity-60" : ""
+                  }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex min-w-0 items-center gap-3">
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
                       {h.number}
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate font-semibold flex items-center gap-2">
+                      <p className="flex items-center gap-2 truncate font-semibold">
                         {h.name} {ganador && <span className="text-primary">· cruzó la raya</span>}
                         {h.retired && (
                           <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
@@ -258,27 +325,15 @@ function PizarraPage() {
                         )}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {!isInactivo
-                          ? `Paga Bs ${bs(monto * Number(h.multiplier))}`
-                          : "No disponible para jugar"}
+                        {!isInactivo ? `Valor por tabla: Bs ${bs(valCab)}` : "No disponible para jugar"}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 justify-between sm:justify-end">
+                  <div className="flex items-center justify-between gap-4 sm:justify-end">
                     <span className="font-display text-lg text-primary">
                       x{Number(h.multiplier).toFixed(2)}
                     </span>
-
-                    {puedeJugar && race.status === "open" && (
-                      <Button
-                        size="sm"
-                        disabled={jugando !== null || monto <= 0 || monto > saldo || isInactivo}
-                        onClick={() => jugar(h)}
-                      >
-                        {jugando === h.id ? "…" : "Jugar"}
-                      </Button>
-                    )}
                   </div>
                 </li>
               );
@@ -289,6 +344,99 @@ function PizarraPage() {
               </li>
             )}
           </ul>
+
+          {puedeJugar && horses.length > 0 && (
+            <form
+              ref={formRef}
+              className="mt-5 space-y-3 rounded-2xl border bg-background/40 p-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void registrarJugada();
+              }}
+            >
+              <h3 className="text-xl">Registrar jugada</h3>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="cab">Caballo</Label>
+                <select
+                  id="cab"
+                  value={horseId}
+                  onChange={(e) => setSelectedHorseId(e.target.value)}
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                >
+                  {horses.map((h) => {
+                    const desc = h.retired ? " [RETIRADO]" : h.blocked ? " [BLOQUEADO]" : "";
+                    return (
+                      <option key={h.id} value={h.id} disabled={h.retired || h.blocked}>
+                        {h.number} · {h.name} · Val: Bs {bs(valorDe(h, race))}
+                        {desc}
+                      </option>
+                    );
+                  })}
+                </select>
+                {isHorseInvalid && (
+                  <p className="text-xs font-semibold text-destructive">
+                    El caballo seleccionado está retirado o bloqueado. Por favor elija otro.
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="qty">Cantidad de tablas</Label>
+                  <Input
+                    ref={quantityInputRef}
+                    id="qty"
+                    type="number"
+                    min="1"
+                    inputMode="numeric"
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        if (bloqueado) return;
+                        formRef.current?.requestSubmit();
+                      }
+                    }}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="monto">Valor del caballo (Bs)</Label>
+                  <Input id="monto" inputMode="decimal" value={unitAmount} readOnly />
+                </div>
+              </div>
+
+              <div className="space-y-1 rounded-md bg-muted/50 p-2.5 text-xs text-muted-foreground">
+                <p>
+                  Resumen: <strong className="text-foreground">{numTablas} tablas</strong> x{" "}
+                  <strong className="text-foreground">Bs {bs(valorPagoTabla)}</strong> ={" "}
+                  <strong className="font-bold text-primary">Bs {bs(montoTotal)}</strong>
+                </p>
+                <p>
+                  Si pega, premio total: Bs {bs(numTablas * valorPagoTabla * Number(horse?.multiplier ?? 0))}
+                </p>
+                {excederiaLimite && (
+                  <p className="pt-1 font-bold text-destructive">
+                    ⚠️ Supera el límite permitido por este caballo (
+                    {misTablasCaballo + numTablas}/{maxTablasPermitidas} tablas)
+                  </p>
+                )}
+                {sinSaldo && <p className="font-bold text-destructive">⚠️ No te alcanza el saldo</p>}
+              </div>
+
+              <Button type="submit" className="w-full" disabled={bloqueado}>
+                {cerrada
+                  ? "Carrera cerrada"
+                  : excederiaLimite
+                  ? "Supera el límite de tablas"
+                  : saving
+                  ? "…"
+                  : "Registrar jugada"}
+              </Button>
+            </form>
+          )}
         </section>
       ) : (
         !sinBanquero && (
@@ -306,7 +454,7 @@ function PizarraPage() {
               <div className="min-w-0">
                 <p className="truncate font-semibold">{t.code}</p>
                 <p className="truncate text-xs text-muted-foreground">
-                  Bs {bs(Number(t.amount))} · x{Number(t.multiplier).toFixed(2)}
+                  Bs {bs(Number(t.amount))} · {Number(t.multiplier)} tablas
                 </p>
               </div>
               <span
