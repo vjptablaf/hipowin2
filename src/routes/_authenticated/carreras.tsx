@@ -191,7 +191,9 @@ function CarrerasPage() {
           
           // Aplicando la lógica correcta: Valor del ticket base * Multiplicador del caballo * Cantidad de tablas
           // (Si el caballo no usa multiplier propio y es pago fijo, solo sería valorTicketBase * cantidadTablas)
-          return s + (valorTicketBase * (horseMultiplier > 0 ? horseMultiplier : 1) * cantidadTablas);
+          //return s + (valorTicketBase * (horseMultiplier > 0 ? horseMultiplier : 1) * cantidadTablas);
+          return s + (valorTicketBase *  cantidadTablas);
+          
         }, 0);
       return { horse: h, pago };
     });
