@@ -179,7 +179,7 @@ function BanqueroPage() {
 
   const totals = useMemo(() => {
     const vendido = tickets.reduce((s, t) => s + Number(t.amount), 0);
-    const pagado = tickets.reduce((s, t) => s + Number(t.payout), 0);
+    const pagado = tickets.reduce((s, t) => s + Number(t.payout || 0), 0);
     return { vendido, pagado, neto: vendido - pagado };
   }, [tickets]);
 
@@ -196,14 +196,12 @@ function BanqueroPage() {
     }
   };
 
-  // Función al hacer clic en un caballo de la lista general
   const handleSelectHorseFromList = (horseId: string, isInactive: boolean) => {
     if (isInactive) {
       toast.error("Este caballo está retirado o bloqueado.");
       return;
     }
     setSelectedHorseId(horseId);
-    // Hace scroll suave hacia el formulario y enfoca el input de cantidad
     setTimeout(() => {
       if (quantityInputRef.current) {
         quantityInputRef.current.focus();
@@ -234,7 +232,7 @@ function BanqueroPage() {
         const caballoInfo = h ? `#${h.number} ${h.name}` : "—";
         const estado =
           t.status === "won"
-            ? `🟢 Ganó: Bs ${bs(Number(t.payout))}`
+            ? `🟢 Ganó: Bs ${bs(Number(t.payout || 0))}`
             : t.status === "lost"
             ? `🔴 No pegó`
             : `🟡 En juego`;
@@ -247,7 +245,6 @@ function BanqueroPage() {
     }
 
     const encodedText = encodeURIComponent(text);
-
     let rawPhone = adminProfile?.phone ? adminProfile.phone.replace(/[^0-9]/g, "") : "";
 
     if (rawPhone.startsWith("0")) {
@@ -487,7 +484,7 @@ function BanqueroPage() {
                       }`}
                     >
                       {t.status === "won"
-                        ? `Bs ${bs(Number(t.payout))}`
+                        ? `Bs ${bs(Number(t.payout || 0))}`
                         : t.status === "lost"
                         ? "No pegó"
                         : "En juego"}
@@ -531,7 +528,7 @@ function SellForm({
   maxTablasPermitidas: number;
   selectedHorseId: string;
   setSelectedHorseId: (id: string) => void;
-  quantityInputRef: React.RefObject<HTMLInputElement>;
+  quantityInputRef: React.RefObject<HTMLInputElement | null>;
 }) {
   const firstAvailable = horses.find((h) => !h.retired && !h.blocked);
   const [playerId, setPlayerId] = useState("");
