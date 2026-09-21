@@ -178,7 +178,8 @@ function CarrerasPage() {
   const totals = useMemo(() => {
     const recaudado = tickets.reduce((s, t) => s + Number(t.amount), 0);
     const pagado = tickets.reduce((s, t) => s + Number(t.payout), 0);
-    const valorTicketBase = race?.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 10;
+    const valorTicketBase = race?.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1000;
+    //Fecha: {race.race_date} {race.valor_ticket ? `· Valor del ticket: Bs ${bs(race.valor_ticket)}` : ""}
 
     const expuesto = horses.map((h) => {
       const horseMultiplier = Number(h.multiplier) || 0;
@@ -443,8 +444,8 @@ function CarrerasPage() {
                       for (const t of winnerTickets) {
                         const cantidadTablas = Number(t.multiplier) || 1;
                         // Fórmula: premio = valor_ticket * multiplier (del caballo ganador)
+                        //const payoutCalculado = valorTicketBase * horseMultiplier * cantidadTablas;
                         const payoutCalculado = valorTicketBase * horseMultiplier * cantidadTablas;
-
 
                         await supabase
                           .from("tickets")
@@ -666,7 +667,7 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
           />
         </div>
         <div className="space-y-1.5 col-span-2">
-          <Label htmlFor="valor">Valor del Ticket (Bs)</Label>
+          <Label htmlFor="valor">Premio por Tabla (Bs)</Label>
           <Input
             id="valor"
             inputMode="decimal"
@@ -674,6 +675,7 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
             onChange={(e) => setValorTicket(e.target.value)}
             required
           />
+          
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
