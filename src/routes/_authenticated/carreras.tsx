@@ -186,14 +186,13 @@ function CarrerasPage() {
       const pago = tickets
         .filter((t) => t.horse_id === h.id && t.status !== "cancelled")
         .reduce((s, t) => {
-          // Ajusta 'quantity' por el nombre real de tu columna en la BD de tickets (ej: t.quantity, t.cantidad, o t.tables)
+          // Detectar la cantidad de tablas compradas en el ticket
           const cantidadTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier) || 1;
           
-          // Aplicando la lógica correcta: Valor del ticket base * Multiplicador del caballo * Cantidad de tablas
-          // (Si el caballo no usa multiplier propio y es pago fijo, solo sería valorTicketBase * cantidadTablas)
-          //return s + (valorTicketBase * (horseMultiplier > 0 ? horseMultiplier : 1) * cantidadTablas);
-          return s + (valorTicketBase *  cantidadTablas);
+          // Lógica corregida: Valor base * Multiplicador del caballo * Cantidad de tablas
+          const multiplicadorFinal = horseMultiplier > 0 ? horseMultiplier : 1;
           
+          return s + (valorTicketBase * multiplicadorFinal * cantidadTablas);
         }, 0);
       return { horse: h, pago };
     });
