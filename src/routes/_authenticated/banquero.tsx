@@ -201,13 +201,18 @@ function BanqueroPage() {
       toast.error("Este caballo está retirado o bloqueado.");
       return;
     }
+    // Seleccionamos el caballo
     setSelectedHorseId(horseId);
-    setTimeout(() => {
-      if (quantityInputRef.current) {
-        quantityInputRef.current.focus();
-        quantityInputRef.current.select();
-      }
-    }, 100);
+    
+    // Doble requestAnimationFrame para asegurar que React terminó de renderizar el SellForm
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (quantityInputRef.current) {
+          quantityInputRef.current.focus();
+          quantityInputRef.current.select();
+        }
+      });
+    });
   };
 
   const handleSendWhatsApp = () => {
