@@ -61,6 +61,10 @@ function BanqueroPage() {
   const [raceId, setRaceId] = useState<string | null>(null);
   const [fecha, setFecha] = useState("");
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  
+  // Estado compartido para controlar el caballo seleccionado y permitir el enfoque directo en el input
+  const [selectedHorseId, setSelectedHorseId] = useState<string>("");
+  const quantityInputRef = useRef<HTMLInputElement>(null);
 
   const racesQ = useQuery({
     queryKey: ["races"],
@@ -190,6 +194,22 @@ function BanqueroPage() {
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollBy({ left: offset, behavior: "smooth" });
     }
+  };
+
+  // Función al hacer clic en un caballo de la lista general
+  const handleSelectHorseFromList = (horseId: string, isInactive: boolean) => {
+    if (isInactive) {
+      toast.error("Este caballo está retirado o bloqueado.");
+      return;
+    }
+    setSelectedHorseId(horseId);
+    // Hace scroll suave hacia el formulario y enfoca el input de cantidad
+    setTimeout(() => {
+      if (quantityInputRef.current) {
+        quantityInputRef.current.focus();
+        quantityInputRef.current.select();
+      }
+    }, 100);
   };
 
   const handleSendWhatsApp = () => {
@@ -339,6 +359,7 @@ function BanqueroPage() {
 
             <p className="mt-1 text-xs text-muted-foreground">
               {race.valor_ticket ? `Valor predeterminado del ticket: Bs ${bs(race.valor_ticket)}` : ""}
+              {" · Haz clic en un caballo para seleccionarlo y vender rápido"}
             </p>
 
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
@@ -354,8 +375,9 @@ function BanqueroPage() {
                 return (
                   <li
                     key={h.id}
-                    className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 ${
-                      isInactivo ? "opacity-60 bg-destructive/5" : ""
+                    onClick={() => handleSelectHorseFromList(h.id, Boolean(isInactivo))}
+                    className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 cursor-pointer transition-colors hover:bg-muted/40 ${
+                      isInactivo ? "opacity-60 bg-destructive/5 cursor-not-allowed" : ""
                     }`}
                   >
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
@@ -402,6 +424,9 @@ function BanqueroPage() {
               onSaved={refresh}
               allMySales={allMySales}
               maxTablasPermitidas={maxTablasPermitidas}
+              selectedHorseId={selectedHorseId}
+              setSelectedHorseId={setSelectedHorseId}
+              quantityInputRef={quantityInputRef}
             />
           )}
 
@@ -494,6 +519,9 @@ function SellForm({
   onSaved,
   allMySales,
   maxTablasPermitidas,
+  selectedHorseId,
+  setSelectedHorseId,
+  quantityInputRef,
 }: {
   race: Race;
   horses: (Horse & { retired?: boolean; blocked?: boolean; amount?: number; valor?: number; valor_ticket?: number })[];
@@ -501,11 +529,15 @@ function SellForm({
   onSaved: () => void;
   allMySales: { id: string; multiplier: number; race_id: string; horse_id: string }[];
   maxTablasPermitidas: number;
+  selectedHorseId: string;
+  setSelectedHorseId: (id: string) => void;
+  quantityInputRef: React.RefObject<HTMLInputElement>;
 }) {
   const firstAvailable = horses.find((h) => !h.retired && !h.blocked);
   const [playerId, setPlayerId] = useState("");
   const [street, setStreet] = useState("");
-  const [horseId, setHorseId] = useState(firstAvailable?.id ?? horses[0]?.id ?? "");
+
+  const horseId = selectedHorseId || firstAvailable?.id || horses[0]?.id || "";
 
   const [quantity, setQuantity] = useState("1");
   const [unitAmount, setUnitAmount] = useState(() => {
@@ -535,7 +567,6 @@ function SellForm({
   const sinSaldo = saldo !== null && montoTotal > saldo;
   const isHorseInvalid = !horse || horse.retired || horse.blocked;
 
-  // CÁLCULO CORREGIDO: Se filtran estrictamente las ventas del caballo actualmente seleccionado (`horse?.id`)
   const tablasActualesCaballo = allMySales
     .filter((t) => t.race_id === race.id && t.horse_id === horse?.id)
     .reduce((acc, t) => acc + Number(t.multiplier || 0), 0);
@@ -634,7 +665,7 @@ function SellForm({
         <select
           id="cab"
           value={horseId}
-          onChange={(e) => setHorseId(e.target.value)}
+          onChange={(e) => setSelectedHorseId(e.target.value)}
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
         >
           {horses.map((h) => {
@@ -659,6 +690,7 @@ function SellForm({
         <div className="space-y-1.5">
           <Label htmlFor="qty">Cantidad de tablas</Label>
           <Input
+            ref={quantityInputRef}
             id="qty"
             type="number"
             min="1"
