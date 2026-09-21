@@ -438,7 +438,7 @@ function CarrerasPage() {
                     key={h.id}
                     variant="outline"
                     onClick={async () => {
-                      const valorTicketBase = race.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 10;
+                      const valorTicketBase = race.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1000;
                       const winnerTickets = tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled");
                       const loserTickets = tickets.filter((t) => t.horse_id !== h.id && t.status !== "cancelled");
 
