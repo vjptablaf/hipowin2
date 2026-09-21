@@ -607,7 +607,7 @@ function SellForm({
           horse_id: horse.id,
           code: newTicketCode(),
           player_name:
-            player?.display_name || player?.email || street.trim() || "Jugador de la calle",
+            player?.display_name || player?.email || street.trim() || "",
           player_id: playerId || null,
           banquero_id: auth.user!.id,
           amount: montoTotal,
