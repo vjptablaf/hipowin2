@@ -653,7 +653,7 @@ function SellForm({
           onChange={(e) => setPlayerId(e.target.value)}
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
         >
-          <option value="">Jugador de la calle (sin cuenta)</option>
+          <option value="">Jugador</option>
           {players.map((p) => (
             <option key={p.id} value={p.id}>
               {p.display_name ?? p.email} — Bs {bs(Number(p.balance))}
