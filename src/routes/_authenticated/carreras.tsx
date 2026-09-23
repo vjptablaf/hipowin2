@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Printer, Clock, Trophy } from "lucide-react";
+import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -179,19 +179,14 @@ function CarrerasPage() {
     const recaudado = tickets.reduce((s, t) => s + Number(t.amount), 0);
     const pagado = tickets.reduce((s, t) => s + Number(t.payout), 0);
     const valorTicketBase = race?.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1000;
-    //Fecha: {race.race_date} {race.valor_ticket ? `· Valor del ticket: Bs ${bs(race.valor_ticket)}` : ""}
 
     const expuesto = horses.map((h) => {
       const horseMultiplier = Number(h.multiplier) || 0;
       const pago = tickets
         .filter((t) => t.horse_id === h.id && t.status !== "cancelled")
         .reduce((s, t) => {
-          // Detectar la cantidad de tablas compradas en el ticket
           const cantidadTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier) || 1;
-          
-          // Lógica corregida: Valor base * Multiplicador del caballo * Cantidad de tablas
           const multiplicadorFinal = horseMultiplier > 0 ? horseMultiplier : 1;
-          
           return s + (valorTicketBase * multiplicadorFinal * cantidadTablas);
         }, 0);
       return { horse: h, pago };
@@ -347,14 +342,11 @@ function CarrerasPage() {
             </div>
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1">
+              <div className="space-y-1 w-full sm:w-auto">
                 <p className="text-xs text-muted-foreground">
                   Fecha: {race.race_date} {race.valor_ticket ? `· Valor del ticket: Bs ${bs(race.valor_ticket)}` : ""}
                 </p>
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
-                  <Clock className="h-3.5 w-3.5 shrink-0" />
-                  <span>Cierre de apuestas: {formatCloseAt(race.close_at)}</span>
-                </p>
+                <RaceCloseTimeEditor race={race} onUpdated={refresh} />
               </div>
               <Button
                 variant="ghost"
@@ -444,8 +436,6 @@ function CarrerasPage() {
                       const horseMultiplier = Number(h.multiplier) || 0;
                       for (const t of winnerTickets) {
                         const cantidadTablas = Number(t.multiplier) || 1;
-                        // Fórmula: premio = valor_ticket * multiplier (del caballo ganador)
-                        //const payoutCalculado = valorTicketBase * horseMultiplier * cantidadTablas;
                         const payoutCalculado = valorTicketBase * horseMultiplier * cantidadTablas;
 
                         await supabase
@@ -599,6 +589,88 @@ function CarrerasPage() {
   );
 }
 
+// Componente para editar la hora de cierre en caso de retrasos
+function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () => void }) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [hora, setHora] = useState(() => {
+    if (!race.close_at) return "14:30";
+    try {
+      const d = new Date(race.close_at);
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mm = String(d.getMinutes()).padStart(2, "0");
+      return `${hh}:${mm}`;
+    } catch {
+      return "14:30";
+    }
+  });
+  const [saving, setSaving] = useState(false);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    const closeAtIso = hora ? new Date(`${race.race_date}T${hora}:00-04:00`).toISOString() : null;
+
+    const { error } = await supabase
+      .from("races")
+      .update({ close_at: closeAtIso })
+      .eq("id", race.id);
+
+    setSaving(false);
+    if (error) {
+      toast.error("Error al actualizar la hora: " + error.message);
+      return;
+    }
+
+    toast.success("Hora de cierre actualizada por retraso");
+    setIsEditing(false);
+    onUpdated();
+  }
+
+  if (!isEditing) {
+    return (
+      <div className="flex items-center gap-2">
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+          <Clock className="h-3.5 w-3.5 shrink-0" />
+          <span>Cierre de apuestas: {formatCloseAt(race.close_at)}</span>
+        </p>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-6 w-6 no-print text-muted-foreground hover:text-foreground"
+          title="Editar hora de cierre (retraso)"
+          onClick={() => setIsEditing(true)}
+        >
+          <Edit2 className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSave} className="flex items-center gap-2 no-print mt-1">
+      <Input
+        type="time"
+        value={hora}
+        onChange={(e) => setHora(e.target.value)}
+        className="h-7 w-28 text-xs px-2 py-1"
+        required
+      />
+      <Button type="submit" size="icon" className="h-7 w-7" disabled={saving} title="Guardar hora">
+        <Check className="h-3.5 w-3.5" />
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="h-7 w-7 text-muted-foreground"
+        onClick={() => setIsEditing(false)}
+      >
+        <X className="h-3.5 w-3.5" />
+      </Button>
+    </form>
+  );
+}
+
 function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const [track, setTrack] = useState("La Rinconada");
@@ -676,7 +748,6 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
             onChange={(e) => setValorTicket(e.target.value)}
             required
           />
-          
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -841,35 +912,41 @@ function HorseRow({
             setSaving(true);
             const { error } = await supabase
               .from("horses")
-              .update({ name, multiplier: Number(mult.replace(",", ".")) })
+              .update({
+                name,
+                multiplier: Number(mult.replace(",", ".")),
+              })
               .eq("id", horse.id);
             setSaving(false);
             if (error) {
               toast.error(error.message);
               return;
             }
-            toast.success("Caballo actualizado");
+            toast.success("Ejemplar actualizado");
             setEdit(false);
             onSaved();
           }}
         >
-          <Input
-            aria-label={`Nombre de ${horse.name}`}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="flex-1"
-            required
-          />
-          <Input
-            aria-label={`Multiplicador de ${horse.name}`}
-            inputMode="decimal"
-            value={mult}
-            onChange={(e) => setMult(e.target.value)}
-            className="w-full sm:w-24"
-            required
-          />
-          <div className="flex gap-2 justify-end">
-            <Button type="submit" disabled={saving} size="sm">
+          <div className="flex items-center gap-2 flex-1">
+            <span className="font-bold w-6 text-center">#{horse.number}</span>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Nombre"
+              className="flex-1"
+              required
+            />
+            <Input
+              value={mult}
+              onChange={(e) => setMult(e.target.value)}
+              placeholder="Multiplicador"
+              className="w-24"
+              inputMode="decimal"
+              required
+            />
+          </div>
+          <div className="flex items-center gap-1 justify-end">
+            <Button type="submit" size="sm" disabled={saving}>
               Guardar
             </Button>
             <Button type="button" variant="ghost" size="sm" onClick={() => setEdit(false)}>
@@ -882,68 +959,64 @@ function HorseRow({
   }
 
   return (
-    <li className={`flex flex-col gap-3 rounded-xl border px-3 py-3 sm:flex-row sm:items-center sm:justify-between transition-colors ${
-      isWinner 
-        ? "bg-primary/10 border-primary shadow-md ring-2 ring-primary/30" 
-        : "bg-card"
-    } ${horse.retired || horse.blocked ? "opacity-60" : ""}`}>
-      <div className="flex items-center gap-3 min-w-0">
-        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-md font-display font-bold ${
-          isWinner ? "bg-primary text-primary-foreground shadow" : "bg-secondary"
-        }`}>
-          {horse.number}
-        </span>
-        <div className="min-w-0">
-          <p className="truncate font-semibold flex items-center gap-2">
-            {horse.name}
-            {isWinner && (
-              <span className="flex items-center gap-1 text-[10px] bg-primary text-primary-foreground px-1.5 py-0.5 rounded font-bold uppercase">
-                <Trophy className="h-3 w-3" /> GANADOR
-              </span>
-            )}
-            {horse.retired && <span className="text-[10px] bg-destructive/10 text-destructive px-1.5 py-0.5 rounded">Retirado</span>}
-            {horse.blocked && <span className="text-[10px] bg-destructive/10 text-destructive px-1.5 py-0.5 rounded">Bloqueado</span>}
-          </p>
-          <p className="text-xs text-muted-foreground">Expuesto: Bs {bs(expuesto)}</p>
-          {editable && !horse.retired ? (
-            <button
-              type="button"
-              className="mt-0.5 text-xs font-semibold text-primary underline no-print"
-              onClick={() => setEdit(true)}
-            >
-              Modificar
-            </button>
-          ) : (
-            <p className="mt-0.5 text-[11px] text-muted-foreground no-print">
-              {horse.retired ? "Ejemplar retirado" : "Ya tiene jugadas · no se puede modificar"}
-            </p>
-          )}
+    <li
+      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 ${
+        horse.retired
+          ? "bg-muted/40 opacity-60 line-through"
+          : horse.blocked
+          ? "bg-destructive/10"
+          : isWinner
+          ? "bg-primary/10 font-medium"
+          : ""
+      }`}
+    >
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
+          <span className="font-bold shrink-0">#{horse.number}</span>
+          <p className="truncate font-semibold">{horse.name}</p>
+          {horse.retired && <span className="text-xs text-destructive no-underline font-bold">(RETIRADO)</span>}
+          {horse.blocked && <span className="text-xs text-destructive no-underline font-bold">(BLOQUEADO)</span>}
+          {isWinner && <span className="text-xs text-primary no-underline font-bold">👑 GANADOR</span>}
         </div>
+        <p className="text-xs text-muted-foreground mt-0.5">
+          Multiplicador: {Number(horse.multiplier).toFixed(2)} · Jugadas: {jugadas} · Expuesto: Bs {bs(expuesto)}
+        </p>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
-        <span className="font-display text-lg text-primary font-bold">
-          x{Number(horse.multiplier).toFixed(2)}
-        </span>
-
-        <div className="flex items-center gap-2 no-print">
-          {!horse.retired && (
+      <div className="flex items-center gap-1 shrink-0 no-print">
+        {!horse.retired && (
+          <>
             <Button
               variant="outline"
               size="sm"
-              onClick={handleRetirar}
+              className="h-7 text-xs"
+              onClick={handleBloquear}
             >
-              Retirar
+              {horse.blocked ? "Desbloquear" : "Bloquear"}
             </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleBloquear}
-          >
-            {horse.blocked ? "Desbloquear" : "Bloquear"}
-          </Button>
-        </div>
+
+            {editable && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => setEdit(true)}
+                >
+                  Editar
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs text-destructive hover:text-destructive"
+                  onClick={handleRetirar}
+                >
+                  Retirar
+                </Button>
+              </>
+            )}
+          </>
+        )}
       </div>
     </li>
   );
