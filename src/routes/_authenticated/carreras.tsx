@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X } from "lucide-react";
+import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, Ban, Lock, Unlock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -174,8 +174,12 @@ function CarrerasPage() {
   }
 
   const totals = useMemo(() => {
-    const recaudado = tickets.reduce((s, t) => s + Number(t.amount), 0);
-    const pagado = tickets.reduce((s, t) => s + Number(t.payout), 0);
+    const recaudado = tickets
+      .filter((t) => t.status !== "cancelled")
+      .reduce((s, t) => s + Number(t.amount), 0);
+    const pagado = tickets
+      .filter((t) => t.status !== "cancelled")
+      .reduce((s, t) => s + Number(t.payout), 0);
     const valorTicketBase = race?.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1000;
 
     const expuesto = horses.map((h) => {
@@ -855,7 +859,7 @@ function HorseRow({
   const editable = jugadas === 0;
 
   async function handleRetirar() {
-    if (!window.confirm(`¿Seguro que deseas retirar al ejemplar ${horse.number} · ${horse.name}? Se anularán sus jugadas y se reembolsará el dinero a los jugadores.`)) {
+    if (!window.confirm(`¿Seguro que deseas retirar al ejemplar ${horse.number} · ${horse.name}? Se anularán sus jugadas y se reembolsará el dinero a los jugadores (reintegro).`)) {
       return;
     }
 
@@ -873,7 +877,7 @@ function HorseRow({
 
       if (updateError) throw updateError;
 
-      toast.success("Caballo retirado y saldos reembolsados correctamente.");
+      toast.success("Caballo retirado, jugadas anuladas y saldos reembolsados correctamente.");
       onSaved();
     } catch (err: any) {
       toast.error("Error al retirar el caballo: " + err.message);
@@ -897,122 +901,116 @@ function HorseRow({
     }
   }
 
-  if (edit) {
-    return (
-      <li className="px-3 py-2.5">
-        <form
-          className="flex flex-col gap-2 sm:flex-row sm:items-center"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setSaving(true);
-            const { error } = await supabase
-              .from("horses")
-              .update({
-                name,
-                multiplier: Number(mult.replace(",", ".")),
-              })
-              .eq("id", horse.id);
-            setSaving(false);
-            if (error) {
-              toast.error(error.message);
-              return;
-            }
-            toast.success("Ejemplar actualizado");
-            setEdit(false);
-            onSaved();
-          }}
-        >
-          <div className="flex items-center gap-2 flex-1">
-            <span className="font-bold w-6 text-center">#{horse.number}</span>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Nombre"
-              className="flex-1"
-              required
-            />
-            <Input
-              value={mult}
-              onChange={(e) => setMult(e.target.value)}
-              placeholder="Multiplicador"
-              className="w-24"
-              inputMode="decimal"
-              required
-            />
-          </div>
-          <div className="flex items-center gap-1 justify-end">
-            <Button type="submit" size="sm" disabled={saving}>
-              Guardar
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setEdit(false)}>
-              Cancelar
-            </Button>
-          </div>
-        </form>
-      </li>
-    );
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const { error } = await supabase
+        .from("horses")
+        .update({
+          name,
+          multiplier: Number(mult.replace(",", ".")),
+        })
+        .eq("id", horse.id);
+
+      if (error) throw error;
+      toast.success("Ejemplar actualizado");
+      setEdit(false);
+      onSaved();
+    } catch (err: any) {
+      toast.error("Error al actualizar: " + err.message);
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
-    <li
-      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 ${
-        horse.retired
-          ? "bg-muted/40 opacity-60 line-through"
-          : horse.blocked
-          ? "bg-destructive/10"
-          : isWinner
-          ? "bg-primary/10 font-medium"
-          : ""
-      }`}
-    >
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="font-bold shrink-0">#{horse.number}</span>
-          <p className="truncate font-semibold">{horse.name}</p>
-          {horse.retired && <span className="text-xs text-destructive no-underline font-bold">(RETIRADO)</span>}
-          {horse.blocked && <span className="text-xs text-destructive no-underline font-bold">(BLOQUEADO)</span>}
-          {isWinner && <span className="text-xs text-primary no-underline font-bold">👑 GANADOR</span>}
+    <li className={`flex flex-col gap-2 px-3 py-2.5 ${horse.retired ? "opacity-60 bg-muted/30" : ""}`}>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+        <div className="min-w-0 flex items-center gap-2">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold">
+            {horse.number}
+          </span>
+          <div className="min-w-0">
+            <p className={`truncate font-semibold ${horse.retired ? "line-through text-muted-foreground" : ""}`}>
+              {horse.name} {isWinner && "🏆"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Factor: {Number(horse.multiplier).toFixed(2)} · Expuesto: Bs {bs(expuesto)} · {jugadas} jugada(s)
+              {horse.retired && <span className="text-destructive font-bold ml-1.5">(RETIRADO / REINTEGRO)</span>}
+              {horse.blocked && <span className="text-amber-500 font-bold ml-1.5">(BLOQUEADO)</span>}
+            </p>
+          </div>
         </div>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Multiplicador: {Number(horse.multiplier).toFixed(2)} · Jugadas: {jugadas} · Expuesto: Bs {bs(expuesto)}
-        </p>
-      </div>
 
-      <div className="flex items-center gap-1 shrink-0 no-print">
-        {!horse.retired && (
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 text-xs"
-              onClick={handleBloquear}
-            >
-              {horse.blocked ? "Desbloquear" : "Bloquear"}
-            </Button>
-
-            {editable && (
+        <div className="flex items-center gap-1 shrink-0 no-print">
+          {!horse.retired && (
+            <>
               <Button
                 variant="ghost"
-                size="sm"
-                className="h-7 text-xs"
-                onClick={() => setEdit(true)}
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-amber-500"
+                title={horse.blocked ? "Desbloquear apuestas al caballo" : "Bloquear apuestas al caballo"}
+                onClick={handleBloquear}
               >
-                Editar
+                {horse.blocked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
               </Button>
-            )}
-
-            {/* RETIRO HABILITADO SIEMPRE, incluso si ya tiene jugadas */}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                title="Retirar caballo y procesar reintegro"
+                onClick={handleRetirar}
+              >
+                <Ban className="h-4 w-4" />
+              </Button>
+            </>
+          )}
+          {editable && !edit && !horse.retired && (
             <Button
               variant="ghost"
-              size="sm"
-              className="h-7 text-xs text-destructive hover:text-destructive"
-              onClick={handleRetirar}
+              size="icon"
+              className="h-8 w-8 text-muted-foreground hover:text-primary"
+              title="Editar nombre o factor"
+              onClick={() => setEdit(true)}
             >
-              Retirar
+              <Edit2 className="h-4 w-4" />
             </Button>
-          </>
-        )}
+          )}
+        </div>
       </div>
+
+      {edit && (
+        <form onSubmit={handleSaveEdit} className="grid grid-cols-[minmax(0,1fr)_5rem_auto_auto] gap-2 pt-1 no-print">
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="h-8 text-xs"
+            placeholder="Nombre"
+            required
+          />
+          <Input
+            value={mult}
+            onChange={(e) => setMult(e.target.value)}
+            className="h-8 text-xs"
+            inputMode="decimal"
+            placeholder="Factor"
+            required
+          />
+          <Button type="submit" size="sm" className="h-8 px-2" disabled={saving} title="Guardar">
+            <Check className="h-4 w-4" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2 text-muted-foreground"
+            onClick={() => setEdit(false)}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </form>
+      )}
     </li>
   );
 }
