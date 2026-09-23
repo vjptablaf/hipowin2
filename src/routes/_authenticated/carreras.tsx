@@ -181,13 +181,13 @@ function CarrerasPage() {
     const valorTicketBase = race?.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1000;
 
     const expuesto = horses.map((h) => {
-      const horseMultiplier = Number(h.multiplier) || 0;
+      const horseMultiplier = Number(h.multiplier) || 1;
       const pago = tickets
         .filter((t) => t.horse_id === h.id && t.status !== "cancelled")
         .reduce((s, t) => {
           const cantidadTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier) || 1;
-          const multiplicadorFinal = horseMultiplier > 0 ? horseMultiplier : 1;
-          return s + (valorTicketBase * multiplicadorFinal * cantidadTablas);
+          // CORRECCIÓN: Cálculo exacto: Cantidad de tablas * Valor base del ticket * Multiplicador del caballo
+          return s + (cantidadTablas * valorTicketBase * horseMultiplier);
         }, 0);
       return { horse: h, pago };
     });
@@ -433,10 +433,11 @@ function CarrerasPage() {
                       const winnerTickets = tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled");
                       const loserTickets = tickets.filter((t) => t.horse_id !== h.id && t.status !== "cancelled");
 
-                      const horseMultiplier = Number(h.multiplier) || 0;
+                      const horseMultiplier = Number(h.multiplier) || 1;
                       for (const t of winnerTickets) {
                         const cantidadTablas = Number(t.multiplier) || 1;
-                        const payoutCalculado = valorTicketBase * horseMultiplier * cantidadTablas;
+                        // CORRECCIÓN: Cálculo exacto al declarar ganador
+                        const payoutCalculado = cantidadTablas * valorTicketBase * horseMultiplier;
 
                         await supabase
                           .from("tickets")
@@ -789,7 +790,7 @@ function HorseForm({
 }) {
   const [name, setName] = useState("");
   const [number, setNumber] = useState(String(nextNumber));
-  const [mult, setMult] = useState("2.00");
+  const [mult, setMult] = useState("1.00");
 
   return (
     <form
