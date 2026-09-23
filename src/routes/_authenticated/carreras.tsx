@@ -180,7 +180,7 @@ function CarrerasPage() {
     const pagado = tickets
       .filter((t) => t.status !== "cancelled")
       .reduce((s, t) => s + Number(t.payout), 0);
-    const valorTicketBase = race?.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1000;
+    const valorTicketBase = 1;
 
     const expuesto = horses.map((h) => {
       const horseMultiplier = Number(h.multiplier) || 1;
