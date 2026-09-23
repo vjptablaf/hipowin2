@@ -13,7 +13,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 
-// Función auxiliar para formatear la hora de cierre
 function formatCloseAt(closeAt: string | null | undefined): string {
   if (!closeAt) return "No definida";
   try {
@@ -75,7 +74,6 @@ function CarrerasPage() {
   const races = fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces;
   const race = races.find((r) => r.id === raceId) ?? races[0] ?? null;
 
-  // Cierre automático a la hora de Venezuela (UTC-4)
   const cerrandoRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     const revisar = async () => {
@@ -186,7 +184,6 @@ function CarrerasPage() {
         .filter((t) => t.horse_id === h.id && t.status !== "cancelled")
         .reduce((s, t) => {
           const cantidadTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier) || 1;
-          // CORRECCIÓN: Cálculo exacto: Cantidad de tablas * Valor base del ticket * Multiplicador del caballo
           return s + (cantidadTablas * valorTicketBase * horseMultiplier);
         }, 0);
       return { horse: h, pago };
@@ -201,7 +198,6 @@ function CarrerasPage() {
     return { recaudado, pagado, neto: recaudado - pagado, expuesto, porBanquero };
   }, [tickets, horses, banqueros, race]);
 
-  // Función para imprimir un ticket individual
   const handlePrintTicket = (ticket: Ticket) => {
     const horse = horses.find((h) => h.id === ticket.horse_id);
     const cantidadTablas = Number(ticket.multiplier) || 1;
@@ -436,7 +432,6 @@ function CarrerasPage() {
                       const horseMultiplier = Number(h.multiplier) || 1;
                       for (const t of winnerTickets) {
                         const cantidadTablas = Number(t.multiplier) || 1;
-                        // CORRECCIÓN: Cálculo exacto al declarar ganador
                         const payoutCalculado = cantidadTablas * valorTicketBase * horseMultiplier;
 
                         await supabase
@@ -590,7 +585,6 @@ function CarrerasPage() {
   );
 }
 
-// Componente para editar la hora de cierre en caso de retrasos
 function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () => void }) {
   const [isEditing, setIsEditing] = useState(false);
   const [hora, setHora] = useState(() => {
@@ -997,25 +991,25 @@ function HorseRow({
             </Button>
 
             {editable && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 text-xs"
-                  onClick={() => setEdit(true)}
-                >
-                  Editar
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 text-xs text-destructive hover:text-destructive"
-                  onClick={handleRetirar}
-                >
-                  Retirar
-                </Button>
-              </>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => setEdit(true)}
+              >
+                Editar
+              </Button>
             )}
+
+            {/* RETIRO HABILITADO SIEMPRE, incluso si ya tiene jugadas */}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs text-destructive hover:text-destructive"
+              onClick={handleRetirar}
+            >
+              Retirar
+            </Button>
           </>
         )}
       </div>
