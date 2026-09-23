@@ -415,7 +415,7 @@ function PizarraPage() {
                   <strong className="font-bold text-primary">Bs {bs(montoTotal)}</strong>
                 </p>
                 <p>
-                  Si pega, premio total: Bs {bs(numTablas * valorPagoTabla * Number(horse?.multiplier ?? 0))}
+                  Si pega, premio total: Bs {bs(numTablas * 1000 * Number(horse?.multiplier ?? 0))}
                 </p>
                 {excederiaLimite && (
                   <p className="pt-1 font-bold text-destructive">
