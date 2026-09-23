@@ -605,7 +605,7 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
   const [number, setNumber] = useState("1");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [horaCierre, setHoraCierre] = useState("14:30");
-  const [valorTicket, setValorTicket] = useState("10.00");
+  const [valorTicket, setValorTicket] = useState("1000.00");
   const [saving, setSaving] = useState(false);
 
   if (!open) {
