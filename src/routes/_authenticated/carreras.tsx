@@ -344,7 +344,7 @@ function CarrerasPage() {
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1 w-full sm:w-auto">
                 <p className="text-xs text-muted-foreground">
-                  Fecha: {race.race_date} {race.valor_ticket ? `· Valor del ticket: Bs ${bs(race.valor_ticket)}` : ""}
+                  Fecha: {race.race_date} {race.valor_ticket ? `· premio: Bs ${bs(race.valor_ticket)}` : ""}
                 </p>
                 <RaceCloseTimeEditor race={race} onUpdated={refresh} />
               </div>
