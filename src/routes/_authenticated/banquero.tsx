@@ -19,14 +19,10 @@ export const Route = createFileRoute("/_authenticated/banquero")({
       { title: "Venta del Banquero — Tabla Fija" },
       {
         name: "description",
-        content:
-          "Vende tickets a tus jugadores con saldo, revisa tus ventas y el balance de tu banca.",
+        content: "Vende tickets a tus jugadores con saldo, revisa tus ventas y el balance de tu banca.",
       },
       { property: "og:title", content: "Venta del Banquero — Tabla Fija" },
-      {
-        property: "og:description",
-        content: "Vende tickets con saldo, valida a tus jugadores y mira tus ventas.",
-      },
+      { property: "og:description", content: "Vende tickets con saldo, valida a tus jugadores y mira tus ventas." },
     ],
   }),
   component: () => {
@@ -63,7 +59,6 @@ function BanqueroPage() {
   const [fecha, setFecha] = useState("");
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   
-  // Estado compartido para controlar el caballo seleccionado y permitir el enfoque directo en el input
   const [selectedHorseId, setSelectedHorseId] = useState<string>("");
   const quantityInputRef = useRef<HTMLInputElement>(null);
 
@@ -83,6 +78,11 @@ function BanqueroPage() {
   const allRaces = racesQ.data ?? [];
   const races = fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces;
   const race = races.find((r) => r.id === raceId) ?? races[0] ?? null;
+
+  // Limpiar selección al cambiar de carrera
+  useEffect(() => {
+    setSelectedHorseId("");
+  }, [race?.id]);
 
   const horsesQ = useQuery({
     queryKey: ["horses", race?.id],
@@ -105,8 +105,9 @@ function BanqueroPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tickets")
-        .select("id, multiplier, race_id, horse_id")
-        .eq("banquero_id", session!.userId);
+        .select("id, multiplier, race_id, horse_id, status")
+        .eq("banquero_id", session!.userId)
+        .neq("status", "cancelled"); // Solo ventas activas para límites
       if (error) throw error;
       return data;
     },
@@ -178,9 +179,11 @@ function BanqueroPage() {
     toast.success("Panel actualizado");
   }
 
+  // CORRECCIÓN: Los tickets cancelados (retirados) no suman a lo vendido ni afectado
   const totals = useMemo(() => {
-    const vendido = tickets.reduce((s, t) => s + Number(t.amount), 0);
-    const pagado = tickets.reduce((s, t) => s + Number(t.payout || 0), 0);
+    const vigentes = tickets.filter((t) => t.status !== "cancelled");
+    const vendido = vigentes.reduce((s, t) => s + Number(t.amount), 0);
+    const pagado = vigentes.reduce((s, t) => s + Number(t.payout || 0), 0);
     return { vendido, pagado, neto: vendido - pagado };
   }, [tickets]);
 
@@ -189,6 +192,7 @@ function BanqueroPage() {
     qc.invalidateQueries({ queryKey: ["all-my-sales"] });
     qc.invalidateQueries({ queryKey: ["my-players"] });
     qc.invalidateQueries({ queryKey: ["session"] });
+    qc.invalidateQueries({ queryKey: ["horses"] });
   }
 
   const scrollBy = (offset: number) => {
@@ -202,10 +206,8 @@ function BanqueroPage() {
       toast.error("Este caballo está retirado o bloqueado.");
       return;
     }
-    // Seleccionamos el caballo
     setSelectedHorseId(horseId);
     
-    // Doble requestAnimationFrame para asegurar que React terminó de renderizar el SellForm
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         if (quantityInputRef.current) {
@@ -228,7 +230,7 @@ function BanqueroPage() {
     text += `🔴 *Pagado:* Bs ${bs(totals.pagado)}\n`;
     text += `📊 *Balance:* Bs ${bs(totals.neto)}\n`;
     text += `-----------------------------------\n`;
-    text += `*TICKETS VENDIDOS (${tickets.length})*\n\n`;
+    text += `*TICKETS (${tickets.length})*\n\n`;
 
     if (tickets.length === 0) {
       text += `_Sin ventas en esta carrera._\n`;
@@ -237,7 +239,9 @@ function BanqueroPage() {
         const h = horses.find((x) => x.id === t.horse_id);
         const caballoInfo = h ? `#${h.number} ${h.name}` : "—";
         const estado =
-          t.status === "won"
+          t.status === "cancelled"
+            ? `❌ Anulado (Retirado)`
+            : t.status === "won"
             ? `🟢 Ganó: Bs ${bs(Number(t.payout || 0))}`
             : t.status === "lost"
             ? `🔴 No pegó`
@@ -245,7 +249,7 @@ function BanqueroPage() {
 
         text += `• *${t.code}* - ${t.player_name}\n`;
         text += `  Caballo: ${caballoInfo}\n`;
-        text += `  Tablas: ${Number(t.multiplier)} | Monto Total: Bs ${bs(Number(t.amount))}\n`;
+        text += `  Tablas: ${Number(t.multiplier)} | Monto: Bs ${bs(Number(t.amount))}\n`;
         text += `  Estado: ${estado}\n\n`;
       });
     }
@@ -470,26 +474,32 @@ function BanqueroPage() {
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
               {tickets.map((t) => {
                 const h = horses.find((x) => x.id === t.horse_id);
+                const isCancelled = t.status === "cancelled";
                 return (
-                  <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2.5">
+                  <li key={t.id} className={`grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2.5 ${isCancelled ? "opacity-60 bg-muted/20" : ""}`}>
                     <div className="min-w-0">
-                      <p className="truncate font-semibold">
+                      <p className={`truncate font-semibold ${isCancelled ? "line-through text-muted-foreground" : ""}`}>
                         {t.code} · {t.player_name}
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
                         {h ? `${h.number} ${h.name}` : "—"} · {Number(t.multiplier)} tablas · Bs {bs(Number(t.amount))}
+                        {isCancelled && <span className="text-destructive font-bold ml-1.5">(ANULADO / RETINTRG.)</span>}
                       </p>
                     </div>
                     <span
                       className={`shrink-0 self-center text-sm font-bold ${
-                        t.status === "won"
+                        isCancelled
+                          ? "text-destructive line-through"
+                          : t.status === "won"
                           ? "text-primary"
                           : t.status === "lost"
                           ? "text-destructive"
                           : "text-muted-foreground"
                       }`}
                     >
-                      {t.status === "won"
+                      {isCancelled
+                        ? "Anulado"
+                        : t.status === "won"
                         ? `Bs ${bs(Number(t.payout || 0))}`
                         : t.status === "lost"
                         ? "No pegó"
@@ -541,16 +551,22 @@ function SellForm({
   const [street, setStreet] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
 
-  const horseId = selectedHorseId || firstAvailable?.id || horses[0]?.id || "";
+  const currentSelectedHorse = horses.find((h) => h.id === selectedHorseId);
+  const effectiveHorse =
+    currentSelectedHorse && !currentSelectedHorse.retired && !currentSelectedHorse.blocked
+      ? currentSelectedHorse
+      : firstAvailable;
+
+  const horseId = effectiveHorse?.id || "";
 
   const [quantity, setQuantity] = useState("1");
   const [unitAmount, setUnitAmount] = useState(() => {
-    const defaultHorse = firstAvailable ?? horses[0];
+    const defaultHorse = effectiveHorse ?? horses[0];
     return String(defaultHorse?.amount ?? defaultHorse?.valor ?? defaultHorse?.multiplier ?? race.valor_ticket ?? "300");
   });
   const [saving, setSaving] = useState(false);
 
-  const horse = horses.find((h) => h.id === horseId) ?? firstAvailable;
+  const horse = effectiveHorse;
 
   useEffect(() => {
     if (horse) {
@@ -559,7 +575,6 @@ function SellForm({
     }
   }, [horseId, horse, race.valor_ticket]);
 
-  // Al seleccionar un caballo, el cursor salta a "Cantidad de tablas"
   useEffect(() => {
     if (!selectedHorseId) return;
     const t = setTimeout(() => {
@@ -595,15 +610,15 @@ function SellForm({
         e.preventDefault();
         if (!horse) return;
 
+        if (horse.retired || horse.blocked) {
+          toast.error("Acción denegada: Este caballo está retirado o bloqueado y no permite ventas.");
+          return;
+        }
+
         if (excederiaLimite) {
           toast.error(
             `Límite excedido: Este caballo ya tiene ${tablasActualesCaballo} tablas vendidas. Con ${numTablas} más superarías el límite de ${maxTablasPermitidas} por caballo.`
           );
-          return;
-        }
-
-        if (horse.retired || horse.blocked) {
-          toast.error("Acción denegada: Este caballo está retirado o bloqueado y no permite ventas.");
           return;
         }
 
