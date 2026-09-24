@@ -93,11 +93,20 @@ function PizarraPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tickets")
-        .select("*")
+        .select(`
+          *,
+          horses:horse_id (
+            id,
+            number,
+            name,
+            retired,
+            blocked
+          )
+        `)
         .eq("player_id", session!.userId)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data as Ticket[];
+      return data as any[];
     },
   });
 
@@ -441,8 +450,8 @@ function PizarraPage() {
         <h2 className="text-2xl">Mis tickets ({tickets.length})</h2>
         <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border">
           {tickets.map((t) => {
-            // Buscamos el caballo del ticket para mostrar su número y nombre
-            const h = horses.find((x) => x.id === t.horse_id);
+            // Obtenemos el caballo directamente desde la relación de Supabase
+            const h = t.horses;
             const isCancelled = t.status === "cancelled" || h?.retired;
 
             return (
