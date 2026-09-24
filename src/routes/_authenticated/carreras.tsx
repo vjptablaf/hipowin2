@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, Ban, Lock, Unlock } from "lucide-react";
+import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -604,7 +604,7 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
   });
   const [saving, setSaving] = useState(false);
 
-  async function handleSave(e: React.FormEvent) {
+   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     const closeAtIso = hora ? new Date(`${race.race_date}T${hora}:00-04:00`).toISOString() : null;
