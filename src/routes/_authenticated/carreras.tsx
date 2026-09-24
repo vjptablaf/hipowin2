@@ -311,7 +311,7 @@ function CarrerasPage() {
                     : "border-border bg-card text-muted-foreground"
                 }`}
               >
-                {r.track} · {r.race_number}ª {r.valor_ticket ? `(Val: ${bs(r.valor_ticket)})` : ""}
+                {r.track} · {r.race_number}ª {r.premio_tabla ? `(Val: ${bs(r.premio_tabla)})` : ""}
               </button>
             ))}
           </div>
@@ -344,7 +344,7 @@ function CarrerasPage() {
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1 w-full sm:w-auto">
                 <p className="text-xs text-muted-foreground">
-                  Fecha: {race.race_date} {race.valor_ticket ? `· premio: Bs ${bs(race.valor_ticket)}` : ""}
+                  Fecha: {race.race_date} {race.premio_tabla ? `· premio: Bs ${bs(race.premio_tabla)}` : ""}
                 </p>
                 <RaceCloseTimeEditor race={race} onUpdated={refresh} />
               </div>
@@ -429,7 +429,7 @@ function CarrerasPage() {
                     key={h.id}
                     variant="outline"
                     onClick={async () => {
-                      const valorTicketBase = race.valor_ticket && race.valor_ticket > 0 ? race.valor_ticket : 1000;
+                      const valorTicketBase = race.premio_tabla && race.premio_tabla > 0 ? race.premio_tabla : 1000;
                       const winnerTickets = tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled");
                       const loserTickets = tickets.filter((t) => t.horse_id !== h.id && t.status !== "cancelled");
 
@@ -707,7 +707,7 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
             race_number: Number(number),
             race_date: date,
             close_at: closeAtIso,
-            valor_ticket: Number(valorTicket.replace(",", ".")),
+            premio_tabla: Number(valorTicket.replace(",", ".")),
           })
           .select()
           .single();
