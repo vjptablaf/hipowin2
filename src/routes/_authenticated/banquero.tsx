@@ -107,7 +107,7 @@ function BanqueroPage() {
         .from("tickets")
         .select("id, multiplier, race_id, horse_id, status")
         .eq("banquero_id", session!.userId)
-        .neq("status", "cancelled"); // Solo ventas activas para límites
+        .neq("status", "cancelled");
       if (error) throw error;
       return data;
     },
@@ -179,13 +179,16 @@ function BanqueroPage() {
     toast.success("Panel actualizado");
   }
 
-  // CORRECCIÓN: Los tickets cancelados (retirados) no suman a lo vendido ni afectado
+  // CORRECCIÓN: Excluir del total vendido los tickets cancelados o cuyos caballos hayan sido retirados
   const totals = useMemo(() => {
-    const vigentes = tickets.filter((t) => t.status !== "cancelled");
+    const vigentes = tickets.filter((t) => {
+      const h = horses.find((x) => x.id === t.horse_id);
+      return t.status !== "cancelled" && !h?.retired;
+    });
     const vendido = vigentes.reduce((s, t) => s + Number(t.amount), 0);
     const pagado = vigentes.reduce((s, t) => s + Number(t.payout || 0), 0);
     return { vendido, pagado, neto: vendido - pagado };
-  }, [tickets]);
+  }, [tickets, horses]);
 
   function refresh() {
     qc.invalidateQueries({ queryKey: ["my-sales"] });
@@ -237,15 +240,15 @@ function BanqueroPage() {
     } else {
       tickets.forEach((t) => {
         const h = horses.find((x) => x.id === t.horse_id);
+        const isCancelled = t.status === "cancelled" || h?.retired;
         const caballoInfo = h ? `#${h.number} ${h.name}` : "—";
-        const estado =
-          t.status === "cancelled"
-            ? `❌ Anulado (Retirado)`
-            : t.status === "won"
-            ? `🟢 Ganó: Bs ${bs(Number(t.payout || 0))}`
-            : t.status === "lost"
-            ? `🔴 No pegó`
-            : `🟡 En juego`;
+        const estado = isCancelled
+          ? `❌ Anulado (Retirado)`
+          : t.status === "won"
+          ? `🟢 Ganó: Bs ${bs(Number(t.payout || 0))}`
+          : t.status === "lost"
+          ? `🔴 No pegó`
+          : `🟡 En juego`;
 
         text += `• *${t.code}* - ${t.player_name}\n`;
         text += `  Caballo: ${caballoInfo}\n`;
@@ -474,7 +477,7 @@ function BanqueroPage() {
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
               {tickets.map((t) => {
                 const h = horses.find((x) => x.id === t.horse_id);
-                const isCancelled = t.status === "cancelled";
+                const isCancelled = t.status === "cancelled" || h?.retired;
                 return (
                   <li key={t.id} className={`grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2.5 ${isCancelled ? "opacity-60 bg-muted/20" : ""}`}>
                     <div className="min-w-0">
@@ -483,7 +486,7 @@ function BanqueroPage() {
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
                         {h ? `${h.number} ${h.name}` : "—"} · {Number(t.multiplier)} tablas · Bs {bs(Number(t.amount))}
-                        {isCancelled && <span className="text-destructive font-bold ml-1.5">(ANULADO / RETINTRG.)</span>}
+                        {isCancelled && <span className="text-destructive font-bold ml-1.5">(ANULADO / RETIRADO)</span>}
                       </p>
                     </div>
                     <span
