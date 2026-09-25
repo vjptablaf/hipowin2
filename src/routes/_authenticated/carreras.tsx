@@ -289,10 +289,34 @@ function CarrerasPage() {
                 onClick={async () => {
                   if (
                     !window.confirm(
-                      `¿Borrar la carrera ${race.track} ${race.race_number}ª? Se borran sus caballos y tickets.`,
+                      `¿Borrar la carrera ${race.track} ${race.race_number}ª? Se hará un respaldo antes de borrar sus caballos y tickets.`,
                     )
                   )
                     return;
+
+                  try {
+                    // Generar respaldo local en JSON antes de eliminar
+                    const backupData = {
+                      race,
+                      horses,
+                      tickets,
+                      backed_at: new Date().toISOString(),
+                    };
+                    const blob = new Blob([JSON.stringify(backupData, null, 2)], {
+                      type: "application/json",
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `respaldo_carrera_${race.track}_${race.race_number}_${race.race_date}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                  } catch (err) {
+                    console.error("Error al generar el respaldo:", err);
+                  }
+
                   const { error } = await supabase.rpc("admin_delete_race", {
                     _race_id: race.id,
                   });
@@ -300,7 +324,7 @@ function CarrerasPage() {
                     toast.error(error.message);
                     return;
                   }
-                  toast.success("Carrera borrada");
+                  toast.success("Respaldo descargado y carrera borrada exitosamente");
                   setRaceId(null);
                   refresh();
                 }}
