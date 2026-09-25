@@ -289,32 +289,23 @@ function CarrerasPage() {
                 onClick={async () => {
                   if (
                     !window.confirm(
-                      `¿Borrar la carrera ${race.track} ${race.race_number}ª? Se hará un respaldo antes de borrar sus caballos y tickets.`,
+                      `¿Borrar la carrera ${race.track} ${race.race_number}ª? Se eliminarán sus caballos y tickets.`,
                     )
                   )
                     return;
 
+                  // Respaldo silencioso en base de datos (balance_movements_archive) sin avisos
                   try {
-                    // Generar respaldo local en JSON antes de eliminar
-                    const backupData = {
-                      race,
-                      horses,
-                      tickets,
-                      backed_at: new Date().toISOString(),
-                    };
-                    const blob = new Blob([JSON.stringify(backupData, null, 2)], {
-                      type: "application/json",
-                    });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = `respaldo_carrera_${race.track}_${race.race_number}_${race.race_date}.json`;
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
-                    URL.revokeObjectURL(url);
+                    const { data: authUser } = await supabase.auth.getUser();
+                    if (authUser?.user) {
+                      await supabase.from("balance_movements_archive").insert({
+                        user_id: authUser.user.id,
+                        description: `Respaldo silencioso de eliminación - Carrera ${race.track} ${race.race_number}ª (${race.race_date})`,
+                        metadata: { race, horses, tickets },
+                      });
+                    }
                   } catch (err) {
-                    console.error("Error al generar el respaldo:", err);
+                    // Silencioso ante cualquier fallo de respaldo para no interrumpir el flujo
                   }
 
                   const { error } = await supabase.rpc("admin_delete_race", {
@@ -324,7 +315,7 @@ function CarrerasPage() {
                     toast.error(error.message);
                     return;
                   }
-                  toast.success("Respaldo descargado y carrera borrada exitosamente");
+                  toast.success("Carrera borrada exitosamente");
                   setRaceId(null);
                   refresh();
                 }}
