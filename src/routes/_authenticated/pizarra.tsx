@@ -329,13 +329,20 @@ function PizarraPage() {
                         )}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {!isInactivo ? `Valor por tabla: Bs ${bs(valCab)}` : "No disponible para jugar"}
+                        {!isInactivo ? "Caballo disponible" : "No disponible para jugar"}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-4 sm:justify-end">
-                    <span className="font-display text-lg text-primary">
+                  <div className="flex items-center justify-between gap-3 sm:justify-end">
+                    {!isInactivo ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 font-display text-sm font-bold text-primary border border-primary/20">
+                        Premio tabla: Bs {bs(valCab)}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    )}
+                    <span className="font-display text-lg text-muted-foreground opacity-50 hidden sm:inline">
                       x{Number(h.multiplier || 1).toFixed(2)}
                     </span>
                   </div>
@@ -372,7 +379,7 @@ function PizarraPage() {
                     const desc = h.retired ? " [RETIRADO]" : h.blocked ? " [BLOQUEADO]" : "";
                     return (
                       <option key={h.id} value={h.id} disabled={h.retired || h.blocked}>
-                        {h.number} · {h.name} · Val: Bs {bs(valorDe(h, race))}
+                        {h.number} · {h.name} · 🏆 Premio tabla: Bs {bs(valorDe(h, race))}
                         {desc}
                       </option>
                     );
@@ -407,7 +414,7 @@ function PizarraPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="monto">Valor del caballo (Bs)</Label>
+                  <Label htmlFor="monto">Premio por tabla (Bs)</Label>
                   <Input id="monto" inputMode="decimal" value={unitAmount} readOnly />
                 </div>
               </div>
@@ -450,7 +457,6 @@ function PizarraPage() {
         <h2 className="text-2xl">Mis tickets ({tickets.length})</h2>
         <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border">
           {tickets.map((t) => {
-            // Obtenemos el caballo directamente desde la relación de Supabase
             const h = t.horses;
             const isCancelled = t.status === "cancelled" || h?.retired;
 
