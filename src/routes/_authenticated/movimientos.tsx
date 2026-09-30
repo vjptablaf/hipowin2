@@ -36,28 +36,28 @@ function MovimientosPage() {
   const { data: session, isLoading } = useSession();
   const [filtro, setFiltro] = useState<"todos" | "deposito" | "retiro" | "jugada">("todos");
 
-  // Consultar depósitos, retiros y tickets del usuario
+  // Consultar depósitos, retiros y tickets del usuario de forma unificada
   const movimientosQ = useQuery({
     queryKey: ["all-movimientos", session?.userId],
     enabled: !!session?.userId,
     queryFn: async () => {
       const userId = session!.userId;
 
-      // 1. Depósitos
+      // 1. Depósitos del usuario
       const { data: depositos } = await supabase
         .from("depositos")
         .select("*")
         .eq("player_id", userId)
         .order("created_at", { ascending: false });
 
-      // 2. Retiros
+      // 2. Retiros del usuario
       const { data: retiros } = await supabase
         .from("retiros")
         .select("*")
         .eq("player_id", userId)
         .order("created_at", { ascending: false });
 
-      // 3. Tickets / Jugadas
+      // 3. Tickets / Jugadas del usuario con su respectivo caballo
       const { data: tickets } = await supabase
         .from("tickets")
         .select("*, horses:horse_id (number, name)")
@@ -97,14 +97,14 @@ function MovimientosPage() {
         let montoMov = Number(t.amount);
 
         if (t.status === "won") {
-          descEstado = `Ganado (${ caballoNombre })`;
+          descEstado = `Ganado (${caballoNombre})`;
           montoMov = Number(t.payout || t.amount);
         } else if (t.status === "lost") {
-          descEstado = `Perdido (${ caballoNombre })`;
+          descEstado = `Perdido (${caballoNombre})`;
         } else if (t.status === "cancelled") {
-          descEstado = `Anulado (${ caballoNombre })`;
+          descEstado = `Anulado (${caballoNombre})`;
         } else {
-          descEstado = `Jugada activa (${ caballoNombre })`;
+          descEstado = `Jugada activa (${caballoNombre})`;
         }
 
         lista.push({
@@ -117,7 +117,7 @@ function MovimientosPage() {
         });
       });
 
-      // Ordenar por fecha más reciente
+      // Ordenar por fecha más reciente primero
       return lista.sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
     },
   });
@@ -139,7 +139,7 @@ function MovimientosPage() {
       <AppNav title="Movimientos" />
 
       {/* Tarjeta de Resumen de Saldo */}
-      <section className="mb-4 rounded-2xl border bg-card p-4 flex items-center justify-between">
+      <section className="mb-4 rounded-2xl border bg-card p-4 flex items-center justify-between shadow-sm">
         <div>
           <p className="text-xs uppercase text-muted-foreground">Saldo actual en cuenta</p>
           <p className="font-display text-3xl text-primary mt-1">Bs {bs(saldoActual)}</p>
@@ -156,7 +156,7 @@ function MovimientosPage() {
         </Button>
       </section>
 
-      {/* Filtros */}
+      {/* Filtros por tipo de movimiento */}
       <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1">
         {(["todos", "deposito", "retiro", "jugada"] as const).map((f) => (
           <button
@@ -173,8 +173,8 @@ function MovimientosPage() {
         ))}
       </div>
 
-      {/* Tabla de Movimientos */}
-      <section className="rounded-2xl border bg-card p-4">
+      {/* Tabla e Historial de Movimientos */}
+      <section className="rounded-2xl border bg-card p-4 shadow-sm">
         <h2 className="text-xl font-bold mb-3 flex items-center gap-2">
           <History className="h-5 w-5 text-primary" />
           Historial detallado
@@ -191,27 +191,35 @@ function MovimientosPage() {
             return (
               <li key={m.id} className="pt-3 first:pt-0 flex items-center justify-between gap-3">
                 <div className="flex items-start gap-3 min-w-0">
-                  <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl border mt-0.5 ${
-                    isDeposito ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-600" :
-                    isRetiro ? "bg-amber-500/10 border-amber-500/30 text-amber-600" :
-                    "bg-primary/10 border-primary/30 text-primary"
-                  }`}>
-                    {isDeposito ? <ArrowDownLeft className="h-4 w-4" /> :
-                     isRetiro ? <ArrowUpRight className="h-4 w-4" /> :
-                     <TicketIcon className="h-4 w-4" />}
+                  <span
+                    className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl border mt-0.5 ${
+                      isDeposito
+                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-600"
+                        : isRetiro
+                        ? "bg-amber-500/10 border-amber-500/30 text-amber-600"
+                        : "bg-primary/10 border-primary/30 text-primary"
+                    }`}
+                  >
+                    {isDeposito ? (
+                      <ArrowDownLeft className="h-4 w-4" />
+                    ) : isRetiro ? (
+                      <ArrowUpRight className="h-4 w-4" />
+                    ) : (
+                      <TicketIcon className="h-4 w-4" />
+                    )}
                   </span>
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-sm">{m.descripcion}</p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      {new Date(m.fecha).toLocaleString()}
-                    </p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">{new Date(m.fecha).toLocaleString()}</p>
                   </div>
                 </div>
 
                 <div className="text-right shrink-0">
-                  <p className={`font-display text-base font-bold ${
-                    isDeposito || isWon ? "text-emerald-600" : isRetiro ? "text-amber-600" : "text-foreground"
-                  }`}>
+                  <p
+                    className={`font-display text-base font-bold ${
+                      isDeposito || isWon ? "text-emerald-600" : isRetiro ? "text-amber-600" : "text-foreground"
+                    }`}
+                  >
                     {isRetiro ? "-" : "+"} Bs {bs(m.monto)}
                   </p>
                   <div className="flex items-center justify-end gap-1 mt-0.5">
