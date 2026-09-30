@@ -56,7 +56,6 @@ export const Route = createFileRoute("/_authenticated/pizarra")({
 });
 
 function valorDe(h: HorseRow | undefined | null, race: Race | null) {
-  // Prioriza el premio de la tabla configurado en la carrera
   if (race?.premio_tabla) {
     return Number(race.premio_tabla);
   }
@@ -310,7 +309,7 @@ function PizarraPage() {
                   1. Selección de Carrera y Fecha
                 </h4>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Usa el filtro de fechas para ubicar la programación del hipódromo. Selecciona la carrera activa de tu interés para ver la lista de ejemplares disponibles y el premio por cada tabla.
+                  Usa el filtro de fechas para ubicar la programación del hipódromo. Selecciona la carrera activa de tu interés para ver la lista de ejemplares disponibles y el precio por cada tabla.
                 </p>
               </div>
 
@@ -319,7 +318,7 @@ function PizarraPage() {
                   2. Registro de Jugadas (Tablas)
                 </h4>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Haz clic sobre el caballo de tu preferencia en la lista o elígelo en el selector del formulario. Ingresa la cantidad de tablas que deseas jugar. El sistema calcula automáticamente el monto total en base al premio por tabla.
+                  Haz clic sobre el caballo de tu preferencia en la lista o elígelo en el selector del formulario. Ingresa la cantidad de tablas que deseas jugar. El sistema calcula automáticamente el monto total en base al precio de la tabla.
                 </p>
               </div>
 
@@ -541,7 +540,7 @@ function PizarraPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="monto">Premio por tabla (Bs)</Label>
+                  <Label htmlFor="monto">Precio de la tabla (Bs)</Label>
                   <Input id="monto" inputMode="decimal" value={unitAmount} readOnly />
                 </div>
               </div>
