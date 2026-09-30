@@ -2,22 +2,25 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Wallet } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
-import { bs, type Ticket } from "@/lib/tabla";
+import { bs } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 
-type MovimientoItem = {
+type MovimientoRow = {
   id: string;
-  tipo: "ticket" | "deposito" | "retiro";
-  created_at: string;
+  player_id: string;
+  banquero_id: string;
+  tipo: "ticket" | "deposito" | "retiro" | string;
   monto: number;
   descripcion: string;
   estado: string;
+  referencia_id?: string;
+  created_at: string;
 };
 
 export const Route = createFileRoute("/_authenticated/movimientos")({
@@ -38,115 +41,31 @@ function MovimientosPage() {
   const [filtroDesde, setFiltroDesde] = useState("");
   const [filtroHasta, setFiltroHasta] = useState("");
 
-  const ticketsQ = useQuery({
-    queryKey: ["movimientos-tickets", session?.userId],
+  const movimientosQ = useQuery({
+    queryKey: ["movimientos-tabla", session?.userId],
     enabled: !!session?.userId,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("tickets")
-        .select(`
-          *,
-          horses:horse_id (
-            id,
-            number,
-            name,
-            retired,
-            blocked
-          )
-        `)
-        .eq("player_id", session!.userId)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as (Ticket & { horses?: { number: number; name: string } | null })[];
-    },
-  });
-
-  // Consulta opcional de depósitos (manejando por si la tabla no existe o usa otro nombre)
-  const depositosQ = useQuery({
-    queryKey: ["movimientos-depositos", session?.userId],
-    enabled: !!session?.userId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("deposits")
+        .from("movimientos") // Cambia esto si tu tabla en Supabase tiene otro nombre exacto
         .select("*")
         .eq("player_id", session!.userId)
         .order("created_at", { ascending: false });
-      if (error) return []; // Si da error 404 o no existe la tabla, devolvemos vacío para no romper la app
-      return data ?? [];
+
+      if (error) {
+        console.error("Error al cargar movimientos:", error);
+        return [];
+      }
+      return (data ?? []) as MovimientoRow[];
     },
   });
 
-  // Consulta opcional de retiros
-  const retirosQ = useQuery({
-    queryKey: ["movimientos-retiros", session?.userId],
-    enabled: !!session?.userId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("withdrawals")
-        .select("*")
-        .eq("player_id", session!.userId)
-        .order("created_at", { ascending: false });
-      if (error) return [];
-      return data ?? [];
-    },
-  });
-
-  const isLoading = ticketsQ.isFetching || depositosQ.isFetching || retirosQ.isFetching;
+  const movimientos = movimientosQ.data ?? [];
+  const isLoading = movimientosQ.isFetching;
 
   async function handleRefresh() {
-    await Promise.all([ticketsQ.refetch(), depositosQ.refetch(), retirosQ.refetch()]);
+    await movimientosQ.refetch();
     toast.success("Movimientos actualizados");
   }
-
-  // Combinar y unificar todos los movimientos en una sola lista cronológica
-  const movimientos = useMemo<MovimientoItem[]>(() => {
-    const lista: MovimientoItem[] = [];
-
-    ticketsQ.data?.forEach((t) => {
-      const h = t.horses;
-      const estadoDesc =
-        t.status === "won"
-          ? `GANÓ (Bs ${bs(Number(t.payout))})`
-          : t.status === "lost"
-          ? "NO PEGÓ"
-          : t.status === "cancelled"
-          ? "ANULADO"
-          : "EN JUEGO";
-
-      lista.push({
-        id: `ticket-${t.id}`,
-        tipo: "ticket",
-        created_at: t.created_at || "",
-        monto: Number(t.amount),
-        descripcion: `Ticket ${t.code} | ${h ? `#${h.number}${h.name}` : "Caballo"} | ${Number(t.multiplier)} tab.`,
-        estado: estadoDesc,
-      });
-    });
-
-    depositosQ.data?.forEach((d: any) => {
-      lista.push({
-        id: `deposit-${d.id}`,
-        tipo: "deposito",
-        created_at: d.created_at || "",
-        monto: Number(d.amount),
-        descripcion: `Depósito (${d.reference || "Sin ref"})`,
-        estado: d.status === "approved" ? "APROBADO" : d.status === "rejected" ? "RECHAZADO" : "PENDIENTE",
-      });
-    });
-
-    retirosQ.data?.forEach((r: any) => {
-      lista.push({
-        id: `withdrawal-${r.id}`,
-        tipo: "retiro",
-        created_at: r.created_at || "",
-        monto: Number(r.amount),
-        descripcion: `Retiro a ${r.bank || "Banco"} (${r.account_number || ""})`,
-        estado: r.status === "approved" ? "PAGADO" : r.status === "rejected" ? "RECHAZADO" : "PENDIENTE",
-      });
-    });
-
-    return lista.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [ticketsQ.data, depositosQ.data, retirosQ.data]);
 
   // Filtrar movimientos según las fechas seleccionadas
   const movimientosFiltrados = useMemo(() => {
@@ -173,10 +92,11 @@ function MovimientosPage() {
 
     movimientosFiltrados.forEach((m, index) => {
       const fechaCorta = m.created_at ? m.created_at.split("T")[0] : "";
-      const tipoIcono = m.tipo === "ticket" ? "🎟️" : m.tipo === "deposito" ? "📥" : "📤";
+      const tipoIcono =
+        m.tipo === "ticket" ? "🎟️" : m.tipo === "deposito" ? "📥" : "📤";
       mensaje += `${index + 1}. ${tipoIcono} *${m.tipo.toUpperCase()}* | ${fechaCorta}%0A`;
       mensaje += `   ${m.descripcion}%0A`;
-      mensaje += `   Monto: Bs ${bs(m.monto)} | _${m.estado}_%0A`;
+      mensaje += `   Monto: Bs ${bs(Number(m.monto))} | _${m.estado.toUpperCase()}_%0A`;
       mensaje += `----------------------------------%0A`;
     });
 
@@ -265,12 +185,15 @@ function MovimientosPage() {
         <ul className="divide-y divide-border overflow-hidden rounded-xl border">
           {movimientosFiltrados.map((m) => {
             const fechaCorta = m.created_at ? m.created_at.split("T")[0] : "";
+            const isDeposito = m.tipo === "deposito";
+            const isRetiro = m.tipo === "retiro";
+
             return (
               <li key={m.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-secondary">
-                      {m.tipo === "ticket" ? "🎟️" : m.tipo === "deposito" ? "📥" : "📤"}
+                      {isDeposito ? "📥" : isRetiro ? "📤" : "🎟️"}
                     </span>
                     <p className="truncate font-semibold text-sm">{m.descripcion}</p>
                   </div>
@@ -281,14 +204,14 @@ function MovimientosPage() {
                 <div className="text-right shrink-0 ml-9 sm:ml-0">
                   <span
                     className={`font-display text-base font-bold ${
-                      m.tipo === "deposito"
+                      isDeposito
                         ? "text-primary"
-                        : m.tipo === "retiro"
+                        : isRetiro
                         ? "text-destructive"
                         : "text-foreground"
                     }`}
                   >
-                    {m.tipo === "deposito" ? "+" : m.tipo === "retiro" ? "-" : ""} Bs {bs(m.monto)}
+                    {isDeposito ? "+" : isRetiro ? "-" : ""} Bs {bs(Number(m.monto))}
                   </span>
                 </div>
               </li>
