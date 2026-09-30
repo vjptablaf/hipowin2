@@ -2,11 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ArrowDownLeft, ArrowUpRight, Wallet } from "lucide-react";
+import { RefreshCw, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
-import { bs, type Ticket, type Deposit, type Withdrawal } from "@/lib/tabla";
+import { bs, type Ticket } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -61,6 +61,7 @@ function MovimientosPage() {
     },
   });
 
+  // Consulta opcional de depósitos (manejando por si la tabla no existe o usa otro nombre)
   const depositosQ = useQuery({
     queryKey: ["movimientos-depositos", session?.userId],
     enabled: !!session?.userId,
@@ -70,11 +71,12 @@ function MovimientosPage() {
         .select("*")
         .eq("player_id", session!.userId)
         .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as Deposit[];
+      if (error) return []; // Si da error 404 o no existe la tabla, devolvemos vacío para no romper la app
+      return data ?? [];
     },
   });
 
+  // Consulta opcional de retiros
   const retirosQ = useQuery({
     queryKey: ["movimientos-retiros", session?.userId],
     enabled: !!session?.userId,
@@ -84,8 +86,8 @@ function MovimientosPage() {
         .select("*")
         .eq("player_id", session!.userId)
         .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as Withdrawal[];
+      if (error) return [];
+      return data ?? [];
     },
   });
 
@@ -121,7 +123,7 @@ function MovimientosPage() {
       });
     });
 
-    depositosQ.data?.forEach((d) => {
+    depositosQ.data?.forEach((d: any) => {
       lista.push({
         id: `deposit-${d.id}`,
         tipo: "deposito",
@@ -132,7 +134,7 @@ function MovimientosPage() {
       });
     });
 
-    retirosQ.data?.forEach((r) => {
+    retirosQ.data?.forEach((r: any) => {
       lista.push({
         id: `withdrawal-${r.id}`,
         tipo: "retiro",
@@ -143,7 +145,6 @@ function MovimientosPage() {
       });
     });
 
-    // Ordenar del más reciente al más antiguo
     return lista.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [ticketsQ.data, depositosQ.data, retirosQ.data]);
 
