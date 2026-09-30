@@ -545,11 +545,19 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
+    
     const closeAtIso = hora ? new Date(`${race.race_date}T${hora}:00-04:00`).toISOString() : null;
+
+    // Validamos si la nueva hora de cierre es futura para reabrir la carrera automáticamente
+    const esFutura = closeAtIso ? new Date(closeAtIso).getTime() > new Date().getTime() : false;
+    const nuevoEstado = esFutura ? "open" : race.status;
 
     const { error } = await supabase
       .from("races")
-      .update({ close_at: closeAtIso })
+      .update({ 
+        close_at: closeAtIso,
+        status: nuevoEstado // Cambia a "open" si la nueva hora es posterior al momento actual
+      })
       .eq("id", race.id);
 
     setSaving(false);
@@ -558,7 +566,7 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
       return;
     }
 
-    toast.success("Hora de cierre actualizada por retraso");
+    toast.success(esFutura ? "Hora actualizada y carrera reabierta por retraso" : "Hora de cierre actualizada");
     setIsEditing(false);
     onUpdated();
   }
