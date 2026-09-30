@@ -473,7 +473,7 @@ function PizarraPage() {
                       <span className="text-xs text-muted-foreground">—</span>
                     )}
                     <span className="font-display text-lg text-muted-foreground opacity-50 hidden sm:inline">
-                      x{Number(h.multiplier || 1).toFixed(2)}
+                      
                     </span>
                   </div>
                 </li>
