@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ArrowDownLeft, ArrowUpRight, Ticket as TicketIcon, Wallet } from "lucide-react";
+import { RefreshCw, ArrowDownLeft, ArrowUpRight, Ticket as TicketIcon, Wallet, History } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -236,7 +236,8 @@ function PizarraPage() {
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Pizarra" />
 
-      <div className="mb-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
+      {/* BARRA DE ACCESOS RÁPIDOS CON EL BOTÓN DE MOVIMIENTOS */}
+      <div className="mb-4 grid grid-cols-2 sm:grid-cols-5 gap-2">
         <Button variant="outline" size="sm" className="gap-1.5 h-10 bg-card" asChild>
           <Link to="/depositos">
             <ArrowDownLeft className="h-4 w-4 text-primary" />
@@ -249,6 +250,12 @@ function PizarraPage() {
             <span>Retiros</span>
           </Link>
         </Button>
+        <Button variant="outline" size="sm" className="gap-1.5 h-10 bg-card" asChild>
+          <Link to="/movimientos">
+            <History className="h-4 w-4 text-primary" />
+            <span>Movimientos</span>
+          </Link>
+        </Button>
         <Button
           variant="outline"
           size="sm"
@@ -256,9 +263,9 @@ function PizarraPage() {
           onClick={() => ticketsSectionRef.current?.scrollIntoView({ behavior: "smooth" })}
         >
           <TicketIcon className="h-4 w-4 text-primary" />
-          <span>Mis Jugadas</span>
+          <span>Jugadas</span>
         </Button>
-        <Button variant="secondary" size="sm" className="gap-1.5 h-10 font-bold" asChild>
+        <Button variant="secondary" size="sm" className="gap-1.5 h-10 font-bold col-span-2 sm:col-span-1" asChild>
           <div>
             <Wallet className="h-4 w-4 text-primary" />
             <span>Bs {bs(saldo)}</span>
