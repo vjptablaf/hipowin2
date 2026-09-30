@@ -1,5 +1,4 @@
 /* eslint-disable */
-
 // @ts-nocheck
 
 // noinspection JSUnusedGlobalSymbols
@@ -19,6 +18,7 @@ import { Route as AuthenticatedDepositosRouteImport } from './routes/_authentica
 import { Route as AuthenticatedInicioRouteImport } from './routes/_authenticated/inicio'
 import { Route as AuthenticatedJugadoresRouteImport } from './routes/_authenticated/jugadores'
 import { Route as AuthenticatedPizarraRouteImport } from './routes/_authenticated/pizarra'
+import { Route as AuthenticatedRetirosRouteImport } from './routes/_authenticated/retiros'
 import { Route as AuthenticatedVincularRouteImport } from './routes/_authenticated/vincular'
 
 const IndexRoute = IndexRouteImport.update({
@@ -70,6 +70,11 @@ const AuthenticatedPizarraRoute = AuthenticatedPizarraRouteImport.update({
   path: '/pizarra',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedRetirosRoute = AuthenticatedRetirosRouteImport.update({
+  id: '/retiros',
+  path: '/retiros',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedVincularRoute = AuthenticatedVincularRouteImport.update({
   id: '/vincular',
   path: '/vincular',
@@ -86,6 +91,7 @@ export interface FileRoutesByFullPath {
   '/inicio': typeof AuthenticatedInicioRoute
   '/jugadores': typeof AuthenticatedJugadoresRoute
   '/pizarra': typeof AuthenticatedPizarraRoute
+  '/retiros': typeof AuthenticatedRetirosRoute
   '/vincular': typeof AuthenticatedVincularRoute
 }
 export interface FileRoutesByTo {
@@ -98,10 +104,11 @@ export interface FileRoutesByTo {
   '/inicio': typeof AuthenticatedInicioRoute
   '/jugadores': typeof AuthenticatedJugadoresRoute
   '/pizarra': typeof AuthenticatedPizarraRoute
+  '/retiros': typeof AuthenticatedRetirosRoute
   '/vincular': typeof AuthenticatedVincularRoute
 }
 export interface FileRoutesById {
-  __root__: typeof rootRouteImport
+  '__root__': typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
@@ -112,6 +119,7 @@ export interface FileRoutesById {
   '/_authenticated/inicio': typeof AuthenticatedInicioRoute
   '/_authenticated/jugadores': typeof AuthenticatedJugadoresRoute
   '/_authenticated/pizarra': typeof AuthenticatedPizarraRoute
+  '/_authenticated/retiros': typeof AuthenticatedRetirosRoute
   '/_authenticated/vincular': typeof AuthenticatedVincularRoute
 }
 export interface FileRouteTypes {
@@ -126,6 +134,7 @@ export interface FileRouteTypes {
     | '/inicio'
     | '/jugadores'
     | '/pizarra'
+    | '/retiros'
     | '/vincular'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -138,6 +147,7 @@ export interface FileRouteTypes {
     | '/inicio'
     | '/jugadores'
     | '/pizarra'
+    | '/retiros'
     | '/vincular'
   id:
     | '__root__'
@@ -151,6 +161,7 @@ export interface FileRouteTypes {
     | '/_authenticated/inicio'
     | '/_authenticated/jugadores'
     | '/_authenticated/pizarra'
+    | '/_authenticated/retiros'
     | '/_authenticated/vincular'
   fileRoutesById: FileRoutesById
 }
@@ -232,6 +243,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPizarraRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/retiros': {
+      id: '/_authenticated/retiros'
+      path: '/retiros'
+      fullPath: '/retiros'
+      preLoaderRoute: typeof AuthenticatedRetirosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/vincular': {
       id: '/_authenticated/vincular'
       path: '/vincular'
@@ -250,6 +268,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedInicioRoute: typeof AuthenticatedInicioRoute
   AuthenticatedJugadoresRoute: typeof AuthenticatedJugadoresRoute
   AuthenticatedPizarraRoute: typeof AuthenticatedPizarraRoute
+  AuthenticatedRetirosRoute: typeof AuthenticatedRetirosRoute
   AuthenticatedVincularRoute: typeof AuthenticatedVincularRoute
 }
 
@@ -261,6 +280,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedInicioRoute: AuthenticatedInicioRoute,
   AuthenticatedJugadoresRoute: AuthenticatedJugadoresRoute,
   AuthenticatedPizarraRoute: AuthenticatedPizarraRoute,
+  AuthenticatedRetirosRoute: AuthenticatedRetirosRoute,
   AuthenticatedVincularRoute: AuthenticatedVincularRoute,
 }
 
@@ -280,7 +300,7 @@ import type { getRouter } from './router.tsx'
 import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
-    ssr: true
+    ss: true
     router: Awaited<ReturnType<typeof getRouter>>
     config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
