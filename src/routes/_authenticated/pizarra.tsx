@@ -56,9 +56,6 @@ export const Route = createFileRoute("/_authenticated/pizarra")({
 });
 
 function valorDe(h: HorseRow | undefined | null, race: Race | null) {
-  if (race?.premio_tabla) {
-    return Number(race.premio_tabla);
-  }
   return Number(
     h?.amount ?? h?.valor ?? h?.multiplier ?? (race as unknown as { valor_ticket?: number })?.valor_ticket ?? 0,
   );
