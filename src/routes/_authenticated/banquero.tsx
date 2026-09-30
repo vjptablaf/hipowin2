@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ChevronLeft, ChevronRight, AlertCircle, Share2 } from "lucide-react";
+import { RefreshCw, ChevronLeft, ChevronRight, AlertCircle, Share2, Bell, Check, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -51,6 +51,16 @@ export const Route = createFileRoute("/_authenticated/banquero")({
 });
 
 type PlayerRow = { id: string; display_name: string | null; email: string | null; balance: number };
+type TransactionRequest = {
+  id: string;
+  user_id: string;
+  banquero_id: string;
+  type: "deposit" | "withdrawal";
+  amount: number;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+  profiles?: { display_name: string | null; email: string | null };
+};
 
 function BanqueroPage() {
   const qc = useQueryClient();
@@ -61,6 +71,68 @@ function BanqueroPage() {
   
   const [selectedHorseId, setSelectedHorseId] = useState<string>("");
   const quantityInputRef = useRef<HTMLInputElement>(null);
+
+  // Consulta para solicitudes de depósito o retiro pendientes del banquero
+  const requestsQ = useQuery({
+    queryKey: ["banquero-requests", session?.userId],
+    enabled: !!session?.userId,
+    refetchInterval: 10_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("transactions") // Ajusta el nombre de tu tabla si es diferente (ej: requests, deposits, etc.)
+        .select("*, profiles:user_id(display_name, email)")
+        .eq("banquero_id", session!.userId)
+        .eq("status", "pending")
+        .order("created_at", { ascending: false });
+      if (error) {
+        // Si la tabla no existe aún o da error, retornamos vacío para no romper la app
+        return [] as TransactionRequest[];
+      }
+      return data as TransactionRequest[];
+    },
+  });
+
+  const pendingRequests = requestsQ.data ?? [];
+
+  async function handleApproveReject(id: string, action: "approved" | "rejected", userId: string, amount: number, type: string) {
+    try {
+      // 1. Actualizar el estado de la transacción
+      const { error: txError } = await supabase
+        .from("transactions")
+        .update({ status: action })
+        .eq("id", id);
+
+      if (txError) throw txError;
+
+      // 2. Si es aprobado, actualizar el balance del jugador correspondiente
+      if (action === "approved") {
+        // Obtener el balance actual del jugador
+        const { data: playerProfile, error: pError } = await supabase
+          .from("profiles")
+          .select("balance")
+          .eq("id", userId)
+          .single();
+
+        if (pError) throw pError;
+
+        const currentBalance = Number(playerProfile?.balance || 0);
+        const newBalance = type === "deposit" ? currentBalance + amount : currentBalance - amount;
+
+        const { error: balError } = await supabase
+          .from("profiles")
+          .update({ balance: newBalance })
+          .eq("id", userId);
+
+        if (balError) throw balError;
+      }
+
+      toast.success(action === "approved" ? "Solicitud aprobada con éxito" : "Solicitud rechazada");
+      qc.invalidateQueries({ queryKey: ["banquero-requests"] });
+      qc.invalidateQueries({ queryKey: ["my-players"] });
+    } catch (err: any) {
+      toast.error("Error al procesar la solicitud: " + (err.message || "Desconocido"));
+    }
+  }
 
   const racesQ = useQuery({
     queryKey: ["races"],
@@ -79,7 +151,6 @@ function BanqueroPage() {
   const races = fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces;
   const race = races.find((r) => r.id === raceId) ?? races[0] ?? null;
 
-  // Limpiar selección al cambiar de carrera
   useEffect(() => {
     setSelectedHorseId("");
   }, [race?.id]);
@@ -164,7 +235,6 @@ function BanqueroPage() {
   const adminProfile = adminProfileQ.data ?? null;
 
   const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
-
   const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching || playersQ.isFetching;
 
   async function handleRefresh() {
@@ -175,11 +245,11 @@ function BanqueroPage() {
       allMySalesQ.refetch(),
       session ? playersQ.refetch() : Promise.resolve(),
       adminProfileQ.refetch(),
+      requestsQ.refetch(),
     ]);
     toast.success("Panel actualizado");
   }
 
-  // CORRECCIÓN: Excluir del total vendido los tickets cancelados o cuyos caballos hayan sido retirados
   const totals = useMemo(() => {
     const vigentes = tickets.filter((t) => {
       const h = horses.find((x) => x.id === t.horse_id);
@@ -189,14 +259,6 @@ function BanqueroPage() {
     const pagado = vigentes.reduce((s, t) => s + Number(t.payout || 0), 0);
     return { vendido, pagado, neto: vendido - pagado };
   }, [tickets, horses]);
-
-  function refresh() {
-    qc.invalidateQueries({ queryKey: ["my-sales"] });
-    qc.invalidateQueries({ queryKey: ["all-my-sales"] });
-    qc.invalidateQueries({ queryKey: ["my-players"] });
-    qc.invalidateQueries({ queryKey: ["session"] });
-    qc.invalidateQueries({ queryKey: ["horses"] });
-  }
 
   const scrollBy = (offset: number) => {
     if (scrollContainerRef.current) {
@@ -284,22 +346,92 @@ function BanqueroPage() {
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Vender" />
 
-      <div className="mb-4 flex items-center justify-between">
-        <div className="rounded-xl border bg-card px-3 py-1.5 text-xs">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <div className="rounded-xl border bg-card px-3 py-1.5 text-xs flex items-center gap-2">
           <span className="text-muted-foreground">Panel de Banquero</span>
         </div>
 
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-2"
-          disabled={isRefreshing}
-          onClick={handleRefresh}
-        >
-          <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
-          {isRefreshing ? "Actualizando..." : "Actualizar"}
-        </Button>
+        <div className="flex items-center gap-2">
+          {/* Botón de alerta con solicitudes pendientes */}
+          {pendingRequests.length > 0 && (
+            <div className="relative">
+              <Button
+                variant="destructive"
+                size="sm"
+                className="gap-1.5 animate-pulse"
+                onClick={() => {
+                  const element = document.getElementById("pending-requests-section");
+                  element?.scrollIntoView({ behavior: "smooth" });
+                }}
+              >
+                <Bell className="h-4 w-4" />
+                <span>Solicitudes ({pendingRequests.length})</span>
+              </Button>
+            </div>
+          )}
+
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2"
+            disabled={isRefreshing}
+            onClick={handleRefresh}
+          >
+            <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+            {isRefreshing ? "Actualizando..." : "Actualizar"}
+          </Button>
+        </div>
       </div>
+
+      {/* SECCIÓN DE SOLICITUDES PENDIENTES DE JUGADORES */}
+      {pendingRequests.length > 0 && (
+        <section id="pending-requests-section" className="mb-5 rounded-2xl border border-destructive/50 bg-destructive/5 p-4 shadow-sm">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-xl font-bold flex items-center gap-2 text-destructive">
+              <AlertCircle className="h-5 w-5" />
+              Solicitudes de Saldo Pendientes
+            </h2>
+            <span className="rounded-full bg-destructive text-destructive-foreground px-2 py-0.5 text-xs font-bold">
+              {pendingRequests.length}
+            </span>
+          </div>
+          <div className="space-y-3">
+            {pendingRequests.map((req) => {
+              const playerName = req.profiles?.display_name || req.profiles?.email || "Jugador";
+              const isDeposit = req.type === "deposit";
+              return (
+                <div key={req.id} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl border bg-card p-3 shadow-xs">
+                  <div>
+                    <p className="font-semibold text-sm">
+                      {playerName} — <span className={isDeposit ? "text-primary" : "text-destructive"}>{isDeposit ? "Depósito" : "Retiro"}</span>
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Monto solicitado: <strong className="text-foreground">Bs {bs(Number(req.amount))}</strong>
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="gap-1 border-destructive text-destructive hover:bg-destructive hover:text-white"
+                      onClick={() => handleApproveReject(req.id, "rejected", req.user_id, Number(req.amount), req.type)}
+                    >
+                      <X className="h-4 w-4" /> Rechazar
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="gap-1 bg-primary text-primary-foreground hover:bg-primary/90"
+                      onClick={() => handleApproveReject(req.id, "approved", req.user_id, Number(req.amount), req.type)}
+                    >
+                      <Check className="h-4 w-4" /> Aprobar
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {!session?.profile?.admin_id && (
         <section className="mb-4 rounded-2xl border border-primary/40 bg-card p-4">
@@ -431,7 +563,13 @@ function BanqueroPage() {
               race={race}
               horses={horses}
               players={players}
-              onSaved={refresh}
+              onSaved={() => {
+                qc.invalidateQueries({ queryKey: ["my-sales"] });
+                qc.invalidateQueries({ queryKey: ["all-my-sales"] });
+                qc.invalidateQueries({ queryKey: ["my-players"] });
+                qc.invalidateQueries({ queryKey: ["session"] });
+                qc.invalidateQueries({ queryKey: ["horses"] });
+              }}
               allMySales={allMySales}
               maxTablasPermitidas={maxTablasPermitidas}
               selectedHorseId={selectedHorseId}
