@@ -726,7 +726,7 @@ function HorseForm({
 }) {
   const [name, setName] = useState("");
   const [number, setNumber] = useState(String(nextNumber));
-  const [mult, setMult] = useState("1.00");
+  const [mult, setMult] = useState("0.00");
 
   return (
     <form
