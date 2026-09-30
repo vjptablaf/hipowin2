@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, ArrowDownLeft, ArrowUpRight, Ticket, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -52,6 +52,7 @@ function PizarraPage() {
   const [saving, setSaving] = useState(false);
   const quantityInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const ticketsSectionRef = useRef<HTMLDivElement>(null);
   const qc = useQueryClient();
 
   const racesQ = useQuery({
@@ -217,6 +218,35 @@ function PizarraPage() {
   return (
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Pizarra" />
+
+      {/* Botones de acción rápida: Depósitos, Retiros, Mis Jugadas, Saldo */}
+      <div className="mb-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <Button variant="outline" size="sm" className="gap-1.5 h-10 bg-card" asChild>
+          <Link to="/depositos">
+            <ArrowDownLeft className="h-4 w-4 text-primary" />
+            <span>Depósitos</span>
+          </Link>
+        </Button>
+        <Button variant="outline" size="sm" className="gap-1.5 h-10 bg-card" asChild>
+          <Link to="/retiros">
+            <ArrowUpRight className="h-4 w-4 text-destructive" />
+            <span>Retiros</span>
+          </Link>
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-1.5 h-10 bg-card"
+          onClick={() => ticketsSectionRef.current?.scrollIntoView({ behavior: "smooth" })}
+        >
+          <Ticket className="h-4 w-4 text-primary" />
+          <span>Mis Jugadas</span>
+        </Button>
+        <Button variant="secondary" size="sm" className="gap-1.5 h-10 font-bold">
+          <Wallet className="h-4 w-4 text-primary" />
+          <span>Bs {bs(saldo)}</span>
+        </Button>
+      </div>
 
       <div className="mb-4 flex justify-end">
         <Button
@@ -453,6 +483,7 @@ function PizarraPage() {
         )
       )}
 
+      <div ref={ticketsSectionRef} />
       <section className="mt-5 rounded-2xl border bg-card p-4">
         <h2 className="text-2xl">Mis tickets ({tickets.length})</h2>
         <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border">
