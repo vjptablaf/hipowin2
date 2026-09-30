@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, HelpCircle, Info } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -77,6 +77,7 @@ function BanqueroPage() {
   const { data: session } = useSession();
   const [raceId, setRaceId] = useState<string | null>(null);
   const [fecha, setFecha] = useState("");
+  const [showHelp, setShowHelp] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   
   const [selectedHorseId, setSelectedHorseId] = useState<string>("");
@@ -88,7 +89,6 @@ function BanqueroPage() {
     enabled: !!session?.userId,
     refetchInterval: 10_000,
     queryFn: async () => {
-      // 1. Cargar depósitos pendientes
       const { data: depositos, error: depError } = await supabase
         .from("depositos")
         .select("*")
@@ -97,7 +97,6 @@ function BanqueroPage() {
 
       if (depError) console.error("Error al cargar depósitos:", depError);
 
-      // 2. Cargar retiros pendientes (si existe la tabla 'retiros')
       const { data: retiros, error: retError } = await supabase
         .from("retiros")
         .select("*")
@@ -105,7 +104,6 @@ function BanqueroPage() {
         .eq("status", "pending");
 
       if (retError) {
-        // Si la tabla retiros aún no está creada, no rompe la app
         console.info("Nota: La tabla retiros puede no estar activa aún.");
       }
 
@@ -143,7 +141,6 @@ function BanqueroPage() {
     try {
       const tableName = type === "deposito" ? "depositos" : "retiros";
 
-      // 1. Actualizar el estado en la tabla correspondiente
       const { error: txError } = await supabase
         .from(tableName)
         .update({ status: action })
@@ -151,7 +148,6 @@ function BanqueroPage() {
 
       if (txError) throw txError;
 
-      // 2. Si se aprueba, modificar el saldo del jugador mediante RPC
       if (action === "approved") {
         const delta = type === "deposito" ? Number(amount) : -Number(amount);
         const reason = type === "deposito" ? "aprobación de depósito por banquero" : "aprobación de retiro por banquero";
@@ -389,12 +385,23 @@ function BanqueroPage() {
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Vender" />
 
+      {/* CABECERA CON BOTÓN DE AYUDA */}
       <div className="mb-4 flex items-center justify-between gap-2">
         <div className="rounded-xl border bg-card px-3 py-1.5 text-xs flex items-center gap-2">
           <span className="text-muted-foreground">Panel de Banquero</span>
         </div>
 
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5 text-primary border-primary/40 hover:bg-primary/10"
+            onClick={() => setShowHelp(!showHelp)}
+          >
+            <HelpCircle className="h-4 w-4" />
+            {showHelp ? "Ocultar ayuda" : "Ayuda"}
+          </Button>
+
           <Button
             variant="outline"
             size="sm"
@@ -407,6 +414,33 @@ function BanqueroPage() {
           </Button>
         </div>
       </div>
+
+      {/* SECCIÓN DE AYUDA EXPLICATIVA */}
+      {showHelp && (
+        <section className="mb-5 rounded-2xl border border-primary/30 bg-primary/5 p-4 shadow-sm space-y-3">
+          <div className="flex items-center gap-2">
+            <Info className="h-5 w-5 text-primary shrink-0" />
+            <h3 className="font-bold text-base">Guía del Panel de Banquero</h3>
+          </div>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            Este panel está diseñado para que administres la relación financiera y comercial con tus jugadores vinculados:
+          </p>
+          <ul className="text-xs space-y-2 text-muted-foreground list-disc pl-4">
+            <li>
+              <strong>Depósitos Pendientes:</strong> Cuando un jugador reporta un pago móvil, aparecerá aquí con su referencia y datos. Al hacer clic en <em>"Aprobar y Acreditar"</em>, el sistema sumará automáticamente el monto al saldo del jugador.
+            </li>
+            <li>
+              <strong>Retiros Pendientes:</strong> Las solicitudes de retiro de tus jugadores aparecen en esta misma sección. Al aprobarlas, el sistema descontará de manera segura el saldo de su cuenta.
+            </li>
+            <li>
+              <strong>Venta de Tickets:</strong> Selecciona una carrera activa y haz clic en cualquier caballo para vender tablas rápidamente. El sistema valida automáticamente que el jugador tenga saldo suficiente y respeta el límite máximo de tablas por caballo.
+            </li>
+            <li>
+              <strong>Reporte por WhatsApp:</strong> Al finalizar o durante las carreras, utiliza el botón <em>"Enviar a Admin"</em> para generar un informe detallado con las ventas, premios pagados y balance neto de tu banca directo al WhatsApp del administrador.
+            </li>
+          </ul>
+        </section>
+      )}
 
       {/* SECCIÓN DE DEPÓSITOS Y RETIROS PENDIENTES */}
       <section id="pending-requests-section" className="mb-5 rounded-2xl border bg-card p-4 shadow-sm">
@@ -942,7 +976,7 @@ function SellForm({
             id="monto"
             inputMode="decimal"
             value={unitAmount}
-            onChange={(e) => setUnitName ? setUnitAmount(e.target.value) : setUnitAmount(e.target.value)}
+            onChange={(e) => setUnitAmount(e.target.value)}
             required
           />
         </div>
