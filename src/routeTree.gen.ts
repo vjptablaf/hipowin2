@@ -15,6 +15,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedBanqueroRouteImport } from './routes/_authenticated/banquero'
 import { Route as AuthenticatedCarrerasRouteImport } from './routes/_authenticated/carreras'
+import { Route as AuthenticatedDepositosRouteImport } from './routes/_authenticated/depositos'
 import { Route as AuthenticatedInicioRouteImport } from './routes/_authenticated/inicio'
 import { Route as AuthenticatedJugadoresRouteImport } from './routes/_authenticated/jugadores'
 import { Route as AuthenticatedPizarraRouteImport } from './routes/_authenticated/pizarra'
@@ -49,6 +50,11 @@ const AuthenticatedCarrerasRoute = AuthenticatedCarrerasRouteImport.update({
   path: '/carreras',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedDepositosRoute = AuthenticatedDepositosRouteImport.update({
+  id: '/depositos',
+  path: '/depositos',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedInicioRoute = AuthenticatedInicioRouteImport.update({
   id: '/inicio',
   path: '/inicio',
@@ -76,6 +82,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AuthenticatedAdminRoute
   '/banquero': typeof AuthenticatedBanqueroRoute
   '/carreras': typeof AuthenticatedCarrerasRoute
+  '/depositos': typeof AuthenticatedDepositosRoute
   '/inicio': typeof AuthenticatedInicioRoute
   '/jugadores': typeof AuthenticatedJugadoresRoute
   '/pizarra': typeof AuthenticatedPizarraRoute
@@ -87,6 +94,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AuthenticatedAdminRoute
   '/banquero': typeof AuthenticatedBanqueroRoute
   '/carreras': typeof AuthenticatedCarrerasRoute
+  '/depositos': typeof AuthenticatedDepositosRoute
   '/inicio': typeof AuthenticatedInicioRoute
   '/jugadores': typeof AuthenticatedJugadoresRoute
   '/pizarra': typeof AuthenticatedPizarraRoute
@@ -100,6 +108,7 @@ export interface FileRoutesById {
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/banquero': typeof AuthenticatedBanqueroRoute
   '/_authenticated/carreras': typeof AuthenticatedCarrerasRoute
+  '/_authenticated/depositos': typeof AuthenticatedDepositosRoute
   '/_authenticated/inicio': typeof AuthenticatedInicioRoute
   '/_authenticated/jugadores': typeof AuthenticatedJugadoresRoute
   '/_authenticated/pizarra': typeof AuthenticatedPizarraRoute
@@ -113,6 +122,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/banquero'
     | '/carreras'
+    | '/depositos'
     | '/inicio'
     | '/jugadores'
     | '/pizarra'
@@ -124,6 +134,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/banquero'
     | '/carreras'
+    | '/depositos'
     | '/inicio'
     | '/jugadores'
     | '/pizarra'
@@ -136,6 +147,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin'
     | '/_authenticated/banquero'
     | '/_authenticated/carreras'
+    | '/_authenticated/depositos'
     | '/_authenticated/inicio'
     | '/_authenticated/jugadores'
     | '/_authenticated/pizarra'
@@ -192,6 +204,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCarrerasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/depositos': {
+      id: '/_authenticated/depositos'
+      path: '/depositos'
+      fullPath: '/depositos'
+      preLoaderRoute: typeof AuthenticatedDepositosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/inicio': {
       id: '/_authenticated/inicio'
       path: '/inicio'
@@ -227,6 +246,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedBanqueroRoute: typeof AuthenticatedBanqueroRoute
   AuthenticatedCarrerasRoute: typeof AuthenticatedCarrerasRoute
+  AuthenticatedDepositosRoute: typeof AuthenticatedDepositosRoute
   AuthenticatedInicioRoute: typeof AuthenticatedInicioRoute
   AuthenticatedJugadoresRoute: typeof AuthenticatedJugadoresRoute
   AuthenticatedPizarraRoute: typeof AuthenticatedPizarraRoute
@@ -237,6 +257,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedBanqueroRoute: AuthenticatedBanqueroRoute,
   AuthenticatedCarrerasRoute: AuthenticatedCarrerasRoute,
+  AuthenticatedDepositosRoute: AuthenticatedDepositosRoute,
   AuthenticatedInicioRoute: AuthenticatedInicioRoute,
   AuthenticatedJugadoresRoute: AuthenticatedJugadoresRoute,
   AuthenticatedPizarraRoute: AuthenticatedPizarraRoute,
