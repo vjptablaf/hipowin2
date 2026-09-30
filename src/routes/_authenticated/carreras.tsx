@@ -170,22 +170,24 @@ function CarrerasPage() {
     toast.success("Panel actualizado");
   }
 
-  const totals = useMemo(() => {
+const totals = useMemo(() => {
     const recaudado = tickets
       .filter((t) => t.status !== "cancelled")
       .reduce((s, t) => s + Number(t.amount), 0);
     const pagado = tickets
       .filter((t) => t.status !== "cancelled")
       .reduce((s, t) => s + Number(t.payout), 0);
-    const valorTicketBase = 1;
+    
+    // Tomamos el premio de la tabla configurado en la carrera actual
+    const valorPremioTabla = Number(race?.premio_tabla) || 1000;
 
     const expuesto = horses.map((h) => {
-      const horseMultiplier = Number(h.multiplier) || 1;
+      // Calculamos sumando las cantidades de tablas jugadas para este caballo
       const pago = tickets
         .filter((t) => t.horse_id === h.id && t.status !== "cancelled")
         .reduce((s, t) => {
           const cantidadTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier) || 1;
-          return s + (cantidadTablas * valorTicketBase * horseMultiplier);
+          return s + (cantidadTablas * valorPremioTabla);
         }, 0);
       return { horse: h, pago };
     });
