@@ -56,9 +56,6 @@ export const Route = createFileRoute("/_authenticated/pizarra")({
 });
 
 function valorDe(h: HorseRow | undefined | null, race: Race | null) {
-  if (race?.premio_tabla) {
-    return Number(race.premio_tabla);
-  }
   return Number(
     h?.amount ?? h?.valor ?? h?.multiplier ?? (race as unknown as { valor_ticket?: number })?.valor_ticket ?? 0,
   );
@@ -416,12 +413,13 @@ function PizarraPage() {
               {statusLabel[race.status]}
             </span>
           </div>
-
+          
           {/* Premio por cada tabla definido en la carrera (premio_tabla) */}
           <div className="mt-3 rounded-xl bg-primary/10 border border-primary/20 px-3 py-2 flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Premio por cada tabla:</span>
             <span className="font-display text-base font-bold text-primary">Bs {bs(race.premio_tabla || 0)}</span>
           </div>
+
 
           <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
             {horses.map((h) => {
@@ -469,7 +467,7 @@ function PizarraPage() {
                   <div className="flex items-center justify-between gap-3 sm:justify-end">
                     {!isInactivo ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 font-display text-sm font-bold text-primary border border-primary/20">
-                        Precio de la tabla: Bs {bs(valCab)}
+                        Precio tabla: Bs {bs(valCab)}
                       </span>
                     ) : (
                       <span className="text-xs text-muted-foreground">—</span>
@@ -511,7 +509,7 @@ function PizarraPage() {
                     const desc = h.retired ? " [RETIRADO]" : h.blocked ? " [BLOQUEADO]" : "";
                     return (
                       <option key={h.id} value={h.id} disabled={h.retired || h.blocked}>
-                        {h.number} · {h.name} · Precio de la tabla: Bs {bs(valorDe(h, race))}
+                        {h.number} · {h.name} · Precio tabla: Bs {bs(valorDe(h, race))}
                         {desc}
                       </option>
                     );
