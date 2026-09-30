@@ -502,7 +502,7 @@ function PizarraPage() {
                     const desc = h.retired ? " [RETIRADO]" : h.blocked ? " [BLOQUEADO]" : "";
                     return (
                       <option key={h.id} value={h.id} disabled={h.retired || h.blocked}>
-                        {h.number} · {h.name} · 🏆 Premio tabla: Bs {bs(valorDe(h, race))}
+                        {h.number} · {h.name} · Precio tabla: Bs {bs(valorDe(h, race))}
                         {desc}
                       </option>
                     );
