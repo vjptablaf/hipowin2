@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ArrowDownLeft, ArrowUpRight, Ticket as TicketIcon, Wallet, History } from "lucide-react";
+import { RefreshCw, ArrowDownLeft, ArrowUpRight, Ticket as TicketIcon, Wallet, History, HelpCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -11,6 +11,14 @@ import { bs, newTicketCode, statusLabel, type Horse, type Race, type Ticket } fr
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 
 type HorseRow = Horse & {
   retired?: boolean;
@@ -236,8 +244,8 @@ function PizarraPage() {
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Pizarra" />
 
-      {/* BARRA DE ACCESOS RÁPIDOS CON EL BOTÓN DE MOVIMIENTOS */}
-      <div className="mb-4 grid grid-cols-2 sm:grid-cols-5 gap-2">
+      {/* BARRA DE ACCESOS RÁPIDOS CON EL BOTÓN DE MOVIMIENTOS Y AYUDA */}
+      <div className="mb-4 grid grid-cols-2 sm:grid-cols-6 gap-2">
         <Button variant="outline" size="sm" className="gap-1.5 h-10 bg-card" asChild>
           <Link to="/depositos">
             <ArrowDownLeft className="h-4 w-4 text-primary" />
@@ -271,6 +279,65 @@ function PizarraPage() {
             <span>Bs {bs(saldo)}</span>
           </div>
         </Button>
+
+        {/* BOTÓN DE AYUDA DETALLADA */}
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button variant="outline" size="sm" className="gap-1.5 h-10 bg-card col-span-2 sm:col-span-1 border-primary/40 text-primary hover:bg-primary/10">
+              <HelpCircle className="h-4 w-4" />
+              <span>Ayuda</span>
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="text-xl flex items-center gap-2">
+                <HelpCircle className="h-5 w-5 text-primary" />
+                Guía de la Pizarra en Vivo
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground">
+                Conoce cómo funciona el sistema de apuestas y cómo realizar tus jugadas de forma correcta.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 text-sm mt-2">
+              <div className="space-y-1.5">
+                <h4 className="font-semibold text-foreground flex items-center gap-1.5">
+                  1. Selección de Carrera y Fecha
+                </h4>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Usa el filtro de fechas para ubicar la programación del hipódromo. Selecciona la carrera activa de tu interés para ver la lista de ejemplares disponibles y el premio por cada tabla.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <h4 className="font-semibold text-foreground flex items-center gap-1.5">
+                  2. Registro de Jugadas (Tablas)
+                </h4>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Haz clic sobre el caballo de tu preferencia en la lista o elígelo en el selector del formulario. Ingresa la cantidad de tablas que deseas jugar. El sistema calcula automáticamente el monto total en base al premio por tabla.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <h4 className="font-semibold text-foreground flex items-center gap-1.5">
+                  3. Restricciones y Saldo
+                </h4>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Verifica contar con saldo suficiente en tu billetera. Ten en cuenta que existe un límite máximo de tablas permitidas por caballo y que las carreras cerradas, bloqueadas o con ejemplares retirados no admiten nuevas jugadas.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <h4 className="font-semibold text-foreground flex items-center gap-1.5">
+                  4. Control de Tickets y Movimientos
+                </h4>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  En la sección inferior <strong>"Mis tickets"</strong> puedes revisar el código único de cada jugada, su estado en tiempo real (en juego, ganados, no pegó o anulados). También puedes acceder al historial completo desde el botón superior de <strong>Movimientos</strong>.
+                </p>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
 
       <div className="mb-4 flex justify-end">
@@ -301,7 +368,7 @@ function PizarraPage() {
       {sinBanquero && (
         <section className="rounded-2xl border border-primary/40 bg-card p-4">
           <p className="text-sm text-muted-foreground">
-            Todavía no estás con ningún banquero. Pídele su código y vincúlate para ver su tabla.
+            Todavía no estás con ningún banquero. Pídele su código y vincúlate para ver sua tabla.
           </p>
           <Link
             to="/vincular"
