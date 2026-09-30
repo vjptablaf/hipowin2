@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, Lock, Unlock, Ban } from "lucide-react";
+import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, Lock, Unlock, Ban, HelpCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -50,6 +50,7 @@ function CarrerasPage() {
   const qc = useQueryClient();
   const [raceId, setRaceId] = useState<string | null>(null);
   const [fecha, setFecha] = useState("");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const racesQ = useQuery({
     queryKey: ["my-races"],
@@ -215,19 +216,68 @@ function CarrerasPage() {
 
       <div className="no-print">
         <AppNav title="Carreras" />
-        <div className="mb-4 flex justify-between items-center">
-          <NewRaceForm onCreated={(newId) => { setRaceId(newId); refresh(); }} />
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-2"
-            disabled={isRefreshing}
-            onClick={handleRefresh}
-          >
-            <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
-            {isRefreshing ? "Actualizando..." : "Actualizar"}
-          </Button>
+        <div className="mb-4 flex justify-between items-center gap-2">
+          <div className="flex items-center gap-2">
+            <NewRaceForm onCreated={(newId) => { setRaceId(newId); refresh(); }} />
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => setHelpOpen(true)}
+            >
+              <HelpCircle className="h-4 w-4" />
+              Ayuda
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              disabled={isRefreshing}
+              onClick={handleRefresh}
+            >
+              <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+              {isRefreshing ? "Actualizando..." : "Actualizar"}
+            </Button>
+          </div>
         </div>
+
+        {/* Modal de Ayuda Explicativa */}
+        {helpOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="w-full max-w-lg rounded-2xl bg-card border p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-xl font-bold flex items-center gap-2">
+                  <HelpCircle className="h-5 w-5 text-primary" />
+                  Ayuda: Gestión de Carreras y Balance
+                </h3>
+                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setHelpOpen(false)}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+              <div className="space-y-3 text-sm text-muted-foreground">
+                <p>
+                  Esta vista es el centro de control administrativo para la gestión completa de las carreras, los ejemplares, el control de apuestas y el balance financiero de tus banqueros en el sistema de Tabla Fija.
+                </p>
+                <div className="space-y-2 border-t pt-3">
+                  <p className="font-semibold text-foreground">¿Qué puedes hacer en esta pantalla?</p>
+                  <ul className="list-disc pl-5 space-y-1.5">
+                    <li><strong className="text-foreground">Montar nueva carrera:</strong> Crea eventos hípicos especificando el hipódromo, número de carrera, fecha, hora límite de cierre y el premio base por tabla.</li>
+                    <li><strong className="text-foreground">Gestión de Caballos:</strong> Agrega los ejemplares participantes, asigna sus factores multiplicadores y edítalos si aún no tienen jugadas registradas.</li>
+                    <li><strong className="text-foreground">Bloqueos y Retiros:</strong> Bloquea temporalmente las apuestas a un caballo específico o retíralo de la competencia (lo cual anula sus jugadas y procesa el reintegro automático del dinero a los jugadores).</li>
+                    <li><strong className="text-foreground">Cierre de Apuestas:</strong> Las apuestas se cierran automáticamente según la hora programada o de forma manual mediante el botón de cierre.</li>
+                    <li><strong className="text-foreground">Cruce de la Raya (Ganador):</strong> Declara el ejemplar ganador de la carrera para que el sistema calcule de forma automática los pagos correspondientes y cierre la liquidación.</li>
+                    <li><strong className="text-foreground">Balance General y por Banquero:</strong> Revisa en tiempo real el monto total vendido, lo pagado en premios y el balance neto, tanto de la carrera en curso como desglosado por cada banquero asociado.</li>
+                  </ul>
+                </div>
+              </div>
+              <div className="mt-6 flex justify-end">
+                <Button onClick={() => setHelpOpen(false)}>Entendido</Button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="mt-5">
           <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />
@@ -294,7 +344,6 @@ function CarrerasPage() {
                   )
                     return;
 
-                  // Respaldo silencioso en base de datos (balance_movements_archive) sin avisos
                   try {
                     const { data: authUser } = await supabase.auth.getUser();
                     if (authUser?.user) {
@@ -867,28 +916,22 @@ function HorseRow({
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
+            required
             className="h-8 text-xs"
             placeholder="Nombre"
-            required
           />
           <Input
             value={mult}
             onChange={(e) => setMult(e.target.value)}
-            className="h-8 text-xs"
-            inputMode="decimal"
-            placeholder="Factor"
             required
+            inputMode="decimal"
+            className="h-8 text-xs"
+            placeholder="Factor"
           />
-          <Button type="submit" size="sm" className="h-8 px-2" disabled={saving} title="Guardar">
+          <Button type="submit" size="sm" className="h-8 px-2" disabled={saving}>
             <Check className="h-4 w-4" />
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 px-2 text-muted-foreground"
-            onClick={() => setEdit(false)}
-          >
+          <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={() => setEdit(false)}>
             <X className="h-4 w-4" />
           </Button>
         </form>
