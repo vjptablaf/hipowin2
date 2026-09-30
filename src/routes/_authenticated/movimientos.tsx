@@ -37,7 +37,8 @@ function MovimientosPage() {
   const { data: session } = useSession();
   const qc = useQueryClient();
 
-  // Estados para los filtros de fecha
+  // Estados para los filtros y selector de tipo
+  const [filtroTipo, setFiltroTipo] = useState<string>("todos");
   const [filtroDesde, setFiltroDesde] = useState("");
   const [filtroHasta, setFiltroHasta] = useState("");
 
@@ -46,7 +47,7 @@ function MovimientosPage() {
     enabled: !!session?.userId,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("movimientos") // Cambia esto si tu tabla en Supabase tiene otro nombre exacto
+        .from("movimientos")
         .select("*")
         .eq("player_id", session!.userId)
         .order("created_at", { ascending: false });
@@ -67,33 +68,40 @@ function MovimientosPage() {
     toast.success("Movimientos actualizados");
   }
 
-  // Filtrar movimientos según las fechas seleccionadas
+  // Filtrar movimientos por tipo y rango de fechas
   const movimientosFiltrados = useMemo(() => {
     return movimientos.filter((m) => {
+      // Filtro por tipo
+      if (filtroTipo !== "todos" && m.tipo !== filtroTipo) {
+        return false;
+      }
+
+      // Filtro por fecha
       if (!m.created_at) return true;
       const fechaMov = m.created_at.split("T")[0];
       if (filtroDesde && fechaMov < filtroDesde) return false;
       if (filtroHasta && fechaMov > filtroHasta) return false;
+
       return true;
     });
-  }, [movimientos, filtroDesde, filtroHasta]);
+  }, [movimientos, filtroTipo, filtroDesde, filtroHasta]);
 
   // Función para enviar los movimientos filtrados por WhatsApp
   function enviarMovimientosWhatsApp() {
     if (movimientosFiltrados.length === 0) {
-      toast.error("No hay movimientos en el rango de fechas seleccionado para enviar.");
+      toast.error("No hay movimientos en los filtros seleccionados para enviar.");
       return;
     }
 
     let mensaje = `*HISTORIAL DE MOVIMIENTOS*%0A`;
+    if (filtroTipo !== "todos") mensaje += `Tipo: ${filtroTipo.toUpperCase()}%0A`;
     if (filtroDesde) mensaje += `Desde: ${filtroDesde}%0A`;
     if (filtroHasta) mensaje += `Hasta: ${filtroHasta}%0A`;
     mensaje += `----------------------------------%0A`;
 
     movimientosFiltrados.forEach((m, index) => {
       const fechaCorta = m.created_at ? m.created_at.split("T")[0] : "";
-      const tipoIcono =
-        m.tipo === "ticket" ? "🎟️" : m.tipo === "deposito" ? "📥" : "📤";
+      const tipoIcono = m.tipo === "deposito" ? "📥" : m.tipo === "retiro" ? "📤" : "🎟️";
       mensaje += `${index + 1}. ${tipoIcono} *${m.tipo.toUpperCase()}* | ${fechaCorta}%0A`;
       mensaje += `   ${m.descripcion}%0A`;
       mensaje += `   Monto: Bs ${bs(Number(m.monto))} | _${m.estado.toUpperCase()}_%0A`;
@@ -138,8 +146,23 @@ function MovimientosPage() {
         </div>
       </div>
 
-      {/* Controles de Filtros de Fecha */}
+      {/* Controles de Filtros (Tipo y Fechas) */}
       <section className="mb-4 rounded-2xl border bg-card p-4 space-y-3">
+        <div className="space-y-1">
+          <Label htmlFor="tipo" className="text-xs">Filtrar por tipo</Label>
+          <select
+            id="tipo"
+            value={filtroTipo}
+            onChange={(e) => setFiltroTipo(e.target.value)}
+            className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs"
+          >
+            <option value="todos">Todos los movimientos</option>
+            <option value="deposito">Depósitos</option>
+            <option value="retiro">Retiros</option>
+            <option value="ticket">Jugadas / Tickets</option>
+          </select>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1">
             <Label htmlFor="desde" className="text-xs">Desde la fecha</Label>
@@ -163,18 +186,19 @@ function MovimientosPage() {
           </div>
         </div>
 
-        {(filtroDesde || filtroHasta) && (
+        {(filtroTipo !== "todos" || filtroDesde || filtroHasta) && (
           <div className="flex justify-end">
             <Button
               variant="ghost"
               size="sm"
               className="h-7 text-xs text-muted-foreground"
               onClick={() => {
+                setFiltroTipo("todos");
                 setFiltroDesde("");
                 setFiltroHasta("");
               }}
             >
-              Limpiar filtros de fecha
+              Limpiar todos los filtros
             </Button>
           </div>
         )}
@@ -219,7 +243,7 @@ function MovimientosPage() {
           })}
           {movimientosFiltrados.length === 0 && (
             <li className="px-3 py-6 text-center text-sm text-muted-foreground">
-              No se encontraron movimientos registrados en el rango de fechas seleccionado.
+              No se encontraron movimientos con los filtros seleccionados.
             </li>
           )}
         </ul>
