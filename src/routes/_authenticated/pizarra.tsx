@@ -60,6 +60,7 @@ function PizarraPage() {
   const [quantity, setQuantity] = useState("1");
   const [unitAmount, setUnitAmount] = useState("");
   const [saving, setSaving] = useState(false);
+  
   const quantityInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const ticketsSectionRef = useRef<HTMLDivElement>(null);
@@ -129,11 +130,16 @@ function PizarraPage() {
   const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
 
   const primerDisponible = horses.find((h) => !h.retired && !h.blocked);
-  const horseId = selectedHorseId || primerDisponible?.id || horses[0]?.id || "";
+  const horseId = selectedHorseId && horses.some((h) => h.id === selectedHorseId) 
+    ? selectedHorseId 
+    : primerDisponible?.id || horses[0]?.id || "";
+    
   const horse = horses.find((h) => h.id === horseId) ?? primerDisponible ?? null;
 
   useEffect(() => {
-    if (horse) setUnitAmount(String(valorDe(horse, race)));
+    if (horse) {
+      setUnitAmount(String(valorDe(horse, race)));
+    }
   }, [horseId, horse, race]);
 
   useEffect(() => {
@@ -156,6 +162,7 @@ function PizarraPage() {
         .reduce((acc, t) => acc + Number(t.multiplier || 0), 0),
     [tickets, race?.id, horse?.id],
   );
+
   const excederiaLimite = misTablasCaballo + numTablas > maxTablasPermitidas;
   const isHorseInvalid = !horse || !!horse.retired || !!horse.blocked;
   const sinSaldo = montoTotal > saldo;
