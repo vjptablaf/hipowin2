@@ -1,9 +1,8 @@
-// @ts-nocheck
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ArrowDownLeft, ArrowUpRight, Ticket, Wallet } from "lucide-react";
+import { RefreshCw, ArrowDownLeft, ArrowUpRight, Ticket as TicketIcon, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -19,6 +18,17 @@ type HorseRow = Horse & {
   amount?: number;
   valor?: number;
   valor_ticket?: number;
+  multiplier?: number;
+};
+
+type TicketWithHorse = Ticket & {
+  horses?: {
+    id: string;
+    number: number;
+    name: string;
+    retired?: boolean;
+    blocked?: boolean;
+  } | null;
 };
 
 export const Route = createFileRoute("/_authenticated/pizarra")({
@@ -64,7 +74,7 @@ function PizarraPage() {
         .select("*")
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data as Race[];
+      return (data ?? []) as Race[];
     },
   });
 
@@ -83,13 +93,13 @@ function PizarraPage() {
         .eq("race_id", race!.id)
         .order("number");
       if (error) throw error;
-      return data as HorseRow[];
+      return (data ?? []) as HorseRow[];
     },
   });
 
   const ticketsQ = useQuery({
     queryKey: ["my-tickets", session?.userId],
-    enabled: !!session,
+    enabled: !!session?.userId,
     refetchInterval: 20_000,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -107,7 +117,7 @@ function PizarraPage() {
         .eq("player_id", session!.userId)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data as any[];
+      return (data ?? []) as TicketWithHorse[];
     },
   });
 
@@ -163,7 +173,7 @@ function PizarraPage() {
   }
 
   async function registrarJugada() {
-    if (!session || !race || !horse) return;
+    if (!session?.userId || !session.profile?.banquero_id || !race || !horse) return;
 
     if (horse.retired || horse.blocked) {
       toast.error("Acción denegada: este caballo está retirado o bloqueado y no permite jugadas.");
@@ -192,7 +202,7 @@ function PizarraPage() {
       code,
       player_name: session.profile?.display_name ?? session.email ?? "Jugador",
       player_id: session.userId,
-      banquero_id: session.profile!.banquero_id,
+      banquero_id: session.profile.banquero_id,
       amount: montoTotal,
       multiplier: numTablas,
     });
@@ -219,7 +229,6 @@ function PizarraPage() {
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Pizarra" />
 
-      {/* Botones de acción rápida: Depósitos, Retiros, Mis Jugadas, Saldo */}
       <div className="mb-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
         <Button variant="outline" size="sm" className="gap-1.5 h-10 bg-card" asChild>
           <Link to="/depositos">
@@ -239,12 +248,14 @@ function PizarraPage() {
           className="gap-1.5 h-10 bg-card"
           onClick={() => ticketsSectionRef.current?.scrollIntoView({ behavior: "smooth" })}
         >
-          <Ticket className="h-4 w-4 text-primary" />
+          <TicketIcon className="h-4 w-4 text-primary" />
           <span>Mis Jugadas</span>
         </Button>
-        <Button variant="secondary" size="sm" className="gap-1.5 h-10 font-bold">
-          <Wallet className="h-4 w-4 text-primary" />
-          <span>Bs {bs(saldo)}</span>
+        <Button variant="secondary" size="sm" className="gap-1.5 h-10 font-bold" asChild>
+          <div>
+            <Wallet className="h-4 w-4 text-primary" />
+            <span>Bs {bs(saldo)}</span>
+          </div>
         </Button>
       </div>
 
