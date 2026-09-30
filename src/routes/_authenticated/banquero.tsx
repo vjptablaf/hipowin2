@@ -42,7 +42,7 @@ export const Route = createFileRoute("/_authenticated/banquero")({
     if (role && !allowedRoles.includes(role)) {
       return (
         <div className="p-6 text-center text-destructive font-semibold">
-          Saan nga agbalbaleg ti deretso mo a mangtaksi iti daytoy a paset.
+          No tienes permisos para acceder a esta sección.
         </div>
       );
     }
@@ -91,7 +91,7 @@ function BanqueroPage() {
         .order("created_at", { ascending: false });
 
       if (error) {
-        console.error("Biddut iti panangala kadagiti deposito:", error);
+        console.error("Error al cargar depósitos:", error);
         return [] as DepositoRequest[];
       }
 
@@ -120,13 +120,20 @@ function BanqueroPage() {
 
   async function handleApproveReject(id: string, action: "approved" | "rejected", playerId: string, amount: number) {
     try {
+      console.log("Procesando ID de depósito:", id, "Acción:", action, "Jugador:", playerId, "Monto:", amount);
+
+      // 1. Actualizar el estado en la tabla 'depositos'
       const { error: txError } = await supabase
         .from("depositos")
         .update({ status: action })
         .eq("id", id);
 
-      if (txError) throw txError;
+      if (txError) {
+        console.error("Error al actualizar depósito:", txError);
+        throw txError;
+      }
 
+      // 2. Si se aprueba, sumar el monto al balance del jugador en 'profiles'
       if (action === "approved") {
         const { data: playerProfile, error: pError } = await supabase
           .from("profiles")
@@ -134,24 +141,34 @@ function BanqueroPage() {
           .eq("id", playerId)
           .single();
 
-        if (pError) throw pError;
+        if (pError) {
+          console.error("Error al buscar perfil del jugador:", pError);
+          throw pError;
+        }
 
         const currentBalance = Number(playerProfile?.balance || 0);
-        const newBalance = currentBalance + Number(amount);
+        const montoNum = Number(amount || 0);
+        const newBalance = currentBalance + montoNum;
+
+        console.log(`Balance actual: ${currentBalance}, Sumando: ${montoNum}, Nuevo balance: ${newBalance}`);
 
         const { error: balError } = await supabase
           .from("profiles")
           .update({ balance: newBalance })
           .eq("id", playerId);
 
-        if (balError) throw balError;
+        if (balError) {
+          console.error("Error al actualizar balance del jugador:", balError);
+          throw balError;
+        }
       }
 
-      toast.success(action === "approved" ? "Naaprobaren ti deposito ken naidulinen ti saldo" : "NaREHUSAR ti deposito");
+      toast.success(action === "approved" ? "Depósito aprobado y saldo acreditado con éxito" : "Depósito rechazado");
       qc.invalidateQueries({ queryKey: ["banquero-depositos"] });
       qc.invalidateQueries({ queryKey: ["my-players"] });
     } catch (err: any) {
-      toast.error("Biddut iti pannakaaramid ti transaksion: " + (err.message || "Saan nga am-ammo"));
+      console.error("Error completo en handleApproveReject:", err);
+      toast.error("Error al procesar la solicitud: " + (err.message || "Desconocido"));
     }
   }
 
@@ -268,7 +285,7 @@ function BanqueroPage() {
       adminProfileQ.refetch(),
       requestsQ.refetch(),
     ]);
-    toast.success("Naaktualisaren ti panel");
+    toast.success("Panel actualizado");
   }
 
   const totals = useMemo(() => {
@@ -289,7 +306,7 @@ function BanqueroPage() {
 
   const handleSelectHorseFromList = (horseId: string, isInactive: boolean) => {
     if (isInactive) {
-      toast.error("Daytoy a kabalio ket naarkos wenno nabalda.");
+      toast.error("Este caballo está retirado o bloqueado.");
       return;
     }
     setSelectedHorseId(horseId);
@@ -319,23 +336,23 @@ function BanqueroPage() {
     text += `*TICKETS (${tickets.length})*\n\n`;
 
     if (tickets.length === 0) {
-      text += `_Awan paggatang iti daytoy a karera._\n`;
+      text += `_Sin ventas en esta carrera._\n`;
     } else {
       tickets.forEach((t) => {
         const h = horses.find((x) => x.id === t.horse_id);
         const isCancelled = t.status === "cancelled" || h?.retired;
         const caballoInfo = h ? `#${h.number} ${h.name}` : "—";
         const estado = isCancelled
-          ? `❌ Naka-anular`
+          ? `❌ Anulado`
           : t.status === "won"
-          ? `🟢 Nangabak: Bs ${bs(Number(t.payout || 0))}`
+          ? `🟢 Ganó: Bs ${bs(Number(t.payout || 0))}`
           : t.status === "lost"
-          ? `🔴 Saan a nangabak`
-          : `🟡 Agay-ayam pay`;
+          ? `🔴 No pegó`
+          : `🟡 En juego`;
 
         text += `• *${t.code}* - ${t.player_name}\n`;
-        text += `  Kabalio: ${caballoInfo}\n`;
-        text += `  Tablas: ${Number(t.multiplier)} | Gատ: Bs ${bs(Number(t.amount))}\n`;
+        text += `  Caballo: ${caballoInfo}\n`;
+        text += `  Tablas: ${Number(t.multiplier)} | Monto: Bs ${bs(Number(t.amount))}\n`;
         text += `  Estado: ${estado}\n\n`;
       });
     }
@@ -365,11 +382,11 @@ function BanqueroPage() {
 
   return (
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
-      <AppNav title="Aggatang / Aglakako" />
+      <AppNav title="Vender" />
 
       <div className="mb-4 flex items-center justify-between gap-2">
         <div className="rounded-xl border bg-card px-3 py-1.5 text-xs flex items-center gap-2">
-          <span className="text-muted-foreground">Panel ti Banquero</span>
+          <span className="text-muted-foreground">Panel de Banquero</span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -381,36 +398,36 @@ function BanqueroPage() {
             onClick={handleRefresh}
           >
             <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
-            {isRefreshing ? "Agpabaro..." : "Agpabaro"}
+            {isRefreshing ? "Actualizando..." : "Actualizar"}
           </Button>
         </div>
       </div>
 
-      {/* SEKSION DAGITI DEPOSITO NGA AGPAIDEP */}
+      {/* SECCIÓN DE DEPÓSITOS PENDIENTES */}
       <section id="pending-requests-section" className="mb-5 rounded-2xl border bg-card p-4 shadow-sm">
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-xl font-bold flex items-center gap-2">
             <Bell className="h-5 w-5 text-primary" />
-            Dagiti Deposito Dagiti Manangibaba
+            Depósitos Pendientes de Jugadores
           </h2>
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${pendingRequests.length > 0 ? "bg-destructive text-destructive-foreground animate-pulse" : "bg-secondary text-secondary-foreground"}`}>
-            {pendingRequests.length} agpayso
+            {pendingRequests.length} pendientes
           </span>
         </div>
 
         {pendingRequests.length === 0 ? (
           <p className="text-xs text-muted-foreground text-center py-3 bg-muted/30 rounded-xl border border-dashed">
-            Awan ti kiddaw a deposito a nakatalaaw ita.
+            No hay solicitudes de depósito pendientes en este momento.
           </p>
         ) : (
           <div className="space-y-3">
             {pendingRequests.map((req) => {
-              const playerName = req.profiles?.display_name || req.profiles?.email || "Manangibaba";
+              const playerName = req.profiles?.display_name || req.profiles?.email || "Jugador";
               return (
                 <div key={req.id} className="flex flex-col gap-2 rounded-xl border bg-muted/20 p-3 shadow-xs">
                   <div className="flex items-center justify-between">
                     <p className="font-semibold text-sm">
-                      {playerName} — <span className="text-primary font-bold">Deposito</span>
+                      {playerName} — <span className="text-primary font-bold">Depósito</span>
                     </p>
                     <span className="font-display text-base text-primary font-bold">
                       Bs {bs(Number(req.amount))}
@@ -431,14 +448,14 @@ function BanqueroPage() {
                       className="gap-1 border-destructive text-destructive hover:bg-destructive hover:text-white"
                       onClick={() => handleApproveReject(req.id, "rejected", req.player_id, Number(req.amount))}
                     >
-                      <X className="h-4 w-4" /> Ikonsehal / Rehusar
+                      <X className="h-4 w-4" /> Rechazar
                     </Button>
                     <Button
                       size="sm"
                       className="gap-1 bg-primary text-primary-foreground hover:bg-primary/90"
                       onClick={() => handleApproveReject(req.id, "approved", req.player_id, Number(req.amount))}
                     >
-                      <Check className="h-4 w-4" /> Aprobar ken I-dulin
+                      <Check className="h-4 w-4" /> Aprobar y Acreditar
                     </Button>
                   </div>
                 </div>
@@ -451,7 +468,7 @@ function BanqueroPage() {
       {!session?.profile?.admin_id && (
         <section className="mb-4 rounded-2xl border border-primary/40 bg-card p-4">
           <p className="text-sm text-muted-foreground">
-            Awan pay ti administrador a nangaprobar kenka kas banquero, isu nga awan pay ti makitam a karera.
+            Todavía ningún administrador te tiene aprobado como banquero, por eso no ves carreras.
           </p>
         </section>
       )}
@@ -465,7 +482,7 @@ function BanqueroPage() {
             size="icon"
             className="h-8 w-8 shrink-0 rounded bg-muted/50 hover:bg-muted"
             onClick={() => scrollBy(-200)}
-            title="I-sukat ti kannigid"
+            title="Desplazar a la izquierda"
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
@@ -495,7 +512,7 @@ function BanqueroPage() {
             size="icon"
             className="h-8 w-8 shrink-0 rounded bg-muted/50 hover:bg-muted"
             onClick={() => scrollBy(200)}
-            title="I-sukat ti kannawan"
+            title="Desplazar a la derecha"
           >
             <ChevronRight className="h-4 w-4" />
           </Button>
@@ -515,8 +532,8 @@ function BanqueroPage() {
             </div>
 
             <p className="mt-1 text-xs text-muted-foreground">
-              {race.valor_ticket ? `Presio ti ticket: Bs ${bs(race.valor_ticket)}` : ""}
-              {" · I-click ti kabalio tapno piliem a dagus"}
+              {race.valor_ticket ? `Valor predeterminado del ticket: Bs ${bs(race.valor_ticket)}` : ""}
+              {" · Haz clic en un caballo para seleccionarlo y vender rápido"}
             </p>
 
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
@@ -546,17 +563,17 @@ function BanqueroPage() {
                         {h.name}
                         {h.retired && (
                           <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
-                            NAARKOS
+                            RETIRADO
                           </span>
                         )}
                         {h.blocked && (
                           <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
-                            NAKORPAT
+                            BLOQUEADO
                           </span>
                         )}
                       </p>
                       <p className={`text-[11px] font-medium ${caballoLleno ? "text-destructive" : "text-muted-foreground"}`}>
-                        Naigatang: {tablasCaballo} / {maxTablasPermitidas} · Val: Bs {bs(valCaballo)}
+                        Tablas vendidas: {tablasCaballo} / {maxTablasPermitidas} · Val: Bs {bs(valCaballo)}
                       </p>
                     </div>
                     <span className="shrink-0 font-display text-lg text-primary">
@@ -567,7 +584,7 @@ function BanqueroPage() {
               })}
               {horses.length === 0 && (
                 <li className="px-3 py-5 text-center text-sm text-muted-foreground">
-                  Awan pay ti tabla daytoy a karera.
+                  El administrador aún no ha cargado la tabla de esta carrera.
                 </li>
               )}
             </ul>
@@ -595,7 +612,7 @@ function BanqueroPage() {
 
           <section className="mt-5 rounded-2xl border bg-card p-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-2xl">Dagiti Inlakok</h2>
+              <h2 className="text-2xl">Mis ventas</h2>
               <Button
                 type="button"
                 variant="outline"
@@ -604,21 +621,21 @@ function BanqueroPage() {
                 onClick={handleSendWhatsApp}
               >
                 <Share2 className="h-4 w-4" />
-                Ibaon iti Admin
+                Enviar a Admin
               </Button>
             </div>
 
             <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
               <div className="rounded-xl border p-3">
-                <dt className="text-[11px] uppercase text-muted-foreground">Naibalda</dt>
+                <dt className="text-[11px] uppercase text-muted-foreground">Vendido</dt>
                 <dd className="font-display text-xl">{bs(totals.vendido)}</dd>
               </div>
               <div className="rounded-xl border p-3">
-                <dt className="text-[11px] uppercase text-muted-foreground">Nabayar</dt>
+                <dt className="text-[11px] uppercase text-muted-foreground">Pagado</dt>
                 <dd className="font-display text-xl text-destructive">{bs(totals.pagado)}</dd>
               </div>
               <div className="rounded-xl border p-3">
-                <dt className="text-[11px] uppercase text-muted-foreground">Balansi</dt>
+                <dt className="text-[11px] uppercase text-muted-foreground">Balance</dt>
                 <dd
                   className={`font-display text-xl ${totals.neto >= 0 ? "text-primary" : "text-destructive"}`}
                 >
@@ -639,7 +656,7 @@ function BanqueroPage() {
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
                         {h ? `${h.number} ${h.name}` : "—"} · {Number(t.multiplier)} tablas · Bs {bs(Number(t.amount))}
-                        {isCancelled && <span className="text-destructive font-bold ml-1.5">(NAANULAR / NAARKOS)</span>}
+                        {isCancelled && <span className="text-destructive font-bold ml-1.5">(ANULADO / RETIRADO)</span>}
                       </p>
                     </div>
                     <span
@@ -654,19 +671,19 @@ function BanqueroPage() {
                       }`}
                     >
                       {isCancelled
-                        ? "Naanular"
+                        ? "Anulado"
                         : t.status === "won"
                         ? `Bs ${bs(Number(t.payout || 0))}`
                         : t.status === "lost"
-                        ? "Saan a nagballigi"
-                        : "Agay-ayam pay"}
+                        ? "No pegó"
+                        : "En juego"}
                     </span>
                   </li>
                 );
               })}
               {tickets.length === 0 && (
                 <li className="px-3 py-5 text-center text-sm text-muted-foreground">
-                  Awan pay ti nailakom daytoy a karera.
+                  Todavía no has vendido en esta carrera.
                 </li>
               )}
             </ul>
@@ -674,7 +691,7 @@ function BanqueroPage() {
         </>
       ) : (
         <p className="rounded-2xl border bg-card p-5 text-center text-sm text-muted-foreground">
-          Awan pay ti insagana ti administrador a karera.
+          Tu administrador todavía no ha montado carreras.
         </p>
       )}
     </main>
@@ -767,19 +784,19 @@ function SellForm({
         if (!horse) return;
 
         if (horse.retired || horse.blocked) {
-          toast.error("Saan a mabalin: Naarkos wenno nakorpat daytoy a kabalio.");
+          toast.error("Acción denegada: Este caballo está retirado o bloqueado y no permite ventas.");
           return;
         }
 
         if (excederiaLimite) {
           toast.error(
-            `Nalabsen ti limitasion: Addan ${tablasActualesCaballo} a tabla iti daytoy a kabalio. No adda pay ${numTablas}, lumabeska iti limitasion a ${maxTablasPermitidas}.`
+            `Límite excedido: Este caballo ya tiene ${tablasActualesCaballo} tablas vendidas. Con ${numTablas} más superarías el límite de ${maxTablasPermitidas} por caballo.`
           );
           return;
         }
 
         if (sinSaldo) {
-          toast.error("awan ti umdas a saldo ti manangibaba");
+          toast.error("Ese jugador no tiene saldo suficiente");
           return;
         }
 
@@ -791,7 +808,7 @@ function SellForm({
           horse_id: horse.id,
           code: newTicketCode(),
           player_name:
-            player?.display_name || player?.email || street.trim() || "Manangibaba iti kalsada",
+            player?.display_name || player?.email || street.trim() || "Jugador de la calle",
           player_id: playerId || null,
           banquero_id: auth.user!.id,
           amount: montoTotal,
@@ -805,7 +822,7 @@ function SellForm({
           return;
         }
 
-        toast.success(`Nailista a nasayaat ti ticket (${numTablas} tablas iti Bs ${bs(montoTotal)})`);
+        toast.success(`Se registró el ticket exitosamente (${numTablas} tablas por Bs ${bs(montoTotal)})`);
         setStreet("");
         setPlayerId("");
         setQuantity("1");
@@ -814,17 +831,17 @@ function SellForm({
         onSaved();
       }}
     >
-      <h2 className="text-2xl">Agilako iti Ticket</h2>
+      <h2 className="text-2xl">Vender ticket</h2>
 
       <div className="space-y-1.5">
-        <Label htmlFor="jug">Manangibaba / Manangisurat</Label>
+        <Label htmlFor="jug">Jugador</Label>
         <select
           id="jug"
           value={playerId}
           onChange={(e) => setPlayerId(e.target.value)}
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
         >
-          <option value="">Piliem ti Manangibaba</option>
+          <option value="">Jugador</option>
           {players.map((p) => (
             <option key={p.id} value={p.id}>
               {p.display_name ?? p.email} — Bs {bs(Number(p.balance))}
@@ -833,13 +850,13 @@ function SellForm({
         </select>
         {saldo !== null ? (
           <p className={`text-xs ${sinSaldo ? "text-destructive" : "text-muted-foreground"}`}>
-            Saldo nga adda: Bs {bs(saldo)}
-            {sinSaldo && " · kurang ti kuartana para iti daytoy aayaman"}
+            Saldo disponible: Bs {bs(saldo)}
+            {sinSaldo && " · no le alcanza para esta jugada"}
           </p>
         ) : (
           <Input
-            aria-label="Nagan ti tao iti kalsada"
-            placeholder="Nagan (opcional)"
+            aria-label="Nombre del jugador de la calle"
+            placeholder="Nombre (opcional)"
             value={street}
             onChange={(e) => setStreet(e.target.value)}
           />
@@ -847,7 +864,7 @@ function SellForm({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="cab">Kabalio</Label>
+        <Label htmlFor="cab">Caballo</Label>
         <select
           id="cab"
           value={horseId}
@@ -855,7 +872,7 @@ function SellForm({
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
         >
           {horses.map((h) => {
-            const desc = h.retired ? " [NAARKOS]" : h.blocked ? " [NAKORPAT]" : "";
+            const desc = h.retired ? " [RETIRADO]" : h.blocked ? " [BLOQUEADO]" : "";
             const valCab = Number(h.amount ?? h.valor ?? h.multiplier ?? 0);
             return (
               <option key={h.id} value={h.id} disabled={h.retired || h.blocked}>
@@ -867,14 +884,14 @@ function SellForm({
         </select>
         {isHorseInvalid && (
           <p className="text-xs font-semibold text-destructive">
-            Naarkos wenno nakorpat ti pinilim a kabalio. Mangpili ka manen.
+            El caballo seleccionado está retirado o bloqueado. Por favor elija otro.
           </p>
         )}
       </div>
 
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1.5">
-          <Label htmlFor="qty">Bilang ti Tabla</Label>
+          <Label htmlFor="qty">Cantidad de tablas</Label>
           <Input
             ref={quantityInputRef}
             id="qty"
@@ -903,7 +920,7 @@ function SellForm({
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="monto">Balor ti Kabalio (Bs)</Label>
+          <Label htmlFor="monto">Valor del caballo (Bs)</Label>
           <Input
             id="monto"
             inputMode="decimal"
@@ -916,14 +933,14 @@ function SellForm({
 
       <div className="rounded-md bg-muted/50 p-2.5 text-xs text-muted-foreground space-y-1">
         <p>
-          Kompendio: <strong className="text-foreground">{numTablas} tablas</strong> x{" "}
+          Resumen: <strong className="text-foreground">{numTablas} tablas</strong> x{" "}
           <strong className="text-foreground">Bs {bs(valorPagoTabla)}</strong> ={" "}
           <strong className="text-primary font-bold">Bs {bs(montoTotal)}</strong>
         </p>
-        <p>No nangabak, magun-od: Bs {bs(pagaTotal)}</p>
+        <p>Si pega, premio total: Bs {bs(pagaTotal)}</p>
         {excederiaLimite && (
           <p className="text-destructive font-bold pt-1">
-            ⚠️ Lumabes iti limitasion ({tablasActualesCaballo + numTablas}/{maxTablasPermitidas} tablas)
+            ⚠️ Supera el límite permitido por este caballo ({tablasActualesCaballo + numTablas}/{maxTablasPermitidas} tablas)
           </p>
         )}
       </div>
@@ -935,7 +952,7 @@ function SellForm({
           saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite
         }
       >
-        {excederiaLimite ? "Lumabes iti limitasion" : "Rehistro ti Aayam"}
+        {excederiaLimite ? "Supera el límite de tablas" : "Registrar jugada"}
       </Button>
     </form>
   );
