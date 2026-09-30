@@ -17,6 +17,7 @@ import { Route as AuthenticatedCarrerasRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedDepositosRouteImport } from './routes/_authenticated/depositos'
 import { Route as AuthenticatedInicioRouteImport } from './routes/_authenticated/inicio'
 import { Route as AuthenticatedJugadoresRouteImport } from './routes/_authenticated/jugadores'
+import { Route as AuthenticatedMovimientosRouteImport } from './routes/_authenticated/movimientos'
 import { Route as AuthenticatedPizarraRouteImport } from './routes/_authenticated/pizarra'
 import { Route as AuthenticatedRetirosRouteImport } from './routes/_authenticated/retiros'
 import { Route as AuthenticatedVincularRouteImport } from './routes/_authenticated/vincular'
@@ -65,6 +66,11 @@ const AuthenticatedJugadoresRoute = AuthenticatedJugadoresRouteImport.update({
   path: '/jugadores',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedMovimientosRoute = AuthenticatedMovimientosRouteImport.update({
+  id: '/movimientos',
+  path: '/movimientos',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedPizarraRoute = AuthenticatedPizarraRouteImport.update({
   id: '/pizarra',
   path: '/pizarra',
@@ -90,6 +96,7 @@ export interface FileRoutesByFullPath {
   '/depositos': typeof AuthenticatedDepositosRoute
   '/inicio': typeof AuthenticatedInicioRoute
   '/jugadores': typeof AuthenticatedJugadoresRoute
+  '/movimientos': typeof AuthenticatedMovimientosRoute
   '/pizarra': typeof AuthenticatedPizarraRoute
   '/retiros': typeof AuthenticatedRetirosRoute
   '/vincular': typeof AuthenticatedVincularRoute
@@ -103,6 +110,7 @@ export interface FileRoutesByTo {
   '/depositos': typeof AuthenticatedDepositosRoute
   '/inicio': typeof AuthenticatedInicioRoute
   '/jugadores': typeof AuthenticatedJugadoresRoute
+  '/movimientos': typeof AuthenticatedMovimientosRoute
   '/pizarra': typeof AuthenticatedPizarraRoute
   '/retiros': typeof AuthenticatedRetirosRoute
   '/vincular': typeof AuthenticatedVincularRoute
@@ -118,6 +126,7 @@ export interface FileRoutesById {
   '/_authenticated/depositos': typeof AuthenticatedDepositosRoute
   '/_authenticated/inicio': typeof AuthenticatedInicioRoute
   '/_authenticated/jugadores': typeof AuthenticatedJugadoresRoute
+  '/_authenticated/movimientos': typeof AuthenticatedMovimientosRoute
   '/_authenticated/pizarra': typeof AuthenticatedPizarraRoute
   '/_authenticated/retiros': typeof AuthenticatedRetirosRoute
   '/_authenticated/vincular': typeof AuthenticatedVincularRoute
@@ -133,6 +142,7 @@ export interface FileRouteTypes {
     | '/depositos'
     | '/inicio'
     | '/jugadores'
+    | '/movimientos'
     | '/pizarra'
     | '/retiros'
     | '/vincular'
@@ -146,6 +156,7 @@ export interface FileRouteTypes {
     | '/depositos'
     | '/inicio'
     | '/jugadores'
+    | '/movimientos'
     | '/pizarra'
     | '/retiros'
     | '/vincular'
@@ -160,6 +171,7 @@ export interface FileRouteTypes {
     | '/_authenticated/depositos'
     | '/_authenticated/inicio'
     | '/_authenticated/jugadores'
+    | '/_authenticated/movimientos'
     | '/_authenticated/pizarra'
     | '/_authenticated/retiros'
     | '/_authenticated/vincular'
@@ -236,6 +248,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedJugadoresRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/movimientos': {
+      id: '/_authenticated/movimientos'
+      path: '/movimientos'
+      fullPath: '/movimientos'
+      preLoaderRoute: typeof AuthenticatedMovimientosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/pizarra': {
       id: '/_authenticated/pizarra'
       path: '/pizarra'
@@ -267,6 +286,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDepositosRoute: typeof AuthenticatedDepositosRoute
   AuthenticatedInicioRoute: typeof AuthenticatedInicioRoute
   AuthenticatedJugadoresRoute: typeof AuthenticatedJugadoresRoute
+  AuthenticatedMovimientosRoute: typeof AuthenticatedMovimientosRoute
   AuthenticatedPizarraRoute: typeof AuthenticatedPizarraRoute
   AuthenticatedRetirosRoute: typeof AuthenticatedRetirosRoute
   AuthenticatedVincularRoute: typeof AuthenticatedVincularRoute
@@ -279,6 +299,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDepositosRoute: AuthenticatedDepositosRoute,
   AuthenticatedInicioRoute: AuthenticatedInicioRoute,
   AuthenticatedJugadoresRoute: AuthenticatedJugadoresRoute,
+  AuthenticatedMovimientosRoute: AuthenticatedMovimientosRoute,
   AuthenticatedPizarraRoute: AuthenticatedPizarraRoute,
   AuthenticatedRetirosRoute: AuthenticatedRetirosRoute,
   AuthenticatedVincularRoute: AuthenticatedVincularRoute,
