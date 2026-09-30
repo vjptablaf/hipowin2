@@ -133,6 +133,20 @@ function RetirosPage() {
     <main className="mx-auto w-full max-w-xl px-4 pb-20">
       <AppNav title="Retiros" />
 
+      {/* Botón de Actualizar Superior */}
+      <div className="mb-4 flex justify-end">
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-2"
+          disabled={retirosQ.isFetching}
+          onClick={() => retirosQ.refetch()}
+        >
+          <RefreshCw className={`h-4 w-4 ${retirosQ.isFetching ? "animate-spin" : ""}`} />
+          {retirosQ.isFetching ? "Actualizando..." : "Actualizar"}
+        </Button>
+      </div>
+
       {/* Saldo disponible */}
       <section className="mb-4 rounded-2xl border bg-card p-4">
         <p className="text-xs uppercase text-muted-foreground">Saldo disponible para retirar</p>
@@ -215,19 +229,7 @@ function RetirosPage() {
 
       {/* Historial de retiros */}
       <section className="rounded-2xl border bg-card p-4">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-2xl">Mis Solicitudes de Retiro</h2>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-2"
-            disabled={retirosQ.isFetching}
-            onClick={() => retirosQ.refetch()}
-          >
-            <RefreshCw className={`h-4 w-4 ${retirosQ.isFetching ? "animate-spin" : ""}`} />
-            Actualizar
-          </Button>
-        </div>
+        <h2 className="text-2xl mb-3">Mis Solicitudes de Retiro</h2>
 
         <ul className="space-y-3 divide-y divide-border">
           {retiros.map((r) => {
