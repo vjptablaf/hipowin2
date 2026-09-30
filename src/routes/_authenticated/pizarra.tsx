@@ -460,7 +460,7 @@ function PizarraPage() {
                   <div className="flex items-center justify-between gap-3 sm:justify-end">
                     {!isInactivo ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 font-display text-sm font-bold text-primary border border-primary/20">
-                        Premio tabla: Bs {bs(valCab)}
+                        Precio tabla: Bs {bs(valCab)}
                       </span>
                     ) : (
                       <span className="text-xs text-muted-foreground">—</span>
