@@ -73,19 +73,20 @@ function BanqueroPage() {
   const quantityInputRef = useRef<HTMLInputElement>(null);
 
   // Consulta para solicitudes de depósito o retiro pendientes del banquero
+  // IMPORTANTE: Si tu tabla en Supabase tiene otro nombre (ej: 'deposits', 'solicitudes'), cámbialo aquí:
   const requestsQ = useQuery({
     queryKey: ["banquero-requests", session?.userId],
     enabled: !!session?.userId,
     refetchInterval: 10_000,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("transactions") // Ajusta el nombre de tu tabla si es diferente (ej: requests, deposits, etc.)
+        .from("transactions") 
         .select("*, profiles:user_id(display_name, email)")
         .eq("banquero_id", session!.userId)
         .eq("status", "pending")
         .order("created_at", { ascending: false });
       if (error) {
-        // Si la tabla no existe aún o da error, retornamos vacío para no romper la app
+        console.error("Error cargando solicitudes:", error);
         return [] as TransactionRequest[];
       }
       return data as TransactionRequest[];
@@ -96,7 +97,6 @@ function BanqueroPage() {
 
   async function handleApproveReject(id: string, action: "approved" | "rejected", userId: string, amount: number, type: string) {
     try {
-      // 1. Actualizar el estado de la transacción
       const { error: txError } = await supabase
         .from("transactions")
         .update({ status: action })
@@ -104,9 +104,7 @@ function BanqueroPage() {
 
       if (txError) throw txError;
 
-      // 2. Si es aprobado, actualizar el balance del jugador correspondiente
       if (action === "approved") {
-        // Obtener el balance actual del jugador
         const { data: playerProfile, error: pError } = await supabase
           .from("profiles")
           .select("balance")
@@ -235,7 +233,7 @@ function BanqueroPage() {
   const adminProfile = adminProfileQ.data ?? null;
 
   const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
-  const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching || playersQ.isFetching;
+  const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching || playersQ.isFetching || requestsQ.isFetching;
 
   async function handleRefresh() {
     await Promise.all([
@@ -352,24 +350,6 @@ function BanqueroPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Botón de alerta con solicitudes pendientes */}
-          {pendingRequests.length > 0 && (
-            <div className="relative">
-              <Button
-                variant="destructive"
-                size="sm"
-                className="gap-1.5 animate-pulse"
-                onClick={() => {
-                  const element = document.getElementById("pending-requests-section");
-                  element?.scrollIntoView({ behavior: "smooth" });
-                }}
-              >
-                <Bell className="h-4 w-4" />
-                <span>Solicitudes ({pendingRequests.length})</span>
-              </Button>
-            </div>
-          )}
-
           <Button
             variant="outline"
             size="sm"
@@ -383,27 +363,32 @@ function BanqueroPage() {
         </div>
       </div>
 
-      {/* SECCIÓN DE SOLICITUDES PENDIENTES DE JUGADORES */}
-      {pendingRequests.length > 0 && (
-        <section id="pending-requests-section" className="mb-5 rounded-2xl border border-destructive/50 bg-destructive/5 p-4 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-xl font-bold flex items-center gap-2 text-destructive">
-              <AlertCircle className="h-5 w-5" />
-              Solicitudes de Saldo Pendientes
-            </h2>
-            <span className="rounded-full bg-destructive text-destructive-foreground px-2 py-0.5 text-xs font-bold">
-              {pendingRequests.length}
-            </span>
-          </div>
+      {/* SECCIÓN VISIBLE DE SOLICITUDES DE SALDO PENDIENTES */}
+      <section id="pending-requests-section" className="mb-5 rounded-2xl border bg-card p-4 shadow-sm">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <Bell className="h-5 w-5 text-primary" />
+            Solicitudes de Saldo de Jugadores
+          </h2>
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${pendingRequests.length > 0 ? "bg-destructive text-destructive-foreground animate-pulse" : "bg-secondary text-secondary-foreground"}`}>
+            {pendingRequests.length} pendientes
+          </span>
+        </div>
+
+        {pendingRequests.length === 0 ? (
+          <p className="text-xs text-muted-foreground text-center py-3 bg-muted/30 rounded-xl border border-dashed">
+            No hay solicitudes de recarga o retiro pendientes en este momento.
+          </p>
+        ) : (
           <div className="space-y-3">
             {pendingRequests.map((req) => {
               const playerName = req.profiles?.display_name || req.profiles?.email || "Jugador";
               const isDeposit = req.type === "deposit";
               return (
-                <div key={req.id} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl border bg-card p-3 shadow-xs">
+                <div key={req.id} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl border bg-muted/20 p-3 shadow-xs">
                   <div>
                     <p className="font-semibold text-sm">
-                      {playerName} — <span className={isDeposit ? "text-primary" : "text-destructive"}>{isDeposit ? "Depósito" : "Retiro"}</span>
+                      {playerName} — <span className={isDeposit ? "text-primary font-bold" : "text-destructive font-bold"}>{isDeposit ? "Depósito" : "Retiro"}</span>
                     </p>
                     <p className="text-xs text-muted-foreground">
                       Monto solicitado: <strong className="text-foreground">Bs {bs(Number(req.amount))}</strong>
@@ -430,8 +415,8 @@ function BanqueroPage() {
               );
             })}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {!session?.profile?.admin_id && (
         <section className="mb-4 rounded-2xl border border-primary/40 bg-card p-4">
