@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ChevronLeft, ChevronRight, AlertCircle, Share2, Bell, Check, X } from "lucide-react";
+import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, CreditCard } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -51,12 +51,17 @@ export const Route = createFileRoute("/_authenticated/banquero")({
 });
 
 type PlayerRow = { id: string; display_name: string | null; email: string | null; balance: number };
-type TransactionRequest = {
+type DepositoRequest = {
   id: string;
-  user_id: string;
+  player_id: string;
   banquero_id: string;
-  type: "deposit" | "withdrawal";
   amount: number;
+  banco_destino: string;
+  telefono_destino: string;
+  cedula_destino: string;
+  banco_origen: string;
+  telefono_origen: string;
+  referencia: string;
   status: "pending" | "approved" | "rejected";
   created_at: string;
   profiles?: { display_name: string | null; email: string | null };
@@ -72,60 +77,61 @@ function BanqueroPage() {
   const [selectedHorseId, setSelectedHorseId] = useState<string>("");
   const quantityInputRef = useRef<HTMLInputElement>(null);
 
-  // Consulta para solicitudes de depósito o retiro pendientes del banquero
-  // IMPORTANTE: Si tu tabla en Supabase tiene otro nombre (ej: 'deposits', 'solicitudes'), cámbialo aquí:
+  // Consulta de depósitos pendientes dirigidos a este banquero desde la tabla 'depositos'
   const requestsQ = useQuery({
-    queryKey: ["banquero-requests", session?.userId],
+    queryKey: ["banquero-depositos", session?.userId],
     enabled: !!session?.userId,
     refetchInterval: 10_000,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("transactions") 
-        .select("*, profiles:user_id(display_name, email)")
+        .from("depositos")
+        .select("*, profiles:player_id(display_name, email)")
         .eq("banquero_id", session!.userId)
         .eq("status", "pending")
         .order("created_at", { ascending: false });
       if (error) {
-        console.error("Error cargando solicitudes:", error);
-        return [] as TransactionRequest[];
+        console.error("Error cargando depósitos:", error);
+        return [] as DepositoRequest[];
       }
-      return data as TransactionRequest[];
+      return data as DepositoRequest[];
     },
   });
 
   const pendingRequests = requestsQ.data ?? [];
 
-  async function handleApproveReject(id: string, action: "approved" | "rejected", userId: string, amount: number, type: string) {
+  async function handleApproveReject(id: string, action: "approved" | "rejected", playerId: string, amount: number) {
     try {
+      // 1. Actualizar el estado en la tabla 'depositos'
       const { error: txError } = await supabase
-        .from("transactions")
+        .from("depositos")
         .update({ status: action })
         .eq("id", id);
 
       if (txError) throw txError;
 
+      // 2. Si se aprueba, sumar el monto al balance del jugador en 'profiles'
       if (action === "approved") {
         const { data: playerProfile, error: pError } = await supabase
           .from("profiles")
           .select("balance")
-          .eq("id", userId)
+          .eq("id", playerId)
           .single();
 
         if (pError) throw pError;
 
         const currentBalance = Number(playerProfile?.balance || 0);
-        const newBalance = type === "deposit" ? currentBalance + amount : currentBalance - amount;
+        const newBalance = currentBalance + Number(amount);
 
         const { error: balError } = await supabase
           .from("profiles")
           .update({ balance: newBalance })
-          .eq("id", userId);
+          .eq("id", playerId);
 
         if (balError) throw balError;
       }
 
-      toast.success(action === "approved" ? "Solicitud aprobada con éxito" : "Solicitud rechazada");
-      qc.invalidateQueries({ queryKey: ["banquero-requests"] });
+      toast.success(action === "approved" ? "Depósito aprobado y saldo acreditado con éxito" : "Depósito rechazado");
+      qc.invalidateQueries({ queryKey: ["banquero-depositos"] });
       qc.invalidateQueries({ queryKey: ["my-players"] });
     } catch (err: any) {
       toast.error("Error al procesar la solicitud: " + (err.message || "Desconocido"));
@@ -363,12 +369,12 @@ function BanqueroPage() {
         </div>
       </div>
 
-      {/* SECCIÓN VISIBLE DE SOLICITUDES DE SALDO PENDIENTES */}
+      {/* SECCIÓN DE DEPÓSITOS PENDIENTES */}
       <section id="pending-requests-section" className="mb-5 rounded-2xl border bg-card p-4 shadow-sm">
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-xl font-bold flex items-center gap-2">
             <Bell className="h-5 w-5 text-primary" />
-            Solicitudes de Saldo de Jugadores
+            Depósitos Pendientes de Jugadores
           </h2>
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${pendingRequests.length > 0 ? "bg-destructive text-destructive-foreground animate-pulse" : "bg-secondary text-secondary-foreground"}`}>
             {pendingRequests.length} pendientes
@@ -377,38 +383,45 @@ function BanqueroPage() {
 
         {pendingRequests.length === 0 ? (
           <p className="text-xs text-muted-foreground text-center py-3 bg-muted/30 rounded-xl border border-dashed">
-            No hay solicitudes de recarga o retiro pendientes en este momento.
+            No hay solicitudes de depósito pendientes en este momento.
           </p>
         ) : (
           <div className="space-y-3">
             {pendingRequests.map((req) => {
               const playerName = req.profiles?.display_name || req.profiles?.email || "Jugador";
-              const isDeposit = req.type === "deposit";
               return (
-                <div key={req.id} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl border bg-muted/20 p-3 shadow-xs">
-                  <div>
+                <div key={req.id} className="flex flex-col gap-2 rounded-xl border bg-muted/20 p-3 shadow-xs">
+                  <div className="flex items-center justify-between">
                     <p className="font-semibold text-sm">
-                      {playerName} — <span className={isDeposit ? "text-primary font-bold" : "text-destructive font-bold"}>{isDeposit ? "Depósito" : "Retiro"}</span>
+                      {playerName} — <span className="text-primary font-bold">Depósito</span>
                     </p>
-                    <p className="text-xs text-muted-foreground">
-                      Monto solicitado: <strong className="text-foreground">Bs {bs(Number(req.amount))}</strong>
-                    </p>
+                    <span className="font-display text-base text-primary font-bold">
+                      Bs {bs(Number(req.amount))}
+                    </span>
                   </div>
-                  <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+
+                  <div className="text-xs text-muted-foreground grid grid-cols-2 gap-1 bg-background/60 p-2 rounded-lg border">
+                    <p><strong>Ref:</strong> {req.referencia}</p>
+                    <p><strong>Bco. Destino:</strong> {req.banco_destino}</p>
+                    <p><strong>Bco. Origen:</strong> {req.banco_origen}</p>
+                    <p><strong>Telf. Origen:</strong> {req.telefono_origen}</p>
+                  </div>
+
+                  <div className="flex items-center gap-2 justify-end pt-1">
                     <Button
                       size="sm"
                       variant="outline"
                       className="gap-1 border-destructive text-destructive hover:bg-destructive hover:text-white"
-                      onClick={() => handleApproveReject(req.id, "rejected", req.user_id, Number(req.amount), req.type)}
+                      onClick={() => handleApproveReject(req.id, "rejected", req.player_id, Number(req.amount))}
                     >
                       <X className="h-4 w-4" /> Rechazar
                     </Button>
                     <Button
                       size="sm"
                       className="gap-1 bg-primary text-primary-foreground hover:bg-primary/90"
-                      onClick={() => handleApproveReject(req.id, "approved", req.user_id, Number(req.amount), req.type)}
+                      onClick={() => handleApproveReject(req.id, "approved", req.player_id, Number(req.amount))}
                     >
-                      <Check className="h-4 w-4" /> Aprobar
+                      <Check className="h-4 w-4" /> Aprobar y Acreditar
                     </Button>
                   </div>
                 </div>
@@ -893,7 +906,7 @@ function SellForm({
         <p>Si pega, premio total: Bs {bs(pagaTotal)}</p>
         {excederiaLimite && (
           <p className="text-destructive font-bold pt-1">
-            ⚠️ Supera el límite permitido por este caballo ({tablasActualesCaballo + numTablas}/{maxTablasPermitidas} tablas)
+            ⚠️️ Supera el límite permitido por este caballo ({tablasActualesCaballo + numTablas}/{maxTablasPermitidas} tablas)
           </p>
         )}
       </div>
