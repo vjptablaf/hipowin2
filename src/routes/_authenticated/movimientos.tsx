@@ -78,7 +78,7 @@ function MovimientosPage() {
 
       // Filtro por fecha
       if (!m.created_at) return true;
-      const fechaMov = m.created_at.split("T")[0];
+       const fechaMov = m.created_at.split("T")[0] ?? "";
       if (filtroDesde && fechaMov < filtroDesde) return false;
       if (filtroHasta && fechaMov > filtroHasta) return false;
 

@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Keep tutorial scripts and screenshot references in a dedicated client-safe data module; the public tutorial route consumes it without requiring a session, so all roles can preview the guide.
