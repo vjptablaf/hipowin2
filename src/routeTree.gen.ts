@@ -1,4 +1,5 @@
 /* eslint-disable */
+
 // @ts-nocheck
 
 // noinspection JSUnusedGlobalSymbols
@@ -66,11 +67,12 @@ const AuthenticatedJugadoresRoute = AuthenticatedJugadoresRouteImport.update({
   path: '/jugadores',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedMovimientosRoute = AuthenticatedMovimientosRouteImport.update({
-  id: '/movimientos',
-  path: '/movimientos',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
+const AuthenticatedMovimientosRoute =
+  AuthenticatedMovimientosRouteImport.update({
+    id: '/movimientos',
+    path: '/movimientos',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedPizarraRoute = AuthenticatedPizarraRouteImport.update({
   id: '/pizarra',
   path: '/pizarra',
@@ -116,7 +118,7 @@ export interface FileRoutesByTo {
   '/vincular': typeof AuthenticatedVincularRoute
 }
 export interface FileRoutesById {
-  '__root__': typeof rootRouteImport
+  __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
@@ -321,7 +323,7 @@ import type { getRouter } from './router.tsx'
 import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
-    ss: true
+    ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
     config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
