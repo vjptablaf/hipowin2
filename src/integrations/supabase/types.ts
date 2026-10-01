@@ -52,6 +52,87 @@ export type Database = {
           },
         ]
       }
+      balance_movements_archive: {
+        Row: {
+          archivado_at: string | null
+          carrera_id: string | null
+          created_at: string | null
+          descripcion: string | null
+          id_original: string | null
+          monto: number | null
+          tipo: string | null
+          user_id: string | null
+        }
+        Insert: {
+          archivado_at?: string | null
+          carrera_id?: string | null
+          created_at?: string | null
+          descripcion?: string | null
+          id_original?: string | null
+          monto?: number | null
+          tipo?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          archivado_at?: string | null
+          carrera_id?: string | null
+          created_at?: string | null
+          descripcion?: string | null
+          id_original?: string | null
+          monto?: number | null
+          tipo?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      depositos: {
+        Row: {
+          amount: number
+          banco_destino: string
+          banco_origen: string
+          banquero_id: string
+          cedula_destino: string
+          comentario_banquero: string | null
+          created_at: string
+          id: string
+          player_id: string
+          referencia: string
+          status: string | null
+          telefono_destino: string
+          telefono_origen: string
+        }
+        Insert: {
+          amount: number
+          banco_destino: string
+          banco_origen: string
+          banquero_id: string
+          cedula_destino: string
+          comentario_banquero?: string | null
+          created_at?: string
+          id?: string
+          player_id: string
+          referencia: string
+          status?: string | null
+          telefono_destino: string
+          telefono_origen: string
+        }
+        Update: {
+          amount?: number
+          banco_destino?: string
+          banco_origen?: string
+          banquero_id?: string
+          cedula_destino?: string
+          comentario_banquero?: string | null
+          created_at?: string
+          id?: string
+          player_id?: string
+          referencia?: string
+          status?: string | null
+          telefono_destino?: string
+          telefono_origen?: string
+        }
+        Relationships: []
+      }
       horses: {
         Row: {
           blocked: boolean
@@ -93,6 +174,42 @@ export type Database = {
           },
         ]
       }
+      movimientos: {
+        Row: {
+          banquero_id: string | null
+          created_at: string
+          descripcion: string
+          estado: Database["public"]["Enums"]["estado_movimiento"]
+          id: string
+          monto: number
+          player_id: string
+          referencia_id: string | null
+          tipo: Database["public"]["Enums"]["tipo_movimiento"]
+        }
+        Insert: {
+          banquero_id?: string | null
+          created_at?: string
+          descripcion: string
+          estado?: Database["public"]["Enums"]["estado_movimiento"]
+          id?: string
+          monto: number
+          player_id: string
+          referencia_id?: string | null
+          tipo: Database["public"]["Enums"]["tipo_movimiento"]
+        }
+        Update: {
+          banquero_id?: string | null
+          created_at?: string
+          descripcion?: string
+          estado?: Database["public"]["Enums"]["estado_movimiento"]
+          id?: string
+          monto?: number
+          player_id?: string
+          referencia_id?: string | null
+          tipo?: Database["public"]["Enums"]["tipo_movimiento"]
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           admin_id: string | null
@@ -103,6 +220,7 @@ export type Database = {
           email: string | null
           id: string
           invite_code: string | null
+          max_tablas: number | null
           updated_at: string
         }
         Insert: {
@@ -114,6 +232,7 @@ export type Database = {
           email?: string | null
           id: string
           invite_code?: string | null
+          max_tablas?: number | null
           updated_at?: string
         }
         Update: {
@@ -125,15 +244,19 @@ export type Database = {
           email?: string | null
           id?: string
           invite_code?: string | null
+          max_tablas?: number | null
           updated_at?: string
         }
         Relationships: []
       }
       races: {
         Row: {
+          close_at: string | null
           created_at: string
           id: string
+          lock_time: string | null
           owner_id: string
+          premio_tabla: number | null
           race_date: string
           race_number: number
           status: string
@@ -141,9 +264,12 @@ export type Database = {
           winner_horse_id: string | null
         }
         Insert: {
+          close_at?: string | null
           created_at?: string
           id?: string
+          lock_time?: string | null
           owner_id: string
+          premio_tabla?: number | null
           race_date?: string
           race_number: number
           status?: string
@@ -151,14 +277,56 @@ export type Database = {
           winner_horse_id?: string | null
         }
         Update: {
+          close_at?: string | null
           created_at?: string
           id?: string
+          lock_time?: string | null
           owner_id?: string
+          premio_tabla?: number | null
           race_date?: string
           race_number?: number
           status?: string
           track?: string
           winner_horse_id?: string | null
+        }
+        Relationships: []
+      }
+      retiros: {
+        Row: {
+          amount: number
+          banco: string
+          banquero_id: string
+          cedula: string
+          comentario_banquero: string | null
+          created_at: string
+          id: string
+          player_id: string
+          status: string | null
+          telefono: string
+        }
+        Insert: {
+          amount: number
+          banco: string
+          banquero_id: string
+          cedula: string
+          comentario_banquero?: string | null
+          created_at?: string
+          id?: string
+          player_id: string
+          status?: string | null
+          telefono: string
+        }
+        Update: {
+          amount?: number
+          banco?: string
+          banquero_id?: string
+          cedula?: string
+          comentario_banquero?: string | null
+          created_at?: string
+          id?: string
+          player_id?: string
+          status?: string | null
+          telefono?: string
         }
         Relationships: []
       }
@@ -253,7 +421,26 @@ export type Database = {
         Args: { _enable: boolean; _user_id: string }
         Returns: undefined
       }
+      admin_set_banquero_con_limite: {
+        Args: { _enable: boolean; _max_tablas: number; _user_id: string }
+        Returns: undefined
+      }
+      admin_set_max_tablas: {
+        Args: { _max_tablas: number; _user_id: string }
+        Returns: undefined
+      }
+      auto_close_races: { Args: never; Returns: undefined }
       can_view_race: { Args: { _race_id: string }; Returns: boolean }
+      cerrar_carreras_automatico: { Args: never; Returns: undefined }
+      cerrar_carrerast_vencidas: { Args: never; Returns: undefined }
+      declarar_ganador_carrera: {
+        Args: { _race_id: string; _winner_horse_id: string }
+        Returns: undefined
+      }
+      eliminar_carrera_con_respaldo: {
+        Args: { _carrera_id: string }
+        Returns: undefined
+      }
       gen_invite_code: { Args: never; Returns: string }
       has_role: {
         Args: {
@@ -267,6 +454,10 @@ export type Database = {
       link_to_banquero: { Args: { _code: string }; Returns: string }
       my_admin_id: { Args: never; Returns: string }
       owns_race: { Args: { _race_id: string }; Returns: boolean }
+      retirar_caballo_y_abonar: {
+        Args: { p_horse_id: string }
+        Returns: undefined
+      }
       set_player_balance: {
         Args: { _delta: number; _player: string; _reason?: string }
         Returns: number
@@ -274,6 +465,14 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "banquero" | "jugador"
+      estado_movimiento:
+        | "pending"
+        | "approved"
+        | "rejected"
+        | "won"
+        | "lost"
+        | "cancelled"
+      tipo_movimiento: "deposito" | "retiro" | "jugada"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -402,6 +601,15 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "banquero", "jugador"],
+      estado_movimiento: [
+        "pending",
+        "approved",
+        "rejected",
+        "won",
+        "lost",
+        "cancelled",
+      ],
+      tipo_movimiento: ["deposito", "retiro", "jugada"],
     },
   },
 } as const
