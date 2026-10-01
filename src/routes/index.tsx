@@ -36,6 +36,7 @@ function Landing() {
         >
           Entrar o registrarme
         </Link>
+        <Link to="/tutorial" className="block rounded-md border border-border px-4 py-3 text-center text-sm font-semibold text-foreground">Ver tutorial guiado</Link>
         <p className="text-center text-xs text-muted-foreground">
           Al registrarte entras como jugador. Pide a tu banquero su código para vincularte.
         </p>

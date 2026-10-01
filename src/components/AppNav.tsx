@@ -62,6 +62,7 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
             {l.label}
           </Link>
         ))}
+        <Link to="/tutorial" className="shrink-0 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground">Tutorial</Link>
       </nav>
     </header>
   );

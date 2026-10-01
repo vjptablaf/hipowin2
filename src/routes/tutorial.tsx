@@ -30,7 +30,7 @@ function TutorialPage() {
   const utterance = useRef<SpeechSynthesisUtterance | null>(null);
   const step = tutorialSteps[index] ?? tutorialSteps[0];
   const last = index === tutorialSteps.length - 1;
-  const canOpen = step.audience === "Todos" || session?.role === "admin" || session?.role === step.audience.toLowerCase();
+  const canOpen = step.audience === "Todos" || session?.role === "admin" || (step.audience === "Banquero" && session?.role === "banquero") || (step.audience === "Jugador" && session?.role === "jugador");
 
   useEffect(() => { setVoiceAvailable("speechSynthesis" in window); }, []);
   useEffect(() => {
