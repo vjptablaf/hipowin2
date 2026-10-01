@@ -170,7 +170,7 @@ function CarrerasPage() {
     toast.success("Panel actualizado");
   }
 
-const totals = useMemo(() => {
+  const totals = useMemo(() => {
     const recaudado = tickets
       .filter((t) => t.status !== "cancelled")
       .reduce((s, t) => s + Number(t.amount), 0);
@@ -178,11 +178,9 @@ const totals = useMemo(() => {
       .filter((t) => t.status !== "cancelled")
       .reduce((s, t) => s + Number(t.payout), 0);
     
-    // Tomamos el premio de la tabla configurado en la carrera actual
     const valorPremioTabla = Number(race?.premio_tabla) || 1000;
 
     const expuesto = horses.map((h) => {
-      // Calculamos sumando las cantidades de tablas jugadas para este caballo
       const pago = tickets
         .filter((t) => t.horse_id === h.id && t.status !== "cancelled")
         .reduce((s, t) => {
@@ -245,7 +243,6 @@ const totals = useMemo(() => {
           </div>
         </div>
 
-        {/* Modal de Ayuda Explicativa */}
         {helpOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div className="w-full max-w-lg rounded-2xl bg-card border p-6 shadow-xl max-h-[90vh] overflow-y-auto">
@@ -329,9 +326,12 @@ const totals = useMemo(() => {
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1 w-full sm:w-auto">
-                <p className="text-xs text-muted-foreground">
-                  Fecha: {race.race_date} {race.premio_tabla ? `· premio: Bs ${bs(race.premio_tabla)}` : ""}
-                </p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="text-xs text-muted-foreground">
+                    Fecha: {race.race_date}
+                  </p>
+                  <RacePremioTablaEditor race={race} onUpdated={refresh} />
+                </div>
                 <RaceCloseTimeEditor race={race} onUpdated={refresh} />
               </div>
               <Button
@@ -355,9 +355,7 @@ const totals = useMemo(() => {
                         metadata: { race, horses, tickets },
                       });
                     }
-                  } catch (err) {
-                    // Silencioso ante cualquier fallo de respaldo para no interrumpir el flujo
-                  }
+                  } catch (err) {}
 
                   const { error } = await supabase.rpc("admin_delete_race", {
                     _race_id: race.id,
@@ -529,6 +527,78 @@ const totals = useMemo(() => {
   );
 }
 
+function RacePremioTablaEditor({ race, onUpdated }: { race: Race; onUpdated: () => void }) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [valor, setValor] = useState(String(race.premio_tabla ?? 1000));
+  const [saving, setSaving] = useState(false);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    const nuevoValor = Number(valor.replace(",", "."));
+    const { error } = await supabase
+      .from("races")
+      .update({ premio_tabla: nuevoValor })
+      .eq("id", race.id);
+
+    setSaving(false);
+    if (error) {
+      toast.error("Error al actualizar premio: " + error.message);
+      return;
+    }
+    toast.success("Premio por tabla actualizado");
+    setIsEditing(false);
+    onUpdated();
+  }
+
+  if (!isEditing) {
+    return (
+      <div className="flex items-center gap-1.5">
+        <span className="text-xs text-muted-foreground">
+          · premio: Bs {bs(race.premio_tabla || 0)}
+        </span>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-5 w-5 no-print text-muted-foreground hover:text-foreground"
+          title="Editar premio por tabla"
+          onClick={() => {
+            setValor(String(race.premio_tabla ?? 1000));
+            setIsEditing(true);
+          }}
+        >
+          <Edit2 className="h-3 w-3" />
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSave} className="flex items-center gap-1.5 no-print">
+      <Input
+        type="text"
+        inputMode="decimal"
+        value={valor}
+        onChange={(e) => setValor(e.target.value)}
+        className="h-6 w-24 text-xs px-2 py-0"
+        required
+      />
+      <Button type="submit" size="icon" className="h-6 w-6" disabled={saving} title="Guardar">
+        <Check className="h-3 w-3" />
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="h-6 w-6 text-muted-foreground"
+        onClick={() => setIsEditing(false)}
+      >
+        <X className="h-3 w-3" />
+      </Button>
+    </form>
+  );
+}
+
 function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () => void }) {
   const [isEditing, setIsEditing] = useState(false);
   const [hora, setHora] = useState(() => {
@@ -549,8 +619,6 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
     setSaving(true);
     
     const closeAtIso = hora ? new Date(`${race.race_date}T${hora}:00-04:00`).toISOString() : null;
-
-    // Validamos si la nueva hora de cierre es futura para reabrir la carrera automáticamente
     const esFutura = closeAtIso ? new Date(closeAtIso).getTime() > new Date().getTime() : false;
     const nuevoEstado = esFutura ? "open" : race.status;
 
@@ -558,7 +626,7 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
       .from("races")
       .update({ 
         close_at: closeAtIso,
-        status: nuevoEstado // Cambia a "open" si la nueva hora es posterior al momento actual
+        status: nuevoEstado
       })
       .eq("id", race.id);
 
