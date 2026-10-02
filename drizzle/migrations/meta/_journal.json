@@ -8,6 +8,13 @@
       "when": 1789637956549,
       "tag": "0000_horses_retired_blocked",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1790932813999,
+      "tag": "0001_fix_retirar_caballo_reintegro",
+      "breakpoints": true
     }
   ]
 }
