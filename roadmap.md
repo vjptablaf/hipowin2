@@ -1,3 +1,3 @@
 - [x] Capturar y sanitizar pantallas reales para cada módulo.
 - [x] Crear recorrido público con subtítulos, reproducción, pausa y narración opcional.
-- [ ] Enlazar, verificar visualmente y corregir errores existentes que impidan compilar.
+- [x] Enlazar, verificar visualmente y corregir errores existentes que impidan compilar.
