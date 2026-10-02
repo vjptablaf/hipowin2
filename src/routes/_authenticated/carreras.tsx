@@ -376,7 +376,9 @@ function CarrerasPage() {
             <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
               {horses.map((h) => {
                 const exp = totals.expuesto.find((e) => e.horse.id === h.id)?.pago ?? 0;
-                const jugadasCount = tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled").length;
+                const horseTickets = tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled");
+                const jugadasCount = horseTickets.length;
+                const totalJugado = horseTickets.reduce((s, t) => s + Number(t.amount), 0);
                 return (
                   <HorseRow
                     key={h.id}
@@ -384,6 +386,7 @@ function CarrerasPage() {
                     isWinner={race.winner_horse_id === h.id}
                     expuesto={exp}
                     jugadas={jugadasCount}
+                    totalJugado={totalJugado}
                     onSaved={refresh}
                   />
                 );
@@ -860,12 +863,14 @@ function HorseRow({
   isWinner,
   expuesto,
   jugadas,
+  totalJugado,
   onSaved,
 }: {
   horse: Horse & { retired?: boolean; blocked?: boolean };
   isWinner: boolean;
   expuesto: number;
   jugadas: number;
+  totalJugado: number;
   onSaved: () => void;
 }) {
   const [edit, setEdit] = useState(false);
@@ -986,6 +991,21 @@ function HorseRow({
               <Edit2 className="h-4 w-4" />
             </Button>
           )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 text-center text-xs">
+        <div className="rounded-md border border-border px-2 py-1.5">
+          <p className="uppercase text-muted-foreground">Retirado</p>
+          <p className={`font-bold ${horse.retired ? "text-destructive" : "text-foreground"}`}>{horse.retired ? "Sí" : "No"}</p>
+        </div>
+        <div className="rounded-md border border-border px-2 py-1.5">
+          <p className="uppercase text-muted-foreground">Bloqueado</p>
+          <p className={`font-bold ${horse.blocked ? "text-primary" : "text-foreground"}`}>{horse.blocked ? "Sí" : "No"}</p>
+        </div>
+        <div className="rounded-md border border-border px-2 py-1.5">
+          <p className="uppercase text-muted-foreground">Total jugado</p>
+          <p className="font-bold tabular-nums text-foreground">Bs {bs(totalJugado)}</p>
         </div>
       </div>
 
