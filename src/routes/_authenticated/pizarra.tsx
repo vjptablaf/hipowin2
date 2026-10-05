@@ -89,7 +89,9 @@ function PizarraPage() {
   });
 
   const allRaces = racesQ.data ?? [];
-  const races = fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces;
+  const races = (fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces).filter(
+    (r) => r.status === "open",
+  );
   const race = races.find((r) => r.id === raceId) ?? races[0] ?? null;
 
   const horsesQ = useQuery({
@@ -382,25 +384,24 @@ function PizarraPage() {
 
       {!sinBanquero && <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />}
 
-      {races.length > 1 && (
-        <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-          {races.map((r) => (
-            <button
-              key={r.id}
-              onClick={() => {
-                setRaceId(r.id);
-                setSelectedHorseId("");
-              }}
-              className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold ${
-                r.id === race?.id
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground"
-              }`}
-            >
-              {r.track} · {r.race_number}ª
-            </button>
-          ))}
-        </div>
+      {races.length > 0 && (
+        <label className="mb-4 block space-y-1 text-[11px] uppercase tracking-widest text-muted-foreground">
+          Nombre del hipódromo
+          <select
+            value={race?.id ?? ""}
+            onChange={(e) => {
+              setRaceId(e.target.value);
+              setSelectedHorseId("");
+            }}
+            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm normal-case tracking-normal text-foreground"
+          >
+            {races.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.track} · {r.race_number}ª
+              </option>
+            ))}
+          </select>
+        </label>
       )}
 
       {race ? (
