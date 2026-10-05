@@ -21,6 +21,8 @@ import { Route as AuthenticatedInicioRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedJugadoresRouteImport } from './routes/_authenticated/jugadores'
 import { Route as AuthenticatedMovimientosRouteImport } from './routes/_authenticated/movimientos'
 import { Route as AuthenticatedPizarraRouteImport } from './routes/_authenticated/pizarra'
+import { Route as AuthenticatedResumenRouteImport } from './routes/_authenticated/resumen'
+import { Route as AuthenticatedResumenBanRouteImport } from './routes/_authenticated/resumen-ban'
 import { Route as AuthenticatedRetirosRouteImport } from './routes/_authenticated/retiros'
 import { Route as AuthenticatedVincularRouteImport } from './routes/_authenticated/vincular'
 
@@ -84,6 +86,16 @@ const AuthenticatedPizarraRoute = AuthenticatedPizarraRouteImport.update({
   path: '/pizarra',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedResumenRoute = AuthenticatedResumenRouteImport.update({
+  id: '/resumen',
+  path: '/resumen',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedResumenBanRoute = AuthenticatedResumenBanRouteImport.update({
+  id: '/resumen-ban',
+  path: '/resumen-ban',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedRetirosRoute = AuthenticatedRetirosRouteImport.update({
   id: '/retiros',
   path: '/retiros',
@@ -107,6 +119,8 @@ export interface FileRoutesByFullPath {
   '/jugadores': typeof AuthenticatedJugadoresRoute
   '/movimientos': typeof AuthenticatedMovimientosRoute
   '/pizarra': typeof AuthenticatedPizarraRoute
+  '/resumen': typeof AuthenticatedResumenRoute
+  '/resumen-ban': typeof AuthenticatedResumenBanRoute
   '/retiros': typeof AuthenticatedRetirosRoute
   '/vincular': typeof AuthenticatedVincularRoute
 }
@@ -122,6 +136,8 @@ export interface FileRoutesByTo {
   '/jugadores': typeof AuthenticatedJugadoresRoute
   '/movimientos': typeof AuthenticatedMovimientosRoute
   '/pizarra': typeof AuthenticatedPizarraRoute
+  '/resumen': typeof AuthenticatedResumenRoute
+  '/resumen-ban': typeof AuthenticatedResumenBanRoute
   '/retiros': typeof AuthenticatedRetirosRoute
   '/vincular': typeof AuthenticatedVincularRoute
 }
@@ -139,6 +155,8 @@ export interface FileRoutesById {
   '/_authenticated/jugadores': typeof AuthenticatedJugadoresRoute
   '/_authenticated/movimientos': typeof AuthenticatedMovimientosRoute
   '/_authenticated/pizarra': typeof AuthenticatedPizarraRoute
+  '/_authenticated/resumen': typeof AuthenticatedResumenRoute
+  '/_authenticated/resumen-ban': typeof AuthenticatedResumenBanRoute
   '/_authenticated/retiros': typeof AuthenticatedRetirosRoute
   '/_authenticated/vincular': typeof AuthenticatedVincularRoute
 }
@@ -156,6 +174,8 @@ export interface FileRouteTypes {
     | '/jugadores'
     | '/movimientos'
     | '/pizarra'
+    | '/resumen'
+    | '/resumen-ban'
     | '/retiros'
     | '/vincular'
   fileRoutesByTo: FileRoutesByTo
@@ -171,6 +191,8 @@ export interface FileRouteTypes {
     | '/jugadores'
     | '/movimientos'
     | '/pizarra'
+    | '/resumen'
+    | '/resumen-ban'
     | '/retiros'
     | '/vincular'
   id:
@@ -187,6 +209,8 @@ export interface FileRouteTypes {
     | '/_authenticated/jugadores'
     | '/_authenticated/movimientos'
     | '/_authenticated/pizarra'
+    | '/_authenticated/resumen'
+    | '/_authenticated/resumen-ban'
     | '/_authenticated/retiros'
     | '/_authenticated/vincular'
   fileRoutesById: FileRoutesById
@@ -284,6 +308,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPizarraRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/resumen': {
+      id: '/_authenticated/resumen'
+      path: '/resumen'
+      fullPath: '/resumen'
+      preLoaderRoute: typeof AuthenticatedResumenRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/resumen-ban': {
+      id: '/_authenticated/resumen-ban'
+      path: '/resumen-ban'
+      fullPath: '/resumen-ban'
+      preLoaderRoute: typeof AuthenticatedResumenBanRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/retiros': {
       id: '/_authenticated/retiros'
       path: '/retiros'
@@ -310,6 +348,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedJugadoresRoute: typeof AuthenticatedJugadoresRoute
   AuthenticatedMovimientosRoute: typeof AuthenticatedMovimientosRoute
   AuthenticatedPizarraRoute: typeof AuthenticatedPizarraRoute
+  AuthenticatedResumenRoute: typeof AuthenticatedResumenRoute
+  AuthenticatedResumenBanRoute: typeof AuthenticatedResumenBanRoute
   AuthenticatedRetirosRoute: typeof AuthenticatedRetirosRoute
   AuthenticatedVincularRoute: typeof AuthenticatedVincularRoute
 }
@@ -323,6 +363,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedJugadoresRoute: AuthenticatedJugadoresRoute,
   AuthenticatedMovimientosRoute: AuthenticatedMovimientosRoute,
   AuthenticatedPizarraRoute: AuthenticatedPizarraRoute,
+  AuthenticatedResumenRoute: AuthenticatedResumenRoute,
+  AuthenticatedResumenBanRoute: AuthenticatedResumenBanRoute,
   AuthenticatedRetirosRoute: AuthenticatedRetirosRoute,
   AuthenticatedVincularRoute: AuthenticatedVincularRoute,
 }
