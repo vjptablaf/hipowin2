@@ -283,21 +283,20 @@ function CarrerasPage() {
         </div>
 
         {races.length > 0 && (
-          <div className="flex gap-2 overflow-x-auto pb-1 mt-2">
-            {races.map((r) => (
-              <button
-                key={r.id}
-                onClick={() => setRaceId(r.id)}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold ${
-                  r.id === race?.id
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card text-muted-foreground"
-                }`}
-              >
-                {r.track} · {r.race_number}ª {r.premio_tabla ? `(Val: ${bs(r.premio_tabla)})` : ""}
-              </button>
-            ))}
-          </div>
+          <label className="mt-2 block space-y-1 text-[11px] uppercase tracking-widest text-muted-foreground">
+            Nombre del hipódromo
+            <select
+              value={race?.id ?? ""}
+              onChange={(e) => setRaceId(e.target.value)}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm normal-case tracking-normal text-foreground"
+            >
+              {races.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.track} · {r.race_number}ª {r.premio_tabla ? `(Val: ${bs(r.premio_tabla)})` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
       </div>
 
