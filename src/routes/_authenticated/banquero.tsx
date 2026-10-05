@@ -78,7 +78,6 @@ function BanqueroPage() {
   const [raceId, setRaceId] = useState<string | null>(null);
   const [fecha, setFecha] = useState("");
   const [showHelp, setShowHelp] = useState(false);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
   
   const [selectedHorseId, setSelectedHorseId] = useState<string>("");
   const quantityInputRef = useRef<HTMLInputElement>(null);
@@ -299,11 +298,6 @@ function BanqueroPage() {
     return { vendido, pagado, neto: vendido - pagado };
   }, [tickets, horses]);
 
-  const scrollBy = (offset: number) => {
-    if (scrollContainerRef.current) {
-      scrollContainerRef.current.scrollBy({ left: offset, behavior: "smooth" });
-    }
-  };
 
   const handleSelectHorseFromList = (horseId: string, isInactive: boolean) => {
     if (isInactive) {
@@ -527,47 +521,20 @@ function BanqueroPage() {
       <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />
 
       {races.length > 0 && (
-        <div className="mb-4 flex items-center gap-1 rounded-md border bg-card p-1.5 shadow-sm">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 shrink-0 rounded bg-muted/50 hover:bg-muted"
-            onClick={() => scrollBy(-200)}
-            title="Desplazar a la izquierda"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-
-          <div
-            ref={scrollContainerRef}
-            className="flex flex-1 gap-2 overflow-x-auto scroll-smooth px-1 py-1 [scrollbar-width:thin]"
-            style={{ scrollbarColor: "hsl(var(--muted-foreground) / 0.5) transparent" }}
+        <label className="mb-4 block space-y-1 text-[11px] uppercase tracking-widest text-muted-foreground">
+          Nombre del hipódromo
+          <select
+            value={race?.id ?? ""}
+            onChange={(e) => setRaceId(e.target.value)}
+            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm normal-case tracking-normal text-foreground"
           >
             {races.map((r) => (
-              <button
-                key={r.id}
-                onClick={() => setRaceId(r.id)}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  r.id === race?.id
-                    ? "border-primary bg-primary text-primary-foreground shadow"
-                    : "border-border bg-background text-muted-foreground hover:bg-muted/50"
-                }`}
-              >
+              <option key={r.id} value={r.id}>
                 {r.track} · {r.race_number}ª {r.valor_ticket ? `(Val: ${bs(r.valor_ticket)})` : ""}
-              </button>
+              </option>
             ))}
-          </div>
-
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 shrink-0 rounded bg-muted/50 hover:bg-muted"
-            onClick={() => scrollBy(200)}
-            title="Desplazar a la derecha"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
+          </select>
+        </label>
       )}
 
       {race ? (
