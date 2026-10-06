@@ -3,7 +3,6 @@ import { useMemo, useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -60,8 +59,26 @@ function parsePrograma(text: string): Ejemplar[] {
 }
 
 function CargarProgramaPage() {
-  const { isAdmin, loading: authLoading } = useAuth();
   const qc = useQueryClient();
+
+  // Solo superadmin: se valida contra user_roles en cada carga.
+  const superQ = useQuery({
+    queryKey: ["me-superadmin"],
+    queryFn: async () => {
+      const { data: auth, error: uErr } = await supabase.auth.getUser();
+      const user = auth.user;
+      if (uErr || !user) return false;
+      const { data, error } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", user.id)
+        .eq("role", "superadmin")
+        .maybeSingle();
+      if (error) throw error;
+      return !!data;
+    },
+  });
+  const isSuperadmin = superQ.data === true;
 
   const today = new Date().toISOString().slice(0, 10);
   const [idhip, setIdhip] = useState<string>("");
@@ -192,8 +209,15 @@ function CargarProgramaPage() {
 
   const limpiar = () => { setTexto(""); };
 
-  if (authLoading) return <div className="text-muted-foreground">Cargando...</div>;
-  if (!isAdmin) return <div className="text-destructive">No tienes permiso para ver esta sección.</div>;
+  if (superQ.isPending) return <div className="text-muted-foreground">Cargando...</div>;
+  if (!isSuperadmin)
+    return (
+      <div className="grid min-h-[60vh] place-items-center px-5">
+        <p className="text-center text-destructive font-semibold">
+          Acceso denegado. Esta sección es solo para superadministradores.
+        </p>
+      </div>
+    );
 
   return (
     <div className="container mx-auto max-w-7xl p-4 space-y-6">
