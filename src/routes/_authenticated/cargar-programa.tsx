@@ -86,6 +86,7 @@ function CargarProgramaPage() {
   const [carrera, setCarrera] = useState<string>("1");
   const [horac, setHorac] = useState<string>("12:00");
   const [validaPolla, setValidaPolla] = useState(false);
+  const [validaTablaFija, setValidaTablaFija] = useState(false);
   const [validaNro, setValidaNro] = useState<string>("1");
   const [texto, setTexto] = useState<string>("");
 
@@ -187,6 +188,60 @@ function CargarProgramaPage() {
       const { error: detErr } = await supabase.from("detprog").insert(rows);
       if (detErr) throw detErr;
 
+      // Tabla Fija: alimentar races y horses
+      if (validaTablaFija) {
+        const { data: auth } = await supabase.auth.getUser();
+        const uid = auth.user?.id;
+        if (!uid) throw new Error("Sesión no válida");
+        const track = hipodromos.find((h: any) => h.idhip === idhip)?.nomhip ?? idhip;
+        const closeAt = new Date(`${fechac}T${horac || "12:00"}:00-04:00`).toISOString();
+
+        const { data: exRace } = await supabase
+          .from("races")
+          .select("id")
+          .eq("owner_id", uid)
+          .eq("track", track)
+          .eq("race_date", fechac)
+          .eq("race_number", nroCarrera)
+          .maybeSingle();
+
+        let raceId: string;
+        if (exRace) {
+          raceId = exRace.id;
+          const { error: uErr } = await supabase
+            .from("races")
+            .update({ close_at: closeAt })
+            .eq("id", raceId);
+          if (uErr) throw uErr;
+          const { error: dErr } = await supabase.from("horses").delete().eq("race_id", raceId);
+          if (dErr) throw new Error("La carrera de Tabla Fija ya tiene jugadas; no se pueden reemplazar los caballos");
+        } else {
+          const { data: nr, error: rErr } = await supabase
+            .from("races")
+            .insert({
+              owner_id: uid,
+              track,
+              race_number: nroCarrera,
+              race_date: fechac,
+              status: "open",
+              close_at: closeAt,
+            })
+            .select("id")
+            .single();
+          if (rErr) throw rErr;
+          raceId = nr.id;
+        }
+
+        const horseRows = parsed.map((e) => ({
+          race_id: raceId,
+          number: parseInt(e.nroejem, 10) || 0,
+          name: e.nombreeje,
+          retired: e.retirado,
+        }));
+        const { error: hErr } = await supabase.from("horses").insert(horseRows);
+        if (hErr) throw hErr;
+      }
+
       return { nroCarrera, nroValidaFinal };
     },
     onSuccess: ({ nroCarrera, nroValidaFinal }) => {
@@ -284,6 +339,13 @@ function CargarProgramaPage() {
                   </Select>
                 </div>
               )}
+            </div>
+
+            <div className="rounded-xl border border-border bg-muted/40 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <Label htmlFor="valida-tf" className="cursor-pointer font-semibold">⭐ Válida para tabla fija</Label>
+                <Switch id="valida-tf" checked={validaTablaFija} onCheckedChange={setValidaTablaFija} />
+              </div>
             </div>
           </CardContent>
         </Card>
