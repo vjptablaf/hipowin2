@@ -442,7 +442,7 @@ export type Database = {
           fecha: string
           hora?: string | null
           idhip: string
-          idprog: number
+          idprog?: number
           nro_valida?: number | null
           nrocab?: number | null
           updated_at?: string
