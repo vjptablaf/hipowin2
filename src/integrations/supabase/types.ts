@@ -133,6 +133,141 @@ export type Database = {
         }
         Relationships: []
       }
+      detprog: {
+        Row: {
+          bloquea_ok: boolean | null
+          carrera: number | null
+          created_at: string
+          divgan: number | null
+          divgand: number | null
+          divplace: number | null
+          divplaced: number | null
+          divshow: number | null
+          fecha: string | null
+          id: number
+          idhip: string | null
+          idprog: number | null
+          nombreeje: string | null
+          nro_valida: number | null
+          nroejem: string | null
+          puntos_especiales: number | null
+          ret_ok: boolean | null
+          updated_at: string
+          valida_nro: number | null
+          valida_polla: boolean | null
+        }
+        Insert: {
+          bloquea_ok?: boolean | null
+          carrera?: number | null
+          created_at?: string
+          divgan?: number | null
+          divgand?: number | null
+          divplace?: number | null
+          divplaced?: number | null
+          divshow?: number | null
+          fecha?: string | null
+          id?: number
+          idhip?: string | null
+          idprog?: number | null
+          nombreeje?: string | null
+          nro_valida?: number | null
+          nroejem?: string | null
+          puntos_especiales?: number | null
+          ret_ok?: boolean | null
+          updated_at?: string
+          valida_nro?: number | null
+          valida_polla?: boolean | null
+        }
+        Update: {
+          bloquea_ok?: boolean | null
+          carrera?: number | null
+          created_at?: string
+          divgan?: number | null
+          divgand?: number | null
+          divplace?: number | null
+          divplaced?: number | null
+          divshow?: number | null
+          fecha?: string | null
+          id?: number
+          idhip?: string | null
+          idprog?: number | null
+          nombreeje?: string | null
+          nro_valida?: number | null
+          nroejem?: string | null
+          puntos_especiales?: number | null
+          ret_ok?: boolean | null
+          updated_at?: string
+          valida_nro?: number | null
+          valida_polla?: boolean | null
+        }
+        Relationships: []
+      }
+      hipodromos: {
+        Row: {
+          activo: boolean | null
+          activo_ok: boolean | null
+          acumulado: number | null
+          cos_bol: number | null
+          created_at: string
+          divmax: number | null
+          empate: number | null
+          idhip: string
+          nomhip: string
+          nrocaballos: number | null
+          nrocarreras: number | null
+          porc_acumulado: number | null
+          porc_primer_lugar: number | null
+          porc_retener: number | null
+          porc_segundo_lugar: number | null
+          porc_tercer_lugar: number | null
+          tipo: number | null
+          updated_at: string
+          venxcar: number | null
+        }
+        Insert: {
+          activo?: boolean | null
+          activo_ok?: boolean | null
+          acumulado?: number | null
+          cos_bol?: number | null
+          created_at?: string
+          divmax?: number | null
+          empate?: number | null
+          idhip: string
+          nomhip: string
+          nrocaballos?: number | null
+          nrocarreras?: number | null
+          porc_acumulado?: number | null
+          porc_primer_lugar?: number | null
+          porc_retener?: number | null
+          porc_segundo_lugar?: number | null
+          porc_tercer_lugar?: number | null
+          tipo?: number | null
+          updated_at?: string
+          venxcar?: number | null
+        }
+        Update: {
+          activo?: boolean | null
+          activo_ok?: boolean | null
+          acumulado?: number | null
+          cos_bol?: number | null
+          created_at?: string
+          divmax?: number | null
+          empate?: number | null
+          idhip?: string
+          nomhip?: string
+          nrocaballos?: number | null
+          nrocarreras?: number | null
+          porc_acumulado?: number | null
+          porc_primer_lugar?: number | null
+          porc_retener?: number | null
+          porc_segundo_lugar?: number | null
+          porc_tercer_lugar?: number | null
+          tipo?: number | null
+          updated_at?: string
+          venxcar?: number | null
+        }
+        Relationships: []
+      }
       horses: {
         Row: {
           blocked: boolean
@@ -246,6 +381,105 @@ export type Database = {
           invite_code?: string | null
           max_tablas?: number | null
           updated_at?: string
+        }
+        Relationships: []
+      }
+      programa: {
+        Row: {
+          bloquea_ok: boolean | null
+          cabgan: string | null
+          cabpla: number | null
+          cabpla2: number | null
+          cabshow3: number | null
+          carrera: number
+          conf_ok: boolean | null
+          created_at: string
+          divgan: number | null
+          divgand: number | null
+          divpla: number | null
+          divpla2: number | null
+          divplad: number | null
+          divplad2: number | null
+          divshow: number | null
+          divshow2: number | null
+          divshow3: number | null
+          divshowd: number | null
+          divshowd2: number | null
+          divshowd3: number | null
+          empate: boolean | null
+          fecha: string
+          hora: string | null
+          idhip: string
+          idprog: number
+          nro_valida: number | null
+          nrocab: number | null
+          updated_at: string
+          valida_nro: number | null
+          valida_polla: boolean | null
+        }
+        Insert: {
+          bloquea_ok?: boolean | null
+          cabgan?: string | null
+          cabpla?: number | null
+          cabpla2?: number | null
+          cabshow3?: number | null
+          carrera: number
+          conf_ok?: boolean | null
+          created_at?: string
+          divgan?: number | null
+          divgand?: number | null
+          divpla?: number | null
+          divpla2?: number | null
+          divplad?: number | null
+          divplad2?: number | null
+          divshow?: number | null
+          divshow2?: number | null
+          divshow3?: number | null
+          divshowd?: number | null
+          divshowd2?: number | null
+          divshowd3?: number | null
+          empate?: boolean | null
+          fecha: string
+          hora?: string | null
+          idhip: string
+          idprog?: number
+          nro_valida?: number | null
+          nrocab?: number | null
+          updated_at?: string
+          valida_nro?: number | null
+          valida_polla?: boolean | null
+        }
+        Update: {
+          bloquea_ok?: boolean | null
+          cabgan?: string | null
+          cabpla?: number | null
+          cabpla2?: number | null
+          cabshow3?: number | null
+          carrera?: number
+          conf_ok?: boolean | null
+          created_at?: string
+          divgan?: number | null
+          divgand?: number | null
+          divpla?: number | null
+          divpla2?: number | null
+          divplad?: number | null
+          divplad2?: number | null
+          divshow?: number | null
+          divshow2?: number | null
+          divshow3?: number | null
+          divshowd?: number | null
+          divshowd2?: number | null
+          divshowd3?: number | null
+          empate?: boolean | null
+          fecha?: string
+          hora?: string | null
+          idhip?: string
+          idprog?: number
+          nro_valida?: number | null
+          nrocab?: number | null
+          updated_at?: string
+          valida_nro?: number | null
+          valida_polla?: boolean | null
         }
         Relationships: []
       }
@@ -464,7 +698,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "admin" | "banquero" | "jugador"
+      app_role: "admin" | "banquero" | "jugador" | "superadmin"
       estado_movimiento:
         | "pending"
         | "approved"
@@ -600,7 +834,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "banquero", "jugador"],
+      app_role: ["admin", "banquero", "jugador", "superadmin"],
       estado_movimiento: [
         "pending",
         "approved",
