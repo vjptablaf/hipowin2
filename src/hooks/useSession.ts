@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
-export type AppRole = "admin" | "banquero" | "jugador";
+export type AppRole = "superadmin" | "admin" | "banquero" | "jugador";
 
 export type Profile = {
   id: string;
@@ -40,7 +40,9 @@ export function useSession() {
       ]);
 
       const roles = ((rolesRes.data ?? []).map((r) => r.role) as AppRole[]) ?? [];
-      const role: AppRole = roles.includes("admin")
+      const role: AppRole = roles.includes("superadmin")
+        ? "superadmin"
+        : roles.includes("admin")
         ? "admin"
         : roles.includes("banquero")
           ? "banquero"
@@ -58,11 +60,14 @@ export function useSession() {
 }
 
 export const roleLabel: Record<AppRole, string> = {
+  superadmin: "Superadministrador",
   admin: "Administrador",
   banquero: "Banquero",
   jugador: "Jugador",
 };
 
 export function homeForRole(role: AppRole) {
-  return role === "admin" ? "/carreras" : role === "banquero" ? "/banquero" : "/pizarra";
+  return role === "superadmin"
+    ? "/cargar-programa"
+    : role === "admin" ? "/carreras" : role === "banquero" ? "/banquero" : "/pizarra";
 }

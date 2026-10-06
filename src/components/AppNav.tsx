@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { roleLabel, useSession, type AppRole } from "@/hooks/useSession";
 
 const linksByRole: Record<AppRole, { to: string; label: string }[]> = {
+  superadmin: [{ to: "/cargar-programa", label: "Cargar programa" }],
   admin: [
     { to: "/carreras", label: "Carreras" },
     { to: "/admin", label: "Mis banqueros" },
