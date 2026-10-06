@@ -35,7 +35,7 @@ function parsePrograma(text: string): Ejemplar[] {
     
     if (numMatch) {
       if (current) out.push(current);
-      current = { nroejem: numMatch[1], nombreeje: "", retirado: false };
+      current = { nroejem: numMatch[1] ?? "", nombreeje: "", retirado: false };
       continue;
     }
 
@@ -134,7 +134,7 @@ function CargarProgramaPage() {
         .from("programa")
         .select("idprog")
         .eq("idhip", idhip)
-        .eq("fechac", fechac)
+        .eq("fecha", fechac)
         .eq("carrera", nroCarrera)
         .maybeSingle();
 
@@ -143,7 +143,7 @@ function CargarProgramaPage() {
         const { error } = await supabase
           .from("programa")
           .update({
-            horac,
+            hora: horac,
             nrocab: parsed.length,
             valida_polla: validaPolla,
             valida_nro: nroValidaFinal,
@@ -158,9 +158,9 @@ function CargarProgramaPage() {
           .from("programa")
           .insert({
             idhip,
-            fechac,
+            fecha: fechac,
             carrera: nroCarrera,
-            horac,
+            hora: horac,
             nrocab: parsed.length,
             valida_polla: validaPolla,
             valida_nro: nroValidaFinal,
@@ -175,7 +175,7 @@ function CargarProgramaPage() {
       const rows = parsed.map((e) => ({
         idprog,
         idhip,
-        fechac,
+        fecha: fechac,
         carrera: nroCarrera,
         nroejem: e.nroejem,
         nombreeje: e.nombreeje,
