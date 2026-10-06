@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/table";
 import { Zap, Save, Trash2 } from "lucide-react";
 
-export const Route = createFileRoute("/_authenticated/admin/cargar-programa")({
+export const Route = createFileRoute("/_authenticated/cargar-programa")({
   component: CargarProgramaPage,
 });
 

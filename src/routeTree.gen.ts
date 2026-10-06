@@ -15,6 +15,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as TutorialRouteImport } from './routes/tutorial'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedBanqueroRouteImport } from './routes/_authenticated/banquero'
+import { Route as AuthenticatedCargarProgramaRouteImport } from './routes/_authenticated/cargar-programa'
 import { Route as AuthenticatedCarrerasRouteImport } from './routes/_authenticated/carreras'
 import { Route as AuthenticatedDepositosRouteImport } from './routes/_authenticated/depositos'
 import { Route as AuthenticatedInicioRouteImport } from './routes/_authenticated/inicio'
@@ -55,6 +56,12 @@ const AuthenticatedBanqueroRoute = AuthenticatedBanqueroRouteImport.update({
   path: '/banquero',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedCargarProgramaRoute =
+  AuthenticatedCargarProgramaRouteImport.update({
+    id: '/cargar-programa',
+    path: '/cargar-programa',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedCarrerasRoute = AuthenticatedCarrerasRouteImport.update({
   id: '/carreras',
   path: '/carreras',
@@ -113,6 +120,7 @@ export interface FileRoutesByFullPath {
   '/tutorial': typeof TutorialRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/banquero': typeof AuthenticatedBanqueroRoute
+  '/cargar-programa': typeof AuthenticatedCargarProgramaRoute
   '/carreras': typeof AuthenticatedCarrerasRoute
   '/depositos': typeof AuthenticatedDepositosRoute
   '/inicio': typeof AuthenticatedInicioRoute
@@ -130,6 +138,7 @@ export interface FileRoutesByTo {
   '/tutorial': typeof TutorialRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/banquero': typeof AuthenticatedBanqueroRoute
+  '/cargar-programa': typeof AuthenticatedCargarProgramaRoute
   '/carreras': typeof AuthenticatedCarrerasRoute
   '/depositos': typeof AuthenticatedDepositosRoute
   '/inicio': typeof AuthenticatedInicioRoute
@@ -149,6 +158,7 @@ export interface FileRoutesById {
   '/tutorial': typeof TutorialRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/banquero': typeof AuthenticatedBanqueroRoute
+  '/_authenticated/cargar-programa': typeof AuthenticatedCargarProgramaRoute
   '/_authenticated/carreras': typeof AuthenticatedCarrerasRoute
   '/_authenticated/depositos': typeof AuthenticatedDepositosRoute
   '/_authenticated/inicio': typeof AuthenticatedInicioRoute
@@ -168,6 +178,7 @@ export interface FileRouteTypes {
     | '/tutorial'
     | '/admin'
     | '/banquero'
+    | '/cargar-programa'
     | '/carreras'
     | '/depositos'
     | '/inicio'
@@ -185,6 +196,7 @@ export interface FileRouteTypes {
     | '/tutorial'
     | '/admin'
     | '/banquero'
+    | '/cargar-programa'
     | '/carreras'
     | '/depositos'
     | '/inicio'
@@ -203,6 +215,7 @@ export interface FileRouteTypes {
     | '/tutorial'
     | '/_authenticated/admin'
     | '/_authenticated/banquero'
+    | '/_authenticated/cargar-programa'
     | '/_authenticated/carreras'
     | '/_authenticated/depositos'
     | '/_authenticated/inicio'
@@ -264,6 +277,13 @@ declare module '@tanstack/react-router' {
       path: '/banquero'
       fullPath: '/banquero'
       preLoaderRoute: typeof AuthenticatedBanqueroRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/cargar-programa': {
+      id: '/_authenticated/cargar-programa'
+      path: '/cargar-programa'
+      fullPath: '/cargar-programa'
+      preLoaderRoute: typeof AuthenticatedCargarProgramaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/carreras': {
@@ -342,6 +362,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedBanqueroRoute: typeof AuthenticatedBanqueroRoute
+  AuthenticatedCargarProgramaRoute: typeof AuthenticatedCargarProgramaRoute
   AuthenticatedCarrerasRoute: typeof AuthenticatedCarrerasRoute
   AuthenticatedDepositosRoute: typeof AuthenticatedDepositosRoute
   AuthenticatedInicioRoute: typeof AuthenticatedInicioRoute
@@ -357,6 +378,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedBanqueroRoute: AuthenticatedBanqueroRoute,
+  AuthenticatedCargarProgramaRoute: AuthenticatedCargarProgramaRoute,
   AuthenticatedCarrerasRoute: AuthenticatedCarrerasRoute,
   AuthenticatedDepositosRoute: AuthenticatedDepositosRoute,
   AuthenticatedInicioRoute: AuthenticatedInicioRoute,
