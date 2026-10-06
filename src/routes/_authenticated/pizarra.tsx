@@ -415,10 +415,14 @@ function PizarraPage() {
             </span>
           </div>
           
-          {/* Premio por cada tabla definido en la carrera (premio_tabla) */}
-          <div className="mt-3 rounded-xl bg-primary/10 border border-primary/20 px-3 py-2 flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Premio por cada tabla:</span>
-            <span className="font-display text-base font-bold text-primary">Bs {bs(race.premio_tabla || 0)}</span>
+          {/* Premio por cada tabla definido en la carrera (premio_tabla) - Mejorado visualmente */}
+          <div className="mt-3 rounded-2xl bg-gradient-to-r from-primary/20 via-primary/10 to-transparent border-2 border-primary/40 p-3.5 flex items-center justify-between shadow-sm">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              🏆 Premio por cada tabla:
+            </span>
+            <span className="font-display text-xl font-extrabold text-primary tracking-tight">
+              Bs {bs(race.premio_tabla || 0)}
+            </span>
           </div>
 
 
@@ -435,19 +439,19 @@ function PizarraPage() {
                     if (isInactivo) return;
                     setSelectedHorseId(h.id);
                   }}
-                  className={`flex cursor-pointer flex-col justify-between gap-3 px-3 py-3 sm:flex-row sm:items-center ${
+                  className={`flex cursor-pointer flex-col justify-between gap-3 px-3.5 py-3.5 sm:flex-row sm:items-center transition-colors ${
                     ganador ? "bg-primary/15" : ""
-                  } ${seleccionado ? "ring-2 ring-inset ring-primary" : ""} ${
-                    isInactivo ? "cursor-not-allowed bg-destructive/5 opacity-60" : ""
+                  } ${seleccionado ? "ring-2 ring-inset ring-primary bg-primary/5" : ""} ${
+                    isInactivo ? "cursor-not-allowed bg-destructive/5 opacity-60" : "hover:bg-muted/50"
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-secondary font-display text-base font-bold shadow-xs">
                       {h.number}
                     </span>
                     <div className="min-w-0">
-                      <p className="flex items-center gap-2 truncate font-semibold">
-                        {h.name} {ganador && <span className="text-primary">· cruzó la raya</span>}
+                      <p className="flex items-center gap-2 truncate font-semibold text-base">
+                        {h.name} {ganador && <span className="text-primary font-bold">· cruzó la raya</span>}
                         {h.retired && (
                           <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
                             RETIRADO
@@ -467,15 +471,15 @@ function PizarraPage() {
 
                   <div className="flex items-center justify-between gap-3 sm:justify-end">
                     {!isInactivo ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 font-display text-sm font-bold text-primary border border-primary/20">
-                        Precio tabla: Bs {bs(valCab)}
-                      </span>
+                      <div className="inline-flex flex-col sm:flex-row items-start sm:items-center gap-1 sm:gap-2 rounded-xl bg-gradient-to-r from-primary/15 to-primary/5 px-3.5 py-1.5 border border-primary/30 shadow-xs">
+                        <span className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">Precio tabla:</span>
+                        <span className="font-display text-base font-extrabold text-primary tracking-wide">
+                          Bs {bs(valCab)}
+                        </span>
+                      </div>
                     ) : (
                       <span className="text-xs text-muted-foreground">—</span>
                     )}
-                    <span className="font-display text-lg text-muted-foreground opacity-50 hidden sm:inline">
-                      
-                    </span>
                   </div>
                 </li>
               );
@@ -496,15 +500,15 @@ function PizarraPage() {
                 void registrarJugada();
               }}
             >
-              <h3 className="text-xl">Registrar jugada</h3>
+              <h3 className="text-xl font-bold">Registrar jugada</h3>
 
               <div className="space-y-1.5">
-                <Label htmlFor="cab">Caballo</Label>
+                <Label htmlFor="cab" className="font-semibold">Caballo</Label>
                 <select
                   id="cab"
                   value={horseId}
                   onChange={(e) => setSelectedHorseId(e.target.value)}
-                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-medium"
                 >
                   {horses.map((h) => {
                     const desc = h.retired ? " [RETIRADO]" : h.blocked ? " [BLOQUEADO]" : "";
@@ -525,7 +529,7 @@ function PizarraPage() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="qty">Cantidad de tablas</Label>
+                  <Label htmlFor="qty" className="font-semibold">Cantidad de tablas</Label>
                   <Input
                     ref={quantityInputRef}
                     id="qty"
@@ -545,12 +549,12 @@ function PizarraPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="monto">Precio de la tabla (Bs)</Label>
-                  <Input id="monto" inputMode="decimal" value={unitAmount} readOnly />
+                  <Label htmlFor="monto" className="font-semibold">Precio de la tabla (Bs)</Label>
+                  <Input id="monto" inputMode="decimal" value={unitAmount} readOnly className="font-bold text-primary bg-primary/5" />
                 </div>
               </div>
 
-              <div className="space-y-1 rounded-md bg-muted/50 p-2.5 text-xs text-muted-foreground">
+              <div className="space-y-1 rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground border border-border/60">
                 <p>
                   Resumen: <strong className="text-foreground">{numTablas} tablas</strong> x{" "}
                   <strong className="text-foreground">Bs {bs(valorPagoTabla)}</strong> ={" "}
@@ -564,7 +568,7 @@ function PizarraPage() {
                 {sinSaldo && <p className="font-bold text-destructive">⚠️ No te alcanza el saldo</p>}
               </div>
 
-              <Button type="submit" className="w-full" disabled={bloqueado}>
+              <Button type="submit" className="w-full font-bold h-11 text-base shadow-md" disabled={bloqueado}>
                 {cerrada
                   ? "Carrera cerrada"
                   : excederiaLimite
@@ -586,7 +590,7 @@ function PizarraPage() {
 
       <div ref={ticketsSectionRef} />
       <section className="mt-5 rounded-2xl border bg-card p-4">
-        <h2 className="text-2xl">Mis tickets ({tickets.length})</h2>
+        <h2 className="text-2xl font-bold">Mis tickets ({tickets.length})</h2>
         <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border">
           {tickets.map((t) => {
             const h = t.horses;
