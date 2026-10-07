@@ -16,7 +16,13 @@ import {
 import { toast } from "sonner";
 import { AlertTriangle, UserMinus, Trophy, RefreshCw } from "lucide-react";
 
-export const Route = createFileRoute("/_authenticated/admin/retirados")({
+export const Route = createFileRoute("/_authenticated/retirados")({
+  head: () => ({
+    meta: [
+      { title: "Retirados de Última Hora" },
+      { name: "description", content: "Marca ejemplares retirados en el programa hípico." },
+    ],
+  }),
   component: AdminRetiradosPage,
 });
 
@@ -30,7 +36,6 @@ type Carrera = {
 };
 
 type Ejemplar = {
-  idprog: number;
   nroejem: string;
   nombreeje: string | null;
   ret_ok: boolean;
@@ -52,7 +57,7 @@ function AdminRetiradosPage() {
   const { isAdmin, loading: authLoading } = useAuth();
   const qc = useQueryClient();
 
-  const [fechac] = useState(() => todayISO());
+  const [fecha] = useState(() => todayISO());
   const [selectedHip, setSelectedHip] = useState<string | null>(null);
   const [selectedCarrera, setSelectedCarrera] = useState<Carrera | null>(null);
   const [selectedEjemplar, setSelectedEjemplar] = useState<Ejemplar | null>(null);
@@ -60,12 +65,12 @@ function AdminRetiradosPage() {
 
   // 1. Obtener hipódromos con carreras hoy
   const { data: hipodromos = [] } = useQuery({
-    queryKey: ["admin-retirados-hipodromos", fechac],
+    queryKey: ["admin-retirados-hipodromos", fecha],
     queryFn: async () => {
       const { data: progs } = await supabase
         .from("programa")
         .select("idhip")
-        .eq("fechac", fechac);
+        .eq("fecha", fecha);
 
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
       if (ids.length === 0) return [] as Hipodromo[];
@@ -82,13 +87,13 @@ function AdminRetiradosPage() {
   // 2. Obtener carreras del día para el hipódromo seleccionado
   const { data: carreras = [] } = useQuery({
     enabled: !!selectedHip,
-    queryKey: ["admin-retirados-carreras", selectedHip, fechac],
+    queryKey: ["admin-retirados-carreras", selectedHip, fecha],
     queryFn: async () => {
       const { data } = await supabase
         .from("programa")
         .select("idprog, carrera, valida_polla, valida_nro")
         .eq("idhip", selectedHip!)
-        .eq("fechac", fechac)
+        .eq("fecha", fecha)
         .order("carrera", { ascending: true });
 
       return (data ?? []) as Carrera[];
@@ -102,117 +107,37 @@ function AdminRetiradosPage() {
     queryFn: async () => {
       const { data } = await supabase
         .from("detprog")
-        .select("idprog, nroejem, nombreeje, ret_ok")
+        .select("nroejem, nombreeje, ret_ok")
         .eq("idprog", selectedCarrera!.idprog);
 
-      return (data ?? []).sort((a, b) => Number(a.nroejem) - Number(b.nroejem)) as Ejemplar[];
+      return ((data ?? []) as Ejemplar[]).sort(
+        (a, b) => Number(a.nroejem) - Number(b.nroejem),
+      );
     },
   });
 
-  // Algoritmo de reasignación cíclica/circular del retirado
-  const calcularSustituto = (nroRetirado: string, listaEjemplares: Ejemplar[]): string => {
-    const ordenados = [...listaEjemplares].sort((a, b) => Number(a.nroejem) - Number(b.nroejem));
-    const total = ordenados.length;
-    const idxRetirado = ordenados.findIndex((e) => e.nroejem === nroRetirado);
-
-    if (idxRetirado === -1 || total === 0) return nroRetirado;
-
-    // Recorrer cíclicamente el arreglo buscando el primer caballo NO retirado
-    for (let i = 1; i < total; i++) {
-      const nextIdx = (idxRetirado + i) % total;
-      const candidato = ordenados[nextIdx];
-      
-      // Si el candidato no es el mismo retirado y está activo (ret_ok === false)
-      if (candidato.nroejem !== nroRetirado && !candidato.ret_ok) {
-        return candidato.nroejem;
-      }
-    }
-
-    return nroRetirado; // Resguardo en caso extremo de que todos estén retirados
-  };
-
-  // Mutación para procesar el retiro y reasignar las pollas
+  // Mutación para marcar el retiro del ejemplar
   const retirarMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedHip || !selectedCarrera || !selectedEjemplar) return;
+      if (!selectedCarrera || !selectedEjemplar) return;
 
-      const nroRetirado = selectedEjemplar.nroejem;
-
-      // A. Marcar el ejemplar como retirado en detprog
       const { error: errDet } = await supabase
         .from("detprog")
         .update({ ret_ok: true })
         .eq("idprog", selectedCarrera.idprog)
-        .eq("nroejem", nroRetirado);
+        .eq("nroejem", selectedEjemplar.nroejem);
 
       if (errDet) throw errDet;
-
-      // Actualizar la lista local de ejemplares para calcular el sustituto correcto
-      const ejemplaresActualizados = ejemplares.map((e) =>
-        e.nroejem === nroRetirado ? { ...e, ret_ok: true } : e
-      );
-
-      const sustituto = calcularSustituto(nroRetirado, ejemplaresActualizados);
-
-      // B. Si la carrera no es válida de polla o el sustituto es el mismo, finalizamos
-      if (!selectedCarrera.valida_polla) {
-        return { pollasActualizadas: 0, sustituto };
-      }
-
-      // C. Obtener las pollas registradas para este evento
-      const { data: pollas, error: errPollas } = await supabase
-        .from("pollas")
-        .select("id, combinacion")
-        .eq("idhip", selectedHip)
-        .eq("fechac", fechac);
-
-      if (errPollas) throw errPollas;
-
-      let modificadasCount = 0;
-
-      // D. Recorrer y reasignar las combinaciones afectadas
-      for (const polla of pollas ?? []) {
-        const combinacion = (polla.combinacion as { carrera: number; nros: string[] }[]) || [];
-        let huboCambio = false;
-
-        const nuevaCombinacion = combinacion.map((c) => {
-          if (Number(c.carrera) === Number(selectedCarrera.carrera)) {
-            // Verificar si la selección contenía al caballo retirado
-            if (c.nros.includes(nroRetirado)) {
-              huboCambio = true;
-              // Reemplazar el retirado por el sustituto sin duplicar valores
-              const nuevosNros = Array.from(
-                new Set(c.nros.map((n) => (n === nroRetirado ? sustituto : n)))
-              ).sort((a, b) => Number(a) - Number(b));
-
-              return { ...c, nros: nuevosNros };
-            }
-          }
-          return c;
-        });
-
-        if (huboCambio) {
-          const { error: errUpd } = await supabase
-            .from("pollas")
-            .update({ combinacion: nuevaCombinacion })
-            .eq("id", polla.id);
-
-          if (!errUpd) modificadasCount++;
-        }
-      }
-
-      return { pollasActualizadas: modificadasCount, sustituto };
+      return { nroejem: selectedEjemplar.nroejem };
     },
     onSuccess: (res) => {
       toast.success(
-        `Ejemplar Nº ${selectedEjemplar?.nroejem} marcado como RETIRADO. ` +
-        (res?.sustituto ? `Sustituto asignado: Nº ${res.sustituto}. ` : "") +
-        `Pollas reasignadas: ${res?.pollasActualizadas ?? 0}`
+        `Ejemplar Nº ${res?.nroejem} marcado como RETIRADO en el programa.`
       );
       setConfirmOpen(false);
       setSelectedEjemplar(null);
       refetchEjemplares();
-      qc.invalidateQueries({ queryKey: ["pollas-mias"] });
+      qc.invalidateQueries({ queryKey: ["admin-retirados-ejemplares"] });
     },
     onError: (e: any) => {
       toast.error(e.message || "Ocurrió un error al procesar el retiro");
@@ -229,7 +154,7 @@ function AdminRetiradosPage() {
           <UserMinus className="h-6 w-6 text-destructive" /> Retirados de Última Hora
         </h1>
         <p className="text-sm text-muted-foreground">
-          Selecciona la carrera y el ejemplar a retirar. Se actualizará en sistema y se reasignará automáticamente la combinación en las pollas vendidas.
+          Selecciona la carrera y el ejemplar a retirar. Se marcará como retirado en el programa del día ({fecha}).
         </p>
       </div>
 
@@ -239,7 +164,7 @@ function AdminRetiradosPage() {
         <CardContent>
           <div className="flex flex-wrap gap-2">
             {hipodromos.length === 0 && (
-              <span className="text-sm text-muted-foreground">No hay carreras programadas para hoy ({fechac}).</span>
+              <span className="text-sm text-muted-foreground">No hay carreras programadas para hoy ({fecha}).</span>
             )}
             {hipodromos.map((h) => (
               <Button
@@ -338,7 +263,7 @@ function AdminRetiradosPage() {
             <p className="font-bold">⚠️ Consecuencia de esta acción:</p>
             <ul className="list-disc list-inside space-y-1">
               <li>Se marcará <code className="font-bold">ret_ok = true</code> en el programa.</li>
-              <li>Todas las pollas jugadas con este caballo serán sustituidas automáticamente por el <strong>siguiente número disponible</strong> en forma cíclica.</li>
+              <li>El ejemplar no podrá recibir jugadas y aparecerá como retirado en las apuestas.</li>
             </ul>
           </div>
 
@@ -351,7 +276,7 @@ function AdminRetiradosPage() {
               disabled={retirarMutation.isPending}
               onClick={() => retirarMutation.mutate()}
             >
-              {retirarMutation.isPending ? "Procesando..." : "Sí, retirar y reasignar"}
+              {retirarMutation.isPending ? "Procesando..." : "Sí, retirar"}
             </Button>
           </DialogFooter>
         </DialogContent>

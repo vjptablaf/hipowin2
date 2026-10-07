@@ -68,6 +68,6 @@ export const roleLabel: Record<AppRole, string> = {
 
 export function homeForRole(role: AppRole) {
   return role === "superadmin"
-    ? "/cargar-programa"
+    ? "/panel"
     : role === "admin" ? "/carreras" : role === "banquero" ? "/banquero" : "/pizarra";
 }
