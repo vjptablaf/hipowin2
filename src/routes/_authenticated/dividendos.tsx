@@ -34,6 +34,17 @@ type Hipodromo = {
   tipo: number;
 };
 
+type CampoNum =
+  | "porc_retener"
+  | "porc_primer_lugar"
+  | "porc_segundo_lugar"
+  | "porc_tercer_lugar"
+  | "porc_acumulado"
+  | "divmax"
+  | "cos_bol"
+  | "empate"
+  | "tipo";
+
 const CAMPOS: { key: CampoNum; label: string; step?: string }[] = [
   { key: "porc_retener", label: "% Retener", step: "0.01" },
   { key: "porc_primer_lugar", label: "% 1er lugar", step: "0.01" },
@@ -79,7 +90,7 @@ function DividendosPage() {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const update: Record<string, number> = {};
+      const update: Partial<Hipodromo> = {};
       CAMPOS.forEach((c) => {
         update[c.key] = Number(values[c.key] || 0);
       });
