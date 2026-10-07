@@ -34,7 +34,7 @@ type Hipodromo = {
   tipo: number;
 };
 
-const CAMPOS: { key: keyof Hipodromo; label: string; step?: string }[] = [
+const CAMPOS: { key: CampoNum; label: string; step?: string }[] = [
   { key: "porc_retener", label: "% Retener", step: "0.01" },
   { key: "porc_primer_lugar", label: "% 1er lugar", step: "0.01" },
   { key: "porc_segundo_lugar", label: "% 2do lugar", step: "0.01" },
