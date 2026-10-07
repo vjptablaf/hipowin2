@@ -16,7 +16,7 @@ import {
 import { toast } from "sonner";
 import { AlertTriangle, UserMinus, Trophy, RefreshCw } from "lucide-react";
 
-export const Route = createFileRoute("/_authenticated/admin/retirados")({
+export const Route = createFileRoute("/_authenticated/retirados")({
   component: AdminRetiradosPage,
 });
 

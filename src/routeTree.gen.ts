@@ -18,12 +18,16 @@ import { Route as AuthenticatedBanqueroRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedCargarProgramaRouteImport } from './routes/_authenticated/cargar-programa'
 import { Route as AuthenticatedCarrerasRouteImport } from './routes/_authenticated/carreras'
 import { Route as AuthenticatedDepositosRouteImport } from './routes/_authenticated/depositos'
+import { Route as AuthenticatedDividendosRouteImport } from './routes/_authenticated/dividendos'
 import { Route as AuthenticatedInicioRouteImport } from './routes/_authenticated/inicio'
 import { Route as AuthenticatedJugadoresRouteImport } from './routes/_authenticated/jugadores'
 import { Route as AuthenticatedMovimientosRouteImport } from './routes/_authenticated/movimientos'
+import { Route as AuthenticatedPanelRouteImport } from './routes/_authenticated/panel'
 import { Route as AuthenticatedPizarraRouteImport } from './routes/_authenticated/pizarra'
+import { Route as AuthenticatedResultadosRouteImport } from './routes/_authenticated/resultados'
 import { Route as AuthenticatedResumenRouteImport } from './routes/_authenticated/resumen'
 import { Route as AuthenticatedResumenBanRouteImport } from './routes/_authenticated/resumen-ban'
+import { Route as AuthenticatedRetiradosRouteImport } from './routes/_authenticated/retirados'
 import { Route as AuthenticatedRetirosRouteImport } from './routes/_authenticated/retiros'
 import { Route as AuthenticatedVincularRouteImport } from './routes/_authenticated/vincular'
 
@@ -72,6 +76,11 @@ const AuthenticatedDepositosRoute = AuthenticatedDepositosRouteImport.update({
   path: '/depositos',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedDividendosRoute = AuthenticatedDividendosRouteImport.update({
+  id: '/dividendos',
+  path: '/dividendos',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedInicioRoute = AuthenticatedInicioRouteImport.update({
   id: '/inicio',
   path: '/inicio',
@@ -88,9 +97,19 @@ const AuthenticatedMovimientosRoute =
     path: '/movimientos',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedPanelRoute = AuthenticatedPanelRouteImport.update({
+  id: '/panel',
+  path: '/panel',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedPizarraRoute = AuthenticatedPizarraRouteImport.update({
   id: '/pizarra',
   path: '/pizarra',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedResultadosRoute = AuthenticatedResultadosRouteImport.update({
+  id: '/resultados',
+  path: '/resultados',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedResumenRoute = AuthenticatedResumenRouteImport.update({
@@ -101,6 +120,11 @@ const AuthenticatedResumenRoute = AuthenticatedResumenRouteImport.update({
 const AuthenticatedResumenBanRoute = AuthenticatedResumenBanRouteImport.update({
   id: '/resumen-ban',
   path: '/resumen-ban',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedRetiradosRoute = AuthenticatedRetiradosRouteImport.update({
+  id: '/retirados',
+  path: '/retirados',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedRetirosRoute = AuthenticatedRetirosRouteImport.update({
@@ -123,12 +147,16 @@ export interface FileRoutesByFullPath {
   '/cargar-programa': typeof AuthenticatedCargarProgramaRoute
   '/carreras': typeof AuthenticatedCarrerasRoute
   '/depositos': typeof AuthenticatedDepositosRoute
+  '/dividendos': typeof AuthenticatedDividendosRoute
   '/inicio': typeof AuthenticatedInicioRoute
   '/jugadores': typeof AuthenticatedJugadoresRoute
   '/movimientos': typeof AuthenticatedMovimientosRoute
+  '/panel': typeof AuthenticatedPanelRoute
   '/pizarra': typeof AuthenticatedPizarraRoute
+  '/resultados': typeof AuthenticatedResultadosRoute
   '/resumen': typeof AuthenticatedResumenRoute
   '/resumen-ban': typeof AuthenticatedResumenBanRoute
+  '/retirados': typeof AuthenticatedRetiradosRoute
   '/retiros': typeof AuthenticatedRetirosRoute
   '/vincular': typeof AuthenticatedVincularRoute
 }
@@ -141,12 +169,16 @@ export interface FileRoutesByTo {
   '/cargar-programa': typeof AuthenticatedCargarProgramaRoute
   '/carreras': typeof AuthenticatedCarrerasRoute
   '/depositos': typeof AuthenticatedDepositosRoute
+  '/dividendos': typeof AuthenticatedDividendosRoute
   '/inicio': typeof AuthenticatedInicioRoute
   '/jugadores': typeof AuthenticatedJugadoresRoute
   '/movimientos': typeof AuthenticatedMovimientosRoute
+  '/panel': typeof AuthenticatedPanelRoute
   '/pizarra': typeof AuthenticatedPizarraRoute
+  '/resultados': typeof AuthenticatedResultadosRoute
   '/resumen': typeof AuthenticatedResumenRoute
   '/resumen-ban': typeof AuthenticatedResumenBanRoute
+  '/retirados': typeof AuthenticatedRetiradosRoute
   '/retiros': typeof AuthenticatedRetirosRoute
   '/vincular': typeof AuthenticatedVincularRoute
 }
@@ -161,12 +193,16 @@ export interface FileRoutesById {
   '/_authenticated/cargar-programa': typeof AuthenticatedCargarProgramaRoute
   '/_authenticated/carreras': typeof AuthenticatedCarrerasRoute
   '/_authenticated/depositos': typeof AuthenticatedDepositosRoute
+  '/_authenticated/dividendos': typeof AuthenticatedDividendosRoute
   '/_authenticated/inicio': typeof AuthenticatedInicioRoute
   '/_authenticated/jugadores': typeof AuthenticatedJugadoresRoute
   '/_authenticated/movimientos': typeof AuthenticatedMovimientosRoute
+  '/_authenticated/panel': typeof AuthenticatedPanelRoute
   '/_authenticated/pizarra': typeof AuthenticatedPizarraRoute
+  '/_authenticated/resultados': typeof AuthenticatedResultadosRoute
   '/_authenticated/resumen': typeof AuthenticatedResumenRoute
   '/_authenticated/resumen-ban': typeof AuthenticatedResumenBanRoute
+  '/_authenticated/retirados': typeof AuthenticatedRetiradosRoute
   '/_authenticated/retiros': typeof AuthenticatedRetirosRoute
   '/_authenticated/vincular': typeof AuthenticatedVincularRoute
 }
@@ -181,12 +217,16 @@ export interface FileRouteTypes {
     | '/cargar-programa'
     | '/carreras'
     | '/depositos'
+    | '/dividendos'
     | '/inicio'
     | '/jugadores'
     | '/movimientos'
+    | '/panel'
     | '/pizarra'
+    | '/resultados'
     | '/resumen'
     | '/resumen-ban'
+    | '/retirados'
     | '/retiros'
     | '/vincular'
   fileRoutesByTo: FileRoutesByTo
@@ -199,12 +239,16 @@ export interface FileRouteTypes {
     | '/cargar-programa'
     | '/carreras'
     | '/depositos'
+    | '/dividendos'
     | '/inicio'
     | '/jugadores'
     | '/movimientos'
+    | '/panel'
     | '/pizarra'
+    | '/resultados'
     | '/resumen'
     | '/resumen-ban'
+    | '/retirados'
     | '/retiros'
     | '/vincular'
   id:
@@ -218,12 +262,16 @@ export interface FileRouteTypes {
     | '/_authenticated/cargar-programa'
     | '/_authenticated/carreras'
     | '/_authenticated/depositos'
+    | '/_authenticated/dividendos'
     | '/_authenticated/inicio'
     | '/_authenticated/jugadores'
     | '/_authenticated/movimientos'
+    | '/_authenticated/panel'
     | '/_authenticated/pizarra'
+    | '/_authenticated/resultados'
     | '/_authenticated/resumen'
     | '/_authenticated/resumen-ban'
+    | '/_authenticated/retirados'
     | '/_authenticated/retiros'
     | '/_authenticated/vincular'
   fileRoutesById: FileRoutesById
@@ -300,6 +348,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDepositosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/dividendos': {
+      id: '/_authenticated/dividendos'
+      path: '/dividendos'
+      fullPath: '/dividendos'
+      preLoaderRoute: typeof AuthenticatedDividendosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/inicio': {
       id: '/_authenticated/inicio'
       path: '/inicio'
@@ -321,11 +376,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMovimientosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/panel': {
+      id: '/_authenticated/panel'
+      path: '/panel'
+      fullPath: '/panel'
+      preLoaderRoute: typeof AuthenticatedPanelRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/pizarra': {
       id: '/_authenticated/pizarra'
       path: '/pizarra'
       fullPath: '/pizarra'
       preLoaderRoute: typeof AuthenticatedPizarraRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/resultados': {
+      id: '/_authenticated/resultados'
+      path: '/resultados'
+      fullPath: '/resultados'
+      preLoaderRoute: typeof AuthenticatedResultadosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/resumen': {
@@ -340,6 +409,13 @@ declare module '@tanstack/react-router' {
       path: '/resumen-ban'
       fullPath: '/resumen-ban'
       preLoaderRoute: typeof AuthenticatedResumenBanRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/retirados': {
+      id: '/_authenticated/retirados'
+      path: '/retirados'
+      fullPath: '/retirados'
+      preLoaderRoute: typeof AuthenticatedRetiradosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/retiros': {
@@ -365,12 +441,16 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCargarProgramaRoute: typeof AuthenticatedCargarProgramaRoute
   AuthenticatedCarrerasRoute: typeof AuthenticatedCarrerasRoute
   AuthenticatedDepositosRoute: typeof AuthenticatedDepositosRoute
+  AuthenticatedDividendosRoute: typeof AuthenticatedDividendosRoute
   AuthenticatedInicioRoute: typeof AuthenticatedInicioRoute
   AuthenticatedJugadoresRoute: typeof AuthenticatedJugadoresRoute
   AuthenticatedMovimientosRoute: typeof AuthenticatedMovimientosRoute
+  AuthenticatedPanelRoute: typeof AuthenticatedPanelRoute
   AuthenticatedPizarraRoute: typeof AuthenticatedPizarraRoute
+  AuthenticatedResultadosRoute: typeof AuthenticatedResultadosRoute
   AuthenticatedResumenRoute: typeof AuthenticatedResumenRoute
   AuthenticatedResumenBanRoute: typeof AuthenticatedResumenBanRoute
+  AuthenticatedRetiradosRoute: typeof AuthenticatedRetiradosRoute
   AuthenticatedRetirosRoute: typeof AuthenticatedRetirosRoute
   AuthenticatedVincularRoute: typeof AuthenticatedVincularRoute
 }
@@ -381,12 +461,16 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCargarProgramaRoute: AuthenticatedCargarProgramaRoute,
   AuthenticatedCarrerasRoute: AuthenticatedCarrerasRoute,
   AuthenticatedDepositosRoute: AuthenticatedDepositosRoute,
+  AuthenticatedDividendosRoute: AuthenticatedDividendosRoute,
   AuthenticatedInicioRoute: AuthenticatedInicioRoute,
   AuthenticatedJugadoresRoute: AuthenticatedJugadoresRoute,
   AuthenticatedMovimientosRoute: AuthenticatedMovimientosRoute,
+  AuthenticatedPanelRoute: AuthenticatedPanelRoute,
   AuthenticatedPizarraRoute: AuthenticatedPizarraRoute,
+  AuthenticatedResultadosRoute: AuthenticatedResultadosRoute,
   AuthenticatedResumenRoute: AuthenticatedResumenRoute,
   AuthenticatedResumenBanRoute: AuthenticatedResumenBanRoute,
+  AuthenticatedRetiradosRoute: AuthenticatedRetiradosRoute,
   AuthenticatedRetirosRoute: AuthenticatedRetirosRoute,
   AuthenticatedVincularRoute: AuthenticatedVincularRoute,
 }

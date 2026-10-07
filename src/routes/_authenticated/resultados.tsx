@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Sliders, ClipboardList, Trophy, AlertTriangle, Info, Terminal } from "lucide-react";
 
-export const Route = createFileRoute("/_authenticated/admin/resultados")({
+export const Route = createFileRoute("/_authenticated/resultados")({
   component: AdminResultadosPage,
 });
 

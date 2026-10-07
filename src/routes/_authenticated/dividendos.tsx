@@ -16,7 +16,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Pencil, Trash2, Plus } from "lucide-react";
 
-export const Route = createFileRoute("/_authenticated/agency/dividendos")({
+export const Route = createFileRoute("/_authenticated/dividendos")({
   component: DividendosPage,
 });
 
