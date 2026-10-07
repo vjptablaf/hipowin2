@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as TutorialRouteImport } from './routes/tutorial'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
+import { Route as AuthenticatedApuestasHipicasRouteImport } from './routes/_authenticated/apuestas-hipicas'
 import { Route as AuthenticatedBanqueroRouteImport } from './routes/_authenticated/banquero'
 import { Route as AuthenticatedCargarProgramaRouteImport } from './routes/_authenticated/cargar-programa'
 import { Route as AuthenticatedCarrerasRouteImport } from './routes/_authenticated/carreras'
@@ -55,6 +56,12 @@ const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedApuestasHipicasRoute =
+  AuthenticatedApuestasHipicasRouteImport.update({
+    id: '/apuestas-hipicas',
+    path: '/apuestas-hipicas',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedBanqueroRoute = AuthenticatedBanqueroRouteImport.update({
   id: '/banquero',
   path: '/banquero',
@@ -143,6 +150,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/tutorial': typeof TutorialRoute
   '/admin': typeof AuthenticatedAdminRoute
+  '/apuestas-hipicas': typeof AuthenticatedApuestasHipicasRoute
   '/banquero': typeof AuthenticatedBanqueroRoute
   '/cargar-programa': typeof AuthenticatedCargarProgramaRoute
   '/carreras': typeof AuthenticatedCarrerasRoute
@@ -165,6 +173,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/tutorial': typeof TutorialRoute
   '/admin': typeof AuthenticatedAdminRoute
+  '/apuestas-hipicas': typeof AuthenticatedApuestasHipicasRoute
   '/banquero': typeof AuthenticatedBanqueroRoute
   '/cargar-programa': typeof AuthenticatedCargarProgramaRoute
   '/carreras': typeof AuthenticatedCarrerasRoute
@@ -189,6 +198,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/tutorial': typeof TutorialRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
+  '/_authenticated/apuestas-hipicas': typeof AuthenticatedApuestasHipicasRoute
   '/_authenticated/banquero': typeof AuthenticatedBanqueroRoute
   '/_authenticated/cargar-programa': typeof AuthenticatedCargarProgramaRoute
   '/_authenticated/carreras': typeof AuthenticatedCarrerasRoute
@@ -213,6 +223,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/tutorial'
     | '/admin'
+    | '/apuestas-hipicas'
     | '/banquero'
     | '/cargar-programa'
     | '/carreras'
@@ -235,6 +246,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/tutorial'
     | '/admin'
+    | '/apuestas-hipicas'
     | '/banquero'
     | '/cargar-programa'
     | '/carreras'
@@ -258,6 +270,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/tutorial'
     | '/_authenticated/admin'
+    | '/_authenticated/apuestas-hipicas'
     | '/_authenticated/banquero'
     | '/_authenticated/cargar-programa'
     | '/_authenticated/carreras'
@@ -318,6 +331,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AuthenticatedAdminRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/apuestas-hipicas': {
+      id: '/_authenticated/apuestas-hipicas'
+      path: '/apuestas-hipicas'
+      fullPath: '/apuestas-hipicas'
+      preLoaderRoute: typeof AuthenticatedApuestasHipicasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/banquero': {
@@ -437,6 +457,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
+  AuthenticatedApuestasHipicasRoute: typeof AuthenticatedApuestasHipicasRoute
   AuthenticatedBanqueroRoute: typeof AuthenticatedBanqueroRoute
   AuthenticatedCargarProgramaRoute: typeof AuthenticatedCargarProgramaRoute
   AuthenticatedCarrerasRoute: typeof AuthenticatedCarrerasRoute
@@ -457,6 +478,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
+  AuthenticatedApuestasHipicasRoute: AuthenticatedApuestasHipicasRoute,
   AuthenticatedBanqueroRoute: AuthenticatedBanqueroRoute,
   AuthenticatedCargarProgramaRoute: AuthenticatedCargarProgramaRoute,
   AuthenticatedCarrerasRoute: AuthenticatedCarrerasRoute,
