@@ -10,3 +10,5 @@
 <!-- LOVABLE:END -->
 
 - Keep tutorial scripts and screenshot references in a dedicated client-safe data module; the public tutorial route consumes it without requiring a session, so all roles can preview the guide.
+
+- Keep the Win ticket composer on the program-based betting page client-only until a supported atomic confirmation operation exists; never report unsaved wagers as confirmed.
