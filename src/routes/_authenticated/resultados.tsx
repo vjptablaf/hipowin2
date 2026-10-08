@@ -61,7 +61,7 @@ function AdminResultadosPage() {
       const { data: progs } = await supabase
         .from("programa")
         .select("idhip")
-        .eq("fechac", fecha);
+        .eq("fecha", fecha);
       
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
       if (ids.length === 0) return [];
@@ -99,7 +99,7 @@ function AdminResultadosPage() {
         .from("programa")
         .select("carrera")
         .eq("idhip", selectedHip)
-        .eq("fechac", fecha)
+        .eq("fecha", fecha)
         .order("carrera", { ascending: true });
       
       return Array.from(new Set((data ?? []).map((c) => String(c.carrera))));
