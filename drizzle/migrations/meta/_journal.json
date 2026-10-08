@@ -15,6 +15,13 @@
       "when": 1790932813999,
       "tag": "0001_fix_retirar_caballo_reintegro",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791455990700,
+      "tag": "0002_superadmin_crea_carreras_para_admin",
+      "breakpoints": true
     }
   ]
 }

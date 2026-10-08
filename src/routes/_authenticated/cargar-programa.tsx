@@ -22,6 +22,9 @@ export const Route = createFileRoute("/_authenticated/cargar-programa")({
 type Hipodromo = { idhip: string; nomhip: string; activo_ok: number };
 type Ejemplar = { nroejem: string; nombreeje: string; retirado: boolean };
 
+// Las carreras de Tabla Fija se crean a nombre del admin dueño de la app.
+const TABLA_FIJA_ADMIN_ID = "f17729ef-9c9d-4786-801f-6858cc2ae2ba";
+
 function parsePrograma(text: string): Ejemplar[] {
   const lines = text.split(/\r?\n/).map((l) => l.trim());
   const out: Ejemplar[] = [];
@@ -190,16 +193,13 @@ function CargarProgramaPage() {
 
       // Tabla Fija: alimentar races y horses
       if (validaTablaFija) {
-        const { data: auth } = await supabase.auth.getUser();
-        const uid = auth.user?.id;
-        if (!uid) throw new Error("Sesión no válida");
         const track = hipodromos.find((h: any) => h.idhip === idhip)?.nomhip ?? idhip;
         const closeAt = new Date(`${fechac}T${horac || "12:00"}:00-04:00`).toISOString();
 
         const { data: exRace } = await supabase
           .from("races")
           .select("id")
-          .eq("owner_id", uid)
+          .eq("owner_id", TABLA_FIJA_ADMIN_ID)
           .eq("track", track)
           .eq("race_date", fechac)
           .eq("race_number", nroCarrera)
@@ -219,7 +219,7 @@ function CargarProgramaPage() {
           const { data: nr, error: rErr } = await supabase
             .from("races")
             .insert({
-              owner_id: uid,
+              owner_id: TABLA_FIJA_ADMIN_ID,
               track,
               race_number: nroCarrera,
               race_date: fechac,
