@@ -61,7 +61,7 @@ function AdminResultadosPage() {
       const { data: progs } = await supabase
         .from("programa")
         .select("idhip")
-        .eq("fechac", fecha);
+        .eq("fecha", fecha);
       
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
       if (ids.length === 0) return [];
@@ -99,7 +99,7 @@ function AdminResultadosPage() {
         .from("programa")
         .select("carrera")
         .eq("idhip", selectedHip)
-        .eq("fechac", fecha)
+        .eq("fecha", fecha)
         .order("carrera", { ascending: true });
       
       return Array.from(new Set((data ?? []).map((c) => String(c.carrera))));
@@ -164,63 +164,33 @@ function AdminResultadosPage() {
       const s2 = pSegundo ? pad(pSegundo) : null;
       const t3 = pTercero ? pad(pTercero) : null;
 
+      const toInt = (v: string | null) => (v ? Number(v) : null);
       const payload = {
-        fechac: fecha,
-        idhip: selectedHip,
-        carrera: numCarrera,
-        texto_exoticas: textoRaw || null,
-        tasa_dia: parseFloat(tasaCambio),
-        ganador: g1,
-        segundo: s2,
-        tercero: t3,
-        div_ganador_win: finalWin1,
-        div_ganador_place: finalPlace1,
-        div_segundo_place: finalPlace2
+        cabgan: g1,
+        divgan: finalWin1,
+        divpla: finalPlace1,
+        cabpla: toInt(s2),
+        divpla2: finalPlace2,
+        cabshow3: toInt(t3),
+        conf_ok: true,
       };
 
-      console.log("=== ENVIANDO RESULTADOS A TABLA MAESTRA ===", payload);
-      setLogs((prev) => [...prev, `> Guardando resultados en tabla resultados_carreras...`]);
+      setLogs((prev) => [...prev, `> Guardando resultados en el programa...`]);
 
-      const { error: errorUpsert } = await supabase
-        .from("resultados_carreras")
-        .upsert(payload, { onConflict: "fechac,idhip,carrera" });
+      const { data: updated, error: errorUpd } = await supabase
+        .from("programa")
+        .update(payload)
+        .eq("fecha", fecha)
+        .eq("idhip", selectedHip)
+        .eq("carrera", numCarrera)
+        .select("idprog");
 
-      if (errorUpsert) {
-        console.error("ERROR EN UPSERT DE RESULTADOS:", errorUpsert);
-        throw new Error(`Error guardando dividendos: ${errorUpsert.message}`);
-      }
-
-      const paramsRpc = {
-        target_fecha: fecha,
-        target_hip: selectedHip,
-        target_carrera: numCarrera,
-        ejem_1er: g1,
-        ejem_2do: s2 ?? undefined,
-        ejem_3er: t3 ?? undefined
-      };
-
-      console.log("=== ENVIANDO PARÁMETROS AL RPC ===", paramsRpc);
-      setLogs((prev) => [...prev, `> Ejecutando RPC 'actualizar_puntos_polla_carrera' para Carrera ${numCarrera}...`]);
-
-      const { data: rpcResult, error: errorRpc } = await supabase.rpc("actualizar_puntos_polla_carrera", paramsRpc);
-
-      if (errorRpc) {
-        console.error("ERROR DETECTADO EN EL RPC DE POSTGRESQL:", errorRpc);
-        setLogs((prev) => [
-          ...prev, 
-          `❌ ERROR POSTGRES [Código ${errorRpc.code}]: ${errorRpc.message}`,
-          `> Detalles: ${errorRpc.details || 'Ninguno'}`,
-          `> Hint: ${errorRpc.hint || 'Ninguno'}`
-        ]);
-        throw errorRpc;
-      }
-
-      console.log("=== RESPUESTA EXITOSA DEL RPC ===", rpcResult);
+      if (errorUpd) throw new Error(`Error guardando dividendos: ${errorUpd.message}`);
+      if (!updated || updated.length === 0) throw new Error("No se encontró la carrera en el programa.");
 
       setLogs((prev) => [
         ...prev,
-        `> Historial de dividendos asentado correctamente.`,
-        `> RPC ejecutado sin errores del motor de base de datos.`,
+        `> Resultados y dividendos guardados correctamente.`,
         `> PROCESO DE CIERRE DE CARRERA COMPLETADO.`
       ]);
 
