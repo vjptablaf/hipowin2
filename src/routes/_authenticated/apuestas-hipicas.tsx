@@ -80,8 +80,8 @@ function ApuestasHipicasPage() {
   const montoNum = Number(monto);
   const total = ticket.reduce((sum, linea) => sum + linea.monto, 0);
   function agregar() {
-    if (!caballo?.nroejem || !carreraSel || !hipSel || caballo.ret_ok || caballo.bloquea_ok) return toast.error("Selecciona un caballo disponible");
-    if (!Number.isFinite(montoNum) || montoNum <= 0) return toast.error("Ingresa un monto válido");
+    if (!caballo?.nroejem || !carreraSel || !hipSel || caballo.ret_ok || caballo.bloquea_ok) { toast.error("Selecciona un caballo disponible"); return; }
+    if (!Number.isFinite(montoNum) || montoNum <= 0) { toast.error("Ingresa un monto válido"); return; }
     setTicket((previous) => [...previous, { id: crypto.randomUUID(), idprog: carreraSel.idprog, hip: hipSel.nomhip.trim(), carrera: carreraSel.carrera, nro: caballo.nroejem ?? "", nombre: caballo.nombreeje ?? "", monto: montoNum }]);
     setCaballo(null);
     setMonto("");
