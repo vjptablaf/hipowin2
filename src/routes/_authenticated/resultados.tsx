@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Sliders, ClipboardList, Trophy, AlertTriangle, Info, Terminal } from "lucide-react";
+import { Sliders, ClipboardList, Trophy, AlertTriangle, Terminal, ArrowLeft } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/resultados")({
   component: AdminResultadosPage,
@@ -28,6 +28,7 @@ function todayISO() {
 
 function AdminResultadosPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   
   // Estados de control
   const [fecha, setFecha] = useState(() => todayISO());
@@ -35,13 +36,9 @@ function AdminResultadosPage() {
   const [selectedCarrera, setSelectedCarrera] = useState<string>("");
   const [tasaCambio, setTasaCambio] = useState<string>(() => localStorage.getItem("ultimaTasaPro") || "1.00");
   
-  // Estados de la Pizarra
+  // Estados de la Pizarra (Solo Ganador / Win)
   const [pGanador, setPGanador] = useState("");
-  const [pSegundo, setPSegundo] = useState("");
-  const [pTercero, setPTercero] = useState("");
   const [divWin1, setDivWin1] = useState("");
-  const [divPlace1, setDivPlace1] = useState("");
-  const [divPlace2, setDivPlace2] = useState("");
   const [textoRaw, setTextoRaw] = useState("");
   
   // Terminal Logs simulados
@@ -62,7 +59,7 @@ function AdminResultadosPage() {
         .from("programa")
         .select("idhip")
         .eq("fecha", fecha);
-      
+     
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
       if (ids.length === 0) return [];
 
@@ -101,7 +98,7 @@ function AdminResultadosPage() {
         .eq("idhip", selectedHip)
         .eq("fecha", fecha)
         .order("carrera", { ascending: true });
-      
+     
       return Array.from(new Set((data ?? []).map((c) => String(c.carrera))));
     },
   });
@@ -111,7 +108,7 @@ function AdminResultadosPage() {
   }, [selectedHip]);
 
   // Lógica de calculadora local de escalas y dividendos unitarios
-  const consultarCalculadoraLocal = async (idhip: string, tipo: "win" | "place", montoInh: number) => {
+  const consultarCalculadoraLocal = async (idhip: string, montoInh: number) => {
     if (montoInh <= 0) return 0.00;
     try {
       const { data: hReal } = await supabase.from("hipodromos").select("*").eq("idhip", idhip).maybeSingle();
@@ -137,41 +134,30 @@ function AdminResultadosPage() {
     }
   };
 
-  // Mutation: Procesar Puntos y Dividendos
+  // Mutation: Procesar Ganador y Dividendos (Win)
   const mutationProcesar = useMutation({
     mutationFn: async () => {
       if (!selectedHip || !selectedCarrera || !pGanador) {
-        throw new Error("Debe seleccionar Hipódromo, Carrera e ingresar al menos el ejemplar Ganador.");
+        throw new Error("Debe seleccionar Hipódromo, Carrera e ingresar el ejemplar Ganador.");
       }
 
       setShowLogs(true);
-      setLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] 🧮 Calculando escalas dinámicas...`]);
+      setLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] 🧮 Calculando escalas dinámicas (Win)...`]);
 
-      const finalWin1 = await consultarCalculadoraLocal(selectedHip, "win", parseFloat(divWin1) || 0);
-      const finalPlace1 = await consultarCalculadoraLocal(selectedHip, "place", parseFloat(divPlace1) || 0);
-      const finalPlace2 = await consultarCalculadoraLocal(selectedHip, "place", parseFloat(divPlace2) || 0);
+      const finalWin1 = await consultarCalculadoraLocal(selectedHip, parseFloat(divWin1) || 0);
 
       setLogs((prev) => [
         ...prev,
         `> Dividendo Auditado Win (1°): Bs. ${finalWin1}`,
-        `> Dividendo Auditado Place (1°): Bs. ${finalPlace1}`,
-        `> Dividendo Auditado Place (2°): Bs. ${finalPlace2}`,
       ]);
 
       const pad = (n: string) => n.trim().padStart(2, "0");
-      const numCarrera = Number(selectedCarrera); // Casteo explícito a Number
+      const numCarrera = Number(selectedCarrera);
       const g1 = pad(pGanador);
-      const s2 = pSegundo ? pad(pSegundo) : null;
-      const t3 = pTercero ? pad(pTercero) : null;
 
-      const toInt = (v: string | null) => (v ? Number(v) : null);
       const payload = {
         cabgan: g1,
         divgan: finalWin1,
-        divpla: finalPlace1,
-        cabpla: toInt(s2),
-        divpla2: finalPlace2,
-        cabshow3: toInt(t3),
         conf_ok: true,
       };
 
@@ -198,21 +184,14 @@ function AdminResultadosPage() {
     },
     onSuccess: () => {
       toast.success("¡Carrera procesada con éxito!");
-      
+     
       // Limpieza de inputs
       setPGanador("");
-      setPSegundo("");
-      setPTercero("");
       setDivWin1("");
-      setDivPlace1("");
-      setDivPlace2("");
       setTextoRaw("");
 
-      // Revalidación de caché completa
+      // Revalidación de caché
       qc.invalidateQueries({ queryKey: ["admin-carreras", selectedHip, fecha] });
-      qc.invalidateQueries({ queryKey: ["pollas-stats"] });
-      qc.invalidateQueries({ queryKey: ["pollas-publicas", selectedHip, fecha] });
-      qc.invalidateQueries({ queryKey: ["pollas"] });
     },
     onError: (err: any) => {
       console.error("MUTATION ERROR INTERCEPTED:", err);
@@ -221,52 +200,37 @@ function AdminResultadosPage() {
     }
   });
 
-  // Mutation: Abonar Premios Globales
-  const mutationAbonar = useMutation({
-    mutationFn: async () => {
-      if (!selectedHip) throw new Error("Seleccione el Hipódromo y la Fecha.");
-
-      const { data, error } = await (supabase.rpc as any)("liquidar_premios_polla", {
-        target_hip: selectedHip,
-        target_fecha: fecha
-      });
-
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: (data) => {
-      if (data?.status === "warning") {
-        toast(data?.message || "Sin pollas para liquidar");
-      } else {
-        toast.success("¡Premios de Polla abonados exitosamente a las cuentas de los usuarios!");
-      }
-
-      
-      qc.invalidateQueries({ queryKey: ["pollas-stats"] });
-      qc.invalidateQueries({ queryKey: ["pollas-publicas", selectedHip, fecha] });
-      qc.invalidateQueries({ queryKey: ["admin-carreras", selectedHip, fecha] });
-      qc.invalidateQueries({ queryKey: ["pollas"] });
-    },
-    onError: (err: any) => {
-      toast.error(err.message || "Error al abonar los premios");
-    }
-  });
-
   return (
-    <div className="container mx-auto max-w-7xl p-4 space-y-6">
-      <div className="grid gap-6 md:grid-cols-12">
+    <div className="container mx-auto max-w-7xl p-3 sm:p-4 space-y-4 sm:space-y-6">
+      {/* Botón Volver al Panel y Cabecera */}
+      <div className="flex flex-wrap gap-2 items-center justify-between border-b pb-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 px-3 text-xs"
+          onClick={() => navigate({ to: "/panel" })}
+        >
+          <ArrowLeft className="h-3.5 w-3.5 mr-1" /> VOLVER AL PANEL
+        </Button>
+        <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
+          <Trophy className="h-6 w-6 text-amber-500" /> Resultados de Carreras (Win)
+        </h1>
+      </div>
+
+      <div className="grid gap-4 sm:gap-6 md:grid-cols-12">
         
         {/* Columna Izquierda: Configuración de Carrera */}
         <div className="md:col-span-5">
           <Card className="shadow-md border-0 rounded-xl">
             <CardHeader className="bg-card pb-2">
-              <CardTitle className="text-lg font-bold flex items-center gap-2 text-muted-foreground">
+              <CardTitle className="text-base sm:text-lg font-bold flex items-center gap-2 text-muted-foreground">
                 <Sliders className="h-5 w-5 text-emerald-500" />
                 Configuración de Carrera
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 pt-4">
-              
+             
               <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-50/10 space-y-1.5">
                 <Label className="font-bold text-emerald-500 text-xs uppercase tracking-wider flex items-center gap-1">
                   Tasa del Día (BS)
@@ -276,12 +240,12 @@ function AdminResultadosPage() {
                   step="0.01" 
                   value={tasaCambio} 
                   onChange={(e) => handleTasaChange(e.target.value)}
-                  className="text-lg font-mono font-bold text-primary"
+                  className="text-base sm:text-lg font-mono font-bold text-primary"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-sm font-semibold">Fecha</Label>
+                <Label className="text-xs sm:text-sm font-semibold">Fecha</Label>
                 <Input 
                   type="date" 
                   value={fecha} 
@@ -290,11 +254,11 @@ function AdminResultadosPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-sm font-semibold">Hipódromo</Label>
+                <Label className="text-xs sm:text-sm font-semibold">Hipódromo</Label>
                 <select 
                   value={selectedHip} 
                   onChange={(e) => setSelectedHip(e.target.value)}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs sm:text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
                 >
                   <option value="">Seleccione Hipódromo</option>
                   {hipodromos.map((h) => (
@@ -304,12 +268,12 @@ function AdminResultadosPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-sm font-semibold text-amber-500">Número de Carrera (Posición en Combinación)</Label>
+                <Label className="text-xs sm:text-sm font-semibold text-amber-500">Número de Carrera</Label>
                 <select 
                   value={selectedCarrera} 
                   disabled={!selectedHip}
                   onChange={(e) => setSelectedCarrera(e.target.value)}
-                  className="w-full rounded-md border border-amber-500/40 bg-background px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
+                  className="w-full rounded-md border border-amber-500/40 bg-background px-3 py-2 text-xs sm:text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
                 >
                   <option value="">-- Seleccione Carrera --</option>
                   {carreras.map((c) => (
@@ -318,18 +282,8 @@ function AdminResultadosPage() {
                 </select>
                 <p className="text-[11px] text-amber-600 flex items-start gap-1 mt-1">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                  La puntuación de la polla se aplicará a la posición correspondiente en la matriz indexada del ticket de pollas.
+                  Seleccione la carrera para registrar el ejemplar ganador y su dividendo oficial.
                 </p>
-              </div>
-
-              <div className="rounded-xl bg-blue-50/10 border border-blue-500/20 p-3 mt-4">
-                <div className="flex gap-2.5">
-                  <Info className="h-5 w-5 text-blue-500 shrink-0 mt-0.5" />
-                  <div className="text-xs text-blue-400 space-y-1">
-                    <strong className="block font-semibold">Regla de Puntos de la Polla:</strong>
-                    <span>1er Lugar: 5 pts | 2do Lugar: 3 pts | 3er Lugar: 1 pt.</span>
-                  </div>
-                </div>
               </div>
 
             </CardContent>
@@ -340,71 +294,31 @@ function AdminResultadosPage() {
         <div className="md:col-span-7">
           <Card className="shadow-md border-0 rounded-xl">
             <CardHeader className="bg-card pb-2">
-              <CardTitle className="text-lg font-bold flex items-center gap-2 text-primary">
+              <CardTitle className="text-base sm:text-lg font-bold flex items-center gap-2 text-primary">
                 <ClipboardList className="h-5 w-5 text-blue-500" />
-                Entrada de Resultados y Dividendos
+                Entrada de Resultado (Ganador - Win)
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 pt-4">
-              
+             
               <div className="p-4 rounded-xl bg-blue-50/5 border border-dashed border-blue-500/40 space-y-4">
                 <h6 className="text-blue-500 font-bold text-xs uppercase tracking-wider flex items-center gap-1">
-                  <Trophy className="h-4 w-4" /> Pizarra Oficial (Resultados Taquilla / Polla)
+                  <Trophy className="h-4 w-4" /> Pizarra Oficial (Ganador)
                 </h6>
 
-                {/* 1er Lugar */}
+                {/* 1er Lugar / Ganador */}
                 <div className="grid grid-cols-12 gap-2 items-center">
-                  <div className="col-span-12 sm:col-span-3">
-                    <span className="w-full inline-block bg-amber-500 text-dark text-xs font-bold text-center py-2 rounded uppercase shadow-sm">1° Lugar (#)</span>
-                  </div>
-                  <div className="col-span-3 sm:col-span-2">
-                    <Input type="text" maxLength={2} placeholder="00" value={pGanador} onChange={(e) => setPGanador(e.target.value)} className="text-center font-bold border-amber-500" />
+                  <div className="col-span-12 sm:col-span-4">
+                    <span className="w-full inline-block bg-amber-500 text-slate-950 text-xs font-bold text-center py-2 rounded uppercase shadow-sm">Ganador (#)</span>
                   </div>
                   <div className="col-span-5 sm:col-span-3">
+                    <Input type="text" maxLength={2} placeholder="00" value={pGanador} onChange={(e) => setPGanador(e.target.value)} className="text-center font-bold border-amber-500 text-base" />
+                  </div>
+                  <div className="col-span-7 sm:col-span-5">
                     <div className="relative flex items-center">
                       <span className="absolute left-2 text-[10px] text-emerald-500 font-bold">Win Bs</span>
-                      <Input type="number" step="0.01" placeholder="0.00" value={divWin1} onChange={(e) => setDivWin1(e.target.value)} className="pl-14 text-right font-mono font-bold text-emerald-500 text-sm h-9" />
+                      <Input type="number" step="0.01" placeholder="0.00" value={divWin1} onChange={(e) => setDivWin1(e.target.value)} className="pl-14 text-right font-mono font-bold text-emerald-500 text-sm h-10" />
                     </div>
-                  </div>
-                  <div className="col-span-4 sm:col-span-4">
-                    <div className="relative flex items-center">
-                      <span className="absolute left-2 text-[10px] text-muted-foreground">Place Bs</span>
-                      <Input type="number" step="0.01" placeholder="0.00" value={divPlace1} onChange={(e) => setDivPlace1(e.target.value)} className="pl-14 text-right font-mono text-sm h-9" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* 2do Lugar */}
-                <div className="grid grid-cols-12 gap-2 items-center">
-                  <div className="col-span-12 sm:col-span-3">
-                    <span className="w-full inline-block bg-slate-400 text-white text-xs font-bold text-center py-2 rounded uppercase shadow-sm">2do Lugar (#)</span>
-                  </div>
-                  <div className="col-span-3 sm:col-span-2">
-                    <Input type="text" maxLength={2} placeholder="00" value={pSegundo} onChange={(e) => setPSegundo(e.target.value)} className="text-center font-bold" />
-                  </div>
-                  <div className="col-span-5 sm:col-span-3">
-                    <Input value="-" disabled className="text-center bg-muted text-muted-foreground h-9" />
-                  </div>
-                  <div className="col-span-4 sm:col-span-4">
-                    <div className="relative flex items-center">
-                      <span className="absolute left-2 text-[10px] text-cyan-500 font-bold">Place Bs</span>
-                      <Input type="number" step="0.01" placeholder="0.00" value={divPlace2} onChange={(e) => setDivPlace2(e.target.value)} className="pl-14 text-right font-mono font-bold text-cyan-500 text-sm h-9" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* 3er Lugar */}
-                <div className="grid grid-cols-12 gap-2 items-center">
-                  <div className="col-span-12 sm:col-span-3">
-                    <span className="w-full inline-block bg-slate-700 text-white text-xs font-bold text-center py-2 rounded uppercase shadow-sm">3er Lugar (#)</span>
-                  </div>
-                  <div className="col-span-3 sm:col-span-2">
-                    <Input type="text" maxLength={2} placeholder="00" value={pTercero} onChange={(e) => setPTercero(e.target.value)} className="text-center font-bold" />
-                  </div>
-                  <div className="col-span-9 sm:col-span-7">
-                    <p className="text-[11px] text-muted-foreground text-right">
-                      Otorga 1 punto en la secuencia de la polla hípica.
-                    </p>
                   </div>
                 </div>
               </div>
@@ -416,32 +330,17 @@ function AdminResultadosPage() {
                   placeholder="Pegue aquí bloques adicionales de dividendos si es necesario..." 
                   value={textoRaw}
                   onChange={(e) => setTextoRaw(e.target.value)}
-                  className="font-monospace text-xs bg-muted/40 resize-none"
+                  className="font-mono text-xs bg-muted/40 resize-none"
                 />
               </div>
 
               <Button 
                 onClick={() => mutationProcesar.mutate()} 
                 disabled={mutationProcesar.isPending || !selectedCarrera}
-                className="w-full font-bold py-5 text-md bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
+                className="w-full font-bold py-5 text-sm sm:text-base bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
               >
-                {mutationProcesar.isPending ? "PROCESANDO ESCALAS..." : "PROCESAR PUNTOS Y DIVIDENDOS"}
+                {mutationProcesar.isPending ? "PROCESANDO GANADOR..." : "⚡ PROCESAR GANADOR Y DIVIDENDO"}
               </Button>
-
-              <div className="p-1.5 border border-accent/30 rounded-xl bg-accent/10 mt-2">
-                <Button 
-                  onClick={() => {
-                    if (confirm(`¿Abonar premios acumulados de Polla para ${selectedHip} de la fecha ${fecha}?`)) {
-                      mutationAbonar.mutate();
-                    }
-                  }} 
-                  disabled={mutationAbonar.isPending || !selectedHip}
-                  className="w-full font-bold py-5 text-md bg-accent hover:bg-accent/90 text-accent-foreground shadow-md"
-                >
-                  <Trophy className="h-5 w-5 mr-2" />
-                  ABONAR PREMIOS DE POLLA A USUARIOS
-                </Button>
-              </div>
 
               {/* Servidor Console Log Output */}
               {showLogs && (
