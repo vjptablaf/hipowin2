@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -24,6 +24,7 @@ function todayISO() {
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
+
 type Ejemplar = { nroejem: string | null; nombreeje: string | null; ret_ok: boolean | null; bloquea_ok: boolean | null };
 type Linea = { id: string; idprog: number; idhip: string; hip: string; carrera: number; nro: string; nombre: string; monto: number };
 
@@ -38,8 +39,27 @@ function ApuestasHipicasPage() {
   const [monto, setMonto] = useState("");
   const [ticket, setTicket] = useState<Linea[]>([]);
 
+  // 1. Consultar saldo del usuario logueado
+  const { data: perfil, isLoading: saldoLoading } = useQuery({
+    enabled: !!user?.id,
+    queryKey: ["user-profile-saldo", user?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("saldo, balance")
+        .eq("id", user?.id)
+        .maybeSingle();
+
+      if (error) throw error;
+      const saldoActual = data?.saldo ?? data?.balance ?? 0;
+      return { saldo: Number(saldoActual) };
+    },
+  });
+
+  const saldoDisponible = perfil?.saldo ?? 0;
+
   const hipQuery = useQuery({
-    enabled: isAdmin && !authLoading,
+    enabled: !authLoading,
     queryKey: ["apuestas-hips-win", fecha],
     queryFn: async () => {
       const { data: progs, error: progError } = await supabase.from("programa").select("idhip").eq("fecha", fecha);
@@ -53,7 +73,7 @@ function ApuestasHipicasPage() {
   });
 
   const carrerasQuery = useQuery({
-    enabled: isAdmin && !!hip,
+    enabled: !!hip,
     queryKey: ["apuestas-carreras-win", hip, fecha],
     queryFn: async () => {
       if (!hip) return [];
@@ -64,7 +84,7 @@ function ApuestasHipicasPage() {
   });
 
   const ejemplaresQuery = useQuery({
-    enabled: isAdmin && idprog !== null,
+    enabled: idprog !== null,
     queryKey: ["apuestas-ejem-win", idprog],
     queryFn: async () => {
       if (idprog === null) return [];
@@ -114,13 +134,47 @@ function ApuestasHipicasPage() {
     setMonto("");
   }
 
-  // Mutación para procesar y registrar el ticket en Supabase
+  // 2. Mutación: Validar saldo, descontar de profiles y guardar en apuestas_win
   const procesarTicketMutation = useMutation({
     mutationFn: async () => {
+      if (!user?.id) throw new Error("Usuario no autenticado.");
       if (ticket.length === 0) throw new Error("El ticket está vacío.");
 
-      const nroTicket = Date.now().toString().slice(-8); // Generador de ID de ticket corto
+      // Re-verificar saldo disponible actual
+      const { data: profData, error: profErr } = await supabase
+        .from("profiles")
+        .select("saldo, balance")
+        .eq("id", user.id)
+        .single();
 
+      if (profErr) throw profErr;
+      const saldoActual = Number(profData?.saldo ?? profData?.balance ?? 0);
+
+      if (saldoActual < total) {
+        throw new Error(`Saldo insuficiente. Tu saldo es Bs. ${fmt.format(saldoActual)} y el ticket es de Bs. ${fmt.format(total)}.`);
+      }
+
+      const nuevoSaldo = saldoActual - total;
+      const nroTicket = Date.now().toString().slice(-8);
+
+      // A. Descontar saldo en la tabla profiles
+      const { error: updateProfErr } = await supabase
+        .from("profiles")
+        .update({ saldo: nuevoSaldo })
+        .eq("id", user.id);
+
+      if (updateProfErr) throw new Error(`Error al actualizar saldo: ${updateProfErr.message}`);
+
+      // B. Registrar movimiento financiero
+      await supabase.from("movimientos").insert({
+        user_id: user.id,
+        tipo: "apuesta",
+        monto: total,
+        concepto: `Apuesta Hípica Win - Ticket #${nroTicket}`,
+        fecha: fecha,
+      });
+
+      // C. Registrar jugadas en la tabla apuestas_win
       const jugadasToInsert = ticket.map((l) => ({
         nroticket: nroTicket,
         idprog: l.idprog,
@@ -129,30 +183,26 @@ function ApuestasHipicasPage() {
         carrera: l.carrera,
         nroejem: l.nro,
         monto: l.monto,
-        user_id: user?.id ?? null,
+        user_id: user.id,
       }));
 
-      // Inserción directa en la tabla de jugadas / tickets
-      const { error } = await supabase.from("jugadas").insert(jugadasToInsert);
-      
-      // En caso de que la tabla se llame apuestas o tickets en tu esquema de Supabase,
-      // ajusta el nombre 'jugadas' por el de tu tabla de apuestas.
-      if (error) throw error;
+      const { error: insertErr } = await supabase.from("apuestas_win").insert(jugadasToInsert);
+      if (insertErr) throw insertErr;
 
-      return { nroTicket, count: ticket.length, total };
+      return { nroTicket, count: ticket.length, total, nuevoSaldo };
     },
     onSuccess: (data) => {
-      toast.success(`¡Ticket #${data.nroTicket} guardado e impreso exitosamente!`);
+      toast.success(`¡Ticket #${data.nroTicket} procesado con éxito! Saldo restante: Bs. ${fmt.format(data.nuevoSaldo)}`);
       setTicket([]);
+      qc.invalidateQueries({ queryKey: ["user-profile-saldo"] });
       qc.invalidateQueries({ queryKey: ["apuestas-carreras-win"] });
     },
     onError: (e: Error) => {
-      toast.error(`Error al procesar ticket: ${e.message}`);
+      toast.error(e.message || "Error al procesar el ticket");
     },
   });
 
   if (authLoading) return <div className="p-4 text-muted-foreground">Cargando…</div>;
-  if (!isAdmin) return <div className="p-4 text-destructive">Acceso restringido.</div>;
 
   return (
     <div className="container mx-auto max-w-6xl space-y-5 p-3 sm:p-4">
@@ -166,10 +216,16 @@ function ApuestasHipicasPage() {
         >
           <ArrowLeft className="h-3.5 w-3.5 mr-1" /> VOLVER AL PANEL
         </Button>
+
+        {/* Indicador de Saldo en Vivo */}
+        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-mono text-xs font-bold">
+          <Wallet className="h-4 w-4" />
+          <span>SALDO: Bs. {saldoLoading ? "..." : fmt.format(saldoDisponible)}</span>
+        </div>
       </div>
 
       <h1 className="font-display text-2xl font-bold">Apuestas Hípicas (Win)</h1>
-      
+
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor="win-hip">Hipódromo</Label>
@@ -227,20 +283,28 @@ function ApuestasHipicasPage() {
             <div className="space-y-2" aria-live="polite">
               {ticket.map((l) => <div key={l.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2 text-xs"><div className="min-w-0 break-words"><div className="font-semibold">{l.hip} · {l.carrera}ª · WIN</div><div className="text-muted-foreground">#{l.nro} {l.nombre}</div></div><div className="flex shrink-0 items-center gap-1"><span className="font-mono">Bs. {fmt.format(l.monto)}</span><Button variant="ghost" size="icon" aria-label={`Eliminar apuesta ${l.nro}`} title="Eliminar apuesta" onClick={() => setTicket((t) => t.filter((x) => x.id !== l.id))}><Trash2 className="h-4 w-4 text-destructive" /></Button></div></div>)}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/10 p-3"><span className="text-xs uppercase">Total ticket</span><span className="font-display text-xl font-bold">Bs. {fmt.format(total)}</span></div>
-            
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/10 p-3">
+              <span className="text-xs uppercase">Total ticket</span>
+              <span className="font-display text-xl font-bold">Bs. {fmt.format(total)}</span>
+            </div>
+
             <Button 
               size="lg" 
               className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold" 
-              disabled={ticket.length === 0 || procesarTicketMutation.isPending} 
+              disabled={ticket.length === 0 || procesarTicketMutation.isPending || total > saldoDisponible} 
               onClick={() => procesarTicketMutation.mutate()}
             >
               <Send className="w-4 h-4 mr-2" />
-              {procesarTicketMutation.isPending ? "GUARDANDO TICKET..." : "CONFIRMAR TICKET"}
+              {procesarTicketMutation.isPending ? "PROCESANDO..." : total > saldoDisponible ? "SALDO INSUFICIENTE" : "CONFIRMAR Y DESCONTAR TICKET"}
             </Button>
-            
-            <p role="status" className="text-xs text-muted-foreground">
-              {ticket.length === 0 ? "Agrega al menos una apuesta para registrar el ticket." : "Haz clic en Confirmar Ticket para guardar e imprimir."}
+
+            <p role="status" className="text-xs text-muted-foreground text-center">
+              {ticket.length === 0 
+                ? "Agrega al menos una apuesta para registrar el ticket." 
+                : total > saldoDisponible 
+                ? `Te faltan Bs. ${fmt.format(total - saldoDisponible)} para confirmar este ticket.` 
+                : "Haz clic para registrar el ticket y descontar de tu saldo."}
             </p>
           </CardContent>
         </Card>
