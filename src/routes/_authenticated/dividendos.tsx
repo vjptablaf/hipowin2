@@ -1,11 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { RotateCcw, Save } from "lucide-react";
+import { RotateCcw, Save, ArrowLeft } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -38,6 +38,7 @@ interface ReglaDividendoRow {
 function ConfigPage() {
   const { isAdmin, loading: authLoading } = useAuth();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [selectedHip, setSelectedHip] = useState<string>("");
 
   // Config general de cabecera / hipódromo
@@ -92,7 +93,6 @@ function ConfigPage() {
   // Cargar reglas de dividendos directamente desde la tabla "dividendos" en Supabase
   const handleHipodromoChange = async (idhip: string) => {
     setSelectedHip(idhip);
-    // Limpiar filas por defecto
     const emptyRows = Array.from({ length: 5 }, () => ({
       desde: "",
       hasta: "",
@@ -153,8 +153,7 @@ function ConfigPage() {
 
       if (hipError) throw hipError;
 
-      // 2. Reemplazar o actualizar los registros en la tabla "dividendos" para este hipódromo
-      // Primero eliminamos los registros existentes para este hipódromo
+      // 2. Reemplazar registros en la tabla "dividendos"
       const { error: deleteError } = await supabase
         .from("dividendos")
         .delete()
@@ -162,12 +161,11 @@ function ConfigPage() {
 
       if (deleteError) throw deleteError;
 
-      // Luego insertamos las filas válidas (que tengan al menos el campo "desde")
       const validRows = rows
         .filter((r) => r.desde !== "")
         .map((r) => ({
           idhip: selectedHip,
-          idage: 1, // agencia por defecto
+          idage: 1,
           desde: parseFloat(r.desde) || 0,
           hasta: parseFloat(r.hasta) || 0,
           divfijo: parseFloat(r.divfijo) || 0,
@@ -190,11 +188,11 @@ function ConfigPage() {
     onError: (e: Error) => toast.error(e.message || "Error al procesar la solicitud."),
   });
 
-  if (authLoading) return <div className="p-4 text-slate-400 font-mono">Cargando…</div>;
-  if (!isAdmin) return <div className="p-4 text-red-400 font-mono">No tienes permiso para ver esta sección.</div>;
+  if (authLoading) return <div className="p-4 text-slate-400 font-mono text-sm">Cargando…</div>;
+  if (!isAdmin) return <div className="p-4 text-red-400 font-mono text-sm">No tienes permiso para ver esta sección.</div>;
 
   return (
-    <div className="container-fluid px-3 pb-28 mb-5 text-slate-100 font-mono" style={{ background: "#0f172a", minHeight: "100vh" }}>
+    <div className="container-fluid px-2 sm:px-4 pb-28 mb-5 text-slate-100 font-mono" style={{ background: "#0f172a", minHeight: "100vh" }}>
       <style>{`
         :root { 
           --card-dark: #1e293b; --border-dark: #334155;
@@ -202,33 +200,52 @@ function ConfigPage() {
         }
         .config-section {
           background: var(--card-dark); border: 1px solid var(--border-dark);
-          border-radius: 8px; padding: 15px; margin-bottom: 15px;
+          border-radius: 8px; padding: 10px; margin-bottom: 12px;
+        }
+        @media (min-width: 640px) {
+          .config-section { padding: 15px; margin-bottom: 15px; }
         }
         .section-title {
-          font-size: 0.75rem; color: var(--accent-gold); text-transform: uppercase;
+          font-size: 0.7rem; color: var(--accent-gold); text-transform: uppercase;
           font-weight: 700; letter-spacing: 0.5px; border-bottom: 1px solid var(--border-dark);
-          padding-bottom: 5px; margin-bottom: 12px;
+          padding-bottom: 4px; margin-bottom: 10px;
         }
-        .form-label-custom { font-size: 0.7rem; color: #94a3b8; text-transform: uppercase; font-weight: 600; margin-bottom: 2px; display: block; }
+        .form-label-custom { font-size: 0.65rem; color: #94a3b8; text-transform: uppercase; font-weight: 600; margin-bottom: 2px; display: block; }
         .form-control-dark {
           background: #0f172a !important; border: 1px solid var(--border-dark) !important; color: white !important;
-          font-size: 0.85rem; padding: 0.4rem 0.5rem; text-align: right; width: 100%; border-radius: 4px;
+          font-size: 0.8rem; padding: 0.35rem 0.4rem; text-align: right; width: 100%; border-radius: 4px;
         }
         .form-control-dark:focus {
           border-color: var(--accent-gold) !important; outline: none; box-shadow: 0 0 0 0.15rem rgba(251, 191, 36, 0.25);
         }
         select.form-control-dark { text-align: left; }
-        .table-custom { font-size: 0.85rem; width: 100%; border-collapse: collapse; }
+        .table-custom { font-size: 0.78rem; width: 100%; border-collapse: collapse; min-width: 500px; }
         .table-custom th { 
           background: #0f172a !important; color: var(--accent-gold) !important; 
-          font-size: 0.7rem; text-transform: uppercase; text-align: center; border: 1px solid var(--border-dark); padding: 6px;
+          font-size: 0.65rem; text-transform: uppercase; text-align: center; border: 1px solid var(--border-dark); padding: 5px 3px;
         }
-        .table-custom td { background: var(--card-dark) !important; color: white !important; border: 1px solid var(--border-dark); padding: 4px; vertical-align: middle; }
+        .table-custom td { background: var(--card-dark) !important; color: white !important; border: 1px solid var(--border-dark); padding: 3px; vertical-align: middle; }
         .footer-actions {
           position: fixed; bottom: 0; left: 0; right: 0; background: #0f172a;
-          border-top: 1px solid var(--border-dark); padding: 10px; z-index: 1000;
+          border-top: 1px solid var(--border-dark); padding: 8px; z-index: 1000;
         }
       `}</style>
+
+      {/* Header con Botón Volver al Panel - Celular Optimizado */}
+      <div className="pt-2 pb-2 flex flex-wrap gap-2 justify-between items-center border-b border-slate-700 mb-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 px-2.5 text-xs border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700"
+          onClick={() => navigate({ to: "/dashboard" })}
+        >
+          <ArrowLeft className="w-3.5 h-3.5 mr-1" /> VOLVER
+        </Button>
+        <span className="text-[11px] sm:text-xs text-amber-400 font-bold uppercase tracking-wider">
+          Config. Dividendos
+        </span>
+      </div>
 
       <form
         onSubmit={(e) => {
@@ -239,28 +256,30 @@ function ConfigPage() {
           }
           saveMutation.mutate();
         }}
-        className="pt-3"
       >
         <div className="config-section">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
-            <div className="md:col-span-4">
-              <Label className="form-label-custom">Seleccionar Hipódromo</Label>
-              <select
-                id="f_idhip"
-                className="form-control-dark"
-                value={selectedHip}
-                onChange={(e) => handleHipodromoChange(e.target.value)}
-                required
-              >
-                <option value="">-- Seleccione Hipódromo --</option>
-                {hipodromos.map((h) => (
-                  <option key={h.idhip} value={h.idhip}>
-                    {h.nomhip.trim()} ({h.idhip})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="col-span-6 md:col-span-2">
+          {/* Fila 1: Hipódromo */}
+          <div className="mb-2.5">
+            <Label className="form-label-custom">Seleccionar Hipódromo</Label>
+            <select
+              id="f_idhip"
+              className="form-control-dark text-xs py-1.5"
+              value={selectedHip}
+              onChange={(e) => handleHipodromoChange(e.target.value)}
+              required
+            >
+              <option value="">-- Seleccione Hipódromo --</option>
+              {hipodromos.map((h) => (
+                <option key={h.idhip} value={h.idhip}>
+                  {h.nomhip.trim()} ({h.idhip})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Fila 2: Grid Ajustable para Móvil */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+            <div>
               <Label className="form-label-custom">Costo Boleto</Label>
               <Input
                 type="number"
@@ -270,7 +289,7 @@ function ConfigPage() {
                 onChange={(e) => setCostoBoleto(e.target.value)}
               />
             </div>
-            <div className="col-span-6 md:col-span-2">
+            <div>
               <Label className="form-label-custom">Boleto * Caja</Label>
               <Input
                 type="number"
@@ -279,7 +298,7 @@ function ConfigPage() {
                 onChange={(e) => setBoletoCaja(e.target.value)}
               />
             </div>
-            <div className="col-span-4 md:col-span-1">
+            <div>
               <Label className="form-label-custom">Empate</Label>
               <Input
                 type="number"
@@ -288,7 +307,7 @@ function ConfigPage() {
                 onChange={(e) => setEmpate(e.target.value)}
               />
             </div>
-            <div className="col-span-4 md:col-span-1.5">
+            <div>
               <Label className="form-label-custom">Div. Máximo</Label>
               <Input
                 type="number"
@@ -298,7 +317,7 @@ function ConfigPage() {
                 onChange={(e) => setDivMaximo(e.target.value)}
               />
             </div>
-            <div className="col-span-4 md:col-span-1.5">
+            <div className="col-span-2 sm:col-span-1">
               <Label className="form-label-custom">Max. Fav.</Label>
               <Input
                 type="number"
@@ -310,13 +329,14 @@ function ConfigPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-12 gap-2 mt-3 pt-2 border-t border-slate-700 items-center">
-            <div className="col-span-7 md:col-span-8">
-              <span className="text-slate-400 leading-tight" style={{ fontSize: "0.65rem", textTransform: "uppercase" }}>
-                Mínimo ejemplares a correr para que sea válida y adicional a dar:
+          {/* Fila 3: Parámetros Adicionales */}
+          <div className="grid grid-cols-12 gap-2 mt-2.5 pt-2 border-t border-slate-700 items-center">
+            <div className="col-span-12 sm:col-span-6">
+              <span className="text-slate-400 leading-tight block text-[10px] sm:text-[11px] uppercase">
+                Mínimo ejemplares a correr para que sea válida y adicional:
               </span>
             </div>
-            <div className="col-span-2 md:col-span-2">
+            <div className="col-span-6 sm:col-span-3">
               <Label className="form-label-custom text-center">Min/Corren</Label>
               <Input
                 type="number"
@@ -325,7 +345,7 @@ function ConfigPage() {
                 onChange={(e) => setMinCorren(e.target.value)}
               />
             </div>
-            <div className="col-span-3 md:col-span-2">
+            <div className="col-span-6 sm:col-span-3">
               <Label className="form-label-custom text-center">Adicional</Label>
               <Input
                 type="number"
@@ -338,27 +358,28 @@ function ConfigPage() {
           </div>
         </div>
 
+        {/* Tabla de Rangos WIN con Scroll Horizontal Móvil */}
         <div className="config-section">
           <div className="border-b border-slate-700 pb-1 mb-2">
             <span className="section-title mb-0 border-0">Rangos de Dividendos (WIN)</span>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto -mx-1 px-1">
             <table className="table-custom text-center align-middle">
               <thead>
                 <tr>
-                  <th style={{ width: "5%" }}>Nro</th>
-                  <th style={{ width: "20%" }}>Desde</th>
-                  <th style={{ width: "20%" }}>Hasta</th>
-                  <th style={{ width: "20%" }}>Tope Pago (DivFijo)</th>
-                  <th style={{ width: "17%" }}>Monto Fijo</th>
+                  <th style={{ width: "6%" }}>N°</th>
+                  <th style={{ width: "19%" }}>Desde</th>
+                  <th style={{ width: "19%" }}>Hasta</th>
+                  <th style={{ width: "20%" }}>Tope (DivFijo)</th>
+                  <th style={{ width: "18%" }}>Monto Fijo</th>
                   <th style={{ width: "18%" }}>Adicional %</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row, i) => (
                   <tr key={`win-${i}`}>
-                    <td className="font-bold text-slate-400">{i + 1}</td>
+                    <td className="font-bold text-slate-400 text-[11px]">{i + 1}</td>
                     <td>
                       <Input
                         type="number"
@@ -410,23 +431,38 @@ function ConfigPage() {
             </table>
           </div>
 
-          <div className="text-center mt-3 text-slate-400 text-xs uppercase">
-            PASOS A SEGUIR: LLENE LA INFORMACIÓN REQUERIDA Y CONFIGURE HASTA 5 PARÁMETROS SUS DIVIDENDOS
+          <div className="text-center mt-2.5 text-slate-400 text-[10px] uppercase">
+            LLENE LOS DATOS Y CONFIGURE HASTA 5 RANGOS PARA SUS DIVIDENDOS
           </div>
         </div>
 
-        <div className="footer-actions flex justify-center gap-3">
+        {/* Acciones Inferiores Fijas - Súper Optimizado para Pantallas Angostas */}
+        <div className="footer-actions flex justify-center items-center gap-1.5 sm:gap-3">
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="px-4 text-slate-200 border-slate-600 bg-slate-800 hover:bg-slate-700"
+            className="h-9 px-2 sm:px-4 text-[11px] sm:text-xs text-slate-200 border-slate-600 bg-slate-800 hover:bg-slate-700 shrink-0"
+            onClick={() => navigate({ to: "/dashboard" })}
+          >
+            <ArrowLeft className="w-3.5 h-3.5 mr-1" /> VOLVER
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 px-2 sm:px-4 text-[11px] sm:text-xs text-slate-200 border-slate-600 bg-slate-800 hover:bg-slate-700 shrink-0"
             onClick={() => window.location.reload()}
           >
-            <RotateCcw className="w-4 h-4 mr-1" /> LIMPIAR
+            <RotateCcw className="w-3.5 h-3.5 mr-1" /> LIMPIAR
           </Button>
-          <Button type="submit" disabled={saveMutation.isPending} size="sm" className="px-5 font-bold bg-amber-400 text-slate-950 hover:bg-amber-500">
-            <Save className="w-4 h-4 mr-1" /> {saveMutation.isPending ? "GUARDANDO..." : "GUARDAR CONFIGURACIÓN"}
+          <Button 
+            type="submit" 
+            disabled={saveMutation.isPending} 
+            size="sm" 
+            className="h-9 px-3 sm:px-5 text-[11px] sm:text-xs font-bold bg-amber-400 text-slate-950 hover:bg-amber-500 shrink-0"
+          >
+            <Save className="w-3.5 h-3.5 mr-1" /> {saveMutation.isPending ? "GUARDANDO..." : "GUARDAR"}
           </Button>
         </div>
       </form>
