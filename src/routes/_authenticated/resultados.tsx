@@ -97,13 +97,13 @@ function AdminResultadosPage() {
     setSelectedCarrera("");
   }, [selectedHip]);
 
-  // Lógica de cálculo que busca el dividendo en la tabla 'dividendos' por rango
+  // Lógica de cálculo que evalúa la tabla 'dividendos' (Soporta Fijo, Tope y Adicional %)
   const consultarCalculadoraPorRangos = async (idhip: string, montoInh: number): Promise<number> => {
     if (montoInh <= 0) return 0.00;
     try {
       const { data: rangos, error } = await supabase
         .from("dividendos")
-        .select("desde, hasta, fijo, divfijo")
+        .select("desde, hasta, fijo, divfijo, adicional")
         .eq("idhip", idhip)
         .order("desde", { ascending: true });
 
@@ -115,13 +115,17 @@ function AdminResultadosPage() {
         const desde = Number(r.desde ?? 0);
         const hasta = Number(r.hasta ?? 999999);
 
-        // Verifica si el dividendo bruto cae dentro del rango (ej: 3.45 entre 3.41 y 4.00)
+        // Verifica si el dividendo bruto cae dentro del rango
         if (montoInh >= desde && montoInh <= hasta) {
           if (r.fijo !== null && r.fijo !== undefined && Number(r.fijo) > 0) {
             return Number(Number(r.fijo).toFixed(2));
           }
           if (r.divfijo !== null && r.divfijo !== undefined && Number(r.divfijo) > 0) {
             return Number(Number(r.divfijo).toFixed(2));
+          }
+          if (r.adicional !== null && r.adicional !== undefined && Number(r.adicional) > 0) {
+            const adicionalVal = Number(r.adicional);
+            return Number((montoInh + adicionalVal).toFixed(2));
           }
           break;
         }
@@ -150,7 +154,7 @@ function AdminResultadosPage() {
       setLogs((prev) => [
         ...prev,
         `> Dividendo Ingresado: Bs. ${rawDiv.toFixed(2)}`,
-        `> Dividendo Ajustado por Rango: Bs. ${finalWin.toFixed(2)}`,
+        `> Dividendo Ajustado por Rango/Adicional: Bs. ${finalWin.toFixed(2)}`,
       ]);
 
       const pad = (n: string) => n.trim().padStart(2, "0");
