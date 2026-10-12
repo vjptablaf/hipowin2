@@ -97,41 +97,56 @@ function AdminResultadosPage() {
     setSelectedCarrera("");
   }, [selectedHip]);
 
-  // Lógica de cálculo que evalúa la tabla 'dividendos' (Soporta Fijo, Tope y Adicional %)
+  // Lógica de cálculo que evalúa la tabla 'dividendos' y aplica el tope 'divmax' de 'hipodromos'
   const consultarCalculadoraPorRangos = async (idhip: string, montoInh: number): Promise<number> => {
     if (montoInh <= 0) return 0.00;
     try {
+      // A. Consultar el tope DIVMAX configurado en la tabla 'hipodromos'
+      const { data: hipData } = await supabase
+        .from("hipodromos")
+        .select("divmax")
+        .eq("idhip", idhip)
+        .maybeSingle();
+
+      const divMaxHip = Number(hipData?.divmax ?? 20.00);
+
+      // B. Consultar los rangos de la tabla 'dividendos'
       const { data: rangos, error } = await supabase
         .from("dividendos")
         .select("desde, hasta, fijo, divfijo, adicional")
         .eq("idhip", idhip)
         .order("desde", { ascending: true });
 
-      if (error || !rangos || rangos.length === 0) {
-        return montoInh; // Fallback si el hipódromo no posee tabla de rangos configurada
-      }
+      let calculada = montoInh;
+      let encajaEnRango = false;
 
-      for (const r of rangos) {
-        const desde = Number(r.desde ?? 0);
-        const hasta = Number(r.hasta ?? 999999);
+      if (rangos && rangos.length > 0) {
+        for (const r of rangos) {
+          const desde = Number(r.desde ?? 0);
+          const hasta = Number(r.hasta ?? 999999);
 
-        // Verifica si el dividendo bruto cae dentro del rango
-        if (montoInh >= desde && montoInh <= hasta) {
-          if (r.fijo !== null && r.fijo !== undefined && Number(r.fijo) > 0) {
-            return Number(Number(r.fijo).toFixed(2));
+          // Verifica si el dividendo bruto cae dentro del rango (ej: 6.00 entra entre 4.41 y 20.00)
+          if (montoInh >= desde && montoInh <= hasta) {
+            encajaEnRango = true;
+
+            if (r.fijo !== null && r.fijo !== undefined && Number(r.fijo) > 0) {
+              calculada = Number(r.fijo);
+            } else if (r.divfijo !== null && r.divfijo !== undefined && Number(r.divfijo) > 0) {
+              calculada = Number(r.divfijo);
+            } else if (r.adicional !== null && r.adicional !== undefined && Number(r.adicional) > 0) {
+              calculada = montoInh + Number(r.adicional);
+            }
+            break;
           }
-          if (r.divfijo !== null && r.divfijo !== undefined && Number(r.divfijo) > 0) {
-            return Number(Number(r.divfijo).toFixed(2));
-          }
-          if (r.adicional !== null && r.adicional !== undefined && Number(r.adicional) > 0) {
-            const adicionalVal = Number(r.adicional);
-            return Number((montoInh + adicionalVal).toFixed(2));
-          }
-          break;
         }
       }
 
-      return Number(montoInh.toFixed(2));
+      // C. Si no entró en ningún rango (ej: pagó 40) o si la suma excede el máximo (ej: 19.7 + 0.5 = 20.2 > 20)
+      if (!encajaEnRango || calculada > divMaxHip) {
+        calculada = divMaxHip;
+      }
+
+      return Number(calculada.toFixed(2));
     } catch (e) {
       console.error("Error evaluando rangos de dividendos:", e);
       return Number(montoInh.toFixed(2));
@@ -146,7 +161,7 @@ function AdminResultadosPage() {
       }
 
       setShowLogs(true);
-      setLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] 🧮 Evaluando dividendo Win en la tabla 'dividendos'...`]);
+      setLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] 🧮 Evaluando dividendo Win en 'dividendos' y tope 'hipodromos.divmax'...`]);
 
       const rawDiv = parseFloat(divWin1) || 0;
       const finalWin = await consultarCalculadoraPorRangos(selectedHip, rawDiv);
@@ -154,7 +169,7 @@ function AdminResultadosPage() {
       setLogs((prev) => [
         ...prev,
         `> Dividendo Ingresado: Bs. ${rawDiv.toFixed(2)}`,
-        `> Dividendo Ajustado por Rango/Adicional: Bs. ${finalWin.toFixed(2)}`,
+        `> Dividendo Ajustado Final (Tope DIVMAX): Bs. ${finalWin.toFixed(2)}`,
       ]);
 
       const pad = (n: string) => n.trim().padStart(2, "0");
