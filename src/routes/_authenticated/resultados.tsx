@@ -140,7 +140,7 @@ function AdminResultadosPage() {
         }
       }
 
-      // C. Si no entró en ningún rango (ej: pagó 40) o la suma excede DIVMAX (ej: 19.7 + 0.5 = 20.2 > 20)
+      // C. Si no entró en ningún rango o la suma excede DIVMAX
       if (!encajaEnRango || calculada > divMaxHip) {
         calculada = divMaxHip;
       }
