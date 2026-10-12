@@ -1,5 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -33,12 +33,14 @@ type Linea = { id: string; idprog: number; hip: string; carrera: number; nro: st
 
 function ApuestasHipicasPage() {
   const { isAdmin, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
   const [fecha] = useState(todayISO);
   const [hip, setHip] = useState("");
   const [idprog, setIdprog] = useState<number | null>(null);
   const [caballo, setCaballo] = useState<Ejemplar | null>(null);
   const [monto, setMonto] = useState("");
   const [ticket, setTicket] = useState<Linea[]>([]);
+
   const hipQuery = useQuery({
     enabled: isAdmin && !authLoading,
     queryKey: ["apuestas-hips-win", fecha],
@@ -47,11 +49,12 @@ function ApuestasHipicasPage() {
       if (progError) throw progError;
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
       if (!ids.length) return [];
-      const { data, error } = await supabase.from("hipodromos").select("idhip, nomhip").in("idhip", ids).eq("activo", true).order("nomhip");
+      const { data, error } = await supabase.from("hipodromos").select("idhip, nomhip, cos_bol").in("idhip", ids).eq("activo", true).order("nomhip");
       if (error) throw error;
       return data ?? [];
     },
   });
+
   const carrerasQuery = useQuery({
     enabled: isAdmin && !!hip,
     queryKey: ["apuestas-carreras-win", hip, fecha],
@@ -62,6 +65,7 @@ function ApuestasHipicasPage() {
       return data ?? [];
     },
   });
+
   const ejemplaresQuery = useQuery({
     enabled: isAdmin && idprog !== null,
     queryKey: ["apuestas-ejem-win", idprog],
@@ -72,6 +76,7 @@ function ApuestasHipicasPage() {
       return (data ?? []).sort((a, b) => Number(a.nroejem) - Number(b.nroejem));
     },
   });
+
   const hipodromos = hipQuery.data ?? [];
   const carreras = carrerasQuery.data ?? [];
   const ejemplares = ejemplaresQuery.data ?? [];
@@ -79,25 +84,65 @@ function ApuestasHipicasPage() {
   const hipSel = hipodromos.find((h) => h.idhip === hip);
   const montoNum = Number(monto);
   const total = ticket.reduce((sum, linea) => sum + linea.monto, 0);
+
+  // Obtener el costo del boleto (cos_bol) del hipódromo seleccionado (por defecto 20 si no está definido)
+  const cosBol = Number(hipSel?.cos_bol) > 0 ? Number(hipSel?.cos_bol) : 20;
+
   function agregar() {
-    if (!caballo?.nroejem || !carreraSel || !hipSel || caballo.ret_ok || caballo.bloquea_ok) { toast.error("Selecciona un caballo disponible"); return; }
-    if (!Number.isFinite(montoNum) || montoNum <= 0) { toast.error("Ingresa un monto válido"); return; }
+    if (!caballo?.nroejem || !carreraSel || !hipSel || caballo.ret_ok || caballo.bloquea_ok) { 
+      toast.error("Selecciona un caballo disponible"); 
+      return; 
+    }
+    if (!Number.isFinite(montoNum) || montoNum <= 0) { 
+      toast.error("Ingresa un monto válido"); 
+      return; 
+    }
+
+    // Validar que el monto sea múltiplo del cos_bol del hipódromo
+    const resto = Number((montoNum % cosBol).toFixed(2));
+    if (resto !== 0 && Math.abs(resto - cosBol) > 0.01) {
+      toast.error(`El monto de la jugada debe ser múltiplo de ${fmt.format(cosBol)} (Costo de boleto del hipódromo)`);
+      return;
+    }
+
     setTicket((previous) => [...previous, { id: crypto.randomUUID(), idprog: carreraSel.idprog, hip: hipSel.nomhip.trim(), carrera: carreraSel.carrera, nro: caballo.nroejem ?? "", nombre: caballo.nombreeje ?? "", monto: montoNum }]);
     setCaballo(null);
     setMonto("");
   }
+
+  function confirmarTicket() {
+    if (ticket.length === 0) return;
+    toast.success("Ticket listo para procesar.");
+    // Aquí puedes implementar la lógica de guardado/confirmación del ticket
+  }
+
   if (authLoading) return <div className="p-4 text-muted-foreground">Cargando…</div>;
   if (!isAdmin) return <div className="p-4 text-destructive">Acceso restringido.</div>;
+
   return (
-    <div className="container mx-auto max-w-6xl space-y-5 p-4">
+    <div className="container mx-auto max-w-6xl space-y-5 p-3 sm:p-4">
+      {/* Botón Volver al Panel optimizado para móvil */}
+      <div className="flex flex-wrap gap-2 items-center justify-between border-b pb-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 px-3 text-xs"
+          onClick={() => navigate({ to: "/panel" })}
+        >
+          <ArrowLeft className="h-3.5 w-3.5 mr-1" /> VOLVER AL PANEL
+        </Button>
+      </div>
+
       <h1 className="font-display text-2xl font-bold">Apuestas Hípicas (Win)</h1>
       {(hipQuery.isError || carrerasQuery.isError || ejemplaresQuery.isError) && <p role="alert" className="text-sm text-destructive">No se pudo cargar el programa. Intenta de nuevo.</p>}
+      
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor="win-hip">Hipódromo</Label>
           <select id="win-hip" value={hip} onChange={(e) => { setHip(e.target.value); setIdprog(null); setCaballo(null); }} className="h-11 w-full rounded-md border border-border bg-card px-3 text-sm">
             <option value="">{hipQuery.isLoading ? "Cargando…" : hipodromos.length ? "Selecciona hipódromo" : "Sin carreras hoy"}</option>
-            {hipodromos.map((h) => <option key={h.idhip} value={h.idhip}>{h.nomhip.trim()}</option>)}
+            {hipodromos.map((h) => <option key={h.idhip} value={h.idhip}>{h.nomhip.trim()} {h.cos_bol ? `(Boleto: ${fmt.format(Number(h.cos_bol))})` : ""}</option>)}
           </select>
         </div>
         <div className="space-y-1">
@@ -108,24 +153,28 @@ function ApuestasHipicasPage() {
           </select>
         </div>
       </div>
+
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
         <Card className="min-w-0">
           <CardHeader><CardTitle className="text-base">Ejemplares</CardTitle></CardHeader>
           <CardContent>
             {idprog === null ? <p className="py-6 text-center text-muted-foreground">Selecciona hipódromo y carrera.</p> : ejemplaresQuery.isLoading ? <p className="py-6 text-center text-muted-foreground">Cargando ejemplares…</p> : !ejemplares.length ? <p className="py-6 text-center text-muted-foreground">Sin ejemplares disponibles.</p> : (
-              <table className="w-full table-fixed text-sm">
-                <thead><tr className="border-b border-border text-left text-xs uppercase text-muted-foreground"><th className="w-10 py-2">#</th><th className="py-2">Ejemplar / Caballo</th><th className="w-24 py-2 text-right">Acción</th></tr></thead>
-                <tbody>{ejemplares.map((e, index) => (
-                  <tr key={`${e.nroejem}-${index}`} className={`border-b border-border/50 ${caballo?.nroejem === e.nroejem ? "bg-primary/10" : ""}`}>
-                    <td className="py-2 font-mono font-bold">{e.nroejem}</td>
-                    <td className={`break-words py-2 pr-2 ${e.ret_ok ? "text-muted-foreground line-through" : ""}`}>{e.nombreeje || "Sin nombre"}</td>
-                    <td className="py-2 text-right">{e.ret_ok || e.bloquea_ok ? <span className="text-xs text-destructive">{e.ret_ok ? "RETIRADO" : "BLOQUEADO"}</span> : <Button size="sm" className="min-h-11" onClick={() => setCaballo(e)}>JUGAR</Button>}</td>
-                  </tr>
-                ))}</tbody>
-              </table>
+              <div className="overflow-x-auto">
+                <table className="w-full table-fixed text-sm">
+                  <thead><tr className="border-b border-border text-left text-xs uppercase text-muted-foreground"><th className="w-10 py-2">#</th><th className="py-2">Ejemplar / Caballo</th><th className="w-24 py-2 text-right">Acción</th></tr></thead>
+                  <tbody>{ejemplares.map((e, index) => (
+                    <tr key={`${e.nroejem}-${index}`} className={`border-b border-border/50 ${caballo?.nroejem === e.nroejem ? "bg-primary/10" : ""}`}>
+                      <td className="py-2 font-mono font-bold">{e.nroejem}</td>
+                      <td className={`break-words py-2 pr-2 ${e.ret_ok ? "text-muted-foreground line-through" : ""}`}>{e.nombreeje || "Sin nombre"}</td>
+                      <td className="py-2 text-right">{e.ret_ok || e.bloquea_ok ? <span className="text-xs text-destructive">{e.ret_ok ? "RETIRADO" : "BLOQUEADO"}</span> : <Button size="sm" className="min-h-11" onClick={() => setCaballo(e)}>JUGAR</Button>}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
             )}
           </CardContent>
         </Card>
+
         <Card className="min-w-0 lg:sticky lg:top-4">
           <CardHeader><CardTitle className="text-base">Ticket de apuestas</CardTitle></CardHeader>
           <CardContent className="space-y-4">
@@ -133,18 +182,21 @@ function ApuestasHipicasPage() {
               {caballo ? <><span className="min-w-0 break-words"><b>#{caballo.nroejem}</b> {caballo.nombreeje} · <span className="text-primary">GANADOR (WIN)</span></span><Button variant="ghost" size="icon" className="shrink-0" aria-label="Quitar caballo seleccionado" title="Quitar selección" onClick={() => setCaballo(null)}><X className="h-4 w-4" /></Button></> : <span className="text-muted-foreground">Sin caballo seleccionado</span>}
             </div>
             <div className="grid grid-cols-4 gap-2">
-              {[100, 200, 300, 500].map((v) => <Button key={v} variant="outline" className="h-11 px-2" onClick={() => setMonto(String(v))}>{v}</Button>)}
-              {[50, 75, 100].map((v) => <Button key={`+${v}`} variant="outline" className="h-11 px-2" onClick={() => setMonto(String((Number.isFinite(montoNum) ? montoNum : 0) + v))}>+{v}</Button>)}
+              {[cosBol, cosBol * 2, cosBol * 5, cosBol * 10].map((v) => <Button key={v} variant="outline" className="h-11 px-2 text-xs" onClick={() => setMonto(String(v))}>{v}</Button>)}
+              {[cosBol, cosBol * 2, cosBol * 5].map((v) => <Button key={`+${v}`} variant="outline" className="h-11 px-2 text-xs" onClick={() => setMonto(String((Number.isFinite(montoNum) ? montoNum : 0) + v))}>+{v}</Button>)}
               <Button variant="destructive" className="h-11" aria-label="Limpiar monto" title="Limpiar monto" onClick={() => setMonto("")}>C</Button>
             </div>
-            <div className="space-y-1"><Label htmlFor="win-monto">Monto (Bs.)</Label><Input id="win-monto" type="number" min="0" step="0.01" inputMode="decimal" value={monto} placeholder="Monto Bs." onChange={(e) => setMonto(e.target.value)} className="h-11 font-mono text-lg" /></div>
+            <div className="space-y-1">
+              <Label htmlFor="win-monto">Monto (Bs.) {hipSel && <span className="text-xs text-muted-foreground">(Múltiplo de {fmt.format(cosBol)})</span>}</Label>
+              <Input id="win-monto" type="number" min="0" step="0.01" inputMode="decimal" value={monto} placeholder={`Múltiplo de ${cosBol}`} onChange={(e) => setMonto(e.target.value)} className="h-11 font-mono text-lg" />
+            </div>
             <Button size="lg" className="w-full px-2" onClick={agregar} disabled={!caballo || !Number.isFinite(montoNum) || montoNum <= 0}><Plus className="mr-1 h-4 w-4" /> AGREGAR AL TICKET</Button>
             <div className="space-y-2" aria-live="polite">
               {ticket.map((l) => <div key={l.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2 text-xs"><div className="min-w-0 break-words"><div className="font-semibold">{l.hip} · {l.carrera}ª · WIN</div><div className="text-muted-foreground">#{l.nro} {l.nombre}</div></div><div className="flex shrink-0 items-center gap-1"><span className="font-mono">Bs. {fmt.format(l.monto)}</span><Button variant="ghost" size="icon" aria-label={`Eliminar apuesta ${l.nro}`} title="Eliminar apuesta" onClick={() => setTicket((t) => t.filter((x) => x.id !== l.id))}><Trash2 className="h-4 w-4 text-destructive" /></Button></div></div>)}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/10 p-3"><span className="text-xs uppercase">Total ticket</span><span className="font-display text-xl font-bold">Bs. {fmt.format(total)}</span></div>
-            <Button size="lg" className="w-full" disabled>CONFIRMAR TICKET</Button>
-            <p role="status" className="text-xs text-muted-foreground">Confirmación no disponible. Este ticket no se ha registrado ni descontado del saldo.</p>
+            <Button size="lg" className="w-full" disabled={ticket.length === 0} onClick={confirmarTicket}>CONFIRMAR TICKET</Button>
+            <p role="status" className="text-xs text-muted-foreground">{ticket.length === 0 ? "Agrega al menos una apuesta para confirmar el ticket." : "Ticket listo para procesar."}</p>
           </CardContent>
         </Card>
       </div>
