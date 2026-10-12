@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send, Wallet } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -39,20 +39,22 @@ function ApuestasHipicasPage() {
   const [monto, setMonto] = useState("");
   const [ticket, setTicket] = useState<Linea[]>([]);
 
-  // 1. Consultar saldo del usuario logueado
-  const { data: perfil, isLoading: saldoLoading } = useQuery({
+  // 1. Consultar saldo del usuario logueado directamente desde la columna 'balance'
+  const { data: perfil, isLoading: saldoLoading, isFetching: saldoFetching, refetch: refetchSaldo } = useQuery({
     enabled: !!user?.id,
     queryKey: ["user-profile-saldo", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("saldo, balance")
+        .select("balance")
         .eq("id", user?.id)
         .maybeSingle();
 
-      if (error) throw error;
-      const saldoActual = data?.saldo ?? data?.balance ?? 0;
-      return { saldo: Number(saldoActual) };
+      if (error) {
+        console.error("Error obteniendo saldo:", error);
+        throw error;
+      }
+      return { saldo: Number(data?.balance ?? 0) };
     },
   });
 
@@ -134,33 +136,33 @@ function ApuestasHipicasPage() {
     setMonto("");
   }
 
-  // 2. Mutación: Validar saldo, descontar de profiles y guardar en apuestas_win
+  // 2. Mutación: Validar saldo en 'balance', descontar de 'profiles' y guardar en 'apuestas_win'
   const procesarTicketMutation = useMutation({
     mutationFn: async () => {
       if (!user?.id) throw new Error("Usuario no autenticado.");
       if (ticket.length === 0) throw new Error("El ticket está vacío.");
 
-      // Re-verificar saldo disponible actual
+      // Re-verificar saldo disponible actual de la columna 'balance'
       const { data: profData, error: profErr } = await supabase
         .from("profiles")
-        .select("saldo, balance")
+        .select("balance")
         .eq("id", user.id)
         .single();
 
-      if (profErr) throw profErr;
-      const saldoActual = Number(profData?.saldo ?? profData?.balance ?? 0);
+      if (profErr) throw new Error("No se pudo verificar el saldo actual.");
+      const saldoActual = Number(profData?.balance ?? 0);
 
       if (saldoActual < total) {
-        throw new Error(`Saldo insuficiente. Tu saldo es Bs. ${fmt.format(saldoActual)} y el ticket es de Bs. ${fmt.format(total)}.`);
+        throw new Error(`Saldo insuficiente. Tu saldo actual es Bs. ${fmt.format(saldoActual)} y el ticket es de Bs. ${fmt.format(total)}.`);
       }
 
       const nuevoSaldo = saldoActual - total;
       const nroTicket = Date.now().toString().slice(-8);
 
-      // A. Descontar saldo en la tabla profiles
+      // A. Descontar saldo en la columna 'balance' de la tabla 'profiles'
       const { error: updateProfErr } = await supabase
         .from("profiles")
-        .update({ saldo: nuevoSaldo })
+        .update({ balance: nuevoSaldo })
         .eq("id", user.id);
 
       if (updateProfErr) throw new Error(`Error al actualizar saldo: ${updateProfErr.message}`);
@@ -174,7 +176,7 @@ function ApuestasHipicasPage() {
         fecha: fecha,
       });
 
-      // C. Registrar jugadas en la tabla apuestas_win
+      // C. Registrar jugadas en la tabla 'apuestas_win'
       const jugadasToInsert = ticket.map((l) => ({
         nroticket: nroTicket,
         idprog: l.idprog,
@@ -202,6 +204,12 @@ function ApuestasHipicasPage() {
     },
   });
 
+  const handleManualRefresh = () => {
+    refetchSaldo();
+    qc.invalidateQueries({ queryKey: ["apuestas-hips-win"] });
+    toast.info("Saldo e información actualizados");
+  };
+
   if (authLoading) return <div className="p-4 text-muted-foreground">Cargando…</div>;
 
   return (
@@ -217,10 +225,24 @@ function ApuestasHipicasPage() {
           <ArrowLeft className="h-3.5 w-3.5 mr-1" /> VOLVER AL PANEL
         </Button>
 
-        {/* Indicador de Saldo en Vivo */}
-        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-mono text-xs font-bold">
-          <Wallet className="h-4 w-4" />
-          <span>SALDO: Bs. {saldoLoading ? "..." : fmt.format(saldoDisponible)}</span>
+        {/* Indicador de Saldo en Vivo con Botón de Actualizar */}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-mono text-xs font-bold">
+            <Wallet className="h-4 w-4" />
+            <span>SALDO: Bs. {saldoLoading ? "..." : fmt.format(saldoDisponible)}</span>
+          </div>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 rounded-full text-emerald-400 hover:bg-emerald-500/20"
+            title="Actualizar saldo"
+            onClick={handleManualRefresh}
+            disabled={saldoFetching}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${saldoFetching ? "animate-spin" : ""}`} />
+          </Button>
         </div>
       </div>
 
