@@ -125,7 +125,6 @@ function AdminResultadosPage() {
           const desde = Number(r.desde ?? 0);
           const hasta = Number(r.hasta ?? 999999);
 
-          // Verifica si el dividendo bruto cae dentro del rango (ej: 6.00 entra entre 4.41 y 20.00)
           if (montoInh >= desde && montoInh <= hasta) {
             encajaEnRango = true;
 
@@ -141,7 +140,7 @@ function AdminResultadosPage() {
         }
       }
 
-      // C. Si no entró en ningún rango (ej: pagó 40) o si la suma excede el máximo (ej: 19.7 + 0.5 = 20.2 > 20)
+      // C. Si no entró en ningún rango (ej: pagó 40) o la suma excede DIVMAX (ej: 19.7 + 0.5 = 20.2 > 20)
       if (!encajaEnRango || calculada > divMaxHip) {
         calculada = divMaxHip;
       }
@@ -153,7 +152,7 @@ function AdminResultadosPage() {
     }
   };
 
-  // Mutation: Guardar Resultados y Cierre de Carrera
+  // Mutation: Guardar Resultados, Cierre de Carrera y Liquidación de Ganadores
   const mutationProcesar = useMutation({
     mutationFn: async () => {
       if (!selectedHip || !selectedCarrera || !pGanador) {
@@ -176,6 +175,7 @@ function AdminResultadosPage() {
       const numCarrera = Number(selectedCarrera);
       const g1 = pad(pGanador);
 
+      // A. Asentar resultado en la tabla programa
       setLogs((prev) => [...prev, `> Guardando resultado en 'programa' para la carrera ${numCarrera}...`]);
 
       const { error: errProgUpdate } = await supabase
@@ -194,10 +194,32 @@ function AdminResultadosPage() {
         throw new Error(`Error al actualizar programa: ${errProgUpdate.message}`);
       }
 
+      // B. Procesar los premios de tickets en apuestas_win y abonar saldos
+      setLogs((prev) => [...prev, `> Liquidando tickets en apuestas_win y abonando premios a usuarios...`]);
+
+      const { data: resPremios, error: errPremios } = await supabase.rpc("procesar_premios_win", {
+        p_idhip: selectedHip,
+        p_fecha: fecha,
+        p_carrera: numCarrera,
+        p_cabgan: g1,
+        p_divgan: finalWin,
+      });
+
+      if (errPremios) {
+        console.error("Error procesando premios WIN:", errPremios);
+        setLogs((prev) => [...prev, `⚠️ Advertencia liquidando tickets: ${errPremios.message}`]);
+      } else {
+        const info = resPremios as { tickets_ganadores: number; total_abonado: number };
+        setLogs((prev) => [
+          ...prev,
+          `> Tickets ganadores procesados: ${info?.tickets_ganadores ?? 0}`,
+          `> Total abonado en saldos: Bs. ${(info?.total_abonado ?? 0).toFixed(2)}`,
+        ]);
+      }
+
       setLogs((prev) => [
         ...prev,
-        `> Resultado de la ${numCarrera}ª Carrera asentado con éxito.`,
-        `> Estado del programa actualizado: conf_ok = true.`,
+        `> Resultado de la ${numCarrera}ª Carrera completado exitosamente.`,
       ]);
 
       return { carrera: numCarrera, ganador: g1, dividendo: finalWin };
@@ -210,6 +232,7 @@ function AdminResultadosPage() {
 
       qc.invalidateQueries({ queryKey: ["admin-carreras-res", selectedHip, fecha] });
       qc.invalidateQueries({ queryKey: ["apuestas-carreras-win"] });
+      qc.invalidateQueries({ queryKey: ["user-profile-saldo"] });
     },
     onError: (err: any) => {
       setLogs((prev) => [...prev, `❌ ERROR: ${err.message || JSON.stringify(err)}`]);
@@ -333,7 +356,7 @@ function AdminResultadosPage() {
                 className="w-full font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-md py-6"
               >
                 <CheckCircle2 className="w-5 h-5 mr-2" />
-                {mutationProcesar.isPending ? "PROCESANDO GANADOR..." : "PUBLICAR RESULTADO"}
+                {mutationProcesar.isPending ? "PROCESANDO GANADOR..." : "PUBLICAR RESULTADO Y LIQUIDAR PREMIOS"}
               </Button>
 
               {showLogs && (
