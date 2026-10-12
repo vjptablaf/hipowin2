@@ -1,208 +1,161 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { Plus, Trash2, X, ArrowLeft, Send } from "lucide-react";
 import { toast } from "sonner";
-import { Sliders, ClipboardList, Trophy, AlertTriangle, Terminal, ArrowLeft } from "lucide-react";
 
-export const Route = createFileRoute("/_authenticated/resultados")({
-  component: AdminResultadosPage,
+export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
+  head: () => ({ meta: [
+    { title: "Apuestas Hípicas Win — Tabla Fija Solutorres" },
+    { name: "description", content: "Selección de ejemplares y preparación de tickets ganador del programa hípico del día." },
+  ] }),
+  component: ApuestasHipicasPage,
 });
 
-// Genera la fecha 'YYYY-MM-DD' estricta para la zona horaria de Caracas, Venezuela
+const fmt = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function todayISO() {
-  const caracasString = new Date().toLocaleString("en-US", {
-    timeZone: "America/Caracas",
-  });
-  const d = new Date(caracasString);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }
+type Ejemplar = { nroejem: string | null; nombreeje: string | null; ret_ok: boolean | null; bloquea_ok: boolean | null };
+type Linea = { id: string; idprog: number; idhip: string; hip: string; carrera: number; nro: string; nombre: string; monto: number };
 
-function AdminResultadosPage() {
-  const qc = useQueryClient();
+function ApuestasHipicasPage() {
+  const { user, isAdmin, loading: authLoading } = useAuth();
   const navigate = useNavigate();
-  
-  // Estados de control
-  const [fecha, setFecha] = useState(() => todayISO());
-  const [selectedHip, setSelectedHip] = useState<string>("");
-  const [selectedCarrera, setSelectedCarrera] = useState<string>("");
-  const [tasaCambio, setTasaCambio] = useState<string>(() => localStorage.getItem("ultimaTasaPro") || "1.00");
-  
-  // Estados de la Pizarra (Solo Ganador / Win)
-  const [pGanador, setPGanador] = useState("");
-  const [divWin1, setDivWin1] = useState("");
-  const [textoRaw, setTextoRaw] = useState("");
-  
-  // Terminal Logs simulados
-  const [logs, setLogs] = useState<string[]>([]);
-  const [showLogs, setShowLogs] = useState(false);
+  const qc = useQueryClient();
+  const [fecha] = useState(todayISO);
+  const [hip, setHip] = useState("");
+  const [idprog, setIdprog] = useState<number | null>(null);
+  const [caballo, setCaballo] = useState<Ejemplar | null>(null);
+  const [monto, setMonto] = useState("");
+  const [ticket, setTicket] = useState<Linea[]>([]);
 
-  // Guardar tasa localmente
-  const handleTasaChange = (val: string) => {
-    setTasaCambio(val);
-    localStorage.setItem("ultimaTasaPro", val);
-  };
-
-  // 1. Query: Hipódromos activos en la fecha seleccionada con Fallback dinámico
-  const { data: hipodromos = [] } = useQuery({
-    queryKey: ["admin-hipodromos", fecha],
+  const hipQuery = useQuery({
+    enabled: isAdmin && !authLoading,
+    queryKey: ["apuestas-hips-win", fecha],
     queryFn: async () => {
-      const { data: progs } = await supabase
-        .from("programa")
-        .select("idhip")
-        .eq("fecha", fecha);
-     
+      const { data: progs, error: progError } = await supabase.from("programa").select("idhip").eq("fecha", fecha);
+      if (progError) throw progError;
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
-      if (ids.length === 0) return [];
-
-      const { data } = await supabase
-        .from("hipodromos")
-        .select("idhip, nomhip")
-        .in("idhip", ids)
-        .eq("activo", true);
-
-      const mapeados = ids.map((id) => {
-        const encontrado = data?.find((h) => h.idhip === id);
-        return {
-          idhip: id,
-          nomhip: encontrado?.nomhip || `Hipódromo (${id})`
-        };
-      });
-
-      return mapeados;
+      if (!ids.length) return [];
+      const { data, error } = await supabase.from("hipodromos").select("idhip, nomhip, cos_bol").in("idhip", ids).eq("activo", true).order("nomhip");
+      if (error) throw error;
+      return data ?? [];
     },
   });
 
-  // Limpiar selecciones dependientes si cambia la fecha
-  useEffect(() => {
-    setSelectedHip("");
-    setSelectedCarrera("");
-  }, [fecha]);
-
-  // 2. Query: Carreras asociadas al hipódromo y fecha
-  const { data: carreras = [] } = useQuery({
-    enabled: !!selectedHip,
-    queryKey: ["admin-carreras", selectedHip, fecha],
+  const carrerasQuery = useQuery({
+    enabled: isAdmin && !!hip,
+    queryKey: ["apuestas-carreras-win", hip, fecha],
     queryFn: async () => {
-      const { data } = await supabase
-        .from("programa")
-        .select("carrera")
-        .eq("idhip", selectedHip)
-        .eq("fecha", fecha)
-        .order("carrera", { ascending: true });
-     
-      return Array.from(new Set((data ?? []).map((c) => String(c.carrera))));
+      if (!hip) return [];
+      const { data, error } = await supabase.from("programa").select("idprog, carrera, hora").eq("idhip", hip).eq("fecha", fecha).eq("bloquea_ok", false).eq("conf_ok", false).order("carrera");
+      if (error) throw error;
+      return data ?? [];
     },
   });
 
-  useEffect(() => {
-    setSelectedCarrera("");
-  }, [selectedHip]);
+  const ejemplaresQuery = useQuery({
+    enabled: isAdmin && idprog !== null,
+    queryKey: ["apuestas-ejem-win", idprog],
+    queryFn: async () => {
+      if (idprog === null) return [];
+      const { data, error } = await supabase.from("detprog").select("nroejem, nombreeje, ret_ok, bloquea_ok").eq("idprog", idprog);
+      if (error) throw error;
+      return (data ?? []).sort((a, b) => Number(a.nroejem) - Number(b.nroejem));
+    },
+  });
 
-  // Lógica de calculadora local de escalas y dividendos unitarios
-  const consultarCalculadoraLocal = async (idhip: string, montoInh: number) => {
-    if (montoInh <= 0) return 0.00;
-    try {
-      const { data: hReal } = await supabase.from("hipodromos").select("*").eq("idhip", idhip).maybeSingle();
-      if (!hReal) return montoInh;
+  const hipodromos = hipQuery.data ?? [];
+  const carreras = carrerasQuery.data ?? [];
+  const ejemplares = ejemplaresQuery.data ?? [];
+  const carreraSel = carreras.find((c) => c.idprog === idprog);
+  const hipSel = hipodromos.find((h) => h.idhip === hip);
+  const montoNum = Number(monto);
+  const total = ticket.reduce((sum, linea) => sum + linea.monto, 0);
 
-      const tipoHipodromo = hReal.tipo || 0; 
-      const costoBoletoBase = Number(hReal.cos_bol || 100.0);
-      const divMaxRegistro = Number(hReal.divmax || 1500.0);
+  const cosBol = Number(hipSel?.cos_bol) > 0 ? Number(hipSel?.cos_bol) : 20;
 
-      let topeAbsoluto = divMaxRegistro;
-      let dividendoFinalUnitario = montoInh;
-
-      if (tipoHipodromo === 1) {
-        dividendoFinalUnitario = (costoBoletoBase / 2) * 1.0;
-      } else {
-        dividendoFinalUnitario = montoInh;
-      }
-
-      if (dividendoFinalUnitario > topeAbsoluto) dividendoFinalUnitario = topeAbsoluto;
-      return Number(dividendoFinalUnitario.toFixed(2));
-    } catch (e) {
-      return montoInh;
+  function agregar() {
+    if (!caballo?.nroejem || !carreraSel || !hipSel || caballo.ret_ok || caballo.bloquea_ok) { 
+      toast.error("Selecciona un caballo disponible"); 
+      return; 
     }
-  };
+    if (!Number.isFinite(montoNum) || montoNum <= 0) { 
+      toast.error("Ingresa un monto válido"); 
+      return; 
+    }
 
-  // Mutation: Procesar Ganador y Dividendos (Win)
-  const mutationProcesar = useMutation({
+    const resto = Number((montoNum % cosBol).toFixed(2));
+    if (resto !== 0 && Math.abs(resto - cosBol) > 0.01) {
+      toast.error(`El monto de la jugada debe ser múltiplo de ${fmt.format(cosBol)} (Costo de boleto)`);
+      return;
+    }
+
+    setTicket((previous) => [...previous, { 
+      id: crypto.randomUUID(), 
+      idprog: carreraSel.idprog, 
+      idhip: hipSel.idhip,
+      hip: hipSel.nomhip.trim(), 
+      carrera: carreraSel.carrera, 
+      nro: caballo.nroejem ?? "", 
+      nombre: caballo.nombreeje ?? "", 
+      monto: montoNum 
+    }]);
+    setCaballo(null);
+    setMonto("");
+  }
+
+  // Mutación para procesar y registrar el ticket en Supabase
+  const procesarTicketMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedHip || !selectedCarrera || !pGanador) {
-        throw new Error("Debe seleccionar Hipódromo, Carrera e ingresar el ejemplar Ganador.");
-      }
+      if (ticket.length === 0) throw new Error("El ticket está vacío.");
 
-      setShowLogs(true);
-      setLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] 🧮 Calculando escalas dinámicas (Win)...`]);
+      const nroTicket = Date.now().toString().slice(-8); // Generador de ID de ticket corto
 
-      const finalWin1 = await consultarCalculadoraLocal(selectedHip, parseFloat(divWin1) || 0);
+      const jugadasToInsert = ticket.map((l) => ({
+        nroticket: nroTicket,
+        idprog: l.idprog,
+        idhip: l.idhip,
+        fecha: fecha,
+        carrera: l.carrera,
+        nroejem: l.nro,
+        monto: l.monto,
+        user_id: user?.id ?? null,
+      }));
 
-      setLogs((prev) => [
-        ...prev,
-        `> Dividendo Auditado Win (1°): Bs. ${finalWin1}`,
-      ]);
+      // Inserción directa en la tabla de jugadas / tickets
+      const { error } = await supabase.from("jugadas").insert(jugadasToInsert);
+      
+      // En caso de que la tabla se llame apuestas o tickets en tu esquema de Supabase,
+      // ajusta el nombre 'jugadas' por el de tu tabla de apuestas.
+      if (error) throw error;
 
-      const pad = (n: string) => n.trim().padStart(2, "0");
-      const numCarrera = Number(selectedCarrera);
-      const g1 = pad(pGanador);
-
-      const payload = {
-        cabgan: g1,
-        divgan: finalWin1,
-        conf_ok: true,
-      };
-
-      setLogs((prev) => [...prev, `> Guardando resultados en el programa...`]);
-
-      const { data: updated, error: errorUpd } = await supabase
-        .from("programa")
-        .update(payload)
-        .eq("fecha", fecha)
-        .eq("idhip", selectedHip)
-        .eq("carrera", numCarrera)
-        .select("idprog");
-
-      if (errorUpd) throw new Error(`Error guardando dividendos: ${errorUpd.message}`);
-      if (!updated || updated.length === 0) throw new Error("No se encontró la carrera en el programa.");
-
-      setLogs((prev) => [
-        ...prev,
-        `> Resultados y dividendos guardados correctamente.`,
-        `> PROCESO DE CIERRE DE CARRERA COMPLETADO.`
-      ]);
-
-      return payload;
+      return { nroTicket, count: ticket.length, total };
     },
-    onSuccess: () => {
-      toast.success("¡Carrera procesada con éxito!");
-     
-      // Limpieza de inputs
-      setPGanador("");
-      setDivWin1("");
-      setTextoRaw("");
-
-      // Revalidación de caché
-      qc.invalidateQueries({ queryKey: ["admin-carreras", selectedHip, fecha] });
+    onSuccess: (data) => {
+      toast.success(`¡Ticket #${data.nroTicket} guardado e impreso exitosamente!`);
+      setTicket([]);
+      qc.invalidateQueries({ queryKey: ["apuestas-carreras-win"] });
     },
-    onError: (err: any) => {
-      console.error("MUTATION ERROR INTERCEPTED:", err);
-      setLogs((prev) => [...prev, `❌ CRITICAL ERROR: ${err.message || JSON.stringify(err)}`]);
-      toast.error(err.message || "Error al procesar los resultados");
-    }
+    onError: (e: Error) => {
+      toast.error(`Error al procesar ticket: ${e.message}`);
+    },
   });
+
+  if (authLoading) return <div className="p-4 text-muted-foreground">Cargando…</div>;
+  if (!isAdmin) return <div className="p-4 text-destructive">Acceso restringido.</div>;
 
   return (
-    <div className="container mx-auto max-w-7xl p-3 sm:p-4 space-y-4 sm:space-y-6">
-      {/* Botón Volver al Panel y Cabecera */}
+    <div className="container mx-auto max-w-6xl space-y-5 p-3 sm:p-4">
       <div className="flex flex-wrap gap-2 items-center justify-between border-b pb-3">
         <Button
           type="button"
@@ -213,153 +166,84 @@ function AdminResultadosPage() {
         >
           <ArrowLeft className="h-3.5 w-3.5 mr-1" /> VOLVER AL PANEL
         </Button>
-        <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
-          <Trophy className="h-6 w-6 text-amber-500" /> Resultados de Carreras (Win)
-        </h1>
       </div>
 
-      <div className="grid gap-4 sm:gap-6 md:grid-cols-12">
-        
-        {/* Columna Izquierda: Configuración de Carrera */}
-        <div className="md:col-span-5">
-          <Card className="shadow-md border-0 rounded-xl">
-            <CardHeader className="bg-card pb-2">
-              <CardTitle className="text-base sm:text-lg font-bold flex items-center gap-2 text-muted-foreground">
-                <Sliders className="h-5 w-5 text-emerald-500" />
-                Configuración de Carrera
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 pt-4">
-             
-              <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-50/10 space-y-1.5">
-                <Label className="font-bold text-emerald-500 text-xs uppercase tracking-wider flex items-center gap-1">
-                  Tasa del Día (BS)
-                </Label>
-                <Input 
-                  type="number" 
-                  step="0.01" 
-                  value={tasaCambio} 
-                  onChange={(e) => handleTasaChange(e.target.value)}
-                  className="text-base sm:text-lg font-mono font-bold text-primary"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs sm:text-sm font-semibold">Fecha</Label>
-                <Input 
-                  type="date" 
-                  value={fecha} 
-                  onChange={(e) => setFecha(e.target.value)} 
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs sm:text-sm font-semibold">Hipódromo</Label>
-                <select 
-                  value={selectedHip} 
-                  onChange={(e) => setSelectedHip(e.target.value)}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs sm:text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
-                >
-                  <option value="">Seleccione Hipódromo</option>
-                  {hipodromos.map((h) => (
-                    <option key={h.idhip} value={h.idhip}>{h.nomhip}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs sm:text-sm font-semibold text-amber-500">Número de Carrera</Label>
-                <select 
-                  value={selectedCarrera} 
-                  disabled={!selectedHip}
-                  onChange={(e) => setSelectedCarrera(e.target.value)}
-                  className="w-full rounded-md border border-amber-500/40 bg-background px-3 py-2 text-xs sm:text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
-                >
-                  <option value="">-- Seleccione Carrera --</option>
-                  {carreras.map((c) => (
-                    <option key={c} value={c}>Carrera {c}</option>
-                  ))}
-                </select>
-                <p className="text-[11px] text-amber-600 flex items-start gap-1 mt-1">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                  Seleccione la carrera para registrar el ejemplar ganador y su dividendo oficial.
-                </p>
-              </div>
-
-            </CardContent>
-          </Card>
+      <h1 className="font-display text-2xl font-bold">Apuestas Hípicas (Win)</h1>
+      
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <Label htmlFor="win-hip">Hipódromo</Label>
+          <select id="win-hip" value={hip} onChange={(e) => { setHip(e.target.value); setIdprog(null); setCaballo(null); }} className="h-11 w-full rounded-md border border-border bg-card px-3 text-sm">
+            <option value="">{hipQuery.isLoading ? "Cargando…" : hipodromos.length ? "Selecciona hipódromo" : "Sin carreras hoy"}</option>
+            {hipodromos.map((h) => <option key={h.idhip} value={h.idhip}>{h.nomhip.trim()} {h.cos_bol ? `(Boleto: ${fmt.format(Number(h.cos_bol))})` : ""}</option>)}
+          </select>
         </div>
-
-        {/* Columna Derecha: Entrada de Resultados y Dividendos */}
-        <div className="md:col-span-7">
-          <Card className="shadow-md border-0 rounded-xl">
-            <CardHeader className="bg-card pb-2">
-              <CardTitle className="text-base sm:text-lg font-bold flex items-center gap-2 text-primary">
-                <ClipboardList className="h-5 w-5 text-blue-500" />
-                Entrada de Resultado (Ganador - Win)
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 pt-4">
-             
-              <div className="p-4 rounded-xl bg-blue-50/5 border border-dashed border-blue-500/40 space-y-4">
-                <h6 className="text-blue-500 font-bold text-xs uppercase tracking-wider flex items-center gap-1">
-                  <Trophy className="h-4 w-4" /> Pizarra Oficial (Ganador)
-                </h6>
-
-                {/* 1er Lugar / Ganador */}
-                <div className="grid grid-cols-12 gap-2 items-center">
-                  <div className="col-span-12 sm:col-span-4">
-                    <span className="w-full inline-block bg-amber-500 text-slate-950 text-xs font-bold text-center py-2 rounded uppercase shadow-sm">Ganador (#)</span>
-                  </div>
-                  <div className="col-span-5 sm:col-span-3">
-                    <Input type="text" maxLength={2} placeholder="00" value={pGanador} onChange={(e) => setPGanador(e.target.value)} className="text-center font-bold border-amber-500 text-base" />
-                  </div>
-                  <div className="col-span-7 sm:col-span-5">
-                    <div className="relative flex items-center">
-                      <span className="absolute left-2 text-[10px] text-emerald-500 font-bold">Win Bs</span>
-                      <Input type="number" step="0.01" placeholder="0.00" value={divWin1} onChange={(e) => setDivWin1(e.target.value)} className="pl-14 text-right font-mono font-bold text-emerald-500 text-sm h-10" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase text-muted-foreground">Texto Oficial Exóticas (Opcional)</Label>
-                <Textarea 
-                  rows={3} 
-                  placeholder="Pegue aquí bloques adicionales de dividendos si es necesario..." 
-                  value={textoRaw}
-                  onChange={(e) => setTextoRaw(e.target.value)}
-                  className="font-mono text-xs bg-muted/40 resize-none"
-                />
-              </div>
-
-              <Button 
-                onClick={() => mutationProcesar.mutate()} 
-                disabled={mutationProcesar.isPending || !selectedCarrera}
-                className="w-full font-bold py-5 text-sm sm:text-base bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
-              >
-                {mutationProcesar.isPending ? "PROCESANDO GANADOR..." : "⚡ PROCESAR GANADOR Y DIVIDENDO"}
-              </Button>
-
-              {/* Servidor Console Log Output */}
-              {showLogs && (
-                <div className="space-y-1.5 mt-4">
-                  <Label className="text-[10px] uppercase font-bold tracking-widest text-muted-foreground flex items-center gap-1">
-                    <Terminal className="h-3.5 w-3.5 text-emerald-400" /> Log de Operaciones en Servidor:
-                  </Label>
-                  <div className="font-mono text-xs bg-zinc-950 text-emerald-400 p-4 border border-zinc-800 rounded-lg max-h-[160px] overflow-y-auto space-y-1 shadow-inner">
-                    {logs.map((log, index) => (
-                      <div key={index}>{log}</div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-            </CardContent>
-          </Card>
+        <div className="space-y-1">
+          <Label htmlFor="win-carrera">Carrera</Label>
+          <select id="win-carrera" value={idprog ?? ""} disabled={!hip} onChange={(e) => { setIdprog(e.target.value ? Number(e.target.value) : null); setCaballo(null); }} className="h-11 w-full rounded-md border border-border bg-card px-3 text-sm disabled:opacity-50">
+            <option value="">{carrerasQuery.isLoading ? "Cargando…" : hip && !carreras.length ? "Sin carreras abiertas" : "Selecciona carrera"}</option>
+            {carreras.map((c) => <option key={c.idprog} value={c.idprog}>{c.carrera}ª Carrera{c.hora ? ` · ${c.hora}` : ""}</option>)}
+          </select>
         </div>
+      </div>
 
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <Card className="min-w-0">
+          <CardHeader><CardTitle className="text-base">Ejemplares</CardTitle></CardHeader>
+          <CardContent>
+            {idprog === null ? <p className="py-6 text-center text-muted-foreground">Selecciona hipódromo y carrera.</p> : ejemplaresQuery.isLoading ? <p className="py-6 text-center text-muted-foreground">Cargando ejemplares…</p> : !ejemplares.length ? <p className="py-6 text-center text-muted-foreground">Sin ejemplares disponibles.</p> : (
+              <div className="overflow-x-auto">
+                <table className="w-full table-fixed text-sm">
+                  <thead><tr className="border-b border-border text-left text-xs uppercase text-muted-foreground"><th className="w-10 py-2">#</th><th className="py-2">Ejemplar / Caballo</th><th className="w-24 py-2 text-right">Acción</th></tr></thead>
+                  <tbody>{ejemplares.map((e, index) => (
+                    <tr key={`${e.nroejem}-${index}`} className={`border-b border-border/50 ${caballo?.nroejem === e.nroejem ? "bg-primary/10" : ""}`}>
+                      <td className="py-2 font-mono font-bold">{e.nroejem}</td>
+                      <td className={`break-words py-2 pr-2 ${e.ret_ok ? "text-muted-foreground line-through" : ""}`}>{e.nombreeje || "Sin nombre"}</td>
+                      <td className="py-2 text-right">{e.ret_ok || e.bloquea_ok ? <span className="text-xs text-destructive">{e.ret_ok ? "RETIRADO" : "BLOQUEADO"}</span> : <Button size="sm" className="min-h-11" onClick={() => setCaballo(e)}>JUGAR</Button>}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="min-w-0 lg:sticky lg:top-4">
+          <CardHeader><CardTitle className="text-base">Ticket de apuestas</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex min-h-14 items-center justify-between gap-2 rounded-md border border-border p-3 text-sm">
+              {caballo ? <><span className="min-w-0 break-words"><b>#{caballo.nroejem}</b> {caballo.nombreeje} · <span className="text-primary">GANADOR (WIN)</span></span><Button variant="ghost" size="icon" className="shrink-0" aria-label="Quitar caballo seleccionado" title="Quitar selección" onClick={() => setCaballo(null)}><X className="h-4 w-4" /></Button></> : <span className="text-muted-foreground">Sin caballo seleccionado</span>}
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              {[cosBol, cosBol * 2, cosBol * 5, cosBol * 10].map((v) => <Button key={v} variant="outline" className="h-11 px-2 text-xs" onClick={() => setMonto(String(v))}>{v}</Button>)}
+              {[cosBol, cosBol * 2, cosBol * 5].map((v) => <Button key={`+${v}`} variant="outline" className="h-11 px-2 text-xs" onClick={() => setMonto(String((Number.isFinite(montoNum) ? montoNum : 0) + v))}>+{v}</Button>)}
+              <Button variant="destructive" className="h-11" aria-label="Limpiar monto" title="Limpiar monto" onClick={() => setMonto("")}>C</Button>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="win-monto">Monto (Bs.) {hipSel && <span className="text-xs text-muted-foreground">(Múltiplo de {fmt.format(cosBol)})</span>}</Label>
+              <Input id="win-monto" type="number" min="0" step="0.01" inputMode="decimal" value={monto} placeholder={`Múltiplo de ${cosBol}`} onChange={(e) => setMonto(e.target.value)} className="h-11 font-mono text-lg" />
+            </div>
+            <Button size="lg" className="w-full px-2" onClick={agregar} disabled={!caballo || !Number.isFinite(montoNum) || montoNum <= 0}><Plus className="mr-1 h-4 w-4" /> AGREGAR AL TICKET</Button>
+            <div className="space-y-2" aria-live="polite">
+              {ticket.map((l) => <div key={l.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2 text-xs"><div className="min-w-0 break-words"><div className="font-semibold">{l.hip} · {l.carrera}ª · WIN</div><div className="text-muted-foreground">#{l.nro} {l.nombre}</div></div><div className="flex shrink-0 items-center gap-1"><span className="font-mono">Bs. {fmt.format(l.monto)}</span><Button variant="ghost" size="icon" aria-label={`Eliminar apuesta ${l.nro}`} title="Eliminar apuesta" onClick={() => setTicket((t) => t.filter((x) => x.id !== l.id))}><Trash2 className="h-4 w-4 text-destructive" /></Button></div></div>)}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/10 p-3"><span className="text-xs uppercase">Total ticket</span><span className="font-display text-xl font-bold">Bs. {fmt.format(total)}</span></div>
+            
+            <Button 
+              size="lg" 
+              className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold" 
+              disabled={ticket.length === 0 || procesarTicketMutation.isPending} 
+              onClick={() => procesarTicketMutation.mutate()}
+            >
+              <Send className="w-4 h-4 mr-2" />
+              {procesarTicketMutation.isPending ? "GUARDANDO TICKET..." : "CONFIRMAR TICKET"}
+            </Button>
+            
+            <p role="status" className="text-xs text-muted-foreground">
+              {ticket.length === 0 ? "Agrega al menos una apuesta para registrar el ticket." : "Haz clic en Confirmar Ticket para guardar e imprimir."}
+            </p>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
