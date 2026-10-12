@@ -443,7 +443,7 @@ function ConfigPage() {
             variant="outline"
             size="sm"
             className="h-9 px-2 sm:px-4 text-[11px] sm:text-xs text-slate-200 border-slate-600 bg-slate-800 hover:bg-slate-700 shrink-0"
-            onClick={() => navigate({ to: "/dashboard" })}
+            onClick={() => navigate({ to: "/panel" })}
           >
             <ArrowLeft className="w-3.5 h-3.5 mr-1" /> VOLVER
           </Button>
