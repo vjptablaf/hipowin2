@@ -22,23 +22,17 @@ export const Route = createFileRoute("/_authenticated/dividendos")({
 interface Hipodromo {
   idhip: string;
   nomhip: string;
-  porc_retener?: number;
-  porc_primer_lugar?: number;
-  porc_segundo_lugar?: number;
-  porc_tercer_lugar?: number;
-  porc_acumulado?: number;
-  divmax?: number;
   cos_bol?: number;
   empate?: number;
-  tipo?: number;
+  divmax?: number;
 }
 
-interface ReglaDividendo {
-  desde?: number;
-  hasta?: number;
-  divfijo?: number;
-  fijo?: number;
-  adicional?: number;
+interface ReglaDividendoRow {
+  desde: string;
+  hasta: string;
+  divfijo: string;
+  fijo: string;
+  adicional: string;
 }
 
 function ConfigPage() {
@@ -56,15 +50,7 @@ function ConfigPage() {
   const [adicionalGen, setAdicionalGen] = useState<string>("");
 
   // Filas de la tabla WIN (1 a 5)
-  const [rows, setRows] = useState<
-    Array<{
-      desde: string;
-      hasta: string;
-      divfijo: string;
-      fijo: string;
-      adicional: string;
-    }>
-  >(
+  const [rows, setRows] = useState<ReglaDividendoRow[]>(
     Array.from({ length: 5 }, () => ({
       desde: "",
       hasta: "",
@@ -74,7 +60,7 @@ function ConfigPage() {
     }))
   );
 
-  // Consulta de hipódromos usando TanStack Query
+  // Consulta de hipódromos usando Supabase
   const { data: hipodromos = [] } = useQuery({
     queryKey: ["dividendos-hipodromos"],
     queryFn: async () => {
@@ -97,24 +83,44 @@ function ConfigPage() {
     setDivMaximo(String(actual.divmax ?? 140.00));
   }, [actual]);
 
-  const handleRowChange = (index: number, field: string, value: string) => {
+  const handleRowChange = (index: number, field: keyof ReglaDividendoRow, value: string) => {
     const updated = [...rows];
     updated[index] = { ...updated[index], [field]: value };
     setRows(updated);
   };
 
+  // Cargar reglas de dividendos directamente desde la tabla "dividendos" en Supabase
   const handleHipodromoChange = async (idhip: string) => {
     setSelectedHip(idhip);
-    if (!idhip) return;
+    // Limpiar filas por defecto
+    const emptyRows = Array.from({ length: 5 }, () => ({
+      desde: "",
+      hasta: "",
+      divfijo: "",
+      fijo: "",
+      adicional: "",
+    }));
+
+    if (!idhip) {
+      setRows(emptyRows);
+      return;
+    }
 
     try {
-      const resp = await fetch(`/api/dividendos/get-por-hipodromo?idhip=${encodeURIComponent(idhip)}`);
-      if (!resp.ok) return;
-      const reglas: ReglaDividendo[] = await resp.json();
-      if (!reglas || reglas.length === 0) return;
+      const { data, error } = await supabase
+        .from("dividendos")
+        .select("*")
+        .eq("idhip", idhip);
 
-      const newRows = [...rows];
-      reglas.forEach((regla, idx) => {
+      if (error) throw error;
+
+      if (!data || data.length === 0) {
+        setRows(emptyRows);
+        return;
+      }
+
+      const newRows = [...emptyRows];
+      data.forEach((regla: any, idx: number) => {
         if (idx < 5) {
           newRows[idx] = {
             desde: regla.desde?.toString() || "",
@@ -128,9 +134,11 @@ function ConfigPage() {
       setRows(newRows);
     } catch (e) {
       console.error(e);
+      toast.error("Error al cargar los dividendos del hipódromo.");
     }
   };
 
+  // Mutación para guardar directamente en Supabase
   const saveMutation = useMutation({
     mutationFn: async () => {
       // 1. Actualizar datos generales en la tabla hipodromos
@@ -145,38 +153,39 @@ function ConfigPage() {
 
       if (hipError) throw hipError;
 
-      // 2. Enviar reglas de rangos (solo WIN) al backend/API
-      const payload = {
-        idhip: selectedHip,
-        costo_boleto: parseFloat(costoBoleto) || 0,
-        boleto_caja: parseInt(boletoCaja) || 0,
-        empate: parseInt(empate) || 0,
-        div_maximo: parseFloat(divMaximo) || 0,
-        max_fav: parseFloat(maxFav) || 0,
-        min_corren: parseInt(minCorren) || 0,
-        adicional_gen: parseFloat(adicionalGen) || 0,
-        reglas: rows
-          .filter((r) => r.desde !== "")
-          .map((r) => ({
-            desde: parseFloat(r.desde) || 0,
-            hasta: parseFloat(r.hasta) || 0,
-            divfijo: parseFloat(r.divfijo) || 0,
-            fijo: parseFloat(r.fijo) || 0,
-            adicional: parseFloat(r.adicional) || 0,
-          })),
-      };
+      // 2. Reemplazar o actualizar los registros en la tabla "dividendos" para este hipódromo
+      // Primero eliminamos los registros existentes para este hipódromo
+      const { error: deleteError } = await supabase
+        .from("dividendos")
+        .delete()
+        .eq("idhip", selectedHip);
 
-      const resp = await fetch("/api/dividendos/guardar-lote", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      if (deleteError) throw deleteError;
 
-      if (!resp.ok) throw new Error("Error al guardar reglas de dividendos");
+      // Luego insertamos las filas válidas (que tengan al menos el campo "desde")
+      const validRows = rows
+        .filter((r) => r.desde !== "")
+        .map((r) => ({
+          idhip: selectedHip,
+          idage: 1, // agencia por defecto
+          desde: parseFloat(r.desde) || 0,
+          hasta: parseFloat(r.hasta) || 0,
+          divfijo: parseFloat(r.divfijo) || 0,
+          fijo: parseFloat(r.fijo) || 0,
+          adicional: parseFloat(r.adicional) || 0,
+        }));
+
+      if (validRows.length > 0) {
+        const { error: insertError } = await supabase
+          .from("dividendos")
+          .insert(validRows);
+
+        if (insertError) throw insertError;
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["dividendos-hipodromos"] });
-      toast.success("Configuración Guardada: Datos actualizados con éxito.");
+      toast.success("Configuración Guardada: Datos actualizados con éxito en Supabase.");
     },
     onError: (e: Error) => toast.error(e.message || "Error al procesar la solicitud."),
   });
