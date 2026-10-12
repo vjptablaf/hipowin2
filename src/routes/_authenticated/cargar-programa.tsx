@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -13,7 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { Zap, Save, Trash2 } from "lucide-react";
+import { Zap, Save, Trash2, ArrowLeft } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/cargar-programa")({
   component: CargarProgramaPage,
@@ -63,6 +63,7 @@ function parsePrograma(text: string): Ejemplar[] {
 
 function CargarProgramaPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
 
   // Solo superadmin: se valida contra user_roles en cada carga.
   const superQ = useQuery({
@@ -264,7 +265,7 @@ function CargarProgramaPage() {
 
   const limpiar = () => { setTexto(""); };
 
-  if (superQ.isPending) return <div className="text-muted-foreground">Cargando...</div>;
+  if (superQ.isPending) return <div className="text-muted-foreground p-4">Cargando...</div>;
   if (!isSuperadmin)
     return (
       <div className="grid min-h-[60vh] place-items-center px-5">
@@ -275,13 +276,25 @@ function CargarProgramaPage() {
     );
 
   return (
-    <div className="container mx-auto max-w-7xl p-4 space-y-6">
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold flex items-center gap-2">
-          <Zap className="h-7 w-7 text-primary" /> Cargar Programa
-        </h1>
-        <p className="text-sm text-muted-foreground">Parser inteligente: vincula carreras y define secuencias de la polla hípica en base de datos.</p>
+    <div className="container mx-auto max-w-7xl p-3 sm:p-4 space-y-4 sm:space-y-6">
+      {/* Botón Volver y Cabecera optimizados para móvil */}
+      <div className="flex flex-wrap gap-2 items-center justify-between border-b pb-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 px-3 text-xs"
+          onClick={() => navigate({ to: "/panel" })}
+        >
+          <ArrowLeft className="h-3.5 w-3.5 mr-1" /> VOLVER AL PANEL
+        </Button>
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold flex items-center gap-2">
+            <Zap className="h-6 w-6 sm:h-7 sm:w-7 text-primary" /> Cargar Programa
+          </h1>
+        </div>
       </div>
+      <p className="text-xs sm:text-sm text-muted-foreground -mt-2">Parser inteligente: vincula carreras y define secuencias de la polla hípica en base de datos.</p>
 
       <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
         <Card className="shadow-md border-0 rounded-xl">
@@ -362,13 +375,13 @@ function CargarProgramaPage() {
                 onChange={(e) => setTexto(e.target.value)}
                 rows={12}
                 placeholder={`1\nNo Mor Stones\nJockey: Joezer Rangel\n2\nIt's Authentic\nJockey: RETIRADO`}
-                className="font-mono text-sm"
+                className="font-mono text-xs sm:text-sm"
               />
               <div className="mt-3 flex gap-2">
                 <Button variant="outline" size="sm" onClick={limpiar} type="button">
                   <Trash2 className="mr-2 h-4 w-4" /> Limpiar
                 </Button>
-                <div className="ml-auto text-sm text-muted-foreground self-center">
+                <div className="ml-auto text-xs sm:text-sm text-muted-foreground self-center">
                   Detectados: <span className="font-bold text-foreground">{parsed.length}</span> ejemplares
                 </div>
               </div>
@@ -379,40 +392,42 @@ function CargarProgramaPage() {
             <Card className="shadow-md border-0 rounded-xl">
               <CardHeader><CardTitle className="text-base font-bold">Vista previa de la lista</CardTitle></CardHeader>
               <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-20">Nº</TableHead>
-                      <TableHead>Ejemplar</TableHead>
-                      <TableHead className="w-28 text-center">Estado</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {parsed.map((e, i) => (
-                      <TableRow key={i}>
-                        <TableCell className="font-mono font-bold">{e.nroejem}</TableCell>
-                        <TableCell>{e.nombreeje}</TableCell>
-                        <TableCell className="text-center">
-                          {e.retirado ? (
-                            <span className="rounded bg-destructive/20 px-2 py-0.5 text-xs font-bold text-destructive">
-                              RETIRADO
-                            </span>
-                          ) : (
-                            <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-xs font-bold text-emerald-500">
-                              CORRE
-                            </span>
-                          )}
-                        </TableCell>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-20">Nº</TableHead>
+                        <TableHead>Ejemplar</TableHead>
+                        <TableHead className="w-28 text-center">Estado</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {parsed.map((e, i) => (
+                        <TableRow key={i}>
+                          <TableCell className="font-mono font-bold">{e.nroejem}</TableCell>
+                          <TableCell>{e.nombreeje}</TableCell>
+                          <TableCell className="text-center">
+                            {e.retirado ? (
+                              <span className="rounded bg-destructive/20 px-2 py-0.5 text-xs font-bold text-destructive">
+                                RETIRADO
+                              </span>
+                            ) : (
+                              <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-xs font-bold text-emerald-500">
+                                CORRE
+                              </span>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
               </CardContent>
             </Card>
           )}
 
           <Button
-            className="w-full h-14 text-base font-bold shadow-md bg-blue-600 hover:bg-blue-700 text-white"
+            className="w-full h-14 text-sm sm:text-base font-bold shadow-md bg-blue-600 hover:bg-blue-700 text-white"
             onClick={() => saveMutation.mutate()}
             disabled={saveMutation.isPending || parsed.length === 0}
           >
