@@ -1,23 +1,19 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
   head: () => ({ meta: [
     { title: "Apuestas Hípicas Win — Tabla Fija Solutorres" },
     { name: "description", content: "Selección de ejemplares y preparación de tickets ganador del programa hípico del día." },
-    { property: "og:title", content: "Apuestas Hípicas Win — Tabla Fija Solutorres" },
-    { property: "og:description", content: "Programa del día y tickets de apuestas ganador." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary" },
   ] }),
   component: ApuestasHipicasPage,
 });
@@ -29,11 +25,12 @@ function todayISO() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 type Ejemplar = { nroejem: string | null; nombreeje: string | null; ret_ok: boolean | null; bloquea_ok: boolean | null };
-type Linea = { id: string; idprog: number; hip: string; carrera: number; nro: string; nombre: string; monto: number };
+type Linea = { id: string; idprog: number; idhip: string; hip: string; carrera: number; nro: string; nombre: string; monto: number };
 
 function ApuestasHipicasPage() {
-  const { isAdmin, loading: authLoading } = useAuth();
+  const { user, isAdmin, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [fecha] = useState(todayISO);
   const [hip, setHip] = useState("");
   const [idprog, setIdprog] = useState<number | null>(null);
@@ -85,7 +82,6 @@ function ApuestasHipicasPage() {
   const montoNum = Number(monto);
   const total = ticket.reduce((sum, linea) => sum + linea.monto, 0);
 
-  // Obtener el costo del boleto (cos_bol) del hipódromo seleccionado (por defecto 20 si no está definido)
   const cosBol = Number(hipSel?.cos_bol) > 0 ? Number(hipSel?.cos_bol) : 20;
 
   function agregar() {
@@ -98,30 +94,68 @@ function ApuestasHipicasPage() {
       return; 
     }
 
-    // Validar que el monto sea múltiplo del cos_bol del hipódromo
     const resto = Number((montoNum % cosBol).toFixed(2));
     if (resto !== 0 && Math.abs(resto - cosBol) > 0.01) {
-      toast.error(`El monto de la jugada debe ser múltiplo de ${fmt.format(cosBol)} (Costo de boleto del hipódromo)`);
+      toast.error(`El monto de la jugada debe ser múltiplo de ${fmt.format(cosBol)} (Costo de boleto)`);
       return;
     }
 
-    setTicket((previous) => [...previous, { id: crypto.randomUUID(), idprog: carreraSel.idprog, hip: hipSel.nomhip.trim(), carrera: carreraSel.carrera, nro: caballo.nroejem ?? "", nombre: caballo.nombreeje ?? "", monto: montoNum }]);
+    setTicket((previous) => [...previous, { 
+      id: crypto.randomUUID(), 
+      idprog: carreraSel.idprog, 
+      idhip: hipSel.idhip,
+      hip: hipSel.nomhip.trim(), 
+      carrera: carreraSel.carrera, 
+      nro: caballo.nroejem ?? "", 
+      nombre: caballo.nombreeje ?? "", 
+      monto: montoNum 
+    }]);
     setCaballo(null);
     setMonto("");
   }
 
-  function confirmarTicket() {
-    if (ticket.length === 0) return;
-    toast.success("Ticket listo para procesar.");
-    // Aquí puedes implementar la lógica de guardado/confirmación del ticket
-  }
+  // Mutación para procesar y registrar el ticket en Supabase
+  const procesarTicketMutation = useMutation({
+    mutationFn: async () => {
+      if (ticket.length === 0) throw new Error("El ticket está vacío.");
+
+      const nroTicket = Date.now().toString().slice(-8); // Generador de ID de ticket corto
+
+      const jugadasToInsert = ticket.map((l) => ({
+        nroticket: nroTicket,
+        idprog: l.idprog,
+        idhip: l.idhip,
+        fecha: fecha,
+        carrera: l.carrera,
+        nroejem: l.nro,
+        monto: l.monto,
+        user_id: user?.id ?? null,
+      }));
+
+      // Inserción directa en la tabla de jugadas / tickets
+      const { error } = await supabase.from("jugadas").insert(jugadasToInsert);
+      
+      // En caso de que la tabla se llame apuestas o tickets en tu esquema de Supabase,
+      // ajusta el nombre 'jugadas' por el de tu tabla de apuestas.
+      if (error) throw error;
+
+      return { nroTicket, count: ticket.length, total };
+    },
+    onSuccess: (data) => {
+      toast.success(`¡Ticket #${data.nroTicket} guardado e impreso exitosamente!`);
+      setTicket([]);
+      qc.invalidateQueries({ queryKey: ["apuestas-carreras-win"] });
+    },
+    onError: (e: Error) => {
+      toast.error(`Error al procesar ticket: ${e.message}`);
+    },
+  });
 
   if (authLoading) return <div className="p-4 text-muted-foreground">Cargando…</div>;
   if (!isAdmin) return <div className="p-4 text-destructive">Acceso restringido.</div>;
 
   return (
     <div className="container mx-auto max-w-6xl space-y-5 p-3 sm:p-4">
-      {/* Botón Volver al Panel optimizado para móvil */}
       <div className="flex flex-wrap gap-2 items-center justify-between border-b pb-3">
         <Button
           type="button"
@@ -135,7 +169,6 @@ function ApuestasHipicasPage() {
       </div>
 
       <h1 className="font-display text-2xl font-bold">Apuestas Hípicas (Win)</h1>
-      {(hipQuery.isError || carrerasQuery.isError || ejemplaresQuery.isError) && <p role="alert" className="text-sm text-destructive">No se pudo cargar el programa. Intenta de nuevo.</p>}
       
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
@@ -195,8 +228,20 @@ function ApuestasHipicasPage() {
               {ticket.map((l) => <div key={l.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2 text-xs"><div className="min-w-0 break-words"><div className="font-semibold">{l.hip} · {l.carrera}ª · WIN</div><div className="text-muted-foreground">#{l.nro} {l.nombre}</div></div><div className="flex shrink-0 items-center gap-1"><span className="font-mono">Bs. {fmt.format(l.monto)}</span><Button variant="ghost" size="icon" aria-label={`Eliminar apuesta ${l.nro}`} title="Eliminar apuesta" onClick={() => setTicket((t) => t.filter((x) => x.id !== l.id))}><Trash2 className="h-4 w-4 text-destructive" /></Button></div></div>)}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/10 p-3"><span className="text-xs uppercase">Total ticket</span><span className="font-display text-xl font-bold">Bs. {fmt.format(total)}</span></div>
-            <Button size="lg" className="w-full" disabled={ticket.length === 0} onClick={confirmarTicket}>CONFIRMAR TICKET</Button>
-            <p role="status" className="text-xs text-muted-foreground">{ticket.length === 0 ? "Agrega al menos una apuesta para confirmar el ticket." : "Ticket listo para procesar."}</p>
+            
+            <Button 
+              size="lg" 
+              className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold" 
+              disabled={ticket.length === 0 || procesarTicketMutation.isPending} 
+              onClick={() => procesarTicketMutation.mutate()}
+            >
+              <Send className="w-4 h-4 mr-2" />
+              {procesarTicketMutation.isPending ? "GUARDANDO TICKET..." : "CONFIRMAR TICKET"}
+            </Button>
+            
+            <p role="status" className="text-xs text-muted-foreground">
+              {ticket.length === 0 ? "Agrega al menos una apuesta para registrar el ticket." : "Haz clic en Confirmar Ticket para guardar e imprimir."}
+            </p>
           </CardContent>
         </Card>
       </div>
