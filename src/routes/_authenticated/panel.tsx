@@ -3,7 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, DollarSign, ShieldAlert, Award, LogOut, Lock, Unlock, UserX, RotateCcw } from "lucide-react";
+import { Calendar, DollarSign, ShieldAlert, Award, LogOut, Lock, Unlock, UserX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -121,7 +121,7 @@ function PanelPage() {
   const carreraActual = carreras.find((c) => String(c.carrera) === String(selectedCarrera));
   const carreraAbierta = carreraActual ? !carreraActual.bloquea_ok : false;
 
-  // 4. Query: Caballos / Inscritos
+  // 4. Query: Caballos / Inscritos (Robusta para asegurar la carga)
   const { data: caballos = [], refetch: refetchCaballos, isLoading: loadingCaballos } = useQuery({
     enabled: !!selectedHip && !!selectedCarrera && !!fecha,
     queryKey: ["admin-carraballos-panel", selectedHip, fecha, selectedCarrera],
@@ -129,6 +129,7 @@ function PanelPage() {
       const nCarrera = Number(selectedCarrera);
       const strHip = selectedHip.trim();
 
+      // Consultar inscritos probando coincidencia numérica y de texto
       const { data: inscritos, error: errIns } = await supabase
         .from("inscritos")
         .select("nro, ejemplar, retirado, carrera")
@@ -142,6 +143,7 @@ function PanelPage() {
         throw errIns;
       }
 
+      // Consultar apuestas WIN asociadas
       const { data: apuestas, error: errApu } = await supabase
         .from("apuestas_win")
         .select("nroejem, monto, monto_pagar, status")
@@ -290,32 +292,23 @@ function PanelPage() {
       {/* BLOQUE DE SELECCIÓN DE FECHA, HIPÓDROMO Y CARRERA */}
       <div className="mx-auto max-w-5xl space-y-5">
         <div className="rounded-xl border border-emerald-900/60 bg-black p-4 sm:p-6 shadow-lg">
-          <h2 className="text-base font-bold text-emerald-300 mb-4 flex items-center justify-between">
-            <span className="flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-emerald-400" />
-              Control y Gestión de Carreras en Vivo
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setFecha(todayISO())}
-              className="h-8 border-emerald-800 text-xs font-bold text-emerald-400 hover:bg-emerald-950/50"
-            >
-              <RotateCcw className="w-3.5 h-3.5 mr-1" />
-              Hoy ({todayISO()})
-            </Button>
+          <h2 className="text-base font-bold text-emerald-300 mb-4 flex items-center gap-2">
+            <Calendar className="h-4 w-4 text-emerald-400" />
+            Control y Gestión de Carreras en Vivo
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {/* INPUT DE FECHA CON ICONO INCORPORADO */}
             <div className="space-y-1">
               <Label className="text-xs font-semibold text-emerald-400">Fecha</Label>
-              <div className="flex gap-2">
+              <div className="relative">
                 <Input
                   type="date"
                   value={fecha}
                   onChange={(e) => setFecha(e.target.value)}
-                  className="h-10 text-sm bg-black border-emerald-800 text-emerald-300 focus:ring-emerald-500"
+                  className="h-10 text-sm bg-black border-emerald-800 text-emerald-300 focus:ring-emerald-500 pr-10"
                 />
+                <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-emerald-500 pointer-events-none" />
               </div>
             </div>
 
