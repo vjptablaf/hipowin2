@@ -127,7 +127,6 @@ function PanelPage() {
     enabled: !!selectedHip && !!selectedCarrera && !!fecha,
     queryKey: ["admin-carraballos-panel", selectedHip, fecha, selectedCarrera],
     queryFn: async () => {
-      // Obtenemos los inscriptos en la carrera
       const { data: inscritos, error: errIns } = await supabase
         .from("inscritos")
         .select("nro, ejemplar, retirado")
@@ -138,7 +137,6 @@ function PanelPage() {
 
       if (errIns) throw errIns;
 
-      // Obtenemos las apuestas WIN de esta carrera para calcular lo Jugado y Pagado
       const { data: apuestas, error: errApu } = await supabase
         .from("apuestas_win")
         .select("nroejem, monto, monto_pagar, status")
@@ -148,7 +146,6 @@ function PanelPage() {
 
       if (errApu) throw errApu;
 
-      // Agrupamos métricas por número de ejemplar
       return (inscritos ?? []).map((ins) => {
         const ejApuestas = (apuestas ?? []).filter((a) => String(a.nroejem).trim() === String(ins.nro).trim());
         const jugado = ejApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
@@ -248,8 +245,8 @@ function PanelPage() {
         </p>
       </div>
 
-      {/* BOTONES EN UNA SOLA LÍNEA HORIZONTAL */}
-      <div className="mx-auto max-w-6xl mb-8 flex flex-wrap items-center justify-center gap-3">
+      {/* BOTONES EN UNA SOLA LÍNEA HORIZONTAL CON SCROLL AUTOMÁTICO */}
+      <div className="mx-auto max-w-6xl mb-8 flex flex-nowrap items-center justify-start sm:justify-center gap-2 overflow-x-auto pb-2 px-2">
         {BOTONES.map((b) => {
           const Icon = b.icon;
           const rojo = b.color === "red";
@@ -257,7 +254,7 @@ function PanelPage() {
             <Link
               key={b.to}
               to={b.to}
-              className={`flex h-11 items-center gap-2 rounded-lg border px-4 font-bold text-xs sm:text-sm transition-colors active:scale-[0.98] ${
+              className={`flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3 font-bold text-xs transition-colors active:scale-[0.98] ${
                 rojo
                   ? "border-red-500/40 text-red-400 bg-red-950/20 hover:bg-red-500/20"
                   : "border-emerald-500/40 text-emerald-400 bg-emerald-950/20 hover:bg-emerald-500/20"
@@ -271,7 +268,7 @@ function PanelPage() {
 
         <button
           onClick={signOut}
-          className="flex h-11 items-center gap-2 rounded-lg border border-red-500/60 bg-red-950/40 px-4 font-bold text-xs sm:text-sm text-red-400 transition-colors hover:bg-red-500/20 active:scale-[0.98]"
+          className="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-red-500/60 bg-red-950/40 px-3 font-bold text-xs text-red-400 transition-colors hover:bg-red-500/20 active:scale-[0.98]"
         >
           <LogOut className="h-4 w-4" />
           <span>Salir</span>
