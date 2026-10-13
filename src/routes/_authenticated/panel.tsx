@@ -127,10 +127,9 @@ function PanelPage() {
       const nCarrera = Number(selectedCarrera);
       const strHip = selectedHip.trim();
 
-      // Consultar la tabla detprog correcta
       const { data: inscritos, error: errIns } = await supabase
         .from("detprog")
-        .select("nroejem, nombreeje, ret_ok, carrera")
+        .select("nroejem, nombreeje, ret_ok, bloquea_ok, carrera")
         .eq("idhip", strHip)
         .eq("fecha", fecha)
         .eq("carrera", nCarrera);
@@ -140,7 +139,6 @@ function PanelPage() {
         throw errIns;
       }
 
-      // Consultar apuestas WIN asociadas
       const { data: apuestas, error: errApu } = await supabase
         .from("apuestas_win")
         .select("nroejem, monto, monto_pagar, status")
@@ -163,6 +161,7 @@ function PanelPage() {
           nro: ins.nroejem,
           ejemplar: ins.nombreeje,
           retirado: ins.ret_ok,
+          bloqueado: ins.bloquea_ok ?? false,
           jugado,
           pagado,
           saldo,
@@ -173,7 +172,7 @@ function PanelPage() {
     },
   });
 
-  // Mutación para Retirar / Activar ejemplar en detprog
+  // Mutación para Retirar / Activar ejemplar
   const toggleRetirado = useMutation({
     mutationFn: async ({ nro, retiradoActual }: { nro: number | string; retiradoActual: boolean }) => {
       const nCarrera = Number(selectedCarrera);
@@ -194,7 +193,28 @@ function PanelPage() {
     onError: (err: any) => toast.error(err.message || "Error al actualizar retiro"),
   });
 
-  // Mutación para Bloquear/Abrir la Carrera individualmente
+  // Mutación para Bloquear / Desbloquear un caballo específico individualmente
+  const toggleBloqueoCaballo = useMutation({
+    mutationFn: async ({ nro, bloqueadoActual }: { nro: number | string; bloqueadoActual: boolean }) => {
+      const nCarrera = Number(selectedCarrera);
+      const { error } = await supabase
+        .from("detprog")
+        .update({ bloquea_ok: !bloqueadoActual })
+        .eq("idhip", selectedHip.trim())
+        .eq("fecha", fecha)
+        .eq("carrera", nCarrera)
+        .eq("nroejem", nro);
+
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Estatus de bloqueo del ejemplar actualizado.");
+      refetchCaballos();
+    },
+    onError: (err: any) => toast.error(err.message || "Error al actualizar bloqueo del caballo"),
+  });
+
+  // Mutación para Bloquear/Abrir la Carrera completa
   const toggleBloqueoCarrera = useMutation({
     mutationFn: async (nuevoEstado: boolean) => {
       const nCarrera = Number(selectedCarrera);
@@ -299,7 +319,7 @@ function PanelPage() {
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {/* INPUT DE FECHA CON ICONO INCORPORADO */}
+            {/* INPUT DE FECHA HABILITADO */}
             <div className="space-y-1">
               <Label className="text-xs font-semibold text-emerald-400">Fecha</Label>
               <div className="relative">
@@ -381,7 +401,7 @@ function PanelPage() {
                   <TableHead className="text-right text-emerald-300 font-bold">Jugado</TableHead>
                   <TableHead className="text-right text-emerald-300 font-bold">Pagado</TableHead>
                   <TableHead className="text-right text-emerald-300 font-bold">Saldo</TableHead>
-                  <TableHead className="text-center text-emerald-300 font-bold w-36">Acciones</TableHead>
+                  <TableHead className="text-center text-emerald-300 font-bold w-48">Acciones</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-emerald-500/10">
@@ -405,6 +425,7 @@ function PanelPage() {
                     <TableCell className="text-sm font-medium text-emerald-200">
                       {cab.ejemplar}
                       {cab.retirado && <span className="ml-2 text-xs text-red-400 font-bold uppercase">[RETIRADO]</span>}
+                      {cab.bloqueado && <span className="ml-2 text-xs text-amber-400 font-bold uppercase">[BLOQUEADO]</span>}
                     </TableCell>
                     <TableCell className="text-right tabular text-sm text-emerald-200">{formatBs(cab.jugado)}</TableCell>
                     <TableCell className="text-right tabular text-sm text-emerald-200">{formatBs(cab.pagado)}</TableCell>
@@ -412,20 +433,38 @@ function PanelPage() {
                       {formatBs(cab.saldo)}
                     </TableCell>
                     <TableCell className="text-center">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={!carreraAbierta}
-                        onClick={() => toggleRetirado.mutate({ nro: cab.nro, retiradoActual: cab.retirado })}
-                        className={`h-7 px-2 text-xs font-bold border-emerald-800 ${
-                          cab.retirado
-                            ? "text-emerald-400 hover:bg-emerald-950"
-                            : "text-red-400 hover:bg-red-950"
-                        } disabled:opacity-40`}
-                      >
-                        <UserX className="w-3.5 h-3.5 mr-1" />
-                        {cab.retirado ? "Activar" : "Retirar"}
-                      </Button>
+                      <div className="flex items-center justify-center gap-1.5">
+                        {/* Botón para Retirar / Activar */}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={!carreraAbierta}
+                          onClick={() => toggleRetirado.mutate({ nro: cab.nro, retiradoActual: cab.retirado })}
+                          className={`h-7 px-2 text-xs font-bold border-emerald-800 ${
+                            cab.retirado
+                              ? "text-emerald-400 hover:bg-emerald-950"
+                              : "text-red-400 hover:bg-red-950"
+                          } disabled:opacity-40`}
+                        >
+                          <UserX className="w-3 h-3 mr-1" />
+                          {cab.retirado ? "Activar" : "Retirar"}
+                        </Button>
+
+                        {/* Botón para Bloquear / Desbloquear caballo específico */}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => toggleBloqueoCaballo.mutate({ nro: cab.nro, bloqueadoActual: cab.bloqueado })}
+                          className={`h-7 px-2 text-xs font-bold border-emerald-800 ${
+                            cab.bloqueado
+                              ? "text-emerald-400 hover:bg-emerald-950"
+                              : "text-amber-400 hover:bg-amber-950"
+                          }`}
+                        >
+                          {cab.bloqueado ? <Unlock className="w-3 h-3 mr-1" /> : <Lock className="w-3 h-3 mr-1" />}
+                          {cab.bloqueado ? "Abrir" : "Bloquear"}
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
