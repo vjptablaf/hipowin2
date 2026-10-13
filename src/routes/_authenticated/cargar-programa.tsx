@@ -286,7 +286,7 @@ function CargarProgramaPage() {
           className="h-8 px-3 text-xs"
           onClick={() => navigate({ to: "/panel" })}
         >
-          <ArrowLeft className="h-3.5 w-3.5 mr-1" /> VOLVER AL PANEL
+          <ArrowLeft className="h-3.5 w-3.5 mr-1" /> VOLVER AL PANEL...
         </Button>
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold flex items-center gap-2">
