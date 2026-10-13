@@ -3,7 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, DollarSign, ShieldAlert, Award, LogOut, Lock, Unlock, UserX } from "lucide-react";
+import { Calendar, DollarSign, ShieldAlert, Award, LogOut, Lock, Unlock, UserX, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,7 +44,6 @@ function PanelPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
 
-  // Estados de control para la gestión en vivo de carreras
   const [fecha, setFecha] = useState(() => todayISO());
   const [selectedHip, setSelectedHip] = useState<string>("");
   const [selectedCarrera, setSelectedCarrera] = useState<string>("");
@@ -122,21 +121,20 @@ function PanelPage() {
   const carreraActual = carreras.find((c) => String(c.carrera) === String(selectedCarrera));
   const carreraAbierta = carreraActual ? !carreraActual.bloquea_ok : false;
 
-  // 4. Query: Caballos / Inscritos con flexibilidad en la comparación de campos
+  // 4. Query: Caballos / Inscritos
   const { data: caballos = [], refetch: refetchCaballos, isLoading: loadingCaballos } = useQuery({
     enabled: !!selectedHip && !!selectedCarrera && !!fecha,
     queryKey: ["admin-carraballos-panel", selectedHip, fecha, selectedCarrera],
     queryFn: async () => {
-      const numCarrera = Number(selectedCarrera);
+      const nCarrera = Number(selectedCarrera);
       const strHip = selectedHip.trim();
 
-      // Intento 1: Buscar por número de carrera o string
-      let { data: inscritos, error: errIns } = await supabase
+      const { data: inscritos, error: errIns } = await supabase
         .from("inscritos")
         .select("nro, ejemplar, retirado, carrera")
         .eq("idhip", strHip)
         .eq("fecha", fecha)
-        .or(`carrera.eq.${numCarrera},carrera.eq.${selectedCarrera}`)
+        .eq("carrera", nCarrera)
         .order("nro", { ascending: true });
 
       if (errIns) {
@@ -144,13 +142,12 @@ function PanelPage() {
         throw errIns;
       }
 
-      // Traer apuestas WIN para calcular montos de Jugado / Pagado / Saldo
       const { data: apuestas, error: errApu } = await supabase
         .from("apuestas_win")
         .select("nroejem, monto, monto_pagar, status")
         .eq("idhip", strHip)
         .eq("fecha", fecha)
-        .or(`carrera.eq.${numCarrera},carrera.eq.${selectedCarrera}`);
+        .eq("carrera", nCarrera);
 
       if (errApu) {
         console.error("Error al obtener apuestas:", errApu);
@@ -176,13 +173,13 @@ function PanelPage() {
   // Mutación para Retirar / Activar ejemplar
   const toggleRetirado = useMutation({
     mutationFn: async ({ nro, retiradoActual }: { nro: string; retiradoActual: boolean }) => {
-      const numCarrera = Number(selectedCarrera);
+      const nCarrera = Number(selectedCarrera);
       const { error } = await supabase
         .from("inscritos")
         .update({ retirado: !retiradoActual })
         .eq("idhip", selectedHip.trim())
         .eq("fecha", fecha)
-        .or(`carrera.eq.${numCarrera},carrera.eq.${selectedCarrera}`)
+        .eq("carrera", nCarrera)
         .eq("nro", nro);
 
       if (error) throw error;
@@ -197,13 +194,13 @@ function PanelPage() {
   // Mutación para Bloquear/Abrir la Carrera individualmente
   const toggleBloqueoCarrera = useMutation({
     mutationFn: async (nuevoEstado: boolean) => {
-      const numCarrera = Number(selectedCarrera);
+      const nCarrera = Number(selectedCarrera);
       const { error } = await supabase
         .from("programa")
         .update({ bloquea_ok: nuevoEstado })
         .eq("idhip", selectedHip.trim())
         .eq("fecha", fecha)
-        .or(`carrera.eq.${numCarrera},carrera.eq.${selectedCarrera}`);
+        .eq("carrera", nCarrera);
 
       if (error) throw error;
     },
@@ -293,20 +290,33 @@ function PanelPage() {
       {/* BLOQUE DE SELECCIÓN DE FECHA, HIPÓDROMO Y CARRERA */}
       <div className="mx-auto max-w-5xl space-y-5">
         <div className="rounded-xl border border-emerald-900/60 bg-black p-4 sm:p-6 shadow-lg">
-          <h2 className="text-base font-bold text-emerald-300 mb-4 flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-emerald-400" />
-            Control y Gestión de Carreras en Vivo
+          <h2 className="text-base font-bold text-emerald-300 mb-4 flex items-center justify-between">
+            <span className="flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-emerald-400" />
+              Control y Gestión de Carreras en Vivo
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setFecha(todayISO())}
+              className="h-8 border-emerald-800 text-xs font-bold text-emerald-400 hover:bg-emerald-950/50"
+            >
+              <RotateCcw className="w-3.5 h-3.5 mr-1" />
+              Hoy ({todayISO()})
+            </Button>
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="space-y-1">
               <Label className="text-xs font-semibold text-emerald-400">Fecha</Label>
-              <Input
-                type="date"
-                value={fecha}
-                onChange={(e) => setFecha(e.target.value)}
-                className="h-10 text-sm bg-black border-emerald-800 text-emerald-300 focus:ring-emerald-500"
-              />
+              <div className="flex gap-2">
+                <Input
+                  type="date"
+                  value={fecha}
+                  onChange={(e) => setFecha(e.target.value)}
+                  className="h-10 text-sm bg-black border-emerald-800 text-emerald-300 focus:ring-emerald-500"
+                />
+              </div>
             </div>
 
             <div className="space-y-1">
