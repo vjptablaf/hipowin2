@@ -273,7 +273,7 @@ function AdminResultadosPage() {
 
       qc.invalidateQueries({ queryKey: ["admin-carreras-res", selectedHip, fecha] });
       qc.invalidateQueries({ queryKey: ["apuestas-carreras-win"] });
-      qc.invalidateQueries({ queryKey: ["user-profile-saldo"] });
+      qc.invalidateQueries({ queryKey: ["user-profile-balance"] });
     },
     onError: (err: any) => {
       setLogs((prev) => [...prev, `❌ ERROR: ${err.message || JSON.stringify(err)}`]);
