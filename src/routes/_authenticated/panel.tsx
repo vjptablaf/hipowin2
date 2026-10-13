@@ -78,7 +78,7 @@ function PanelPage() {
         .eq("fecha", fecha);
 
       if (errProg) throw errProg;
-      const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
+      const ids = Array.from(new Set((progs ?? []).map((p) => String(p.idhip).trim())));
       if (ids.length === 0) return [];
 
       const { data, error } = await supabase
@@ -106,7 +106,7 @@ function PanelPage() {
       const { data, error } = await supabase
         .from("programa")
         .select("idprog, carrera, hora, conf_ok, bloquea_ok")
-        .eq("idhip", selectedHip)
+        .eq("idhip", selectedHip.trim())
         .eq("fecha", fecha)
         .order("carrera", { ascending: true });
 
@@ -119,35 +119,46 @@ function PanelPage() {
     setSelectedCarrera("");
   }, [selectedHip]);
 
-  const carreraActual = carreras.find((c) => String(c.carrera) === selectedCarrera);
+  const carreraActual = carreras.find((c) => String(c.carrera) === String(selectedCarrera));
   const carreraAbierta = carreraActual ? !carreraActual.bloquea_ok : false;
 
-  // 4. Query: Caballos / Inscritos y montos de apuestas (Jugado / Pagado / Saldo)
-  const { data: caballos = [], refetch: refetchCaballos } = useQuery({
+  // 4. Query: Caballos / Inscritos con flexibilidad en la comparación de campos
+  const { data: caballos = [], refetch: refetchCaballos, isLoading: loadingCaballos } = useQuery({
     enabled: !!selectedHip && !!selectedCarrera && !!fecha,
     queryKey: ["admin-carraballos-panel", selectedHip, fecha, selectedCarrera],
     queryFn: async () => {
-      const { data: inscritos, error: errIns } = await supabase
+      const numCarrera = Number(selectedCarrera);
+      const strHip = selectedHip.trim();
+
+      // Intento 1: Buscar por número de carrera o string
+      let { data: inscritos, error: errIns } = await supabase
         .from("inscritos")
-        .select("nro, ejemplar, retirado")
-        .eq("idhip", selectedHip)
+        .select("nro, ejemplar, retirado, carrera")
+        .eq("idhip", strHip)
         .eq("fecha", fecha)
-        .eq("carrera", Number(selectedCarrera))
+        .or(`carrera.eq.${numCarrera},carrera.eq.${selectedCarrera}`)
         .order("nro", { ascending: true });
 
-      if (errIns) throw errIns;
+      if (errIns) {
+        console.error("Error al obtener inscritos:", errIns);
+        throw errIns;
+      }
 
+      // Traer apuestas WIN para calcular montos de Jugado / Pagado / Saldo
       const { data: apuestas, error: errApu } = await supabase
         .from("apuestas_win")
         .select("nroejem, monto, monto_pagar, status")
-        .eq("idhip", selectedHip)
+        .eq("idhip", strHip)
         .eq("fecha", fecha)
-        .eq("carrera", Number(selectedCarrera));
+        .or(`carrera.eq.${numCarrera},carrera.eq.${selectedCarrera}`);
 
-      if (errApu) throw errApu;
+      if (errApu) {
+        console.error("Error al obtener apuestas:", errApu);
+      }
 
       return (inscritos ?? []).map((ins) => {
-        const ejApuestas = (apuestas ?? []).filter((a) => String(a.nroejem).trim() === String(ins.nro).trim());
+        const nroClean = String(ins.nro).trim();
+        const ejApuestas = (apuestas ?? []).filter((a) => String(a.nroejem).trim() === nroClean);
         const jugado = ejApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
         const pagado = ejApuestas.filter((a) => a.status === "ganador").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
         const saldo = jugado - pagado;
@@ -165,12 +176,13 @@ function PanelPage() {
   // Mutación para Retirar / Activar ejemplar
   const toggleRetirado = useMutation({
     mutationFn: async ({ nro, retiradoActual }: { nro: string; retiradoActual: boolean }) => {
+      const numCarrera = Number(selectedCarrera);
       const { error } = await supabase
         .from("inscritos")
         .update({ retirado: !retiradoActual })
-        .eq("idhip", selectedHip)
+        .eq("idhip", selectedHip.trim())
         .eq("fecha", fecha)
-        .eq("carrera", Number(selectedCarrera))
+        .or(`carrera.eq.${numCarrera},carrera.eq.${selectedCarrera}`)
         .eq("nro", nro);
 
       if (error) throw error;
@@ -185,12 +197,13 @@ function PanelPage() {
   // Mutación para Bloquear/Abrir la Carrera individualmente
   const toggleBloqueoCarrera = useMutation({
     mutationFn: async (nuevoEstado: boolean) => {
+      const numCarrera = Number(selectedCarrera);
       const { error } = await supabase
         .from("programa")
         .update({ bloquea_ok: nuevoEstado })
-        .eq("idhip", selectedHip)
+        .eq("idhip", selectedHip.trim())
         .eq("fecha", fecha)
-        .eq("carrera", Number(selectedCarrera));
+        .or(`carrera.eq.${numCarrera},carrera.eq.${selectedCarrera}`);
 
       if (error) throw error;
     },
@@ -245,7 +258,7 @@ function PanelPage() {
         </p>
       </div>
 
-      {/* BARRA DE NAVEGACIÓN HORIZONTAL ESTRICTA (UNA SOLA LÍNEA CON SCROLL) */}
+      {/* BARRA DE NAVEGACIÓN HORIZONTAL ESTRICTA */}
       <div className="mx-auto max-w-6xl mb-8">
         <div className="flex flex-nowrap items-center justify-start sm:justify-center gap-2 overflow-x-auto rounded-xl border border-emerald-900/60 bg-black/90 p-3 shadow-[0_0_15px_rgba(0,255,102,0.08)] backdrop-blur no-scrollbar">
           {BOTONES.map((b) => {
@@ -368,14 +381,21 @@ function PanelPage() {
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-emerald-500/10">
-                {caballos.length === 0 && (
+                {loadingCaballos && (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8 text-emerald-400 animate-pulse">
+                      Cargando ejemplares...
+                    </TableCell>
+                  </TableRow>
+                )}
+                {!loadingCaballos && caballos.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-8 text-emerald-600">
                       No hay ejemplares inscriptos para esta carrera.
                     </TableCell>
                   </TableRow>
                 )}
-                {caballos.map((cab) => (
+                {!loadingCaballos && caballos.map((cab) => (
                   <TableRow key={cab.nro} className={`border-emerald-500/10 hover:bg-emerald-900/20 ${cab.retirado ? "opacity-50 bg-red-950/20" : ""}`}>
                     <TableCell className="text-center font-mono font-bold text-emerald-300">{cab.nro}</TableCell>
                     <TableCell className="text-sm font-medium text-emerald-200">
