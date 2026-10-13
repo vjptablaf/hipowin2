@@ -3,7 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, Settings, DollarSign, ShieldAlert, Award, LogOut, Lock, Unlock, UserX } from "lucide-react";
+import { Calendar, DollarSign, ShieldAlert, Award, LogOut, Lock, Unlock, UserX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -122,7 +122,7 @@ function PanelPage() {
   const carreraActual = carreras.find((c) => String(c.carrera) === selectedCarrera);
   const carreraAbierta = carreraActual ? !carreraActual.bloquea_ok : false;
 
-  // 4. Query: Caballeros / Inscritos y montos de apuestas (Jugado / Pagado / Saldo)
+  // 4. Query: Caballos / Inscritos y montos de apuestas (Jugado / Pagado / Saldo)
   const { data: caballos = [], refetch: refetchCaballos } = useQuery({
     enabled: !!selectedHip && !!selectedCarrera && !!fecha,
     queryKey: ["admin-carraballos-panel", selectedHip, fecha, selectedCarrera],
@@ -245,34 +245,36 @@ function PanelPage() {
         </p>
       </div>
 
-      {/* BOTONES EN UNA SOLA LÍNEA HORIZONTAL CON SCROLL AUTOMÁTICO */}
-      <div className="mx-auto max-w-6xl mb-8 flex flex-nowrap items-center justify-start sm:justify-center gap-2 overflow-x-auto pb-2 px-2">
-        {BOTONES.map((b) => {
-          const Icon = b.icon;
-          const rojo = b.color === "red";
-          return (
-            <Link
-              key={b.to}
-              to={b.to}
-              className={`flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3 font-bold text-xs transition-colors active:scale-[0.98] ${
-                rojo
-                  ? "border-red-500/40 text-red-400 bg-red-950/20 hover:bg-red-500/20"
-                  : "border-emerald-500/40 text-emerald-400 bg-emerald-950/20 hover:bg-emerald-500/20"
-              }`}
-            >
-              <Icon className={`h-4 w-4 ${rojo ? "text-red-400" : "text-emerald-400"}`} />
-              <span>{b.label}</span>
-            </Link>
-          );
-        })}
+      {/* BARRA DE NAVEGACIÓN HORIZONTAL REFACTORIZADA */}
+      <div className="mx-auto max-w-6xl mb-8">
+        <div className="flex flex-wrap items-center justify-center gap-2.5 rounded-xl border border-emerald-900/60 bg-black/80 p-3 shadow-[0_0_15px_rgba(0,255,102,0.08)] backdrop-blur">
+          {BOTONES.map((b) => {
+            const Icon = b.icon;
+            const rojo = b.color === "red";
+            return (
+              <Link
+                key={b.to}
+                to={b.to}
+                className={`group flex h-10 items-center gap-2 rounded-lg border px-3.5 font-bold text-xs transition-all duration-200 active:scale-[0.98] ${
+                  rojo
+                    ? "border-red-500/40 text-red-400 bg-red-950/20 hover:bg-red-500/30 hover:border-red-400 shadow-[0_0_10px_rgba(239,68,68,0.1)]"
+                    : "border-emerald-500/40 text-emerald-400 bg-emerald-950/20 hover:bg-emerald-500/30 hover:border-emerald-400 shadow-[0_0_10px_rgba(0,255,102,0.1)]"
+                }`}
+              >
+                <Icon className={`h-4 w-4 transition-transform group-hover:scale-110 ${rojo ? "text-red-400" : "text-emerald-400"}`} />
+                <span className="tracking-wide">{b.label}</span>
+              </Link>
+            );
+          })}
 
-        <button
-          onClick={signOut}
-          className="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-red-500/60 bg-red-950/40 px-3 font-bold text-xs text-red-400 transition-colors hover:bg-red-500/20 active:scale-[0.98]"
-        >
-          <LogOut className="h-4 w-4" />
-          <span>Salir</span>
-        </button>
+          <button
+            onClick={signOut}
+            className="group flex h-10 items-center gap-2 rounded-lg border border-red-500/60 bg-red-950/40 px-3.5 font-bold text-xs text-red-400 transition-all duration-200 hover:bg-red-500/30 hover:border-red-400 shadow-[0_0_10px_rgba(239,68,68,0.15)] active:scale-[0.98]"
+          >
+            <LogOut className="h-4 w-4 transition-transform group-hover:scale-110 text-red-400" />
+            <span className="tracking-wide">Salir</span>
+          </button>
+        </div>
       </div>
 
       {/* BLOQUE DE SELECCIÓN DE FECHA, HIPÓDROMO Y CARRERA */}
