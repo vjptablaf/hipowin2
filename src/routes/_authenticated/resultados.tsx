@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { ArrowLeft, Trophy, Terminal, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Trophy, Terminal, CheckCircle2, RefreshCw } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/admin/resultados")({
   component: AdminResultadosPage,
@@ -84,7 +84,7 @@ function AdminResultadosPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("programa")
-        .select("idprog, carrera, hora, conf_ok")
+        .select("idprog, carrera, hora, conf_ok, cabgan, divgan")
         .eq("idhip", selectedHip)
         .eq("fecha", fecha)
         .order("carrera", { ascending: true });
@@ -94,6 +94,19 @@ function AdminResultadosPage() {
     },
   });
 
+  // Carga previa si la carrera ya fue confirmada
+  const carreraActual = carreras.find((c) => String(c.carrera) === selectedCarrera);
+
+  useEffect(() => {
+    if (carreraActual && carreraActual.conf_ok) {
+      setPGanador(carreraActual.cabgan || "");
+      setDivWin1(carreraActual.divgan ? String(carreraActual.divgan) : "");
+    } else {
+      setPGanador("");
+      setDivWin1("");
+    }
+  }, [selectedCarrera, carreraActual]);
+
   useEffect(() => {
     setSelectedCarrera("");
   }, [selectedHip]);
@@ -102,7 +115,6 @@ function AdminResultadosPage() {
   const consultarCalculadoraPorRangos = async (idhip: string, montoInh: number): Promise<number> => {
     if (montoInh <= 0) return 0.00;
     try {
-      // A. Consultar el tope DIVMAX configurado en la tabla 'hipodromos'
       const { data: hipData } = await supabase
         .from("hipodromos")
         .select("divmax")
@@ -111,8 +123,7 @@ function AdminResultadosPage() {
 
       const divMaxHip = Number(hipData?.divmax ?? 20.00);
 
-      // B. Consultar los rangos de la tabla 'dividendos'
-      const { data: rangos, error } = await supabase
+      const { data: rangos } = await supabase
         .from("dividendos")
         .select("desde, hasta, fijo, divfijo, adicional")
         .eq("idhip", idhip)
@@ -128,7 +139,6 @@ function AdminResultadosPage() {
 
           if (montoInh >= desde && montoInh <= hasta) {
             encajaEnRango = true;
-
             if (r.fijo !== null && r.fijo !== undefined && Number(r.fijo) > 0) {
               calculada = Number(r.fijo);
             } else if (r.divfijo !== null && r.divfijo !== undefined && Number(r.divfijo) > 0) {
@@ -141,7 +151,6 @@ function AdminResultadosPage() {
         }
       }
 
-      // C. Si no entró en ningún rango o la suma excede DIVMAX
       if (!encajaEnRango || calculada > divMaxHip) {
         calculada = divMaxHip;
       }
@@ -153,7 +162,7 @@ function AdminResultadosPage() {
     }
   };
 
-  // Mutation: Guardar Resultados, Cierre de Carrera y Liquidación de Ganadores
+  // Mutation: Guardar/Revertir Resultados y Liquidación
   const mutationProcesar = useMutation({
     mutationFn: async () => {
       if (!selectedHip || !selectedCarrera || !pGanador) {
@@ -161,7 +170,13 @@ function AdminResultadosPage() {
       }
 
       setShowLogs(true);
-      setLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] 🧮 Evaluando dividendo Win en 'dividendos' y tope 'hipodromos.divmax'...`]);
+      const isReversion = carreraActual?.conf_ok;
+
+      if (isReversion) {
+        setLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] 🔄 REVERSIÓN DETECTADA: Corrigiendo resultado de la carrera ${selectedCarrera}...`]);
+      } else {
+        setLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] 🧮 Evaluando dividendo Win en 'dividendos' y tope 'hipodromos.divmax'...`]);
+      }
 
       const rawDiv = parseFloat(divWin1) || 0;
       const finalWin = await consultarCalculadoraPorRangos(selectedHip, rawDiv);
@@ -172,64 +187,89 @@ function AdminResultadosPage() {
         `> Dividendo Ajustado Final (Tope DIVMAX): Bs. ${finalWin.toFixed(2)}`,
       ]);
 
-      // Formato del número de ejemplar ganador (Limpio sin ceros a la izquierda para coincidir con apuestas_win)
       const numCarrera = Number(selectedCarrera);
       const g1 = pGanador.trim().replace(/^0+/, "") || pGanador.trim();
 
-      // A. Asentar resultado en la tabla programa
-      setLogs((prev) => [...prev, `> Guardando resultado en 'programa' para la carrera ${numCarrera}...`]);
+      if (isReversion) {
+        // Modo Reversión y Corrección
+        setLogs((prev) => [...prev, `> Revertiendo pagos anteriores y recalculando ganadores con el nuevo ejemplar #${g1}...`]);
 
-      const { error: errProgUpdate } = await supabase
-        .from("programa")
-        .update({
-          cabgan: g1,
-          divgan: finalWin,
-          conf_ok: true,
-          bloquea_ok: true,
-        })
-        .eq("idhip", selectedHip)
-        .eq("fecha", fecha)
-        .eq("carrera", numCarrera);
+        const { data: resRev, error: errRev } = await supabase.rpc("revertir_y_procesar_premios_win", {
+          p_idhip: selectedHip,
+          p_fecha: fecha,
+          p_carrera: numCarrera,
+          p_nuevo_cabgan: g1,
+          p_nuevo_divgan: finalWin,
+        });
 
-      if (errProgUpdate) {
-        throw new Error(`Error al actualizar programa: ${errProgUpdate.message}`);
-      }
+        if (errRev) {
+          throw new Error(`Error en la reversión: ${errRev.message}`);
+        }
 
-      // B. Procesar los premios de tickets en apuestas_win y abonar saldos
-      setLogs((prev) => [...prev, `> Liquidando tickets en apuestas_win y abonando premios a usuarios...`]);
+        const infoRev = resRev as {
+          tickets_revertidos: number;
+          total_descontado: number;
+          tickets_ganadores: number;
+          total_abonado: number;
+        };
 
-      const { data: resPremios, error: errPremios } = await supabase.rpc("procesar_premios_win", {
-        p_idhip: selectedHip,
-        p_fecha: fecha,
-        p_carrera: numCarrera,
-        p_cabgan: g1,
-        p_divgan: finalWin,
-      });
-
-      if (errPremios) {
-        console.error("Error procesando premios WIN:", errPremios);
-        setLogs((prev) => [...prev, `⚠️ Advertencia liquidando tickets: ${errPremios.message}`]);
-      } else {
-        const info = resPremios as { tickets_ganadores: number; total_abonado: number };
         setLogs((prev) => [
           ...prev,
-          `> Tickets ganadores procesados: ${info?.tickets_ganadores ?? 0}`,
-          `> Total abonado en saldos: Bs. ${(info?.total_abonado ?? 0).toFixed(2)}`,
+          `> 🔻 Tickets erróneos revertidos: ${infoRev?.tickets_revertidos ?? 0} (Bs. ${(infoRev?.total_descontado ?? 0).toFixed(2)} descontados)`,
+          `> 🟢 Nuevos tickets ganadores abonados: ${infoRev?.tickets_ganadores ?? 0} (Bs. ${(infoRev?.total_abonado ?? 0).toFixed(2)} abonados)`,
         ]);
+      } else {
+        // Modo Normal Primera Vez
+        setLogs((prev) => [...prev, `> Guardando resultado en 'programa' para la carrera ${numCarrera}...`]);
+
+        const { error: errProgUpdate } = await supabase
+          .from("programa")
+          .update({
+            cabgan: g1,
+            divgan: finalWin,
+            conf_ok: true,
+            bloquea_ok: true,
+          })
+          .eq("idhip", selectedHip)
+          .eq("fecha", fecha)
+          .eq("carrera", numCarrera);
+
+        if (errProgUpdate) {
+          throw new Error(`Error al actualizar programa: ${errProgUpdate.message}`);
+        }
+
+        setLogs((prev) => [...prev, `> Liquidando tickets en apuestas_win y abonando premios a usuarios...`]);
+
+        const { data: resPremios, error: errPremios } = await supabase.rpc("procesar_premios_win", {
+          p_idhip: selectedHip,
+          p_fecha: fecha,
+          p_carrera: numCarrera,
+          p_cabgan: g1,
+          p_divgan: finalWin,
+        });
+
+        if (errPremios) {
+          setLogs((prev) => [...prev, `⚠️ Advertencia liquidando tickets: ${errPremios.message}`]);
+        } else {
+          const info = resPremios as { tickets_ganadores: number; total_abonado: number };
+          setLogs((prev) => [
+            ...prev,
+            `> Tickets ganadores procesados: ${info?.tickets_ganadores ?? 0}`,
+            `> Total abonado en saldos: Bs. ${(info?.total_abonado ?? 0).toFixed(2)}`,
+          ]);
+        }
       }
 
-      setLogs((prev) => [
-        ...prev,
-        `> Resultado de la ${numCarrera}ª Carrera completado exitosamente.`,
-      ]);
+      setLogs((prev) => [...prev, `> Resultado completado exitosamente.`]);
 
-      return { carrera: numCarrera, ganador: g1, dividendo: finalWin };
+      return { carrera: numCarrera, ganador: g1, dividendo: finalWin, esReversion: isReversion };
     },
     onSuccess: (data) => {
-      toast.success(`¡Carrera ${data.carrera}ª procesada! Ganador: #${data.ganador} (Bs. ${data.dividendo})`);
-      
-      setPGanador("");
-      setDivWin1("");
+      const msg = data.esReversion
+        ? `¡Carrera ${data.carrera}ª REVERTIDA y CORREGIDA! Nuevo Ganador: #${data.ganador}`
+        : `¡Carrera ${data.carrera}ª procesada! Ganador: #${data.ganador} (Bs. ${data.dividendo})`;
+
+      toast.success(msg);
 
       qc.invalidateQueries({ queryKey: ["admin-carreras-res", selectedHip, fecha] });
       qc.invalidateQueries({ queryKey: ["apuestas-carreras-win"] });
@@ -354,10 +394,23 @@ function AdminResultadosPage() {
                 size="lg"
                 onClick={() => mutationProcesar.mutate()}
                 disabled={mutationProcesar.isPending || !selectedCarrera || !pGanador}
-                className="w-full font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-md py-6"
+                className={`w-full font-bold text-slate-950 shadow-md py-6 ${
+                  carreraActual?.conf_ok
+                    ? "bg-rose-500 hover:bg-rose-600 text-white"
+                    : "bg-amber-500 hover:bg-amber-600 text-slate-950"
+                }`}
               >
-                <CheckCircle2 className="w-5 h-5 mr-2" />
-                {mutationProcesar.isPending ? "PROCESANDO GANADOR..." : "PUBLICAR RESULTADO Y LIQUIDAR PREMIOS"}
+                {carreraActual?.conf_ok ? (
+                  <>
+                    <RefreshCw className="w-5 h-5 mr-2 animate-spin-slow" />
+                    {mutationProcesar.isPending ? "CORRIGIENDO Y REVIRTIENDO..." : "CORREGIR Y REVERTIR RESULTADO"}
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-5 h-5 mr-2" />
+                    {mutationProcesar.isPending ? "PROCESANDO GANADOR..." : "PUBLICAR RESULTADO Y LIQUIDAR PREMIOS"}
+                  </>
+                )}
               </Button>
 
               {showLogs && (
