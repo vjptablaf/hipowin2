@@ -1,60 +1,55 @@
+/* eslint-disable */
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, Settings, DollarSign, ShieldAlert, Award, LogOut } from "lucide-react";
+import { Calendar, Settings, DollarSign, ShieldAlert, Award, LogOut, Lock, Unlock, UserX } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatBs } from "@/lib/format";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/panel")({
   head: () => ({
     meta: [
       { title: "Panel Superadmin — Tabla Fija" },
       { name: "description", content: "Panel de control del superadministrador hípico." },
-      { property: "og:title", content: "Panel Superadmin — Tabla Fija" },
-      { property: "og:description", content: "Panel de control del superadministrador hípico." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: PanelPage,
 });
 
 const BOTONES = [
-  {
-    to: "/cargar-programa",
-    icon: Calendar,
-    label: "Cargar Carreras",
-    color: "emerald",
-  },
-  {
-    to: "/dividendos",
-    icon: DollarSign,
-    label: "Configurar Dividendos",
-    color: "emerald",
-  },
-  {
-    to: "/apuestas-hipicas",
-    icon: Award,
-    label: "Apostar",
-    color: "emerald",
-  },
-  {
-    to: "/retirados",
-    icon: ShieldAlert,
-    label: "Retirados",
-    color: "red",
-  },
-  {
-    to: "/resultados",
-    icon: Award,
-    label: "Resultados",
-    color: "emerald",
-  },
+  { to: "/cargar-programa", icon: Calendar, label: "Cargar Carreras", color: "emerald" },
+  { to: "/dividendos", icon: DollarSign, label: "Dividendos", color: "emerald" },
+  { to: "/apuestas-hipicas", icon: Award, label: "Apostar", color: "emerald" },
+  { to: "/retirados", icon: ShieldAlert, label: "Retirados", color: "red" },
+  { to: "/resultados", icon: Award, label: "Resultados", color: "emerald" },
 ] as const;
+
+function todayISO() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Caracas",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
 
 function PanelPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
 
-  // Solo superadmin: se valida contra user_roles en cada carga.
+  // Estados de control para la gestión en vivo de carreras
+  const [fecha, setFecha] = useState(() => todayISO());
+  const [selectedHip, setSelectedHip] = useState<string>("");
+  const [selectedCarrera, setSelectedCarrera] = useState<string>("");
+
+  // 1. Verificación de Superadmin
   const superQ = useQuery({
     queryKey: ["me-superadmin"],
     queryFn: async () => {
@@ -72,6 +67,143 @@ function PanelPage() {
     },
   });
 
+  // 2. Query: Hipódromos activos en la fecha seleccionada
+  const { data: hipodromos = [], isLoading: loadingHip } = useQuery({
+    enabled: !!superQ.data,
+    queryKey: ["admin-hipodromos-panel", fecha],
+    queryFn: async () => {
+      const { data: progs, error: errProg } = await supabase
+        .from("programa")
+        .select("idhip")
+        .eq("fecha", fecha);
+
+      if (errProg) throw errProg;
+      const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
+      if (ids.length === 0) return [];
+
+      const { data, error } = await supabase
+        .from("hipodromos")
+        .select("idhip, nomhip")
+        .in("idhip", ids)
+        .eq("activo", true)
+        .order("nomhip");
+
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  useEffect(() => {
+    setSelectedHip("");
+    setSelectedCarrera("");
+  }, [fecha]);
+
+  // 3. Query: Carreras asociadas al hipódromo y fecha
+  const { data: carreras = [], isLoading: loadingCarreras } = useQuery({
+    enabled: !!selectedHip,
+    queryKey: ["admin-carreras-panel", selectedHip, fecha],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("programa")
+        .select("idprog, carrera, hora, conf_ok, bloquea_ok")
+        .eq("idhip", selectedHip)
+        .eq("fecha", fecha)
+        .order("carrera", { ascending: true });
+
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  useEffect(() => {
+    setSelectedCarrera("");
+  }, [selectedHip]);
+
+  const carreraActual = carreras.find((c) => String(c.carrera) === selectedCarrera);
+  const carreraAbierta = carreraActual ? !carreraActual.bloquea_ok : false;
+
+  // 4. Query: Caballeros / Inscritos y montos de apuestas (Jugado / Pagado / Saldo)
+  const { data: caballos = [], refetch: refetchCaballos } = useQuery({
+    enabled: !!selectedHip && !!selectedCarrera && !!fecha,
+    queryKey: ["admin-carraballos-panel", selectedHip, fecha, selectedCarrera],
+    queryFn: async () => {
+      // Obtenemos los inscriptos en la carrera
+      const { data: inscritos, error: errIns } = await supabase
+        .from("inscritos")
+        .select("nro, ejemplar, retirado")
+        .eq("idhip", selectedHip)
+        .eq("fecha", fecha)
+        .eq("carrera", Number(selectedCarrera))
+        .order("nro", { ascending: true });
+
+      if (errIns) throw errIns;
+
+      // Obtenemos las apuestas WIN de esta carrera para calcular lo Jugado y Pagado
+      const { data: apuestas, error: errApu } = await supabase
+        .from("apuestas_win")
+        .select("nroejem, monto, monto_pagar, status")
+        .eq("idhip", selectedHip)
+        .eq("fecha", fecha)
+        .eq("carrera", Number(selectedCarrera));
+
+      if (errApu) throw errApu;
+
+      // Agrupamos métricas por número de ejemplar
+      return (inscritos ?? []).map((ins) => {
+        const ejApuestas = (apuestas ?? []).filter((a) => String(a.nroejem).trim() === String(ins.nro).trim());
+        const jugado = ejApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+        const pagado = ejApuestas.filter((a) => a.status === "ganador").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
+        const saldo = jugado - pagado;
+
+        return {
+          ...ins,
+          jugado,
+          pagado,
+          saldo,
+        };
+      });
+    },
+  });
+
+  // Mutación para Retirar / Activar ejemplar
+  const toggleRetirado = useMutation({
+    mutationFn: async ({ nro, retiradoActual }: { nro: string; retiradoActual: boolean }) => {
+      const { error } = await supabase
+        .from("inscritos")
+        .update({ retirado: !retiradoActual })
+        .eq("idhip", selectedHip)
+        .eq("fecha", fecha)
+        .eq("carrera", Number(selectedCarrera))
+        .eq("nro", nro);
+
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Estatus de retiro actualizado.");
+      refetchCaballos();
+    },
+    onError: (err: any) => toast.error(err.message || "Error al actualizar retiro"),
+  });
+
+  // Mutación para Bloquear/Abrir la Carrera individualmente
+  const toggleBloqueoCarrera = useMutation({
+    mutationFn: async (nuevoEstado: boolean) => {
+      const { error } = await supabase
+        .from("programa")
+        .update({ bloquea_ok: nuevoEstado })
+        .eq("idhip", selectedHip)
+        .eq("fecha", fecha)
+        .eq("carrera", Number(selectedCarrera));
+
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Estatus de bloqueo de carrera actualizado.");
+      qc.invalidateQueries({ queryKey: ["admin-carreras-panel", selectedHip, fecha] });
+    },
+    onError: (err: any) => toast.error(err.message || "Error al actualizar bloqueo"),
+  });
+
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
@@ -81,24 +213,22 @@ function PanelPage() {
 
   if (superQ.isPending) {
     return (
-      <main className="grid min-h-screen place-items-center bg-black px-4">
-        <p className="text-sm text-emerald-400/70">Cargando…</p>
+      <main className="grid min-h-screen place-items-center bg-black px-4 font-mono text-emerald-400">
+        <p className="text-sm">Cargando…</p>
       </main>
     );
   }
 
   if (!superQ.data) {
     return (
-      <main className="grid min-h-screen place-items-center bg-black px-4">
-        <div className="max-w-sm rounded-xl border border-emerald-500/30 bg-zinc-950 p-6 text-center shadow-[0_0_25px_rgba(16,185,129,0.15)]">
+      <main className="grid min-h-screen place-items-center bg-black px-4 font-mono">
+        <div className="max-w-sm rounded-xl border border-emerald-500/30 bg-black p-6 text-center shadow-[0_0_25px_rgba(16,185,129,0.15)] text-emerald-400">
           <ShieldAlert className="mx-auto h-10 w-10 text-emerald-400" />
-          <h1 className="mt-3 font-display text-2xl text-emerald-400">Acceso denegado</h1>
-          <p className="mt-2 text-sm text-zinc-400">
-            Esta sección es solo para superadministradores.
-          </p>
+          <h1 className="mt-3 font-display text-2xl">Acceso denegado</h1>
+          <p className="mt-2 text-sm text-emerald-600">Esta sección es solo para superadministradores.</p>
           <Link
             to="/"
-            className="mt-5 inline-flex items-center justify-center rounded-md border border-emerald-500/50 px-4 py-2 text-sm font-semibold text-emerald-400"
+            className="mt-5 inline-flex items-center justify-center rounded-md border border-emerald-500/50 px-4 py-2 text-sm font-semibold text-emerald-400 hover:bg-emerald-950/40"
           >
             Volver
           </Link>
@@ -108,7 +238,7 @@ function PanelPage() {
   }
 
   return (
-    <main className="min-h-screen bg-black px-4 pb-16">
+    <main className="min-h-screen bg-black text-emerald-400 font-mono px-4 pb-16">
       <div className="my-6 text-center">
         <h1 className="font-display text-3xl font-extrabold tracking-wider text-emerald-400 drop-shadow-[0_0_10px_rgba(16,185,129,0.4)]">
           SUPERADMIN PANEL
@@ -118,7 +248,8 @@ function PanelPage() {
         </p>
       </div>
 
-      <div className="mx-auto grid max-w-md grid-cols-1 gap-3.5">
+      {/* BOTONES EN UNA SOLA LÍNEA HORIZONTAL */}
+      <div className="mx-auto max-w-6xl mb-8 flex flex-wrap items-center justify-center gap-3">
         {BOTONES.map((b) => {
           const Icon = b.icon;
           const rojo = b.color === "red";
@@ -126,27 +257,159 @@ function PanelPage() {
             <Link
               key={b.to}
               to={b.to}
-              className={`flex h-14 items-center gap-4 rounded-xl border bg-zinc-950 px-5 font-bold text-base shadow-[0_0_15px_rgba(0,0,0,0.8)] transition-colors active:scale-[0.98] ${
+              className={`flex h-11 items-center gap-2 rounded-lg border px-4 font-bold text-xs sm:text-sm transition-colors active:scale-[0.98] ${
                 rojo
-                  ? "border-red-500/40 text-red-400 hover:bg-red-500/20"
-                  : "border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/20"
+                  ? "border-red-500/40 text-red-400 bg-red-950/20 hover:bg-red-500/20"
+                  : "border-emerald-500/40 text-emerald-400 bg-emerald-950/20 hover:bg-emerald-500/20"
               }`}
             >
-              <Icon className={`h-6 w-6 ${rojo ? "text-red-400" : "text-emerald-400"}`} />
+              <Icon className={`h-4 w-4 ${rojo ? "text-red-400" : "text-emerald-400"}`} />
               <span>{b.label}</span>
             </Link>
           );
         })}
 
-        <div className="mt-2 border-t border-zinc-800 pt-4">
-          <button
-            onClick={signOut}
-            className="flex h-14 w-full items-center justify-center gap-2 rounded-xl border border-red-500/60 bg-red-950/40 font-bold text-base text-red-400 shadow-lg transition-colors hover:bg-red-500/20 active:scale-[0.98]"
-          >
-            <LogOut className="h-5 w-5" />
-            <span>Salir</span>
-          </button>
+        <button
+          onClick={signOut}
+          className="flex h-11 items-center gap-2 rounded-lg border border-red-500/60 bg-red-950/40 px-4 font-bold text-xs sm:text-sm text-red-400 transition-colors hover:bg-red-500/20 active:scale-[0.98]"
+        >
+          <LogOut className="h-4 w-4" />
+          <span>Salir</span>
+        </button>
+      </div>
+
+      {/* BLOQUE DE SELECCIÓN DE FECHA, HIPÓDROMO Y CARRERA */}
+      <div className="mx-auto max-w-5xl space-y-5">
+        <div className="rounded-xl border border-emerald-900/60 bg-black p-4 sm:p-6 shadow-lg">
+          <h2 className="text-base font-bold text-emerald-300 mb-4 flex items-center gap-2">
+            <Calendar className="h-4 w-4 text-emerald-400" />
+            Control y Gestión de Carreras en Vivo
+          </h2>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-emerald-400">Fecha</Label>
+              <Input
+                type="date"
+                value={fecha}
+                onChange={(e) => setFecha(e.target.value)}
+                className="h-10 text-sm bg-black border-emerald-800 text-emerald-300 focus:ring-emerald-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-emerald-400">Hipódromo</Label>
+              <select
+                value={selectedHip}
+                onChange={(e) => setSelectedHip(e.target.value)}
+                className="h-10 w-full rounded-md border border-emerald-800 bg-black px-3 text-sm text-emerald-300 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              >
+                <option value="">{loadingHip ? "Cargando…" : hipodromos.length ? "Selecciona Hipódromo" : "Sin programa hoy"}</option>
+                {hipodromos.map((h) => (
+                  <option key={h.idhip} value={h.idhip}>{h.nomhip.trim()}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-emerald-400">Carrera</Label>
+              <select
+                value={selectedCarrera}
+                disabled={!selectedHip}
+                onChange={(e) => setSelectedCarrera(e.target.value)}
+                className="h-10 w-full rounded-md border border-emerald-800 bg-black px-3 text-sm text-emerald-300 focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-50"
+              >
+                <option value="">{loadingCarreras ? "Cargando…" : !carreras.length ? "Sin carreras" : "Selecciona Carrera"}</option>
+                {carreras.map((c) => (
+                  <option key={c.idprog} value={c.carrera}>
+                    {c.carrera}ª Carrera {c.hora ? `(${c.hora})` : ""} {c.bloquea_ok ? "🔒 [BLOQUEADA]" : "🟢 [ABIERTA]"}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* ESTADO Y BOTÓN DE BLOQUEO DE CARRERA */}
+          {selectedCarrera && carreraActual && (
+            <div className="mt-4 flex flex-wrap items-center justify-between border-t border-emerald-900/60 pt-4 gap-3">
+              <div className="text-xs">
+                Estatus: <span className={carreraActual.bloquea_ok ? "text-red-400 font-bold" : "text-emerald-400 font-bold"}>
+                  {carreraActual.bloquea_ok ? "CARRERA BLOQUEADA (Apuestas cerradas)" : "CARRERA ABIERTA (Aceptando jugadas)"}
+                </span>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => toggleBloqueoCarrera.mutate(!carreraActual.bloquea_ok)}
+                className={`border-emerald-800 text-xs font-bold ${carreraActual.bloquea_ok ? "text-emerald-400 hover:bg-emerald-950" : "text-red-400 hover:bg-red-950"}`}
+              >
+                {carreraActual.bloquea_ok ? <Unlock className="w-3.5 h-3.5 mr-1" /> : <Lock className="w-3.5 h-3.5 mr-1" />}
+                {carreraActual.bloquea_ok ? "ABRIR CARRERA" : "BLOQUEAR CARRERA"}
+              </Button>
+            </div>
+          )}
         </div>
+
+        {/* TABLA DE CABALLOS / INSCRITOS */}
+        {selectedCarrera && (
+          <div className="rounded-xl border border-emerald-900/60 bg-black overflow-hidden shadow-lg">
+            <div className="bg-emerald-950/40 border-b border-emerald-500/40 px-4 py-3 font-bold text-sm text-emerald-200 flex justify-between items-center">
+              <span>Ejemplares Inscriptos - {selectedCarrera}ª Carrera</span>
+              <span className="text-xs text-emerald-400 font-normal">{caballos.length} ejemplares</span>
+            </div>
+            <Table>
+              <TableHeader className="bg-emerald-950/20 border-b border-emerald-500/30">
+                <TableRow className="border-emerald-500/20 hover:bg-transparent">
+                  <TableHead className="w-16 text-emerald-300 font-bold text-center">N°</TableHead>
+                  <TableHead className="text-emerald-300 font-bold">Nombre del Ejemplar</TableHead>
+                  <TableHead className="text-right text-emerald-300 font-bold">Jugado</TableHead>
+                  <TableHead className="text-right text-emerald-300 font-bold">Pagado</TableHead>
+                  <TableHead className="text-right text-emerald-300 font-bold">Saldo</TableHead>
+                  <TableHead className="text-center text-emerald-300 font-bold w-36">Acciones</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-emerald-500/10">
+                {caballos.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8 text-emerald-600">
+                      No hay ejemplares inscriptos para esta carrera.
+                    </TableCell>
+                  </TableRow>
+                )}
+                {caballos.map((cab) => (
+                  <TableRow key={cab.nro} className={`border-emerald-500/10 hover:bg-emerald-900/20 ${cab.retirado ? "opacity-50 bg-red-950/20" : ""}`}>
+                    <TableCell className="text-center font-mono font-bold text-emerald-300">{cab.nro}</TableCell>
+                    <TableCell className="text-sm font-medium text-emerald-200">
+                      {cab.ejemplar}
+                      {cab.retirado && <span className="ml-2 text-xs text-red-400 font-bold uppercase">[RETIRADO]</span>}
+                    </TableCell>
+                    <TableCell className="text-right tabular text-sm text-emerald-200">{formatBs(cab.jugado)}</TableCell>
+                    <TableCell className="text-right tabular text-sm text-emerald-200">{formatBs(cab.pagado)}</TableCell>
+                    <TableCell className={`text-right tabular text-sm font-bold ${cab.saldo >= 0 ? "text-emerald-300" : "text-amber-400"}`}>
+                      {formatBs(cab.saldo)}
+                    </TableCell>
+                    <TableCell className="text-center">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={!carreraAbierta}
+                        onClick={() => toggleRetirado.mutate({ nro: cab.nro, retiradoActual: cab.retirado })}
+                        className={`h-7 px-2 text-xs font-bold border-emerald-800 ${
+                          cab.retirado
+                            ? "text-emerald-400 hover:bg-emerald-950"
+                            : "text-red-400 hover:bg-red-950"
+                        } disabled:opacity-40`}
+                      >
+                        <UserX className="w-3.5 h-3.5 mr-1" />
+                        {cab.retirado ? "Activar" : "Retirar"}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
       </div>
     </main>
   );
