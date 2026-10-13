@@ -84,11 +84,10 @@ function PanelPage() {
         .from("hipodromos")
         .select("idhip, nomhip")
         .in("idhip", ids)
-        .eq("activo", true)
-        .order("nomhip");
+        .eq("activo", true);
 
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []).sort((a, b) => a.nomhip.localeCompare(b.nomhip));
     },
   });
 
@@ -106,11 +105,10 @@ function PanelPage() {
         .from("programa")
         .select("idprog, carrera, hora, conf_ok, bloquea_ok")
         .eq("idhip", selectedHip.trim())
-        .eq("fecha", fecha)
-        .order("carrera", { ascending: true });
+        .eq("fecha", fecha);
 
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []).sort((a, b) => Number(a.carrera) - Number(b.carrera));
     },
   });
 
@@ -121,7 +119,7 @@ function PanelPage() {
   const carreraActual = carreras.find((c) => String(c.carrera) === String(selectedCarrera));
   const carreraAbierta = carreraActual ? !carreraActual.bloquea_ok : false;
 
-  // 4. Query: Caballos / Inscritos (Robusta para asegurar la carga)
+  // 4. Query: Caballos / Inscritos consultando la tabla detprog con sus columnas exactas
   const { data: caballos = [], refetch: refetchCaballos, isLoading: loadingCaballos } = useQuery({
     enabled: !!selectedHip && !!selectedCarrera && !!fecha,
     queryKey: ["admin-carraballos-panel", selectedHip, fecha, selectedCarrera],
@@ -129,17 +127,16 @@ function PanelPage() {
       const nCarrera = Number(selectedCarrera);
       const strHip = selectedHip.trim();
 
-      // Consultar inscritos probando coincidencia numérica y de texto
+      // Consultar la tabla detprog correcta
       const { data: inscritos, error: errIns } = await supabase
-        .from("inscritos")
-        .select("nro, ejemplar, retirado, carrera")
+        .from("detprog")
+        .select("nroejem, nombreeje, ret_ok, carrera")
         .eq("idhip", strHip)
         .eq("fecha", fecha)
-        .eq("carrera", nCarrera)
-        .order("nro", { ascending: true });
+        .eq("carrera", nCarrera);
 
       if (errIns) {
-        console.error("Error al obtener inscritos:", errIns);
+        console.error("Error al obtener detprog:", errIns);
         throw errIns;
       }
 
@@ -155,34 +152,38 @@ function PanelPage() {
         console.error("Error al obtener apuestas:", errApu);
       }
 
-      return (inscritos ?? []).map((ins) => {
-        const nroClean = String(ins.nro).trim();
+      const lista = (inscritos ?? []).map((ins) => {
+        const nroClean = String(ins.nroejem).trim();
         const ejApuestas = (apuestas ?? []).filter((a) => String(a.nroejem).trim() === nroClean);
         const jugado = ejApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
         const pagado = ejApuestas.filter((a) => a.status === "ganador").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
         const saldo = jugado - pagado;
 
         return {
-          ...ins,
+          nro: ins.nroejem,
+          ejemplar: ins.nombreeje,
+          retirado: ins.ret_ok,
           jugado,
           pagado,
           saldo,
         };
       });
+
+      return lista.sort((a, b) => Number(a.nro) - Number(b.nro));
     },
   });
 
-  // Mutación para Retirar / Activar ejemplar
+  // Mutación para Retirar / Activar ejemplar en detprog
   const toggleRetirado = useMutation({
-    mutationFn: async ({ nro, retiradoActual }: { nro: string; retiradoActual: boolean }) => {
+    mutationFn: async ({ nro, retiradoActual }: { nro: number | string; retiradoActual: boolean }) => {
       const nCarrera = Number(selectedCarrera);
       const { error } = await supabase
-        .from("inscritos")
-        .update({ retirado: !retiradoActual })
+        .from("detprog")
+        .update({ ret_ok: !retiradoActual })
         .eq("idhip", selectedHip.trim())
         .eq("fecha", fecha)
         .eq("carrera", nCarrera)
-        .eq("nro", nro);
+        .eq("nroejem", nro);
 
       if (error) throw error;
     },
