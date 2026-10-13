@@ -245,9 +245,9 @@ function PanelPage() {
         </p>
       </div>
 
-      {/* BARRA DE NAVEGACIÓN HORIZONTAL REFACTORIZADA */}
+      {/* BARRA DE NAVEGACIÓN HORIZONTAL ESTRICTA (UNA SOLA LÍNEA CON SCROLL) */}
       <div className="mx-auto max-w-6xl mb-8">
-        <div className="flex flex-wrap items-center justify-center gap-2.5 rounded-xl border border-emerald-900/60 bg-black/80 p-3 shadow-[0_0_15px_rgba(0,255,102,0.08)] backdrop-blur">
+        <div className="flex flex-nowrap items-center justify-start sm:justify-center gap-2 overflow-x-auto rounded-xl border border-emerald-900/60 bg-black/90 p-3 shadow-[0_0_15px_rgba(0,255,102,0.08)] backdrop-blur no-scrollbar">
           {BOTONES.map((b) => {
             const Icon = b.icon;
             const rojo = b.color === "red";
@@ -255,24 +255,24 @@ function PanelPage() {
               <Link
                 key={b.to}
                 to={b.to}
-                className={`group flex h-10 items-center gap-2 rounded-lg border px-3.5 font-bold text-xs transition-all duration-200 active:scale-[0.98] ${
+                className={`group flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3.5 font-bold text-xs transition-all duration-200 active:scale-[0.98] ${
                   rojo
                     ? "border-red-500/40 text-red-400 bg-red-950/20 hover:bg-red-500/30 hover:border-red-400 shadow-[0_0_10px_rgba(239,68,68,0.1)]"
                     : "border-emerald-500/40 text-emerald-400 bg-emerald-950/20 hover:bg-emerald-500/30 hover:border-emerald-400 shadow-[0_0_10px_rgba(0,255,102,0.1)]"
                 }`}
               >
-                <Icon className={`h-4 w-4 transition-transform group-hover:scale-110 ${rojo ? "text-red-400" : "text-emerald-400"}`} />
-                <span className="tracking-wide">{b.label}</span>
+                <Icon className={`h-4 w-4 shrink-0 transition-transform group-hover:scale-110 ${rojo ? "text-red-400" : "text-emerald-400"}`} />
+                <span className="tracking-wide whitespace-nowrap">{b.label}</span>
               </Link>
             );
           })}
 
           <button
             onClick={signOut}
-            className="group flex h-10 items-center gap-2 rounded-lg border border-red-500/60 bg-red-950/40 px-3.5 font-bold text-xs text-red-400 transition-all duration-200 hover:bg-red-500/30 hover:border-red-400 shadow-[0_0_10px_rgba(239,68,68,0.15)] active:scale-[0.98]"
+            className="group flex h-10 shrink-0 items-center gap-2 rounded-lg border border-red-500/60 bg-red-950/40 px-3.5 font-bold text-xs text-red-400 transition-all duration-200 hover:bg-red-500/30 hover:border-red-400 shadow-[0_0_10px_rgba(239,68,68,0.15)] active:scale-[0.98]"
           >
-            <LogOut className="h-4 w-4 transition-transform group-hover:scale-110 text-red-400" />
-            <span className="tracking-wide">Salir</span>
+            <LogOut className="h-4 w-4 shrink-0 transition-transform group-hover:scale-110 text-red-400" />
+            <span className="tracking-wide whitespace-nowrap">Salir</span>
           </button>
         </div>
       </div>
