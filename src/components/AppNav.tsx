@@ -1,6 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
 import { roleLabel, useSession, type AppRole } from "@/hooks/useSession";
 
 const linksByRole: Record<AppRole, { to: string; label: string }[]> = {
@@ -32,8 +31,13 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
-    await supabase.auth.signOut();
-    navigate({ to: "/auth", replace: true });
+    
+    // Limpiar los datos de sesión almacenados localmente por el backend en Go
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+
+    // Redirección limpia hacia la pantalla de autenticación
+    window.location.href = "/auth";
   }
 
   const links = session ? linksByRole[session.role] : [];
