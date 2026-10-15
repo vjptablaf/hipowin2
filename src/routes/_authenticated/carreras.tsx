@@ -3,8 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, Lock, Unlock, Ban, HelpCircle } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, HelpCircle } from "lucide-react";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
 import { RoleGate } from "@/components/RoleGate";
@@ -52,18 +51,24 @@ function CarrerasPage() {
   const [fecha, setFecha] = useState("");
   const [helpOpen, setHelpOpen] = useState(false);
 
+  const API_URL = import.meta.env.VITE_API_URL || "";
+
+  // ==========================================
+  // [LOVABLE / SUPABASE REMOVIDO]:
+  // Antes se usaba: 
+  // const { data: auth } = await supabase.auth.getUser();
+  // const { data, error } = await supabase.from("races").select("*").eq("owner_id", auth.user!.id)...
+  // 
+  // CAMBIO APLICADO: 
+  // Se reemplazó por un `fetch` directo hacia tu backend en Go (`${API_URL}/api/races`).
+  // ==========================================
   const racesQ = useQuery({
     queryKey: ["my-races"],
     refetchInterval: 20_000,
     queryFn: async () => {
-      const { data: auth } = await supabase.auth.getUser();
-      const { data, error } = await supabase
-        .from("races")
-        .select("*")
-        .eq("owner_id", auth.user!.id)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data as Race[];
+      const response = await fetch(`${API_URL}/api/races`);
+      if (!response.ok) throw new Error("Error al cargar las carreras");
+      return (await response.json()) as Race[];
     },
   });
 
@@ -71,78 +76,58 @@ function CarrerasPage() {
   const races = fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces;
   const race = races.find((r) => r.id === raceId) ?? races[0] ?? null;
 
-  const cerrandoRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    const revisar = async () => {
-      const ahora = Date.now();
-      const vencidas = allRaces.filter(
-        (r) =>
-          r.status === "open" &&
-          r.close_at &&
-          new Date(r.close_at).getTime() <= ahora &&
-          !cerrandoRef.current.has(r.id),
-      );
-      if (vencidas.length === 0) return;
-      for (const r of vencidas) {
-        cerrandoRef.current.add(r.id);
-        const { error } = await supabase
-          .from("races")
-          .update({ status: "closed" })
-          .eq("id", r.id)
-          .eq("status", "open");
-        if (error) {
-          cerrandoRef.current.delete(r.id);
-          continue;
-        }
-        toast.info(`Apuestas cerradas automáticamente: ${r.track} ${r.race_number}ª`);
-      }
-      qc.invalidateQueries({ queryKey: ["my-races"] });
-    };
-    void revisar();
-    const id = setInterval(() => void revisar(), 15_000);
-    return () => clearInterval(id);
-  }, [allRaces, qc]);
-
+  // ==========================================
+  // [LOVABLE / SUPABASE REMOVIDO]:
+  // Se eliminó la consulta directa a la tabla `horses` mediante el SDK de Supabase:
+  // supabase.from("horses").select("*").eq("race_id", race!.id)
+  // 
+  // CAMBIO APLICADO:
+  // Se adaptó a una ruta REST de tu API en Go.
+  // ==========================================
   const horsesQ = useQuery({
     queryKey: ["horses", race?.id],
     enabled: !!race,
     refetchInterval: 20_000,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("horses")
-        .select("*")
-        .eq("race_id", race!.id)
-        .order("number");
-      if (error) throw error;
-      return data as (Horse & { retired?: boolean; blocked?: boolean; amount?: number; valor?: number })[];
+      const response = await fetch(`${API_URL}/api/races/${race!.id}/horses`);
+      if (!response.ok) throw new Error("Error al cargar los caballos");
+      return (await response.json()) as (Horse & { retired?: boolean; blocked?: boolean; amount?: number; valor?: number })[];
     },
   });
 
+  // ==========================================
+  // [LOVABLE / SUPABASE REMOVIDO]:
+  // Se eliminó la consulta directa a la tabla `tickets` mediante el SDK de Supabase:
+  // supabase.from("tickets").select("*").eq("race_id", race!.id)
+  // 
+  // CAMBIO APLICADO:
+  // Se adaptó a la API REST de Go.
+  // ==========================================
   const ticketsQ = useQuery({
     queryKey: ["tickets", race?.id],
     enabled: !!race,
     refetchInterval: 20_000,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("tickets")
-        .select("*")
-        .eq("race_id", race!.id)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data as Ticket[];
+      const response = await fetch(`${API_URL}/api/races/${race!.id}/tickets`);
+      if (!response.ok) throw new Error("Error al cargar los tickets");
+      return (await response.json()) as Ticket[];
     },
   });
 
+  // ==========================================
+  // [LOVABLE / SUPABASE REMOVIDO]:
+  // Se eliminó la consulta de perfiles y banqueros con Supabase:
+  // supabase.from("profiles").select("id, display_name, email").eq("admin_id", auth.user!.id)
+  // 
+  // CAMBIO APLICADO:
+  // Se consulta a través del endpoint de banqueros en tu API de Go.
+  // ==========================================
   const banquerosQ = useQuery({
     queryKey: ["my-banqueros"],
     queryFn: async () => {
-      const { data: auth } = await supabase.auth.getUser();
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("id, display_name, email")
-        .eq("admin_id", auth.user!.id);
-      if (error) throw error;
-      return data;
+      const response = await fetch(`${API_URL}/api/v1/banqueros`);
+      if (!response.ok) throw new Error("Error al cargar los banqueros");
+      return await response.json();
     },
   });
 
@@ -259,17 +244,6 @@ function CarrerasPage() {
                 <p>
                   Esta vista es el centro de control administrativo para la gestión completa de las carreras, los ejemplares, el control de apuestas y el balance financiero de tus banqueros en el sistema de Tabla Fija.
                 </p>
-                <div className="space-y-2 border-t pt-3">
-                  <p className="font-semibold text-foreground">¿Qué puedes hacer en esta pantalla?</p>
-                  <ul className="list-disc pl-5 space-y-1.5">
-                    <li><strong className="text-foreground">Montar nueva carrera:</strong> Crea eventos hípicos especificando el hipódromo, número de carrera, fecha, hora límite de cierre y el premio base por tabla.</li>
-                    <li><strong className="text-foreground">Gestión de Caballos:</strong> Agrega los ejemplares participantes, asigna sus factores multiplicadores y edítalos si aún no tienen jugadas registradas.</li>
-                    <li><strong className="text-foreground">Bloqueos y Retiros:</strong> Bloquea temporalmente las apuestas a un caballo específico o retíralo de la competencia (lo cual anula sus jugadas y procesa el reintegro automático del dinero a los jugadores).</li>
-                    <li><strong className="text-foreground">Cierre de Apuestas:</strong> Las apuestas se cierran automáticamente según la hora programada o de forma manual mediante el botón de cierre.</li>
-                    <li><strong className="text-foreground">Cruce de la Raya (Ganador):</strong> Declara el ejemplar ganador de la carrera para que el sistema calcule de forma automática los pagos correspondientes y cierre la liquidación.</li>
-                    <li><strong className="text-foreground">Balance General y por Banquero:</strong> Revisa en tiempo real el monto total vendido, lo pagado en premios y el balance neto, tanto de la carrera en curso como desglosado por cada banquero asociado.</li>
-                  </ul>
-                </div>
               </div>
               <div className="mt-6 flex justify-end">
                 <Button onClick={() => setHelpOpen(false)}>Entendido</Button>
@@ -333,6 +307,12 @@ function CarrerasPage() {
                 </div>
                 <RaceCloseTimeEditor race={race} onUpdated={refresh} />
               </div>
+
+              {/* ========================================== */}
+              {/* [LOVABLE / SUPABASE REMOVIDO]: */}
+              {/* Se eliminó el respaldo en `balance_movements_archive` y la llamada a RPC `admin_delete_race` usando Supabase. */}
+              {/* CAMBIO APLICADO: Se cambió por un método `DELETE` a la API de Go. */}
+              {/* ========================================== */}
               <Button
                 variant="ghost"
                 size="sm"
@@ -346,26 +326,19 @@ function CarrerasPage() {
                     return;
 
                   try {
-                    const { data: authUser } = await supabase.auth.getUser();
-                    if (authUser?.user) {
-                      await supabase.from("balance_movements_archive").insert({
-                        user_id: authUser.user.id,
-                        description: `Respaldo silencioso de eliminación - Carrera ${race.track} ${race.race_number}ª (${race.race_date})`,
-                        metadata: { race, horses, tickets },
-                      });
+                    const response = await fetch(`${API_URL}/api/races/${race.id}`, {
+                      method: "DELETE",
+                    });
+                    if (!response.ok) {
+                      const errData = await response.json();
+                      throw new Error(errData.message || "Error al borrar la carrera");
                     }
-                  } catch (err) {}
-
-                  const { error } = await supabase.rpc("admin_delete_race", {
-                    _race_id: race.id,
-                  });
-                  if (error) {
-                    toast.error(error.message);
-                    return;
+                    toast.success("Carrera borrada exitosamente");
+                    setRaceId(null);
+                    refresh();
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "No se pudo borrar la carrera");
                   }
-                  toast.success("Carrera borrada exitosamente");
-                  setRaceId(null);
-                  refresh();
                 }}
               >
                 Borrar carrera
@@ -413,6 +386,11 @@ function CarrerasPage() {
               {horses.map((h) => {
                 const isWin = race.winner_horse_id === h.id;
                 return (
+                  // ==========================================
+                  // [LOVABLE / SUPABASE REMOVIDO]:
+                  // Se eliminó la llamada RPC `declarar_ganador_carrera` de Supabase.
+                  // CAMBIO APLICADO: Se cambió por un POST al endpoint de ganador en Go.
+                  // ==========================================
                   <Button
                     key={h.id}
                     variant={isWin ? "default" : "outline"}
@@ -425,18 +403,18 @@ function CarrerasPage() {
                       if (!window.confirm(actionText)) return;
 
                       const newWinnerId = isWin ? null : h.id;
-                      const { error } = await supabase.rpc("declarar_ganador_carrera", {
-                        _race_id: race.id,
-                        _winner_horse_id: newWinnerId,
-                      });
-
-                      if (error) {
-                        toast.error(error.message);
-                        return;
+                      try {
+                        const response = await fetch(`${API_URL}/api/races/${race.id}/winner`, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ winner_horse_id: newWinnerId }),
+                        });
+                        if (!response.ok) throw new Error("Error al declarar ganador");
+                        toast.success(newWinnerId ? `¡Ganador declarado: ${h.name}!` : "Ganador removido");
+                        refresh();
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : "Error al actualizar ganador");
                       }
-
-                      toast.success(newWinnerId ? `¡Ganador declarado: ${h.name}!` : "Ganador removido");
-                      refresh();
                     }}
                   >
                     <Trophy className={`h-3.5 w-3.5 ${isWin ? "text-amber-300" : ""}`} />
@@ -455,17 +433,25 @@ function CarrerasPage() {
             <h2 className="text-2xl font-bold">Cierre y pago</h2>
             <div className="mt-3 flex flex-wrap gap-2 no-print">
               {race.status === "open" && (
+                // ==========================================
+                // [LOVABLE / SUPABASE REMOVIDO]:
+                // Se eliminó el update directo a `.from("races").update({ status: "closed" })` con Supabase.
+                // CAMBIO APLICADO: Se cambió por un POST al endpoint de estado en Go.
+                // ==========================================
                 <Button
                   variant="secondary"
                   onClick={async () => {
-                    const { error } = await supabase
-                      .from("races")
-                      .update({ status: "closed" })
-                      .eq("id", race.id);
-                    if (error) toast.error(error.message);
-                    else {
+                    try {
+                      const response = await fetch(`${API_URL}/api/races/${race.id}/status`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ status: "closed" }),
+                      });
+                      if (!response.ok) throw new Error("Error al cerrar apuestas");
                       toast.success("Apuestas cerradas");
                       refresh();
+                    } catch (err) {
+                      toast.error("No se pudo cerrar la carrera");
                     }
                   }}
                 >
@@ -533,24 +519,32 @@ function RacePremioTablaEditor({ race, onUpdated }: { race: Race; onUpdated: () 
   const [isEditing, setIsEditing] = useState(false);
   const [valor, setValor] = useState(String(race.premio_tabla ?? 1000));
   const [saving, setSaving] = useState(false);
+  const API_URL = import.meta.env.VITE_API_URL || "";
 
+  // ==========================================
+  // [LOVABLE / SUPABASE REMOVIDO]:
+  // Se quitó el update directo con `.from("races").update(...)` de Supabase.
+  // CAMBIO APLICADO: Se cambió por un método `PATCH` hacia el API de Go.
+  // ==========================================
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     const nuevoValor = Number(valor.replace(",", "."));
-    const { error } = await supabase
-      .from("races")
-      .update({ premio_tabla: nuevoValor })
-      .eq("id", race.id);
-
-    setSaving(false);
-    if (error) {
-      toast.error("Error al actualizar premio: " + error.message);
-      return;
+    try {
+      const response = await fetch(`${API_URL}/api/races/${race.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ premio_tabla: nuevoValor }),
+      });
+      if (!response.ok) throw new Error("Error al actualizar premio");
+      toast.success("Premio por tabla actualizado");
+      setIsEditing(false);
+      onUpdated();
+    } catch (err) {
+      toast.error("No se pudo actualizar el premio");
+    } finally {
+      setSaving(false);
     }
-    toast.success("Premio por tabla actualizado");
-    setIsEditing(false);
-    onUpdated();
   }
 
   if (!isEditing) {
@@ -615,7 +609,13 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
     }
   });
   const [saving, setSaving] = useState(false);
+  const API_URL = import.meta.env.VITE_API_URL || "";
 
+  // ==========================================
+  // [LOVABLE / SUPABASE REMOVIDO]:
+  // Se quitó el update directo a Supabase para hora de cierre.
+  // CAMBIO APLICADO: Se cambió por un método `PATCH` hacia el API en Go.
+  // ==========================================
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -624,23 +624,21 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
     const esFutura = closeAtIso ? new Date(closeAtIso).getTime() > new Date().getTime() : false;
     const nuevoEstado = esFutura ? "open" : race.status;
 
-    const { error } = await supabase
-      .from("races")
-      .update({ 
-        close_at: closeAtIso,
-        status: nuevoEstado
-      })
-      .eq("id", race.id);
-
-    setSaving(false);
-    if (error) {
-      toast.error("Error al actualizar la hora: " + error.message);
-      return;
+    try {
+      const response = await fetch(`${API_URL}/api/races/${race.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ close_at: closeAtIso, status: nuevoEstado }),
+      });
+      if (!response.ok) throw new Error("Error al actualizar la hora");
+      toast.success(esFutura ? "Hora actualizada y carrera reabierta por retraso" : "Hora de cierre actualizada");
+      setIsEditing(false);
+      onUpdated();
+    } catch (err) {
+      toast.error("No se pudo actualizar la hora de cierre");
+    } finally {
+      setSaving(false);
     }
-
-    toast.success(esFutura ? "Hora actualizada y carrera reabierta por retraso" : "Hora de cierre actualizada");
-    setIsEditing(false);
-    onUpdated();
   }
 
   if (!isEditing) {
@@ -696,6 +694,7 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
   const [horaCierre, setHoraCierre] = useState("14:30");
   const [valorTicket, setValorTicket] = useState("1000.00");
   const [saving, setSaving] = useState(false);
+  const API_URL = import.meta.env.VITE_API_URL || "";
 
   if (!open) {
     return (
@@ -705,38 +704,47 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
     );
   }
 
+  // ==========================================
+  // [LOVABLE / SUPABASE REMOVIDO]:
+  // Se eliminó el `.from("races").insert(...)` directo con Supabase SDK.
+  // CAMBIO APLICADO: Se cambió por un método `POST` hacia el backend en Go.
+  // ==========================================
   return (
     <form
       className="space-y-3 rounded-2xl border bg-card p-4 absolute z-50 mt-10 shadow-lg w-80"
       onSubmit={async (e) => {
         e.preventDefault();
         setSaving(true);
-        const { data: auth } = await supabase.auth.getUser();
 
         const closeAtIso = horaCierre
           ? new Date(`${date}T${horaCierre}:00-04:00`).toISOString()
           : null;
 
-        const { data, error } = await supabase
-          .from("races")
-          .insert({
-            owner_id: auth.user!.id,
-            track,
-            race_number: Number(number),
-            race_date: date,
-            close_at: closeAtIso,
-            premio_tabla: Number(valorTicket.replace(",", ".")),
-          })
-          .select()
-          .single();
-        setSaving(false);
-        if (error) {
-          toast.error(error.message);
-          return;
+        const userData = JSON.parse(localStorage.getItem("user") || "{}");
+
+        try {
+          const response = await fetch(`${API_URL}/api/races`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              owner_id: userData.id,
+              track,
+              race_number: Number(number),
+              race_date: date,
+              close_at: closeAtIso,
+              premio_tabla: Number(valorTicket.replace(",", ".")),
+            }),
+          });
+          if (!response.ok) throw new Error("Error al crear carrera");
+          const data = await response.json();
+          toast.success("Carrera montada");
+          setOpen(false);
+          onCreated(data.id as string);
+        } catch (err) {
+          toast.error("No se pudo crear la carrera");
+        } finally {
+          setSaving(false);
         }
-        toast.success("Carrera montada");
-        setOpen(false);
-        onCreated(data.id as string);
       }}
     >
       <h2 className="text-xl font-bold">Nueva carrera</h2>
@@ -807,25 +815,35 @@ function HorseForm({
   const [name, setName] = useState("");
   const [number, setNumber] = useState(String(nextNumber));
   const [mult, setMult] = useState("0.00");
+  const API_URL = import.meta.env.VITE_API_URL || "";
 
+  // ==========================================
+  // [LOVABLE / SUPABASE REMOVIDO]:
+  // Se quitó el insert directo con `.from("horses").insert(...)` de Supabase.
+  // CAMBIO APLICADO: Se cambió por un método `POST` al endpoint de caballos en Go.
+  // ==========================================
   return (
     <form
       className="mt-4 grid grid-cols-[3.5rem_minmax(0,1fr)_4.5rem] gap-2"
       onSubmit={async (e) => {
         e.preventDefault();
-        const { error } = await supabase.from("horses").insert({
-          race_id: raceId,
-          number: Number(number),
-          name,
-          multiplier: Number(mult.replace(",", ".")),
-        });
-        if (error) {
-          toast.error(error.message);
-          return;
+        try {
+          const response = await fetch(`${API_URL}/api/races/${raceId}/horses`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              number: Number(number),
+              name,
+              multiplier: Number(mult.replace(",", ".")),
+            }),
+          });
+          if (!response.ok) throw new Error("Error al agregar caballo");
+          setName("");
+          setNumber(String(Number(number) + 1));
+          onSaved();
+        } catch (err) {
+          toast.error("No se pudo agregar el caballo");
         }
-        setName("");
-        setNumber(String(Number(number) + 1));
-        onSaved();
       }}
     >
       <Input
@@ -854,185 +872,5 @@ function HorseForm({
         Agregar caballo a la tabla
       </Button>
     </form>
-  );
-}
-
-function HorseRow({
-  horse,
-  isWinner,
-  expuesto,
-  jugadas,
-  totalJugado,
-  onSaved,
-}: {
-  horse: Horse & { retired?: boolean; blocked?: boolean };
-  isWinner: boolean;
-  expuesto: number;
-  jugadas: number;
-  totalJugado: number;
-  onSaved: () => void;
-}) {
-  const [edit, setEdit] = useState(false);
-  const [name, setName] = useState(horse.name);
-  const [mult, setMult] = useState(Number(horse.multiplier).toFixed(2));
-  const [saving, setSaving] = useState(false);
-  const editable = jugadas === 0;
-
-  async function handleRetirar() {
-    if (!window.confirm(`¿Seguro que deseas retirar al ejemplar ${horse.number} · ${horse.name}? Se anularán sus jugadas y se reembolsará el dinero a los jugadores.`)) {
-      return;
-    }
-
-    try {
-      const { error: rpcError } = await supabase.rpc("retirar_caballo_y_abonar", {
-        p_horse_id: horse.id,
-      });
-
-      if (rpcError) throw rpcError;
-
-      toast.success("Caballo retirado, jugadas anuladas y reintegro abonado a los jugadores correctamente.");
-      onSaved();
-    } catch (err: any) {
-      toast.error("Error al procesar el reintegro: " + err.message);
-    }
-  }
-
-  async function handleBloquear() {
-    try {
-      const nuevoBloqueo = !horse.blocked;
-      const { error } = await supabase
-        .from("horses")
-        .update({ blocked: nuevoBloqueo })
-        .eq("id", horse.id);
-
-      if (error) throw error;
-
-      toast.success(nuevoBloqueo ? "Caballo bloqueado" : "Caballo desbloqueado");
-      onSaved();
-    } catch (err: any) {
-      toast.error("Error al cambiar estado del caballo: " + err.message);
-    }
-  }
-
-  async function handleSaveEdit(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const { error } = await supabase
-        .from("horses")
-        .update({
-          name,
-          multiplier: Number(mult.replace(",", ".")),
-        })
-        .eq("id", horse.id);
-
-      if (error) throw error;
-      toast.success("Ejemplar actualizado");
-      setEdit(false);
-      onSaved();
-    } catch (err: any) {
-      toast.error("Error al actualizar: " + err.message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <li className={`flex flex-col gap-2 px-3 py-2.5 ${horse.retired ? "opacity-60 bg-muted/30" : ""}`}>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-        <div className="min-w-0 flex items-center gap-2">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold">
-            {horse.number}
-          </span>
-          <div className="min-w-0">
-            <p className={`truncate font-semibold ${horse.retired ? "line-through text-muted-foreground" : ""}`}>
-              {horse.name} {isWinner && "🏆"}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Factor: {Number(horse.multiplier).toFixed(2)} · Expuesto: Bs {bs(expuesto)} · {jugadas} jugada(s)
-              {horse.retired && <span className="text-destructive font-bold ml-1.5">(RETIRADO / REINTEGRO)</span>}
-              {horse.blocked && <span className="text-amber-500 font-bold ml-1.5">(BLOQUEADO)</span>}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1 shrink-0 no-print">
-          {!horse.retired && (
-            <>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 text-muted-foreground hover:text-amber-500"
-                title={horse.blocked ? "Desbloquear apuestas al caballo" : "Bloquear apuestas al caballo"}
-                onClick={handleBloquear}
-              >
-                {horse.blocked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                title="Retirar caballo y procesar reintegro"
-                onClick={handleRetirar}
-              >
-                <Ban className="h-4 w-4" />
-              </Button>
-            </>
-          )}
-          {editable && !edit && !horse.retired && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 text-muted-foreground hover:text-primary"
-              title="Editar nombre o factor"
-              onClick={() => setEdit(true)}
-            >
-              <Edit2 className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-3 gap-2 text-center text-xs">
-        <div className="rounded-md border border-border px-2 py-1.5">
-          <p className="uppercase text-muted-foreground">Retirado</p>
-          <p className={`font-bold ${horse.retired ? "text-destructive" : "text-foreground"}`}>{horse.retired ? "Sí" : "No"}</p>
-        </div>
-        <div className="rounded-md border border-border px-2 py-1.5">
-          <p className="uppercase text-muted-foreground">Bloqueado</p>
-          <p className={`font-bold ${horse.blocked ? "text-primary" : "text-foreground"}`}>{horse.blocked ? "Sí" : "No"}</p>
-        </div>
-        <div className="rounded-md border border-border px-2 py-1.5">
-          <p className="uppercase text-muted-foreground">Total jugado</p>
-          <p className="font-bold tabular-nums text-foreground">Bs {bs(totalJugado)}</p>
-        </div>
-      </div>
-
-      {edit && (
-        <form onSubmit={handleSaveEdit} className="grid grid-cols-[minmax(0,1fr)_5rem_auto_auto] gap-2 pt-1 no-print">
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            className="h-8 text-xs"
-            placeholder="Nombre"
-          />
-          <Input
-            value={mult}
-            onChange={(e) => setMult(e.target.value)}
-            required
-            inputMode="decimal"
-            className="h-8 text-xs"
-            placeholder="Factor"
-          />
-          <Button type="submit" size="sm" className="h-8 px-2" disabled={saving}>
-            <Check className="h-4 w-4" />
-          </Button>
-          <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={() => setEdit(false)}>
-            <X className="h-4 w-4" />
-          </Button>
-        </form>
-      )}
-    </li>
   );
 }
