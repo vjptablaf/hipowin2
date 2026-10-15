@@ -32,7 +32,7 @@ function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Obtener la URL del backend en Go configurada en Vercel (o fallback en blanco)
+  // URL del backend en Go configurada en Vercel
   const API_URL = import.meta.env.VITE_API_URL || "";
 
   async function onSubmit(e: React.FormEvent) {
@@ -54,7 +54,6 @@ function AuthPage() {
           throw new Error(data.message || data.error || "Credenciales inválidas");
         }
 
-        // Si tu backend devuelve un token JWT o datos de sesión, guárdalo localmente:
         if (data.token) {
           localStorage.setItem("token", data.token);
         }
@@ -63,7 +62,9 @@ function AuthPage() {
         }
 
         toast.success("¡Bienvenido!");
-        navigate({ to: "/inicio" });
+        
+        // Redirección limpia hacia el inicio para evitar que se quede estancado
+        window.location.href = "/inicio";
       } else {
         const response = await fetch(`${API_URL}/api/v1/auth/register`, {
           method: "POST",
