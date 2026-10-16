@@ -240,7 +240,8 @@ function AdminPage() {
                 )}
 
                 {/* Sección para restablecer la clave del usuario */}
-                {!isAdmin && u.email && (
+                {/* Sección para restablecer la clave de cualquier usuario */}
+                {u.email && (
                   <div className="flex items-end gap-2 pt-2 border-t border-border/50 bg-muted/20 p-2 rounded-lg">
                     <div className="flex-1 space-y-1">
                       <Label htmlFor={`pass-${u.id}`} className="text-xs flex items-center gap-1">
