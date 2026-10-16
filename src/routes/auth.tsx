@@ -28,7 +28,7 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -42,7 +42,7 @@ function AuthPage() {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
         navigate({ to: "/inicio" });
-      } else {
+      } else if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
@@ -51,9 +51,17 @@ function AuthPage() {
         if (error) throw error;
         if (data.session) navigate({ to: "/inicio" });
         else toast.success("Revisa tu correo para confirmar la cuenta.");
+      } else if (mode === "forgot") {
+        // Enviar correo de recuperación
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/auth`, // O una ruta específica de actualización de clave si la tienes
+        });
+        if (error) throw error;
+        toast.success("Se ha enviado un enlace de recuperación a tu correo.");
+        setMode("signin");
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "No se pudo completar el acceso");
+      toast.error(err instanceof Error ? err.message : "No se pudo completar la operación");
     } finally {
       setLoading(false);
     }
@@ -76,9 +84,13 @@ function AuthPage() {
       <Link to="/" className="mb-6 text-xs uppercase tracking-widest text-muted-foreground">
         ← Volver al inicio
       </Link>
-      <h1 className="text-4xl text-primary">Entrar</h1>
+      <h1 className="text-4xl text-primary">
+        {mode === "forgot" ? "Recuperar clave" : "Entrar"}
+      </h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Jugadores y banqueros entran por aquí. Al registrarte entras como jugador.
+        {mode === "forgot"
+          ? "Ingresa tu correo para enviarte las instrucciones."
+          : "Jugadores y banqueros entran por aquí. Al registrarte entras como jugador."}
       </p>
 
       <form onSubmit={onSubmit} className="mt-6 space-y-4 rounded-xl border bg-card p-5">
@@ -93,46 +105,79 @@ function AuthPage() {
             placeholder="banquero@correo.com"
           />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="password">Clave</Label>
-          <div className="relative">
-            <Input
-              id="password"
-              type={showPassword ? "text" : "password"}
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••"
-              className="pr-10"
-            />
+
+        {mode !== "forgot" && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="password">Clave</Label>
+              <button
+                type="button"
+                onClick={() => setMode("forgot")}
+                className="text-xs text-muted-foreground underline hover:text-primary"
+              >
+                ¿Olvidaste tu clave?
+              </button>
+            </div>
+            <div className="relative">
+              <Input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••"
+                className="pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus:outline-none"
+                tabIndex={-1}
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+
+        <Button type="submit" className="w-full" disabled={loading}>
+          {mode === "signin"
+            ? "Entrar"
+            : mode === "signup"
+            ? "Crear cuenta"
+            : "Enviar correo de recuperación"}
+        </Button>
+
+        {mode !== "forgot" && (
+          <Button type="button" variant="outline" className="w-full" onClick={onGoogle}>
+            Continuar con Google
+          </Button>
+        )}
+
+        <div className="text-center pt-2">
+          {mode === "forgot" ? (
             <button
               type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus:outline-none"
-              tabIndex={-1}
+              className="text-xs text-muted-foreground underline"
+              onClick={() => setMode("signin")}
             >
-              {showPassword ? (
-                <EyeOff className="h-4 w-4" />
-              ) : (
-                <Eye className="h-4 w-4" />
-              )}
+              Volver al inicio de sesión
             </button>
-          </div>
+          ) : (
+            <button
+              type="button"
+              className="text-xs text-muted-foreground underline"
+              onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
+            >
+              {mode === "signin" ? "No tengo cuenta, quiero registrarme" : "Ya tengo cuenta"}
+            </button>
+          )}
         </div>
-        <Button type="submit" className="w-full" disabled={loading}>
-          {mode === "signin" ? "Entrar" : "Crear cuenta"}
-        </Button>
-        <Button type="button" variant="outline" className="w-full" onClick={onGoogle}>
-          Continuar con Google
-        </Button>
-        <button
-          type="button"
-          className="w-full text-center text-xs text-muted-foreground underline"
-          onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
-        >
-          {mode === "signin" ? "No tengo cuenta, quiero registrarme" : "Ya tengo cuenta"}
-        </button>
       </form>
     </main>
   );
