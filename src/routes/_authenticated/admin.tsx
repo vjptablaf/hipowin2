@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { HelpCircle, X } from "lucide-react";
+import { HelpCircle, X, KeyRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -17,10 +17,10 @@ export const Route = createFileRoute("/_authenticated/admin")({
       { title: "Usuarios y roles — Tabla Fija" },
       {
         name: "description",
-        content: "Panel del administrador: aprueba banqueros y fija límites de tablas.",
+        content: "Panel del administrador: aprueba banqueros, fija límites y gestiona claves.",
       },
       { property: "og:title", content: "Usuarios y roles — Tabla Fija" },
-      { property: "og:description", content: "Aprueba banqueros y fija límites de tablas." },
+      { property: "og:description", content: "Aprueba banqueros, fija límites y gestiona claves." },
     ],
   }),
   component: () => (
@@ -42,6 +42,7 @@ type Row = {
 function AdminPage() {
   const qc = useQueryClient();
   const [limites, setLimites] = useState<Record<string, string>>({});
+  const [passwords, setPasswords] = useState<Record<string, string>>({});
   const [helpOpen, setHelpOpen] = useState(false);
 
   const usersQ = useQuery({
@@ -100,6 +101,32 @@ function AdminPage() {
     qc.invalidateQueries({ queryKey: ["admin-users"] });
   }
 
+  async function actualizarClave(email: string | null) {
+    if (!email) {
+      toast.error("Este usuario no tiene correo asociado");
+      return;
+    }
+    const nuevaClave = passwords[email] || "87186233"; // Usa 87186233 por defecto si está vacío
+
+    if (nuevaClave.length < 6) {
+      toast.error("La clave debe tener al menos 6 caracteres");
+      return;
+    }
+
+    const { error } = await supabase.rpc("admin_update_user_password", {
+      target_email: email.trim().toLowerCase(),
+      new_password: nuevaClave,
+    });
+
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+
+    toast.success(`¡Clave actualizada a "${nuevaClave}" para ${email}!`);
+    setPasswords((prev) => ({ ...prev, [email]: "" }));
+  }
+
   const users = usersQ.data ?? [];
 
   return (
@@ -132,14 +159,14 @@ function AdminPage() {
             </div>
             <div className="space-y-3 text-sm text-muted-foreground">
               <p>
-                Este panel centraliza la gestión de cuentas del sistema Tabla Fija, permitiendo controlar quiénes operan como banqueros y qué límites operativos poseen.
+                Este panel centraliza la gestión de cuentas del sistema Tabla Fija, permitiendo controlar banqueros, límites y claves de acceso.
               </p>
               <div className="space-y-2 border-t pt-3">
                 <p className="font-semibold text-foreground">Funciones principales:</p>
                 <ul className="list-disc pl-5 space-y-1.5">
-                  <li><strong className="text-foreground">Aprobar Banqueros:</strong> Otorga o retira el rol de banquero a los usuarios registrados mediante el botón correspondiente. Los banqueros aprobados pueden registrar jugadas y gestionar sus propios tickets.</li>
-                  <li><strong className="text-foreground">Límite de Tablas:</strong> Configura la cantidad máxima de tablas o jugadas permitidas para cada banquero de manera individual. El sistema validará este tope para prevenir riesgos de exposición financiera.</li>
-                  <li><strong className="text-foreground">Códigos de Invitación:</strong> Visualiza el código asignado a cada usuario para facilitar su identificación y seguimiento dentro de la red comercial.</li>
+                  <li><strong className="text-foreground">Aprobar Banqueros:</strong> Otorga o retira el rol de banquero a los usuarios.</li>
+                  <li><strong className="text-foreground">Límite de Tablas:</strong> Configura la cantidad máxima de tablas permitidas por banquero.</li>
+                  <li><strong className="text-foreground">Restablecer Clave:</strong> Permite cambiar la contraseña de cualquier usuario de forma directa (por defecto a 87186233 o una personalizada) ideal para usuarios con correos ficticios.</li>
                 </ul>
               </div>
             </div>
@@ -158,6 +185,7 @@ function AdminPage() {
             const isAdmin = u.roles.includes("admin");
             
             const currentVal = limites[u.id] !== undefined ? limites[u.id] : String(u.max_tablas ?? 10);
+            const userPassInput = u.email ? (passwords[u.email] !== undefined ? passwords[u.email] : "") : "";
 
             return (
               <li key={u.id} className="px-3 py-3 space-y-3">
@@ -207,6 +235,35 @@ function AdminPage() {
                       onClick={() => actualizarLimite(u.id, u.max_tablas)}
                     >
                       Fijar límite
+                    </Button>
+                  </div>
+                )}
+
+                {/* Sección para restablecer la clave del usuario */}
+                {!isAdmin && u.email && (
+                  <div className="flex items-end gap-2 pt-2 border-t border-border/50 bg-muted/20 p-2 rounded-lg">
+                    <div className="flex-1 space-y-1">
+                      <Label htmlFor={`pass-${u.id}`} className="text-xs flex items-center gap-1">
+                        <KeyRound className="h-3 w-3 text-primary" /> Nueva clave (dejar vacío = 87186233)
+                      </Label>
+                      <Input
+                        id={`pass-${u.id}`}
+                        type="text"
+                        className="h-8 text-sm"
+                        placeholder="87186233"
+                        value={userPassInput}
+                        onChange={(e) =>
+                          setPasswords((prev) => ({ ...prev, [u.email!]: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 border-primary/50 text-primary hover:bg-primary/10"
+                      onClick={() => actualizarClave(u.email)}
+                    >
+                      Cambiar clave
                     </Button>
                   </div>
                 )}
