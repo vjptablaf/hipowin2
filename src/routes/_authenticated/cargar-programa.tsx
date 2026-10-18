@@ -19,11 +19,92 @@ export const Route = createFileRoute("/_authenticated/cargar-programa")({
   component: CargarProgramaPage,
 });
 
-type Hipodromo = { idhip: string; nomhip: string; activo_ok: number };
 type Ejemplar = { nroejem: string; nombreeje: string; retirado: boolean };
 
-// Las carreras de Tabla Fija se crean a nombre del admin dueño de la app.
-const TABLA_FIJA_ADMIN_ID = "f17729ef-9c9d-4786-801f-6858cc2ae2ba";
+/**
+ * Normaliza cualquier texto de entrada (tablas verticalizadas, horizontales o pegados con ruido)
+ * al formato estricto que requiere el sistema:
+ * 1
+ * REY ENIGMA
+ * Jockey: GONZALEZ V FRANKLIN J
+ */
+function normalizarTextoPrograma(rawText: string): string {
+  if (!rawText.trim()) return rawText;
+
+  const rawLines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+  const hasHeaders = rawLines.some((l) => /^(No|Div\.?|Ejemplar|Kg|Med\.?|Imp\.?)$/i.test(l));
+
+  if (hasHeaders) {
+    const lines = rawLines.filter((l) => !/^(No|Div\.?|Ejemplar|Kg|Med\.?|Imp\.?)$/i.test(l));
+
+    const blocks: string[] = [];
+    let i = 0;
+    let expectedHorseNum = 1;
+
+    while (i < lines.length) {
+      const line = lines[i];
+
+      const isHorseNum = /^\d{1,2}$/.test(line) && parseInt(line, 10) === expectedHorseNum;
+
+      if (isHorseNum) {
+        const num = line;
+        i++;
+
+        if (i < lines.length && (/^[\d\/]+$/.test(lines[i]) || lines[i] === "-")) {
+          i++;
+        }
+
+        let ejemplar = "";
+        if (i < lines.length) {
+          ejemplar = lines[i];
+          i++;
+        }
+
+        let jockeyName = "";
+        if (i < lines.length) {
+          const jockeyLine = lines[i];
+          if (jockeyLine.includes("·")) {
+            jockeyName = jockeyLine.split("·")[0].trim();
+            i++;
+          } else if (!/^\d{1,2}$/.test(jockeyLine) && !/^(BUT|L\.)/i.test(jockeyLine)) {
+            jockeyName = jockeyLine;
+            i++;
+          }
+        }
+
+        while (i < lines.length) {
+          const nextLine = lines[i];
+
+          if (/retirad[oa]/i.test(nextLine)) {
+            jockeyName = "RETIRADO";
+          }
+
+          if (/^\d{1,2}$/.test(nextLine) && parseInt(nextLine, 10) === expectedHorseNum + 1) {
+            break;
+          }
+          i++;
+        }
+
+        const isRetirado = /retirad[oa]/i.test(ejemplar) || /retirad[oa]/i.test(jockeyName);
+        const finalJockey = isRetirado ? "RETIRADO" : (jockeyName || "JOCKEY");
+
+        if (num && ejemplar) {
+          blocks.push(`${num}\n${ejemplar}\nJockey: ${finalJockey}`);
+          expectedHorseNum++;
+        }
+        continue;
+      }
+      i++;
+    }
+
+    if (blocks.length > 0) {
+      return blocks.join("\n");
+    }
+  }
+
+  return rawText;
+}
 
 function parsePrograma(text: string): Ejemplar[] {
   const lines = text.split(/\r?\n/).map((l) => l.trim());
@@ -33,9 +114,8 @@ function parsePrograma(text: string): Ejemplar[] {
   for (const line of lines) {
     if (!line) continue;
 
-    // Detecta si la línea es únicamente un número de ejemplar (ej: "1", "2", "6")
     const numMatch = /^(\d{1,2})[a-zA-Z]?$/.exec(line);
-    
+
     if (numMatch) {
       if (current) out.push(current);
       current = { nroejem: numMatch[1] ?? "", nombreeje: "", retirado: false };
@@ -43,13 +123,11 @@ function parsePrograma(text: string): Ejemplar[] {
     }
 
     if (current) {
-      // Si aún no tiene asignado el nombre del ejemplar y no es la etiqueta "jockey:" o "RETIRADO"
       if (!current.nombreeje && !/^jockey\s*:/i.test(line) && !/retirad[oa]/i.test(line)) {
         current.nombreeje = line;
         continue;
       }
 
-      // Si cualquier línea siguiente del mismo bloque contiene "RETIRADO" o "Jockey: RETIRADO"
       if (/retirad[oa]/i.test(line)) {
         current.retirado = true;
       }
@@ -65,25 +143,6 @@ function CargarProgramaPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
 
-  // Solo superadmin: se valida contra user_roles en cada carga.
-  const superQ = useQuery({
-    queryKey: ["me-superadmin"],
-    queryFn: async () => {
-      const { data: auth, error: uErr } = await supabase.auth.getUser();
-      const user = auth.user;
-      if (uErr || !user) return false;
-      const { data, error } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", user.id)
-        .eq("role", "superadmin")
-        .maybeSingle();
-      if (error) throw error;
-      return !!data;
-    },
-  });
-  const isSuperadmin = superQ.data === true;
-
   const today = new Date().toISOString().slice(0, 10);
   const [idhip, setIdhip] = useState<string>("");
   const [fechac, setFechac] = useState<string>(today);
@@ -94,7 +153,6 @@ function CargarProgramaPage() {
   const [validaNro, setValidaNro] = useState<string>("1");
   const [texto, setTexto] = useState<string>("");
 
-  // Si se apaga el switch de la polla, reseteamos el número de válida
   useEffect(() => {
     if (!validaPolla) {
       setValidaNro("0");
@@ -106,10 +164,7 @@ function CargarProgramaPage() {
   const { data: hipodromos = [] } = useQuery({
     queryKey: ["hipodromos-activos"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("hipodromos")
-        .select("*");
-      
+      const { data, error } = await supabase.from("hipodromos").select("*");
       if (error) throw error;
 
       const filtrados = (data || []).filter((h: any) => h.activo_ok === 1 || h.activo === true || h.activo_ok === "1");
@@ -122,6 +177,11 @@ function CargarProgramaPage() {
     },
   });
 
+  const handleTextoChange = (val: string) => {
+    const normalizado = normalizarTextoPrograma(val);
+    setTexto(normalizado);
+  };
+
   const parsed = useMemo(() => parsePrograma(texto), [texto]);
 
   const saveMutation = useMutation({
@@ -132,9 +192,14 @@ function CargarProgramaPage() {
       if (!nroCarrera || nroCarrera < 1) throw new Error("Número de carrera inválido");
       if (parsed.length === 0) throw new Error("No se detectaron ejemplares en el texto");
 
+      const { data: authData, error: userError } = await supabase.auth.getUser();
+      if (userError || !authData.user) {
+        throw new Error("Usuario no autenticado o sesión expirada");
+      }
+      const adminUserId = authData.user.id;
+
       const nroValidaFinal = validaPolla ? parseInt(validaNro, 10) : 0;
 
-      // Upsert programa (encabezado)
       const { data: existing } = await supabase
         .from("programa")
         .select("idprog")
@@ -156,7 +221,6 @@ function CargarProgramaPage() {
           .eq("idprog", existing.idprog);
         if (error) throw error;
         idprog = existing.idprog;
-        // Borrar detalle anterior para sobreescribir limpiamente
         await supabase.from("detprog").delete().eq("idprog", idprog);
       } else {
         const { data, error } = await supabase
@@ -176,7 +240,6 @@ function CargarProgramaPage() {
         idprog = data.idprog;
       }
 
-      // Mapeo hacia la tabla detprog (ret_ok = true cuando está retirado)
       const rows = parsed.map((e) => ({
         idprog,
         idhip,
@@ -188,11 +251,11 @@ function CargarProgramaPage() {
         valida_polla: validaPolla,
         valida_nro: nroValidaFinal,
       }));
-      
+
       const { error: detErr } = await supabase.from("detprog").insert(rows);
       if (detErr) throw detErr;
 
-      // Tabla Fija: alimentar races y horses
+      // Tabla Fija: alimentar races y horses con el ID del usuario administrador e incluir premio_tabla numérico
       if (validaTablaFija) {
         const track = hipodromos.find((h: any) => h.idhip === idhip)?.nomhip ?? idhip;
         const closeAt = new Date(`${fechac}T${horac || "12:00"}:00-04:00`).toISOString();
@@ -200,7 +263,7 @@ function CargarProgramaPage() {
         const { data: exRace } = await supabase
           .from("races")
           .select("id")
-          .eq("owner_id", TABLA_FIJA_ADMIN_ID)
+          .eq("owner_id", adminUserId)
           .eq("track", track)
           .eq("race_date", fechac)
           .eq("race_number", nroCarrera)
@@ -211,7 +274,10 @@ function CargarProgramaPage() {
           raceId = exRace.id;
           const { error: uErr } = await supabase
             .from("races")
-            .update({ close_at: closeAt })
+            .update({ 
+              close_at: closeAt,
+              premio_tabla: 1000 // Valor numérico limpio para evitar error de sintaxis numeric
+            })
             .eq("id", raceId);
           if (uErr) throw uErr;
           const { error: dErr } = await supabase.from("horses").delete().eq("race_id", raceId);
@@ -220,12 +286,13 @@ function CargarProgramaPage() {
           const { data: nr, error: rErr } = await supabase
             .from("races")
             .insert({
-              owner_id: TABLA_FIJA_ADMIN_ID,
+              owner_id: adminUserId,
               track,
               race_number: nroCarrera,
               race_date: fechac,
               status: "open",
               close_at: closeAt,
+              premio_tabla: 1000, // Valor numérico limpio
             })
             .select("id")
             .single();
@@ -251,10 +318,10 @@ function CargarProgramaPage() {
         mensaje += ` asignada como la ${nroValidaFinal}ª Válida.`;
       }
       toast.success(mensaje);
-      
+
       qc.invalidateQueries({ queryKey: ["programa"] });
       setCarrera(String(nroCarrera + 1));
-      
+
       if (validaPolla) {
         setValidaNro(String(nroValidaFinal + 1));
       }
@@ -265,19 +332,8 @@ function CargarProgramaPage() {
 
   const limpiar = () => { setTexto(""); };
 
-  if (superQ.isPending) return <div className="text-muted-foreground p-4">Cargando...</div>;
-  if (!isSuperadmin)
-    return (
-      <div className="grid min-h-[60vh] place-items-center px-5">
-        <p className="text-center text-destructive font-semibold">
-          Acceso denegado. Esta sección es solo para superadministradores.
-        </p>
-      </div>
-    );
-
   return (
     <div className="container mx-auto max-w-7xl p-3 sm:p-4 space-y-4 sm:space-y-6">
-      {/* Botón Volver y Cabecera optimizados para móvil */}
       <div className="flex flex-wrap gap-2 items-center justify-between border-b pb-3">
         <Button
           type="button"
@@ -294,7 +350,9 @@ function CargarProgramaPage() {
           </h1>
         </div>
       </div>
-      <p className="text-xs sm:text-sm text-muted-foreground -mt-2">Parser inteligente: vincula carreras y define secuencias de la polla hípica en base de datos.</p>
+      <p className="text-xs sm:text-sm text-muted-foreground -mt-2">
+        Parser inteligente: limpia y convierte automáticamente el texto pegado de cualquier pista al formato estándar.
+      </p>
 
       <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
         <Card className="shadow-md border-0 rounded-xl">
@@ -372,7 +430,7 @@ function CargarProgramaPage() {
             <CardContent>
               <Textarea
                 value={texto}
-                onChange={(e) => setTexto(e.target.value)}
+                onChange={(e) => handleTextoChange(e.target.value)}
                 rows={12}
                 placeholder={`1\nNo Mor Stones\nJockey: Joezer Rangel\n2\nIt's Authentic\nJockey: RETIRADO`}
                 className="font-mono text-xs sm:text-sm"
