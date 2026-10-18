@@ -22,8 +22,7 @@ export const Route = createFileRoute("/_authenticated/cargar-programa")({
 type Ejemplar = { nroejem: string; nombreeje: string; retirado: boolean };
 
 /**
- * Normaliza cualquier texto de entrada (tablas verticalizadas, horizontales o pegados con ruido)
- * al formato estricto que requiere el sistema:
+ * Normaliza cualquier texto de entrada al formato estricto que requiere el sistema:
  * 1
  * REY ENIGMA
  * Jockey: GONZALEZ V FRANKLIN J
@@ -200,6 +199,7 @@ function CargarProgramaPage() {
 
       const nroValidaFinal = validaPolla ? parseInt(validaNro, 10) : 0;
 
+      // 1. Buscar si la carrera ya existe en la tabla programa
       const { data: existing } = await supabase
         .from("programa")
         .select("idprog")
@@ -210,7 +210,8 @@ function CargarProgramaPage() {
 
       let idprog: number;
       if (existing) {
-        const { error } = await supabase
+        idprog = existing.idprog;
+        const { error: upErr } = await supabase
           .from("programa")
           .update({
             hora: horac,
@@ -218,12 +219,17 @@ function CargarProgramaPage() {
             valida_polla: validaPolla,
             valida_nro: nroValidaFinal,
           })
-          .eq("idprog", existing.idprog);
-        if (error) throw error;
-        idprog = existing.idprog;
-        await supabase.from("detprog").delete().eq("idprog", idprog);
+          .eq("idprog", idprog);
+        if (upErr) throw upErr;
+
+        // Limpiar completamente los detalles previos antes de volver a reinsertar
+        const { error: delDetErr } = await supabase
+          .from("detprog")
+          .delete()
+          .eq("idprog", idprog);
+        if (delDetErr) throw delDetErr;
       } else {
-        const { data, error } = await supabase
+        const { data: newProg, error: insErr } = await supabase
           .from("programa")
           .insert({
             idhip,
@@ -236,10 +242,11 @@ function CargarProgramaPage() {
           })
           .select("idprog")
           .single();
-        if (error) throw error;
-        idprog = data.idprog;
+        if (insErr) throw insErr;
+        idprog = newProg.idprog;
       }
 
+      // 2. Insertar los nuevos detalles en detprog utilizando upsert
       const rows = parsed.map((e) => ({
         idprog,
         idhip,
@@ -252,10 +259,12 @@ function CargarProgramaPage() {
         valida_nro: nroValidaFinal,
       }));
 
-      const { error: detErr } = await supabase.from("detprog").insert(rows);
+      const { error: detErr } = await supabase
+        .from("detprog")
+        .upsert(rows, { onConflict: "idprog,nroejem" });
       if (detErr) throw detErr;
 
-      // Tabla Fija: alimentar races y horses con el ID del usuario administrador e incluir premio_tabla numérico
+      // 3. Si se activa Tabla Fija, procesar races y horses
       if (validaTablaFija) {
         const track = hipodromos.find((h: any) => h.idhip === idhip)?.nomhip ?? idhip;
         const closeAt = new Date(`${fechac}T${horac || "12:00"}:00-04:00`).toISOString();
@@ -276,10 +285,11 @@ function CargarProgramaPage() {
             .from("races")
             .update({ 
               close_at: closeAt,
-              premio_tabla: 1000 // Valor numérico limpio para evitar error de sintaxis numeric
+              premio_tabla: 1000
             })
             .eq("id", raceId);
           if (uErr) throw uErr;
+          
           const { error: dErr } = await supabase.from("horses").delete().eq("race_id", raceId);
           if (dErr) throw new Error("La carrera de Tabla Fija ya tiene jugadas; no se pueden reemplazar los caballos");
         } else {
@@ -292,7 +302,7 @@ function CargarProgramaPage() {
               race_date: fechac,
               status: "open",
               close_at: closeAt,
-              premio_tabla: 1000, // Valor numérico limpio
+              premio_tabla: 1000,
             })
             .select("id")
             .single();
