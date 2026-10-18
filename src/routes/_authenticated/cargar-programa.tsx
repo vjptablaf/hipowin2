@@ -246,7 +246,7 @@ function CargarProgramaPage() {
         idprog = newProg.idprog;
       }
 
-      // 2. Insertar los nuevos detalles en detprog utilizando upsert
+      // 2. Insertar los nuevos detalles en detprog de forma limpia
       const rows = parsed.map((e) => ({
         idprog,
         idhip,
@@ -261,7 +261,7 @@ function CargarProgramaPage() {
 
       const { error: detErr } = await supabase
         .from("detprog")
-        .upsert(rows, { onConflict: "idprog,nroejem" });
+        .insert(rows);
       if (detErr) throw detErr;
 
       // 3. Si se activa Tabla Fija, procesar races y horses
