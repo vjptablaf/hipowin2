@@ -1,9 +1,11 @@
+
+
 // @ts-nocheck
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, Lock, Unlock, Ban, HelpCircle, Zap } from "lucide-react";
+import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, Lock, Unlock, Ban, HelpCircle, Zap, LayoutDashboard, Ticket, Coins } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -216,6 +218,34 @@ function CarrerasPage() {
 
       <div className="no-print">
         <AppNav title="Carreras" />
+
+        {/* Accesos rápidos */}
+        <div className="mb-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <Button asChild size="sm" variant="outline" className="gap-1.5 font-semibold text-xs h-9">
+            <Link to="/panel">
+              <LayoutDashboard className="h-4 w-4 text-primary" />
+              DASHBOARD
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline" className="gap-1.5 font-semibold text-xs h-9">
+            <Link to="/apuestas-hipicas">
+              <Ticket className="h-4 w-4 text-emerald-500" />
+              APOSTAR
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline" className="gap-1.5 font-semibold text-xs h-9">
+            <Link to="/dividendos">
+              <Coins className="h-4 w-4 text-amber-500" />
+              DIVIDENDOS
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline" className="gap-1.5 font-semibold text-xs h-9">
+            <Link to="/resultados">
+              <Trophy className="h-4 w-4 text-purple-500" />
+              RESULTADOS
+            </Link>
+          </Button>
+        </div>
         <div className="mb-4 flex justify-between items-center gap-2">
           
           <div className="flex items-center gap-2">
@@ -1047,3 +1077,4 @@ function HorseRow({
     </li>
   );
 }
+
