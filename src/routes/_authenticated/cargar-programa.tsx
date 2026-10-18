@@ -344,19 +344,20 @@ function CargarProgramaPage() {
 
   return (
     <div className="container mx-auto max-w-7xl p-3 sm:p-4 space-y-4 sm:space-y-6">
-      <div className="flex flex-wrap gap-2 items-center justify-between border-b pb-3">
+      {/* Cabecera optimizada para móvil y escritorio */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/80 pb-3">
         <Button
           type="button"
           variant="outline"
           size="sm"
-          className="h-8 px-3 text-xs"
-          onClick={() => navigate({ to: "/panel" })}
+          className="w-full sm:w-auto h-9 px-3.5 text-xs font-semibold justify-center sm:justify-start shadow-sm"
+          onClick={() => navigate({ to: "/carreras" })}
         >
-          <ArrowLeft className="h-3.5 w-3.5 mr-1" /> VOLVER AL PANEL...
+          <ArrowLeft className="h-4 w-4 mr-1.5 shrink-0" /> Volver a Carreras
         </Button>
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold flex items-center gap-2">
-            <Zap className="h-6 w-6 sm:h-7 sm:w-7 text-primary" /> Cargar Programa
+        <div className="flex items-center justify-between sm:justify-end gap-2">
+          <h1 className="text-xl sm:text-2xl md:text-3xl font-bold flex items-center gap-2">
+            <Zap className="h-6 w-6 text-primary shrink-0" /> Cargar Programa
           </h1>
         </div>
       </div>
@@ -380,19 +381,23 @@ function CargarProgramaPage() {
               </Select>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="fechac">Fecha de carrera</Label>
-              <Input id="fechac" type="date" value={fechac} onChange={(e) => setFechac(e.target.value)} />
-            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="fechac" className="text-xs font-medium">Fecha de carrera</Label>
+                <Input id="fechac" type="date" value={fechac} onChange={(e) => setFechac(e.target.value)} className="h-10 text-sm" />
+              </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="carrera">Nº carrera real</Label>
-              <Input id="carrera" type="number" min="1" value={carrera} onChange={(e) => setCarrera(e.target.value)} />
-            </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="carrera" className="text-xs font-medium">Nº carrera</Label>
+                  <Input id="carrera" type="number" min="1" value={carrera} onChange={(e) => setCarrera(e.target.value)} className="h-10 text-sm font-semibold" />
+                </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="horac">Hora de cierre</Label>
-              <Input id="horac" type="time" value={horac} onChange={(e) => setHorac(e.target.value)} />
+                <div className="space-y-1.5">
+                  <Label htmlFor="horac" className="text-xs font-medium">Hora de cierre</Label>
+                  <Input id="horac" type="time" value={horac} onChange={(e) => setHorac(e.target.value)} className="h-10 text-sm" />
+                </div>
+              </div>
             </div>
 
             <div className="rounded-xl border border-border bg-muted/40 p-4 space-y-4">
@@ -495,12 +500,12 @@ function CargarProgramaPage() {
           )}
 
           <Button
-            className="w-full h-14 text-sm sm:text-base font-bold shadow-md bg-blue-600 hover:bg-blue-700 text-white"
+            className="w-full h-12 sm:h-14 text-sm sm:text-base font-bold shadow-lg bg-blue-600 hover:bg-blue-700 text-white transition-all active:scale-[0.99] touch-manipulation"
             onClick={() => saveMutation.mutate()}
             disabled={saveMutation.isPending || parsed.length === 0}
           >
-            <Save className="mr-2 h-5 w-5" />
-            {saveMutation.isPending ? "Guardando carrera y mapeando parámetros..." : "⚡ Guardar e incrementar carrera"}
+            <Save className="mr-2 h-5 w-5 shrink-0" />
+            {saveMutation.isPending ? "Guardando carrera..." : "⚡ Guardar e Incrementar Carrera"}
           </Button>
         </div>
       </div>
