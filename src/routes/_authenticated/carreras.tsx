@@ -1,9 +1,9 @@
 // @ts-nocheck
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, Lock, Unlock, Ban, HelpCircle } from "lucide-react";
+import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, Lock, Unlock, Ban, HelpCircle, Zap } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -217,9 +217,20 @@ function CarrerasPage() {
       <div className="no-print">
         <AppNav title="Carreras" />
         <div className="mb-4 flex justify-between items-center gap-2">
+          
           <div className="flex items-center gap-2">
             <NewRaceForm onCreated={(newId) => { setRaceId(newId); refresh(); }} />
+            <Button asChild size="sm" variant="secondary" className="gap-1.5 font-semibold">
+              <Link to="/cargar-programa">
+                <Zap className="h-4 w-4 text-amber-500 fill-amber-500" />
+                Cargar Programa
+              </Link>
+            </Button>
           </div>
+          
+          
+          
+          
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
