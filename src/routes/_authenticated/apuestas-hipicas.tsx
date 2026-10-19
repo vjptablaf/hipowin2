@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -39,7 +39,52 @@ function ApuestasHipicasPage() {
   const [monto, setMonto] = useState("");
   const [ticket, setTicket] = useState<Linea[]>([]);
 
-  // 1. Consultar saldo del usuario logueado directamente desde la columna 'balance'
+  // 1. Consultar rol del usuario logueado para determinar ruta de regreso
+  const { data: userRole } = useQuery({
+    enabled: !!user?.id,
+    queryKey: ["user-role-nav", user?.id],
+    queryFn: async () => {
+      // Intentar primero desde user_roles
+      const { data: roleRow } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", user?.id)
+        .maybeSingle();
+
+      if (roleRow?.role) return String(roleRow.role).toLowerCase();
+
+      // Fallback a tabla profiles
+      const { data: profRow } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user?.id)
+        .maybeSingle();
+
+      if (profRow && (profRow as any).role) return String((profRow as any).role).toLowerCase();
+      return null;
+    },
+  });
+
+  // Determinar rol efectivo (admin, banquero, jugador)
+  const role = (
+    userRole ||
+    (user as any)?.role ||
+    ((useAuth() as any)?.role) ||
+    (isAdmin ? "admin" : "jugador")
+  ).toLowerCase();
+
+  // Configuración de retorno según el rol
+  const returnTarget = (() => {
+    if (role === "admin" || role === "superadmin") {
+      return { to: "/carreras", label: "VOLVER A CARRERAS", icon: Shield, badge: "ADMIN" };
+    }
+    if (role === "banquero") {
+      return { to: "/banquero", label: "VOLVER A BANQUERO", icon: Landmark, badge: "BANQUERO" };
+    }
+    return { to: "/pizarra", label: "VOLVER A PIZARRA", icon: User, badge: "JUGADOR" };
+  })();
+
+  // 2. Consultar saldo del usuario logueado directamente desde la columna balance en profiles
   const { data: perfil, isLoading: saldoLoading, isFetching: saldoFetching, refetch: refetchSaldo } = useQuery({
     enabled: !!user?.id,
     queryKey: ["user-profile-saldo", user?.id],
@@ -136,13 +181,13 @@ function ApuestasHipicasPage() {
     setMonto("");
   }
 
-  // 2. Mutación: Validar saldo en 'balance', descontar de 'profiles' y guardar en 'apuestas_win'
+  // 3. Mutación: Validar saldo en balance, descontar de profiles y guardar en apuestas_win
   const procesarTicketMutation = useMutation({
     mutationFn: async () => {
       if (!user?.id) throw new Error("Usuario no autenticado.");
       if (ticket.length === 0) throw new Error("El ticket está vacío.");
 
-      // Re-verificar saldo disponible actual de la columna 'balance'
+      // Re-verificar saldo disponible actual de la columna balance
       const { data: profData, error: profErr } = await supabase
         .from("profiles")
         .select("balance")
@@ -159,7 +204,7 @@ function ApuestasHipicasPage() {
       const nuevoSaldo = saldoActual - total;
       const nroTicket = Date.now().toString().slice(-8);
 
-      // A. Descontar saldo en la columna 'balance' de la tabla 'profiles'
+      // A. Descontar saldo en la columna balance de profiles
       const { error: updateProfErr } = await supabase
         .from("profiles")
         .update({ balance: nuevoSaldo })
@@ -176,7 +221,7 @@ function ApuestasHipicasPage() {
         fecha: fecha,
       });
 
-      // C. Registrar jugadas en la tabla 'apuestas_win'
+      // C. Registrar jugadas en la tabla apuestas_win
       const jugadasToInsert = ticket.map((l) => ({
         nroticket: nroTicket,
         idprog: l.idprog,
@@ -210,126 +255,371 @@ function ApuestasHipicasPage() {
     toast.info("Saldo e información actualizados");
   };
 
-  if (authLoading) return <div className="p-4 text-muted-foreground">Cargando…</div>;
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-black p-4 text-[#00ff66]">
+        <div className="flex items-center gap-2 font-mono text-sm">
+          <RefreshCw className="h-4 w-4 animate-spin text-[#00ff66]" /> Cargando sesión y apuestas...
+        </div>
+      </div>
+    );
+  }
+
+  const ReturnIcon = returnTarget.icon;
 
   return (
-    <div className="container mx-auto max-w-6xl space-y-5 p-3 sm:p-4">
-      <div className="flex flex-wrap gap-2 items-center justify-between border-b pb-3">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-8 px-3 text-xs"
-          onClick={() => navigate({ to: "/panel" })}
-        >
-          <ArrowLeft className="h-3.5 w-3.5 mr-1" /> VOLVER AL PANEL
-        </Button>
-
-        {/* Indicador de Saldo en Vivo con Botón de Actualizar */}
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-mono text-xs font-bold">
-            <Wallet className="h-4 w-4" />
-            <span>SALDO: Bs. {saldoLoading ? "..." : fmt.format(saldoDisponible)}</span>
-          </div>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 rounded-full text-emerald-400 hover:bg-emerald-500/20"
-            title="Actualizar saldo"
-            onClick={handleManualRefresh}
-            disabled={saldoFetching}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${saldoFetching ? "animate-spin" : ""}`} />
-          </Button>
-        </div>
-      </div>
-
-      <h1 className="font-display text-2xl font-bold">Apuestas Hípicas (Win)</h1>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
-          <Label htmlFor="win-hip">Hipódromo</Label>
-          <select id="win-hip" value={hip} onChange={(e) => { setHip(e.target.value); setIdprog(null); setCaballo(null); }} className="h-11 w-full rounded-md border border-border bg-card px-3 text-sm">
-            <option value="">{hipQuery.isLoading ? "Cargando…" : hipodromos.length ? "Selecciona hipódromo" : "Sin carreras hoy"}</option>
-            {hipodromos.map((h) => <option key={h.idhip} value={h.idhip}>{h.nomhip.trim()} {h.cos_bol ? `(Boleto: ${fmt.format(Number(h.cos_bol))})` : ""}</option>)}
-          </select>
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="win-carrera">Carrera</Label>
-          <select id="win-carrera" value={idprog ?? ""} disabled={!hip} onChange={(e) => { setIdprog(e.target.value ? Number(e.target.value) : null); setCaballo(null); }} className="h-11 w-full rounded-md border border-border bg-card px-3 text-sm disabled:opacity-50">
-            <option value="">{carrerasQuery.isLoading ? "Cargando…" : hip && !carreras.length ? "Sin carreras abiertas" : "Selecciona carrera"}</option>
-            {carreras.map((c) => <option key={c.idprog} value={c.idprog}>{c.carrera}ª Carrera{c.hora ? ` · ${c.hora}` : ""}</option>)}
-          </select>
-        </div>
-      </div>
-
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <Card className="min-w-0">
-          <CardHeader><CardTitle className="text-base">Ejemplares</CardTitle></CardHeader>
-          <CardContent>
-            {idprog === null ? <p className="py-6 text-center text-muted-foreground">Selecciona hipódromo y carrera.</p> : ejemplaresQuery.isLoading ? <p className="py-6 text-center text-muted-foreground">Cargando ejemplares…</p> : !ejemplares.length ? <p className="py-6 text-center text-muted-foreground">Sin ejemplares disponibles.</p> : (
-              <div className="overflow-x-auto">
-                <table className="w-full table-fixed text-sm">
-                  <thead><tr className="border-b border-border text-left text-xs uppercase text-muted-foreground"><th className="w-10 py-2">#</th><th className="py-2">Ejemplar / Caballo</th><th className="w-24 py-2 text-right">Acción</th></tr></thead>
-                  <tbody>{ejemplares.map((e, index) => (
-                    <tr key={`${e.nroejem}-${index}`} className={`border-b border-border/50 ${caballo?.nroejem === e.nroejem ? "bg-primary/10" : ""}`}>
-                      <td className="py-2 font-mono font-bold">{e.nroejem}</td>
-                      <td className={`break-words py-2 pr-2 ${e.ret_ok ? "text-muted-foreground line-through" : ""}`}>{e.nombreeje || "Sin nombre"}</td>
-                      <td className="py-2 text-right">{e.ret_ok || e.bloquea_ok ? <span className="text-xs text-destructive">{e.ret_ok ? "RETIRADO" : "BLOQUEADO"}</span> : <Button size="sm" className="min-h-11" onClick={() => setCaballo(e)}>JUGAR</Button>}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="min-w-0 lg:sticky lg:top-4">
-          <CardHeader><CardTitle className="text-base">Ticket de apuestas</CardTitle></CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex min-h-14 items-center justify-between gap-2 rounded-md border border-border p-3 text-sm">
-              {caballo ? <><span className="min-w-0 break-words"><b>#{caballo.nroejem}</b> {caballo.nombreeje} · <span className="text-primary">GANADOR (WIN)</span></span><Button variant="ghost" size="icon" className="shrink-0" aria-label="Quitar caballo seleccionado" title="Quitar selección" onClick={() => setCaballo(null)}><X className="h-4 w-4" /></Button></> : <span className="text-muted-foreground">Sin caballo seleccionado</span>}
-            </div>
-            <div className="grid grid-cols-4 gap-2">
-              {[cosBol, cosBol * 2, cosBol * 5, cosBol * 10].map((v) => <Button key={v} variant="outline" className="h-11 px-2 text-xs" onClick={() => setMonto(String(v))}>{v}</Button>)}
-              {[cosBol, cosBol * 2, cosBol * 5].map((v) => <Button key={`+${v}`} variant="outline" className="h-11 px-2 text-xs" onClick={() => setMonto(String((Number.isFinite(montoNum) ? montoNum : 0) + v))}>+{v}</Button>)}
-              <Button variant="destructive" className="h-11" aria-label="Limpiar monto" title="Limpiar monto" onClick={() => setMonto("")}>C</Button>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="win-monto">Monto (Bs.) {hipSel && <span className="text-xs text-muted-foreground">(Múltiplo de {fmt.format(cosBol)})</span>}</Label>
-              <Input id="win-monto" type="number" min="0" step="0.01" inputMode="decimal" value={monto} placeholder={`Múltiplo de ${cosBol}`} onChange={(e) => setMonto(e.target.value)} className="h-11 font-mono text-lg" />
-            </div>
-            <Button size="lg" className="w-full px-2" onClick={agregar} disabled={!caballo || !Number.isFinite(montoNum) || montoNum <= 0}><Plus className="mr-1 h-4 w-4" /> AGREGAR AL TICKET</Button>
-            <div className="space-y-2" aria-live="polite">
-              {ticket.map((l) => <div key={l.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2 text-xs"><div className="min-w-0 break-words"><div className="font-semibold">{l.hip} · {l.carrera}ª · WIN</div><div className="text-muted-foreground">#{l.nro} {l.nombre}</div></div><div className="flex shrink-0 items-center gap-1"><span className="font-mono">Bs. {fmt.format(l.monto)}</span><Button variant="ghost" size="icon" aria-label={`Eliminar apuesta ${l.nro}`} title="Eliminar apuesta" onClick={() => setTicket((t) => t.filter((x) => x.id !== l.id))}><Trash2 className="h-4 w-4 text-destructive" /></Button></div></div>)}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/10 p-3">
-              <span className="text-xs uppercase">Total ticket</span>
-              <span className="font-display text-xl font-bold">Bs. {fmt.format(total)}</span>
-            </div>
-
-            <Button 
-              size="lg" 
-              className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold" 
-              disabled={ticket.length === 0 || procesarTicketMutation.isPending || total > saldoDisponible} 
-              onClick={() => procesarTicketMutation.mutate()}
+    <div className="min-h-screen bg-black text-slate-100 p-3 sm:p-5">
+      <div className="container mx-auto max-w-6xl space-y-5">
+        
+        {/* Barra superior de navegación y Saldo */}
+        <div className="flex flex-wrap gap-2 items-center justify-between border-b border-[#00ff66]/30 pb-3">
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 px-3 text-xs font-bold uppercase tracking-wider bg-black/80 text-[#00ff66] border border-[#00ff66]/60 hover:bg-[#00ff66]/15 hover:border-[#00ff66] shadow-[0_0_12px_rgba(0,255,102,0.15)] transition-all"
+              onClick={() => navigate({ to: returnTarget.to as any })}
             >
-              <Send className="w-4 h-4 mr-2" />
-              {procesarTicketMutation.isPending ? "PROCESANDO..." : total > saldoDisponible ? "SALDO INSUFICIENTE" : "CONFIRMAR Y DESCONTAR TICKET"}
+              <ArrowLeft className="h-4 w-4 mr-1.5 text-[#00ff66]" />
+              <ReturnIcon className="h-3.5 w-3.5 mr-1 text-[#00ff66]" />
+              {returnTarget.label}
             </Button>
 
-            <p role="status" className="text-xs text-muted-foreground text-center">
-              {ticket.length === 0 
-                ? "Agrega al menos una apuesta para registrar el ticket." 
-                : total > saldoDisponible 
-                ? `Te faltan Bs. ${fmt.format(total - saldoDisponible)} para confirmar este ticket.` 
-                : "Haz clic para registrar el ticket y descontar de tu saldo."}
-            </p>
-          </CardContent>
-        </Card>
+            <span className="hidden sm:inline-flex items-center rounded-md border border-[#00ff66]/40 bg-[#060a08] px-2 py-1 text-[10px] font-mono font-bold uppercase text-[#00ff66]/80">
+              ROL: {returnTarget.badge}
+            </span>
+          </div>
+
+          {/* Indicador de Saldo en Vivo con Botón de Actualizar */}
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#060a08] border border-[#00ff66]/50 shadow-[0_0_12px_rgba(0,255,102,0.15)] text-[#00ff66] font-mono text-xs font-bold">
+              <Wallet className="h-4 w-4 text-[#00ff66]" />
+              <span>SALDO: Bs. {saldoLoading ? "..." : fmt.format(saldoDisponible)}</span>
+            </div>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 rounded-full border border-[#00ff66]/30 bg-black/60 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
+              title="Actualizar saldo"
+              onClick={handleManualRefresh}
+              disabled={saldoFetching}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${saldoFetching ? "animate-spin" : ""}`} />
+            </Button>
+          </div>
+        </div>
+
+        {/* Título de la vista */}
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2">
+            <span className="text-[#00ff66] drop-shadow-[0_0_8px_rgba(0,255,102,0.6)]">●</span>
+            Apuestas Hípicas (Win)
+          </h1>
+          <p className="text-xs text-slate-400 mt-1">
+            Selección directa de ejemplares ganadores y confirmación de tickets con descuento automático.
+          </p>
+        </div>
+
+        {/* Filtros Hipódromo y Carrera */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="win-hip" className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">
+              Hipódromo
+            </Label>
+            <select
+              id="win-hip"
+              value={hip}
+              onChange={(e) => { setHip(e.target.value); setIdprog(null); setCaballo(null); }}
+              className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.05)]"
+            >
+              <option value="" className="bg-[#060a08] text-slate-300">
+                {hipQuery.isLoading ? "Cargando hipódromos..." : hipodromos.length ? "Selecciona hipódromo" : "Sin carreras hoy"}
+              </option>
+              {hipodromos.map((h) => (
+                <option key={h.idhip} value={h.idhip} className="bg-[#060a08] text-white">
+                  {h.nomhip.trim()} {h.cos_bol ? `(Boleto: Bs. ${fmt.format(Number(h.cos_bol))})` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="win-carrera" className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">
+              Carrera
+            </Label>
+            <select
+              id="win-carrera"
+              value={idprog ?? ""}
+              disabled={!hip}
+              onChange={(e) => { setIdprog(e.target.value ? Number(e.target.value) : null); setCaballo(null); }}
+              className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] disabled:opacity-40 shadow-[0_0_10px_rgba(0,255,102,0.05)]"
+            >
+              <option value="" className="bg-[#060a08] text-slate-300">
+                {carrerasQuery.isLoading ? "Cargando carreras..." : hip && !carreras.length ? "Sin carreras abiertas" : "Selecciona carrera"}
+              </option>
+              {carreras.map((c) => (
+                <option key={c.idprog} value={c.idprog} className="bg-[#060a08] text-white">
+                  {c.carrera}ª Carrera {c.hora ? `· ${c.hora}` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Sección principal: Ejemplares y Ticket */}
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_400px]">
+          
+          {/* Card: Lista de Ejemplares */}
+          <Card className="min-w-0 bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
+            <CardHeader className="border-b border-[#00ff66]/20 pb-3">
+              <CardTitle className="text-base font-bold text-[#00ff66] flex items-center justify-between">
+                <span>Ejemplares del Programa</span>
+                {carreraSel && (
+                  <span className="text-xs font-mono font-normal text-slate-300">
+                    Carrera #{carreraSel.carrera}
+                  </span>
+                )}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pt-4">
+              {idprog === null ? (
+                <p className="py-8 text-center text-sm text-slate-400">
+                  Selecciona hipódromo y carrera para ver los ejemplares disponibles.
+                </p>
+              ) : ejemplaresQuery.isLoading ? (
+                <p className="py-8 text-center text-sm text-[#00ff66] animate-pulse">
+                  Cargando ejemplares...
+                </p>
+              ) : !ejemplares.length ? (
+                <p className="py-8 text-center text-sm text-slate-400">
+                  Sin ejemplares registrados en esta carrera.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full table-fixed text-sm">
+                    <thead>
+                      <tr className="border-b border-[#00ff66]/30 text-left text-xs uppercase tracking-wider text-[#00ff66]/80">
+                        <th className="w-12 py-2.5 px-2">#</th>
+                        <th className="py-2.5 px-2">Ejemplar / Caballo</th>
+                        <th className="w-28 py-2.5 px-2 text-right">Acción</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ejemplares.map((e, index) => {
+                        const isSelected = caballo?.nroejem === e.nroejem;
+                        return (
+                          <tr
+                            key={`${e.nroejem}-${index}`}
+                            className={`border-b border-[#00ff66]/15 transition-colors ${
+                              isSelected
+                                ? "bg-[#00ff66]/15 border-l-4 border-l-[#00ff66]"
+                                : "hover:bg-[#00ff66]/5"
+                            }`}
+                          >
+                            <td className="py-2.5 px-2 font-mono font-bold text-base text-[#00ff66]">
+                              {e.nroejem}
+                            </td>
+                            <td className={`break-words py-2.5 px-2 ${e.ret_ok ? "text-slate-500 line-through" : "text-slate-100 font-medium"}`}>
+                              {e.nombreeje || "Sin nombre"}
+                            </td>
+                            <td className="py-2.5 px-2 text-right">
+                              {e.ret_ok || e.bloquea_ok ? (
+                                <span className="inline-block px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-red-950/80 text-red-400 border border-red-500/40">
+                                  {e.ret_ok ? "RETIRADO" : "BLOQUEADO"}
+                                </span>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  className={`h-9 px-3 text-xs font-bold uppercase tracking-wider transition-all ${
+                                    isSelected
+                                      ? "bg-[#00ff66] text-black shadow-[0_0_12px_rgba(0,255,102,0.4)]"
+                                      : "bg-[#00ff66]/20 text-[#00ff66] border border-[#00ff66]/50 hover:bg-[#00ff66] hover:text-black"
+                                  }`}
+                                  onClick={() => setCaballo(e)}
+                                >
+                                  {isSelected ? "ELEGIDO" : "JUGAR"}
+                                </Button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Card: Ticket de Apuestas */}
+          <Card className="min-w-0 bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl lg:sticky lg:top-4">
+            <CardHeader className="border-b border-[#00ff66]/20 pb-3">
+              <CardTitle className="text-base font-bold text-[#00ff66]">
+                Ticket de Apuestas
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 pt-4">
+              
+              {/* Resumen del ejemplar seleccionado */}
+              <div className="flex min-h-14 items-center justify-between gap-2 rounded-lg border border-[#00ff66]/40 bg-black/80 p-3 text-sm">
+                {caballo ? (
+                  <>
+                    <span className="min-w-0 break-words text-slate-100">
+                      <b className="font-mono text-base text-[#00ff66]">#{caballo.nroejem}</b>{" "}
+                      <span className="font-semibold">{caballo.nombreeje}</span> ·{" "}
+                      <span className="font-bold text-[#00ff66]">WIN (GANADOR)</span>
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="shrink-0 h-8 w-8 text-slate-400 hover:text-red-400 hover:bg-red-950/40"
+                      aria-label="Quitar selección"
+                      title="Quitar selección"
+                      onClick={() => setCaballo(null)}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </>
+                ) : (
+                  <span className="text-xs text-slate-400">
+                    Selecciona un ejemplar con el botón <b className="text-[#00ff66]">JUGAR</b>.
+                  </span>
+                )}
+              </div>
+
+              {/* Botonera de Montos Rápidos */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] uppercase font-bold text-slate-400">
+                  Montos rápidos (Bs.)
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[cosBol, cosBol * 2, cosBol * 5, cosBol * 10].map((v) => (
+                    <Button
+                      key={v}
+                      type="button"
+                      variant="outline"
+                      className="h-10 px-2 font-mono text-xs font-semibold bg-black/60 border border-[#00ff66]/30 text-slate-200 hover:bg-[#00ff66]/15 hover:border-[#00ff66] hover:text-[#00ff66]"
+                      onClick={() => setMonto(String(v))}
+                    >
+                      {v}
+                    </Button>
+                  ))}
+                  {[cosBol, cosBol * 2, cosBol * 5].map((v) => (
+                    <Button
+                      key={`+${v}`}
+                      type="button"
+                      variant="outline"
+                      className="h-10 px-2 font-mono text-xs font-semibold bg-black/60 border border-[#00ff66]/30 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
+                      onClick={() => setMonto(String((Number.isFinite(montoNum) ? montoNum : 0) + v))}
+                    >
+                      +{v}
+                    </Button>
+                  ))}
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    className="h-10 font-mono text-xs font-bold bg-red-950/60 border border-red-500/50 text-red-400 hover:bg-red-600 hover:text-white"
+                    aria-label="Limpiar monto"
+                    title="Limpiar monto"
+                    onClick={() => setMonto("")}
+                  >
+                    C
+                  </Button>
+                </div>
+              </div>
+
+              {/* Input Monto */}
+              <div className="space-y-1.5">
+                <Label htmlFor="win-monto" className="text-xs uppercase font-bold tracking-wider text-slate-300">
+                  Monto (Bs.) {hipSel && <span className="text-[11px] text-[#00ff66] font-normal">(Múltiplo de {fmt.format(cosBol)})</span>}
+                </Label>
+                <Input
+                  id="win-monto"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={monto}
+                  placeholder={`Múltiplo de ${cosBol}`}
+                  onChange={(e) => setMonto(e.target.value)}
+                  className="h-11 bg-black border border-[#00ff66]/50 text-white font-mono text-lg focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+                />
+              </div>
+
+              {/* Botón Agregar al Ticket */}
+              <Button
+                size="lg"
+                className="w-full h-11 bg-[#00ff66]/20 hover:bg-[#00ff66]/30 text-[#00ff66] border border-[#00ff66]/60 font-bold tracking-wider transition-all disabled:opacity-40"
+                onClick={agregar}
+                disabled={!caballo || !Number.isFinite(montoNum) || montoNum <= 0}
+              >
+                <Plus className="mr-1.5 h-4 w-4" /> AGREGAR AL TICKET
+              </Button>
+
+              {/* Líneas agregadas al ticket */}
+              <div className="space-y-2 max-h-48 overflow-y-auto pr-1" aria-live="polite">
+                {ticket.map((l) => (
+                  <div
+                    key={l.id}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-black/80 border border-[#00ff66]/20 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0 break-words">
+                      <div className="font-bold text-[#00ff66]">{l.hip} · {l.carrera}ª · WIN</div>
+                      <div className="text-slate-300">#{l.nro} {l.nombre}</div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="font-mono font-bold text-white">Bs. {fmt.format(l.monto)}</span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-slate-400 hover:text-red-400 hover:bg-red-950/40"
+                        aria-label={`Eliminar apuesta ${l.nro}`}
+                        title="Eliminar apuesta"
+                        onClick={() => setTicket((t) => t.filter((x) => x.id !== l.id))}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Resumen Total */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#00ff66]/60 bg-[#00ff66]/10 p-3 shadow-[0_0_15px_rgba(0,255,102,0.12)]">
+                <span className="text-xs uppercase font-bold tracking-wider text-slate-200">Total ticket</span>
+                <span className="font-display font-mono text-xl sm:text-2xl font-black text-[#00ff66]">
+                  Bs. {fmt.format(total)}
+                </span>
+              </div>
+
+              {/* Botón Confirmar Ticket */}
+              <Button
+                size="lg"
+                className="w-full h-12 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider shadow-[0_0_20px_rgba(0,255,102,0.35)] transition-all disabled:opacity-40"
+                disabled={ticket.length === 0 || procesarTicketMutation.isPending || total > saldoDisponible}
+                onClick={() => procesarTicketMutation.mutate()}
+              >
+                <Send className="w-4 h-4 mr-2" />
+                {procesarTicketMutation.isPending
+                  ? "PROCESANDO..."
+                  : total > saldoDisponible
+                  ? "SALDO INSUFICIENTE"
+                  : "CONFIRMAR Y DESCONTAR TICKET"}
+              </Button>
+
+              <p role="status" className="text-[11px] text-slate-400 text-center">
+                {ticket.length === 0
+                  ? "Agrega al menos una apuesta para registrar el ticket."
+                  : total > saldoDisponible
+                  ? `Te faltan Bs. ${fmt.format(total - saldoDisponible)} para confirmar este ticket.`
+                  : "Haz clic para registrar el ticket y descontar de tu saldo."}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </div>
   );
