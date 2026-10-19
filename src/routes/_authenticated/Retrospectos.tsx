@@ -1,4 +1,3 @@
-
 /* eslint-disable */
 // @ts-nocheck
 import { createFileRoute } from "@tanstack/react-router";
@@ -28,6 +27,11 @@ export const Route = createFileRoute("/_authenticated/retrospectos")({
   component: RetrospectosPage,
 });
 
+interface Hipodromo {
+  idhip: string;
+  nomhip: string;
+}
+
 type RetrospectoItem = {
   id: string;
   track: string;
@@ -42,11 +46,24 @@ function RetrospectosPage() {
   const qc = useQueryClient();
 
   const [uploading, setUploading] = useState(false);
-  const [track, setTrack] = useState("La Rinconada");
+  const [selectedHip, setSelectedHip] = useState("la rinconada");
   const [raceDate, setRaceDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [file, setFile] = useState<File | null>(null);
 
   const isAdmin = session?.role === "admin";
+
+  // Consulta de hipódromos idéntica a dividendos.tsx
+  const { data: hipodromos = [] } = useQuery({
+    queryKey: ["dividendos-hipodromos"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("hipodromos")
+        .select("*")
+        .order("nomhip");
+      if (error) throw error;
+      return data as Hipodromo[];
+    },
+  });
 
   const retrospectosQ = useQuery({
     queryKey: ["retrospectos"],
@@ -72,6 +89,11 @@ function RetrospectosPage() {
       return;
     }
 
+    if (!selectedHip) {
+      toast.error("Por favor selecciona un hipódromo.");
+      return;
+    }
+
     setUploading(true);
     try {
       const fileExt = file.name.split(".").pop();
@@ -93,8 +115,12 @@ function RetrospectosPage() {
 
       const publicUrl = publicURLData.publicUrl;
 
+      // Buscar el nombre completo del hipódromo seleccionado o usar su ID
+      const hipActual = hipodromos.find((h) => h.idhip === selectedHip);
+      const nombreHipodromo = hipActual ? hipActual.nomhip.trim() : selectedHip;
+
       const { error: dbError } = await supabase.from("retrospectos").insert({
-        track,
+        track: nombreHipodromo,
         race_date: raceDate,
         file_name: file.name,
         file_url: publicUrl,
@@ -128,7 +154,7 @@ function RetrospectosPage() {
   }
 
   return (
-    <div className="min-h-screen bg-black text-white">
+    <div className="min-h-screen bg-black text-white font-mono">
       <main className="mx-auto w-full max-w-xl px-4 pb-24 pt-2">
         <AppNav title="Retrospecto Hípico" />
 
@@ -161,15 +187,22 @@ function RetrospectosPage() {
             <div className="space-y-3">
               <div>
                 <Label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-1.5">
-                  Hipódromo
+                  Seleccionar Hipódromo
                 </Label>
-                <Input
-                  value={track}
-                  onChange={(e) => setTrack(e.target.value)}
-                  placeholder="Ej. La Rinconada, Valencia, Gulfstream..."
+                <select
+                  id="f_idhip"
+                  className="h-12 w-full rounded-xl border border-zinc-800 bg-black px-3 text-sm text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+                  value={selectedHip}
+                  onChange={(e) => setSelectedHip(e.target.value)}
                   required
-                  className="h-12 bg-black/80 border-zinc-800 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl"
-                />
+                >
+                  <option value="" className="bg-black text-zinc-500">-- Seleccione Hipódromo --</option>
+                  {hipodromos.map((h) => (
+                    <option key={h.idhip} value={h.idhip} className="bg-black text-white">
+                      {h.nomhip.trim()} ({h.idhip})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
