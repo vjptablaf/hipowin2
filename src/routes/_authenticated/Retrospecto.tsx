@@ -4,16 +4,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Upload, Download, FileText, Calendar, MapPin, Trash2, RefreshCw } from "lucide-react";
+import { Upload, Download, FileText, Calendar, Trash2, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
-import { RoleGate } from "@/components/RoleGate";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 
-export const Route = createFileRoute("/_authenticated/retrospecto")({
+export const Route = createFileRoute("/_authenticated/retrospectos")({
   head: () => ({
     meta: [
       { title: "Retrospecto Hípico — Tabla Fija" },
@@ -25,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/retrospecto")({
       { property: "og:description", content: "Retrospectos y programas hípicos organizados por fecha e hipódromo." },
     ],
   }),
-  component: RetrospectoPage,
+  component: RetrospectosPage,
 });
 
 type RetrospectoItem = {
@@ -37,7 +36,7 @@ type RetrospectoItem = {
   created_at: string;
 };
 
-function RetrospectoPage() {
+function RetrospectosPage() {
   const { data: session } = useSession();
   const qc = useQueryClient();
 
@@ -48,7 +47,6 @@ function RetrospectoPage() {
 
   const isAdmin = session?.role === "admin";
 
-  // Consulta de retrospectos disponibles
   const retrospectosQ = useQuery({
     queryKey: ["retrospectos"],
     queryFn: async () => {
@@ -57,7 +55,6 @@ function RetrospectoPage() {
         .select("*")
         .order("race_date", { ascending: false });
       if (error) {
-        // Si la tabla no existe o hay error, devolvemos mock seguro para evitar fallos en runtime
         console.warn("Tabla retrospectos no disponible o error:", error.message);
         return [] as RetrospectoItem[];
       }
@@ -77,10 +74,10 @@ function RetrospectoPage() {
     setUploading(true);
     try {
       const fileExt = file.name.split(".").pop();
-      const fileName = `${Date.now()}_${Math.random().toString(36.substring(2, 7))}.${fileExt}`;
+      const randomStr = Math.random().toString(36).substring(2, 7);
+      const fileName = `${Date.now()}_${randomStr}.${fileExt}`;
       const filePath = `${fileName}`;
 
-      // Subir archivo al bucket de Supabase (se asume un bucket llamado "retrospectos")
       const { error: uploadError } = await supabase.storage
         .from("retrospectos")
         .upload(filePath, file);
@@ -89,14 +86,12 @@ function RetrospectoPage() {
         throw new Error("Error al subir archivo al storage: " + uploadError.message);
       }
 
-      // Obtener URL pública
       const { data: publicURLData } = supabase.storage
         .from("retrospectos")
         .getPublicUrl(filePath);
 
       const publicUrl = publicURLData.publicUrl;
 
-      // Registrar en la tabla
       const { error: dbError } = await supabase.from("retrospectos").insert({
         track,
         race_date: raceDate,
@@ -117,7 +112,7 @@ function RetrospectoPage() {
     }
   }
 
-  async function handleDelete(id: string, fileUrl: string) {
+  async function handleDelete(id: string) {
     if (!window.confirm("¿Estás seguro de eliminar este retrospecto?")) return;
 
     try {
@@ -136,7 +131,6 @@ function RetrospectoPage() {
       <main className="mx-auto w-full max-w-xl px-4 pb-24 pt-2">
         <AppNav title="Retrospecto Hípico" />
 
-        {/* Botón de actualizar */}
         <div className="mb-4 flex justify-end">
           <Button
             variant="outline"
@@ -150,7 +144,6 @@ function RetrospectoPage() {
           </Button>
         </div>
 
-        {/* Panel de Carga exclusivo para ADMIN */}
         {isAdmin && (
           <form
             onSubmit={handleUpload}
@@ -215,7 +208,6 @@ function RetrospectoPage() {
           </form>
         )}
 
-        {/* Listado / Descarga de Retrospectos (Visible para Jugadores, Banqueros y Admins) */}
         <section className="rounded-2xl border border-[#00ff66]/20 bg-[#060a08] p-5 sm:p-6 shadow-sm">
           <h2 className="text-base sm:text-lg font-bold text-white mb-4 flex items-center gap-2">
             <FileText className="h-5 w-5 text-[#00ff66]" /> Retrospectos Disponibles
@@ -255,7 +247,7 @@ function RetrospectoPage() {
                       variant="ghost"
                       size="icon"
                       className="h-10 w-10 text-zinc-400 hover:text-red-400 hover:bg-red-500/10"
-                      onClick={() => handleDelete(item.id, item.file_url)}
+                      onClick={() => handleDelete(item.id)}
                       title="Eliminar retrospecto"
                     >
                       <Trash2 className="h-4 w-4" />
