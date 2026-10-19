@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, Lock, Unlock, Ban, HelpCircle, Zap, LayoutDashboard, Ticket as TicketIcon, Coins } from "lucide-react";
+import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, Lock, Unlock, Ban, HelpCircle, Zap, LayoutDashboard, Ticket as TicketIcon, Coins, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -220,7 +220,7 @@ function CarrerasPage() {
           <AppNav title="Carreras" />
 
           {/* Accesos rápidos */}
-          <div className="mb-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="mb-3 grid grid-cols-2 sm:grid-cols-5 gap-2">
             <Button
               asChild
               size="sm"
@@ -263,6 +263,17 @@ function CarrerasPage() {
               <Link to="/resultados">
                 <Trophy className="h-4 w-4 text-purple-400" />
                 RESULTADOS
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all col-span-2 sm:col-span-1"
+            >
+              <Link to="/retrospectos">
+                <FileText className="h-4 w-4 text-blue-400" />
+                RETROSPECTOS
               </Link>
             </Button>
           </div>
