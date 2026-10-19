@@ -15,6 +15,8 @@ import {
   Zap,
   ArrowLeft,
   Flame,
+  Calculator,
+  BookOpen,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
@@ -315,7 +317,7 @@ function PizarraPage() {
         </div>
 
         {/* BARRA DE ACCESOS RÁPIDOS MÓVIL EN FONDO NEGRO Y VERDE NEÓN */}
-        <div className="mb-4 grid grid-cols-2 sm:grid-cols-6 gap-2">
+        <div className="mb-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
           {/* Botón Apostar Ganadores también en la botonera */}
           <Button
             variant="outline"
@@ -373,6 +375,32 @@ function PizarraPage() {
           >
             <TicketIcon className="h-4 w-4 text-[#00ff66]" />
             <span>Jugadas</span>
+          </Button>
+
+          {/* Botón Calculadora */}
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5 h-10 bg-black border-zinc-800 text-slate-200 hover:border-emerald-500/40 hover:text-[#00ff66]"
+            asChild
+          >
+            <Link to="/calculadora">
+              <Calculator className="h-4 w-4 text-[#00ff66]" />
+              <span>Calculadora</span>
+            </Link>
+          </Button>
+
+          {/* Botón Retrospectos */}
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5 h-10 bg-black border-zinc-800 text-slate-200 hover:border-emerald-500/40 hover:text-[#00ff66]"
+            asChild
+          >
+            <Link to="/retrospectos">
+              <BookOpen className="h-4 w-4 text-[#00ff66]" />
+              <span>Retrospectos</span>
+            </Link>
           </Button>
 
           <Button
