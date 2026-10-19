@@ -123,160 +123,187 @@ function RetirosPage() {
 
   if (isLoading || !session?.profile) {
     return (
-      <div className="flex items-center justify-center min-h-[50vh]">
-        <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
+      <div className="flex items-center justify-center min-h-[50vh] bg-black text-[#00ff66]">
+        <RefreshCw className="h-8 w-8 animate-spin" />
       </div>
     );
   }
 
   return (
-    <main className="mx-auto w-full max-w-xl px-4 pb-20">
-      <AppNav title="Retiros" />
+    <div className="min-h-screen bg-black text-white">
+      <main className="mx-auto w-full max-w-xl px-4 pb-24 pt-2">
+        <AppNav title="Retiros" />
 
-      {/* Botón de Actualizar Superior */}
-      <div className="mb-4 flex justify-end">
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-2"
-          disabled={retirosQ.isFetching}
-          onClick={() => retirosQ.refetch()}
-        >
-          <RefreshCw className={`h-4 w-4 ${retirosQ.isFetching ? "animate-spin" : ""}`} />
-          {retirosQ.isFetching ? "Actualizando..." : "Actualizar"}
-        </Button>
-      </div>
+        {/* Botón de Actualizar Superior */}
+        <div className="mb-4 flex justify-end">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2 border-[#00ff66]/30 bg-[#060a08] text-[#00ff66] hover:bg-[#00ff66]/10 hover:border-[#00ff66] active:scale-95 transition-all text-xs h-9 px-3"
+            disabled={retirosQ.isFetching}
+            onClick={() => retirosQ.refetch()}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${retirosQ.isFetching ? "animate-spin" : ""}`} />
+            {retirosQ.isFetching ? "Actualizando..." : "Actualizar"}
+          </Button>
+        </div>
 
-      {/* Saldo disponible */}
-      <section className="mb-4 rounded-2xl border bg-card p-4">
-        <p className="text-xs uppercase text-muted-foreground">Saldo disponible para retirar</p>
-        <p className="font-display text-3xl text-primary mt-1">Bs {bs(saldoActual)}</p>
-      </section>
-
-      {!banqueroId && (
-        <section className="mb-4 rounded-2xl border border-destructive/40 bg-destructive/5 p-4">
-          <p className="text-sm text-destructive font-semibold">
-            No tienes ningún banquero asignado. Debes unirte con un código de invitación para poder solicitar retiros.
+        {/* Saldo disponible */}
+        <section className="mb-5 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
+          <p className="text-xs uppercase font-extrabold tracking-wider text-zinc-400">
+            Saldo disponible para retirar
+          </p>
+          <p className="font-display text-3xl sm:text-4xl font-black text-[#00ff66] mt-1.5 drop-shadow-[0_0_10px_rgba(0,255,102,0.3)]">
+            Bs {bs(saldoActual)}
           </p>
         </section>
-      )}
 
-      {/* Formulario de solicitud de retiro */}
-      {banqueroId && (
-        <form onSubmit={handleSubmit} className="mb-5 space-y-3 rounded-2xl border bg-card p-4">
-          <h2 className="text-2xl">Solicitar Retiro</h2>
-          <p className="text-xs text-muted-foreground">
-            Los fondos serán transferidos por tu banquero una vez aprobada la solicitud.
-          </p>
+        {!banqueroId && (
+          <section className="mb-5 rounded-2xl border border-red-500/40 bg-red-500/10 p-4 shadow-[0_0_15px_rgba(239,68,68,0.15)]">
+            <p className="text-sm text-red-400 font-bold leading-relaxed">
+              No tienes ningún banquero asignado. Debes unirte con un código de invitación para poder solicitar retiros.
+            </p>
+          </section>
+        )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="monto">Monto a retirar (Bs)</Label>
-            <Input
-              id="monto"
-              type="number"
-              step="any"
-              min="1"
-              inputMode="decimal"
-              placeholder="0.00"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              required
-            />
-          </div>
+        {/* Formulario de solicitud de retiro */}
+        {banqueroId && (
+          <form
+            onSubmit={handleSubmit}
+            className="mb-6 space-y-4 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 sm:p-6 shadow-[0_0_25px_rgba(0,255,102,0.08)]"
+          >
+            <div>
+              <h2 className="text-xl font-black text-white">Solicitar Retiro</h2>
+              <p className="text-xs text-zinc-400 mt-1">
+                Los fondos serán transferidos por tu banquero una vez aprobada la solicitud.
+              </p>
+            </div>
 
-          <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1.5">
-              <Label htmlFor="banco">Banco de destino</Label>
+              <Label htmlFor="monto" className="text-xs font-bold text-zinc-300 uppercase tracking-wider block">
+                Monto a retirar (Bs)
+              </Label>
               <Input
-                id="banco"
-                placeholder="Ej. Banesco, Mercantil..."
-                value={banco}
-                onChange={(e) => setBanco(e.target.value)}
+                id="monto"
+                type="number"
+                step="any"
+                min="1"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
                 required
+                className="h-12 bg-black/80 border-zinc-800 text-white font-bold placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl"
               />
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="banco" className="text-xs font-bold text-zinc-300 uppercase tracking-wider block">
+                  Banco de destino
+                </Label>
+                <Input
+                  id="banco"
+                  placeholder="Ej. Banesco, Mercantil..."
+                  value={banco}
+                  onChange={(e) => setBanco(e.target.value)}
+                  required
+                  className="h-12 bg-black/80 border-zinc-800 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="telefono" className="text-xs font-bold text-zinc-300 uppercase tracking-wider block">
+                  Teléfono de pago móvil
+                </Label>
+                <Input
+                  id="telefono"
+                  placeholder="0414..."
+                  inputMode="tel"
+                  value={telefono}
+                  onChange={(e) => setTelefono(e.target.value)}
+                  required
+                  className="h-12 bg-black/80 border-zinc-800 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl"
+                />
+              </div>
+            </div>
+
             <div className="space-y-1.5">
-              <Label htmlFor="telefono">Teléfono de pago móvil</Label>
+              <Label htmlFor="cedula" className="text-xs font-bold text-zinc-300 uppercase tracking-wider block">
+                Cédula de identidad
+              </Label>
               <Input
-                id="telefono"
-                placeholder="0414..."
-                inputMode="tel"
-                value={telefono}
-                onChange={(e) => setTelefono(e.target.value)}
+                id="cedula"
+                placeholder="V-12345678"
+                inputMode="numeric"
+                value={cedula}
+                onChange={(e) => setCedula(e.target.value)}
                 required
+                className="h-12 bg-black/80 border-zinc-800 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl"
               />
             </div>
-          </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="cedula">Cédula de identidad</Label>
-            <Input
-              id="cedula"
-              placeholder="V-12345678"
-              inputMode="numeric"
-              value={cedula}
-              onChange={(e) => setCedula(e.target.value)}
-              required
-            />
-          </div>
+            <Button
+              type="submit"
+              className="w-full h-12 mt-2 gap-2 bg-[#00ff66] text-black font-extrabold text-sm uppercase tracking-wide hover:bg-[#00e65c] active:scale-[0.98] transition-all rounded-xl shadow-[0_0_20px_rgba(0,255,102,0.25)]"
+              disabled={loading || saldoActual <= 0}
+            >
+              <ArrowUpRight className="h-5 w-5 stroke-[2.5]" />
+              {loading ? "Enviando solicitud..." : "Solicitar Retiro"}
+            </Button>
+          </form>
+        )}
 
-          <Button type="submit" className="w-full gap-2" disabled={loading || saldoActual <= 0}>
-            <ArrowUpRight className="h-4 w-4" />
-            {loading ? "Enviando solicitud..." : "Solicitar Retiro"}
-          </Button>
-        </form>
-      )}
+        {/* Historial de retiros */}
+        <section className="rounded-2xl border border-[#00ff66]/20 bg-[#060a08] p-5 sm:p-6 shadow-sm">
+          <h2 className="text-base sm:text-lg font-bold text-white mb-4">Mis Solicitudes de Retiro</h2>
 
-      {/* Historial de retiros */}
-      <section className="rounded-2xl border bg-card p-4">
-        <h2 className="text-2xl mb-3">Mis Solicitudes de Retiro</h2>
-
-        <ul className="space-y-3 divide-y divide-border">
-          {retiros.map((r) => {
-            const isPending = r.status === "pending";
-            const isApproved = r.status === "approved";
-            return (
-              <li key={r.id} className="pt-3 first:pt-0">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-semibold text-sm">
-                      Retiro: <span className="text-primary font-bold">Bs {bs(Number(r.amount))}</span>
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {r.banco} · {r.telefono} · C.I: {r.cedula}
-                    </p>
-                    <p className="text-[10px] text-muted-foreground mt-1">
-                      {new Date(r.created_at).toLocaleString()}
-                    </p>
+          <ul className="space-y-3 divide-y divide-zinc-800/80">
+            {retiros.map((r) => {
+              const isPending = r.status === "pending";
+              const isApproved = r.status === "approved";
+              return (
+                <li key={r.id} className="pt-3.5 first:pt-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-sm text-zinc-300">
+                        Retiro: <span className="text-[#00ff66] font-extrabold text-base">Bs {bs(Number(r.amount))}</span>
+                      </p>
+                      <p className="text-xs text-zinc-400 mt-0.5">
+                        {r.banco} · {r.telefono} · C.I: {r.cedula}
+                      </p>
+                      <p className="text-[10px] text-zinc-500 mt-1 font-mono">
+                        {new Date(r.created_at).toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="shrink-0">
+                      {isPending && (
+                        <span className="flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 text-xs font-bold text-amber-400">
+                          <Clock className="h-3.5 w-3.5" /> Pendiente
+                        </span>
+                      )}
+                      {isApproved && (
+                        <span className="flex items-center gap-1 rounded-full bg-[#00ff66]/10 border border-[#00ff66]/30 px-2.5 py-1 text-xs font-bold text-[#00ff66]">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Aprobado
+                        </span>
+                      )}
+                      {!isPending && !isApproved && (
+                        <span className="flex items-center gap-1 rounded-full bg-red-500/10 border border-red-500/30 px-2.5 py-1 text-xs font-bold text-red-500">
+                          <XCircle className="h-3.5 w-3.5" /> Rechazado
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    {isPending && (
-                      <span className="flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-bold text-amber-600">
-                        <Clock className="h-3.5 w-3.5" /> Pendiente
-                      </span>
-                    )}
-                    {isApproved && (
-                      <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-600">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Aprobado
-                      </span>
-                    )}
-                    {!isPending && !isApproved && (
-                      <span className="flex items-center gap-1 rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-bold text-destructive">
-                        <XCircle className="h-3.5 w-3.5" /> Rechazado
-                      </span>
-                    )}
-                  </div>
-                </div>
+                </li>
+              );
+            })}
+            {retiros.length === 0 && (
+              <li className="py-6 text-center text-xs text-zinc-500">
+                No has realizado ninguna solicitud de retiro.
               </li>
-            );
-          })}
-          {retiros.length === 0 && (
-            <li className="py-6 text-center text-sm text-muted-foreground">
-              No has realizado ninguna solicitud de retiro.
-            </li>
-          )}
-        </ul>
-      </section>
-    </main>
+            )}
+          </ul>
+        </section>
+      </main>
+    </div>
   );
 }
