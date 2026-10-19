@@ -227,22 +227,27 @@ function ConfigPage() {
         .table-custom td { background: var(--card-dark) !important; color: white !important; border: 1px solid var(--border-dark); padding: 3px; vertical-align: middle; }
         .footer-actions {
           position: fixed; bottom: 0; left: 0; right: 0; background: #0f172a;
-          border-top: 1px solid var(--border-dark); padding: 8px; z-index: 1000;
+          border-top: 1px solid var(--border-dark); padding: 8px 12px; z-index: 1000;
+          box-shadow: 0 -4px 12px rgba(0,0,0,0.4);
+        }
+        @media (max-width: 640px) {
+          .form-control-dark { font-size: 16px !important; }
+          .table-custom input.form-control-dark { font-size: 14px !important; padding: 0.25rem 0.2rem !important; }
         }
       `}</style>
 
-      {/* Header con Botón Volver al Panel - Celular Optimizado */}
+      {/* Header con Botón Volver a Carreras - Celular Optimizado */}
       <div className="pt-2 pb-2 flex flex-wrap gap-2 justify-between items-center border-b border-slate-700 mb-3">
         <Button
           type="button"
           variant="outline"
           size="sm"
-          className="h-8 px-2.5 text-xs border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700"
-          onClick={() => navigate({ to: "/panel" })}
+          className="h-9 px-3 text-xs font-bold border-amber-500/50 bg-slate-800 text-amber-300 hover:bg-slate-700 hover:text-amber-200 shadow-sm"
+          onClick={() => navigate({ to: "/carreras" })}
         >
-          <ArrowLeft className="w-3.5 h-3.5 mr-1" /> VOLVER
+          <ArrowLeft className="w-4 h-4 mr-1 text-amber-400" /> VOLVER A CARRERAS
         </Button>
-        <span className="text-[11px] sm:text-xs text-amber-400 font-bold uppercase tracking-wider">
+        <span className="text-xs sm:text-sm text-amber-400 font-bold uppercase tracking-wider">
           Config. Dividendos
         </span>
       </div>
@@ -442,16 +447,16 @@ function ConfigPage() {
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 px-2 sm:px-4 text-[11px] sm:text-xs text-slate-200 border-slate-600 bg-slate-800 hover:bg-slate-700 shrink-0"
-            onClick={() => navigate({ to: "/panel" })}
+            className="h-10 px-2.5 sm:px-4 text-xs font-bold text-amber-300 border-amber-500/50 bg-slate-800 hover:bg-slate-700 shrink-0"
+            onClick={() => navigate({ to: "/carreras" })}
           >
-            <ArrowLeft className="w-3.5 h-3.5 mr-1" /> VOLVER
+            <ArrowLeft className="w-4 h-4 mr-1 text-amber-400" /> CARRERAS
           </Button>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 px-2 sm:px-4 text-[11px] sm:text-xs text-slate-200 border-slate-600 bg-slate-800 hover:bg-slate-700 shrink-0"
+            className="h-10 px-2.5 sm:px-4 text-xs font-semibold text-slate-200 border-slate-600 bg-slate-800 hover:bg-slate-700 shrink-0"
             onClick={() => window.location.reload()}
           >
             <RotateCcw className="w-3.5 h-3.5 mr-1" /> LIMPIAR
@@ -460,7 +465,7 @@ function ConfigPage() {
             type="submit" 
             disabled={saveMutation.isPending} 
             size="sm" 
-            className="h-9 px-3 sm:px-5 text-[11px] sm:text-xs font-bold bg-amber-400 text-slate-950 hover:bg-amber-500 shrink-0"
+            className="h-10 px-3.5 sm:px-6 text-xs font-bold bg-amber-400 text-slate-950 hover:bg-amber-500 shadow-md shrink-0"
           >
             <Save className="w-3.5 h-3.5 mr-1" /> {saveMutation.isPending ? "GUARDANDO..." : "GUARDAR"}
           </Button>
