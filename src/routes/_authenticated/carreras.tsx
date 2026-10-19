@@ -1,5 +1,4 @@
-
-
+/* eslint-disable */
 // @ts-nocheck
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -206,367 +205,398 @@ function CarrerasPage() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-xl px-4 pb-20 print:p-0 print:max-w-none">
-      <style>{`
-        @media print {
-          body { background: white !important; color: black !important; }
-          .no-print, nav, button, form { display: none !important; }
-          .print-only { display: block !important; }
-          .border, .rounded-2xl, .rounded-xl { border: 1px solid #ccc !important; box-shadow: none !important; }
-        }
-      `}</style>
+    <div className="min-h-screen bg-black text-white">
+      <main className="mx-auto w-full max-w-xl px-4 pb-24 pt-2 print:p-0 print:max-w-none print:bg-white print:text-black">
+        <style>{`
+          @media print {
+            body { background: white !important; color: black !important; }
+            .no-print, nav, button, form { display: none !important; }
+            .print-only { display: block !important; }
+            .border, .rounded-2xl, .rounded-xl { border: 1px solid #ccc !important; box-shadow: none !important; background: white !important; color: black !important; }
+          }
+        `}</style>
 
-      <div className="no-print">
-        <AppNav title="Carreras" />
+        <div className="no-print">
+          <AppNav title="Carreras" />
 
-        {/* Accesos rápidos */}
-        <div className="mb-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <Button asChild size="sm" variant="outline" className="gap-1.5 font-semibold text-xs h-9">
-            <Link to="/panel">
-              <LayoutDashboard className="h-4 w-4 text-primary" />
-              DASHBOARD
-            </Link>
-          </Button>
-          <Button asChild size="sm" variant="outline" className="gap-1.5 font-semibold text-xs h-9">
-            <Link to="/apuestas-hipicas">
-              <TicketIcon className="h-4 w-4 text-emerald-500" />
-              APOSTAR
-            </Link>
-          </Button>
-          <Button asChild size="sm" variant="outline" className="gap-1.5 font-semibold text-xs h-9">
-            <Link to="/dividendos">
-              <Coins className="h-4 w-4 text-amber-500" />
-              DIVIDENDOS
-            </Link>
-          </Button>
-          <Button asChild size="sm" variant="outline" className="gap-1.5 font-semibold text-xs h-9">
-            <Link to="/resultados">
-              <Trophy className="h-4 w-4 text-purple-500" />
-              RESULTADOS
-            </Link>
-          </Button>
-        </div>
-        <div className="mb-4 flex justify-between items-center gap-2">
-          
-          <div className="flex items-center gap-2">
-            <NewRaceForm onCreated={(newId) => { setRaceId(newId); refresh(); }} />
-            <Button asChild size="sm" variant="secondary" className="gap-1.5 font-semibold">
-              <Link to="/cargar-programa">
-                <Zap className="h-4 w-4 text-amber-500 fill-amber-500" />
-                Cargar Programa
+          {/* Accesos rápidos */}
+          <div className="mb-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all"
+            >
+              <Link to="/panel">
+                <LayoutDashboard className="h-4 w-4 text-[#00ff66]" />
+                DASHBOARD
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all"
+            >
+              <Link to="/apuestas-hipicas">
+                <TicketIcon className="h-4 w-4 text-[#00ff66]" />
+                APOSTAR
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all"
+            >
+              <Link to="/dividendos">
+                <Coins className="h-4 w-4 text-amber-400" />
+                DIVIDENDOS
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all"
+            >
+              <Link to="/resultados">
+                <Trophy className="h-4 w-4 text-purple-400" />
+                RESULTADOS
               </Link>
             </Button>
           </div>
-          
-          
-          
-          
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5"
-              onClick={() => setHelpOpen(true)}
-            >
-              <HelpCircle className="h-4 w-4" />
-              Ayuda
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-2"
-              disabled={isRefreshing}
-              onClick={handleRefresh}
-            >
-              <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
-              {isRefreshing ? "Actualizando..." : "Actualizar"}
-            </Button>
-          </div>
-        </div>
-
-        {helpOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div className="w-full max-w-lg rounded-2xl bg-card border p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="text-xl font-bold flex items-center gap-2">
-                  <HelpCircle className="h-5 w-5 text-primary" />
-                  Ayuda: Gestión de Carreras y Balance
-                </h3>
-                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setHelpOpen(false)}>
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-              <div className="space-y-3 text-sm text-muted-foreground">
-                <p>
-                  Esta vista es el centro de control administrativo para la gestión completa de las carreras, los ejemplares, el control de apuestas y el balance financiero de tus banqueros en el sistema de Tabla Fija.
-                </p>
-                <div className="space-y-2 border-t pt-3">
-                  <p className="font-semibold text-foreground">¿Qué puedes hacer en esta pantalla?</p>
-                  <ul className="list-disc pl-5 space-y-1.5">
-                    <li><strong className="text-foreground">Montar nueva carrera:</strong> Crea eventos hípicos especificando el hipódromo, número de carrera, fecha, hora límite de cierre y el premio base por tabla.</li>
-                    <li><strong className="text-foreground">Gestión de Caballos:</strong> Agrega los ejemplares participantes, asigna sus factores multiplicadores y edítalos si aún no tienen jugadas registradas.</li>
-                    <li><strong className="text-foreground">Bloqueos y Retiros:</strong> Bloquea temporalmente las apuestas a un caballo específico o retíralo de la competencia (lo cual anula sus jugadas y procesa el reintegro automático del dinero a los jugadores).</li>
-                    <li><strong className="text-foreground">Cierre de Apuestas:</strong> Las apuestas se cierran automáticamente según la hora programada o de forma manual mediante el botón de cierre.</li>
-                    <li><strong className="text-foreground">Cruce de la Raya (Ganador):</strong> Declara el ejemplar ganador de la carrera para que el sistema calcule de forma automática los pagos correspondientes y cierre la liquidación.</li>
-                    <li><strong className="text-foreground">Balance General y por Banquero:</strong> Revisa en tiempo real el monto total vendido, lo pagado en premios y el balance neto, tanto de la carrera en curso como desglosado por cada banquero asociado.</li>
-                  </ul>
-                </div>
-              </div>
-              <div className="mt-6 flex justify-end">
-                <Button onClick={() => setHelpOpen(false)}>Entendido</Button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="mt-5">
-          <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />
-        </div>
-
-        {races.length > 0 && (
-          <label className="mt-2 block space-y-1 text-[11px] uppercase tracking-widest text-muted-foreground">
-            Nombre del hipódromo
-            <select
-              value={race?.id ?? ""}
-              onChange={(e) => setRaceId(e.target.value)}
-              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm normal-case tracking-normal text-foreground"
-            >
-              {races.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.track} · {r.race_number}ª {r.premio_tabla ? `(Val: ${bs(r.premio_tabla)})` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
-
-      {race && (
-        <>
-          <section className="mt-4 rounded-2xl border bg-card p-4">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-              <h2 className="truncate text-2xl font-bold">
-                {race.track} — {race.race_number}ª
-              </h2>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="no-print gap-1.5"
-                  onClick={handlePrintRaceReport}
-                >
-                  <Printer className="h-4 w-4" />
-                  Imprimir Reporte
-                </Button>
-                <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-[11px] font-bold uppercase">
-                  {statusLabel[race.status]}
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1 w-full sm:w-auto">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <p className="text-xs text-muted-foreground">
-                    Fecha: {race.race_date}
-                  </p>
-                  <RacePremioTablaEditor race={race} onUpdated={refresh} />
-                </div>
-                <RaceCloseTimeEditor race={race} onUpdated={refresh} />
-              </div>
+          <div className="mb-4 flex justify-between items-center gap-2">
+            
+            <div className="flex items-center gap-2">
+              <NewRaceForm onCreated={(newId) => { setRaceId(newId); refresh(); }} />
               <Button
-                variant="ghost"
+                asChild
                 size="sm"
-                className="text-destructive no-print"
-                onClick={async () => {
-                  if (
-                    !window.confirm(
-                      `¿Borrar la carrera ${race.track} ${race.race_number}ª? Se eliminarán sus caballos y tickets.`,
-                    )
-                  )
-                    return;
-
-                  try {
-                    const { data: authUser } = await supabase.auth.getUser();
-                    if (authUser?.user) {
-                      await supabase.from("balance_movements_archive").insert({
-                        user_id: authUser.user.id,
-                        description: `Respaldo silencioso de eliminación - Carrera ${race.track} ${race.race_number}ª (${race.race_date})`,
-                        metadata: { race, horses, tickets },
-                      });
-                    }
-                  } catch (err) {}
-
-                  const { error } = await supabase.rpc("admin_delete_race", {
-                    _race_id: race.id,
-                  });
-                  if (error) {
-                    toast.error(error.message);
-                    return;
-                  }
-                  toast.success("Carrera borrada exitosamente");
-                  setRaceId(null);
-                  refresh();
-                }}
+                variant="secondary"
+                className="gap-1.5 font-bold h-10 bg-[#00ff66] text-black hover:bg-[#00e65c] active:scale-95 transition-all shadow-[0_0_15px_rgba(0,255,102,0.2)]"
               >
-                Borrar carrera
+                <Link to="/cargar-programa">
+                  <Zap className="h-4 w-4 text-black fill-black" />
+                  Cargar Programa
+                </Link>
               </Button>
             </div>
+            
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 border-[#00ff66]/30 bg-[#060a08] text-zinc-300 hover:text-white hover:border-[#00ff66]"
+                onClick={() => setHelpOpen(true)}
+              >
+                <HelpCircle className="h-4 w-4 text-[#00ff66]" />
+                Ayuda
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-2 border-[#00ff66]/30 bg-[#060a08] text-[#00ff66] hover:bg-[#00ff66]/10 hover:border-[#00ff66]"
+                disabled={isRefreshing}
+                onClick={handleRefresh}
+              >
+                <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+                {isRefreshing ? "Actualizando..." : "Actualizar"}
+              </Button>
+            </div>
+          </div>
 
-            <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
-              {horses.map((h) => {
-                const exp = totals.expuesto.find((e) => e.horse.id === h.id)?.pago ?? 0;
-                const horseTickets = tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled");
-                const jugadasCount = horseTickets.length;
-                const totalJugado = horseTickets.reduce((s, t) => s + Number(t.amount), 0);
-                return (
-                  <HorseRow
-                    key={h.id}
-                    horse={h}
-                    isWinner={race.winner_horse_id === h.id}
-                    expuesto={exp}
-                    jugadas={jugadasCount}
-                    totalJugado={totalJugado}
-                    onSaved={refresh}
-                  />
-                );
-              })}
-              {horses.length === 0 && (
-                <li className="px-3 py-5 text-center text-sm text-muted-foreground">
-                  Agrega los caballos de esta carrera.
-                </li>
-              )}
-            </ul>
-
-            <HorseForm
-              raceId={race.id}
-              nextNumber={horses.length > 0 ? Math.max(...horses.map((h) => h.number)) + 1 : 1}
-              onSaved={refresh}
-            />
-          </section>
-
-          <section className="mt-5 rounded-2xl border bg-card p-4">
-            <h2 className="text-2xl font-bold">Cruce de la raya (Ganador)</h2>
-            <p className="text-xs text-muted-foreground mt-1">
-              Selecciona el ejemplar ganador para calcular automáticamente los pagos y cerrar la liquidación de la carrera.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {horses.map((h) => {
-                const isWin = race.winner_horse_id === h.id;
-                return (
-                  <Button
-                    key={h.id}
-                    variant={isWin ? "default" : "outline"}
-                    size="sm"
-                    className="gap-1.5"
-                    onClick={async () => {
-                      const actionText = isWin
-                        ? `¿Desmarcar a ${h.number} · ${h.name} como ganador?`
-                        : `¿Declarar ganador al ejemplar ${h.number} · ${h.name}?`;
-                      if (!window.confirm(actionText)) return;
-
-                      const newWinnerId = isWin ? null : h.id;
-                      const { error } = await supabase.rpc("declarar_ganador_carrera", {
-                        _race_id: race.id,
-                        _winner_horse_id: newWinnerId,
-                      });
-
-                      if (error) {
-                        toast.error(error.message);
-                        return;
-                      }
-
-                      toast.success(newWinnerId ? `¡Ganador declarado: ${h.name}!` : "Ganador removido");
-                      refresh();
-                    }}
-                  >
-                    <Trophy className={`h-3.5 w-3.5 ${isWin ? "text-amber-300" : ""}`} />
-                    <span>{h.number}. {h.name}</span>
-                    {isWin && <span className="ml-1 rounded bg-black/20 px-1 text-[10px]">GANADOR</span>}
+          {helpOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+              <div className="w-full max-w-lg rounded-2xl bg-[#060a08] border border-[#00ff66]/40 p-6 shadow-[0_0_30px_rgba(0,255,102,0.15)] max-h-[90vh] overflow-y-auto">
+                <div className="flex justify-between items-center mb-4">
+                  <h3 className="text-xl font-black text-white flex items-center gap-2">
+                    <HelpCircle className="h-5 w-5 text-[#00ff66]" />
+                    Ayuda: Gestión de Carreras y Balance
+                  </h3>
+                  <Button variant="ghost" size="icon" className="h-8 w-8 text-zinc-400 hover:text-white" onClick={() => setHelpOpen(false)}>
+                    <X className="h-4 w-4" />
                   </Button>
-                );
-              })}
-              {horses.length === 0 && (
-                <p className="text-xs text-muted-foreground">Primero agrega caballos a la carrera.</p>
-              )}
-            </div>
-          </section>
-
-          <section className="mt-5 rounded-2xl border bg-card p-4">
-            <h2 className="text-2xl font-bold">Cierre y pago</h2>
-            <div className="mt-3 flex flex-wrap gap-2 no-print">
-              {race.status === "open" && (
-                <Button
-                  variant="secondary"
-                  onClick={async () => {
-                    const { error } = await supabase
-                      .from("races")
-                      .update({ status: "closed" })
-                      .eq("id", race.id);
-                    if (error) toast.error(error.message);
-                    else {
-                      toast.success("Apuestas cerradas");
-                      refresh();
-                    }
-                  }}
-                >
-                  Cerrar apuestas
-                </Button>
-              )}
-            </div>
-            <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl border p-3">
-                <dt className="text-[11px] uppercase text-muted-foreground">Vendido</dt>
-                <dd className="font-display text-xl">{bs(totals.recaudado)}</dd>
-              </div>
-              <div className="rounded-xl border p-3">
-                <dt className="text-[11px] uppercase text-muted-foreground">Pagado</dt>
-                <dd className="font-display text-xl text-destructive">{bs(totals.pagado)}</dd>
-              </div>
-              <div className="rounded-xl border p-3">
-                <dt className="text-[11px] uppercase text-muted-foreground">Balance</dt>
-                <dd className={`font-display text-xl ${totals.neto >= 0 ? "text-primary" : "text-destructive"}`}>
-                  {bs(totals.neto)}
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          <section className="mt-5 rounded-2xl border bg-card p-4">
-            <h2 className="text-2xl font-bold">Balance por banquero</h2>
-            <div className="mt-4 space-y-3">
-              {totals.porBanquero.map((b) => (
-                <div key={b.id} className="rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <div>
-                    <p className="font-semibold">{b.display_name || b.email}</p>
-                    <p className="text-xs text-muted-foreground">{b.tickets} ticket(s) registrados</p>
-                  </div>
-                  <div className="grid grid-cols-3 gap-3 text-right text-xs">
-                    <div>
-                      <span className="text-muted-foreground block">Vendido</span>
-                      <span className="font-semibold text-sm">{bs(b.vendido)}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">Premios</span>
-                      <span className="font-semibold text-sm text-destructive">{bs(b.premios)}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">Neto</span>
-                      <span className={`font-semibold text-sm ${b.neto >= 0 ? "text-primary" : "text-destructive"}`}>
-                        {bs(b.neto)}
-                      </span>
-                    </div>
+                </div>
+                <div className="space-y-3 text-sm text-zinc-300">
+                  <p>
+                    Esta vista es el centro de control administrativo para la gestión completa de las carreras, los ejemplares, el control de apuestas y el balance financiero de tus banqueros en el sistema de Tabla Fija.
+                  </p>
+                  <div className="space-y-2 border-t border-zinc-800 pt-3">
+                    <p className="font-bold text-white">¿Qué puedes hacer en esta pantalla?</p>
+                    <ul className="list-disc pl-5 space-y-1.5 text-zinc-400">
+                      <li><strong className="text-white">Montar nueva carrera:</strong> Crea eventos hípicos especificando el hipódromo, número de carrera, fecha, hora límite de cierre y el premio base por tabla.</li>
+                      <li><strong className="text-white">Gestión de Caballos:</strong> Agrega los ejemplares participantes, asigna sus factores multiplicadores y edítalos si aún no tienen jugadas registradas.</li>
+                      <li><strong className="text-white">Bloqueos y Retiros:</strong> Bloquea temporalmente las apuestas a un caballo específico o retíralo de la competencia (lo cual anula sus jugadas y procesa el reintegro automático del dinero a los jugadores).</li>
+                      <li><strong className="text-white">Cierre de Apuestas:</strong> Las apuestas se cierran automáticamente según la hora programada o de forma manual mediante el botón de cierre.</li>
+                      <li><strong className="text-white">Cruce de la Raya (Ganador):</strong> Declara el ejemplar ganador de la carrera para que el sistema calcule de forma automática los pagos correspondientes y cierre la liquidación.</li>
+                      <li><strong className="text-white">Balance General y por Banquero:</strong> Revisa en tiempo real el monto total vendido, lo pagado en premios y el balance neto, tanto de la carrera en curso como desglosado por cada banquero asociado.</li>
+                    </ul>
                   </div>
                 </div>
-              ))}
-              {totals.porBanquero.length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-4">No hay banqueros asociados o con actividad en esta carrera.</p>
-              )}
+                <div className="mt-6 flex justify-end">
+                  <Button onClick={() => setHelpOpen(false)} className="bg-[#00ff66] text-black font-extrabold hover:bg-[#00e65c]">
+                    Entendido
+                  </Button>
+                </div>
+              </div>
             </div>
-          </section>
-        </>
-      )}
-    </main>
+          )}
+
+          <div className="mt-5">
+            <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />
+          </div>
+
+          {races.length > 0 && (
+            <label className="mt-3 block space-y-1.5 text-xs font-bold uppercase tracking-wider text-zinc-400">
+              Nombre del hipódromo
+              <select
+                value={race?.id ?? ""}
+                onChange={(e) => setRaceId(e.target.value)}
+                className="h-12 w-full rounded-xl border border-zinc-800 bg-black/90 px-3 text-sm normal-case tracking-normal text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+              >
+                {races.map((r) => (
+                  <option key={r.id} value={r.id} className="bg-black text-white">
+                    {r.track} · {r.race_number}ª {r.premio_tabla ? `(Val: ${bs(r.premio_tabla)})` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+
+        {race && (
+          <>
+            <section className="mt-5 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_25px_rgba(0,255,102,0.08)]">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                <h2 className="truncate text-xl sm:text-2xl font-black text-white">
+                  {race.track} — {race.race_number}ª
+                </h2>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="no-print gap-1.5 border-[#00ff66]/30 bg-black/40 text-zinc-200 hover:text-[#00ff66] hover:border-[#00ff66]"
+                    onClick={handlePrintRaceReport}
+                  >
+                    <Printer className="h-4 w-4" />
+                    Imprimir
+                  </Button>
+                  <span className="shrink-0 rounded-full bg-[#00ff66]/10 border border-[#00ff66]/30 px-3 py-1 text-xs font-bold text-[#00ff66] uppercase">
+                    {statusLabel[race.status]}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-800">
+                <div className="space-y-1.5 w-full sm:w-auto">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-xs text-zinc-400">
+                      Fecha: <span className="text-zinc-200 font-semibold">{race.race_date}</span>
+                    </p>
+                    <RacePremioTablaEditor race={race} onUpdated={refresh} />
+                  </div>
+                  <RaceCloseTimeEditor race={race} onUpdated={refresh} />
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-red-400 hover:text-red-300 hover:bg-red-500/10 no-print"
+                  onClick={async () => {
+                    if (
+                      !window.confirm(
+                        `¿Borrar la carrera ${race.track} ${race.race_number}ª? Se eliminarán sus caballos y tickets.`,
+                      )
+                    )
+                      return;
+
+                    try {
+                      const { data: authUser } = await supabase.auth.getUser();
+                      if (authUser?.user) {
+                        await supabase.from("balance_movements_archive").insert({
+                          user_id: authUser.user.id,
+                          description: `Respaldo silencioso de eliminación - Carrera ${race.track} ${race.race_number}ª (${race.race_date})`,
+                          metadata: { race, horses, tickets },
+                        });
+                      }
+                    } catch (err) {}
+
+                    const { error } = await supabase.rpc("admin_delete_race", {
+                      _race_id: race.id,
+                    });
+                    if (error) {
+                      toast.error(error.message);
+                      return;
+                    }
+                    toast.success("Carrera borrada exitosamente");
+                    setRaceId(null);
+                    refresh();
+                  }}
+                >
+                  Borrar carrera
+                </Button>
+              </div>
+
+              <ul className="mt-4 divide-y divide-zinc-800 overflow-hidden rounded-xl border border-zinc-800 bg-black/60">
+                {horses.map((h) => {
+                  const exp = totals.expuesto.find((e) => e.horse.id === h.id)?.pago ?? 0;
+                  const horseTickets = tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled");
+                  const jugadasCount = horseTickets.length;
+                  const totalJugado = horseTickets.reduce((s, t) => s + Number(t.amount), 0);
+                  return (
+                    <HorseRow
+                      key={h.id}
+                      horse={h}
+                      isWinner={race.winner_horse_id === h.id}
+                      expuesto={exp}
+                      jugadas={jugadasCount}
+                      totalJugado={totalJugado}
+                      onSaved={refresh}
+                    />
+                  );
+                })}
+                {horses.length === 0 && (
+                  <li className="px-3 py-6 text-center text-xs text-zinc-500">
+                    Agrega los caballos de esta carrera.
+                  </li>
+                )}
+              </ul>
+
+              <HorseForm
+                raceId={race.id}
+                nextNumber={horses.length > 0 ? Math.max(...horses.map((h) => h.number)) + 1 : 1}
+                onSaved={refresh}
+              />
+            </section>
+
+            <section className="mt-5 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_25px_rgba(0,255,102,0.08)]">
+              <h2 className="text-xl font-bold text-white">Cruce de la raya (Ganador)</h2>
+              <p className="text-xs text-zinc-400 mt-1">
+                Selecciona el ejemplar ganador para calcular automáticamente los pagos y cerrar la liquidación de la carrera.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {horses.map((h) => {
+                  const isWin = race.winner_horse_id === h.id;
+                  return (
+                    <Button
+                      key={h.id}
+                      variant={isWin ? "default" : "outline"}
+                      size="sm"
+                      className={`gap-1.5 h-10 px-3 font-bold transition-all ${
+                        isWin
+                          ? "bg-[#00ff66] text-black hover:bg-[#00e65c] shadow-[0_0_15px_rgba(0,255,102,0.3)]"
+                          : "border-zinc-800 bg-black/60 text-zinc-200 hover:bg-zinc-900 hover:border-[#00ff66]"
+                      }`}
+                      onClick={async () => {
+                        const actionText = isWin
+                          ? `¿Desmarcar a ${h.number} · ${h.name} como ganador?`
+                          : `¿Declarar ganador al ejemplar ${h.number} · ${h.name}?`;
+                        if (!window.confirm(actionText)) return;
+
+                        const newWinnerId = isWin ? null : h.id;
+                        const { error } = await supabase.rpc("declarar_ganador_carrera", {
+                          _race_id: race.id,
+                          _winner_horse_id: newWinnerId,
+                        });
+
+                        if (error) {
+                          toast.error(error.message);
+                          return;
+                        }
+
+                        toast.success(newWinnerId ? `¡Ganador declarado: ${h.name}!` : "Ganador removido");
+                        refresh();
+                      }}
+                    >
+                      <Trophy className={`h-4 w-4 ${isWin ? "text-black fill-black" : "text-amber-400"}`} />
+                      <span>{h.number}. {h.name}</span>
+                      {isWin && <span className="ml-1 rounded bg-black/20 px-1.5 py-0.5 text-[10px] font-black">GANADOR</span>}
+                    </Button>
+                  );
+                })}
+                {horses.length === 0 && (
+                  <p className="text-xs text-zinc-500">Primero agrega caballos a la carrera.</p>
+                )}
+              </div>
+            </section>
+
+            <section className="mt-5 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_25px_rgba(0,255,102,0.08)]">
+              <h2 className="text-xl font-bold text-white">Cierre y pago</h2>
+              <div className="mt-3 flex flex-wrap gap-2 no-print">
+                {race.status === "open" && (
+                  <Button
+                    variant="secondary"
+                    className="h-11 bg-amber-500 text-black font-extrabold hover:bg-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.2)]"
+                    onClick={async () => {
+                      const { error } = await supabase
+                        .from("races")
+                        .update({ status: "closed" })
+                        .eq("id", race.id);
+                      if (error) toast.error(error.message);
+                      else {
+                        toast.success("Apuestas cerradas");
+                        refresh();
+                      }
+                    }}
+                  >
+                    Cerrar apuestas
+                  </Button>
+                )}
+              </div>
+              <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl border border-zinc-800 bg-black/60 p-3.5">
+                  <dt className="text-[10px] uppercase font-bold text-zinc-400">Vendido</dt>
+                  <dd className="font-display text-lg sm:text-xl font-black text-white mt-1">{bs(totals.recaudado)}</dd>
+                </div>
+                <div className="rounded-xl border border-zinc-800 bg-black/60 p-3.5">
+                  <dt className="text-[10px] uppercase font-bold text-zinc-400">Pagado</dt>
+                  <dd className="font-display text-lg sm:text-xl font-black text-red-400 mt-1">{bs(totals.pagado)}</dd>
+                </div>
+                <div className="rounded-xl border border-zinc-800 bg-black/60 p-3.5">
+                  <dt className="text-[10px] uppercase font-bold text-zinc-400">Balance</dt>
+                  <dd className={`font-display text-lg sm:text-xl font-black mt-1 ${totals.neto >= 0 ? "text-[#00ff66]" : "text-red-400"}`}>
+                    {bs(totals.neto)}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+
+            <section className="mt-5 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_25px_rgba(0,255,102,0.08)]">
+              <h2 className="text-xl font-bold text-white mb-4">Balance por banquero</h2>
+              <div className="space-y-3">
+                {totals.porBanquero.map((b) => (
+                  <div key={b.id} className="rounded-xl border border-zinc-800 bg-black/60 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                      <p className="font-bold text-white text-base">{b.display_name || b.email}</p>
+                      <p className="text-xs text-zinc-400 mt-0.5">{b.tickets} ticket(s) registrados</p>
+                    </div>
+                    <div className="grid grid-cols-3 gap-3 text-right text-xs pt-2 sm:pt-0 border-t sm:border-t-0 border-zinc-800">
+                      <div>
+                        <span className="text-zinc-500 block uppercase text-[10px]">Vendido</span>
+                        <span className="font-bold text-sm text-zinc-200">{bs(b.vendido)}</span>
+                      </div>
+                      <div>
+                        <span className="text-zinc-500 block uppercase text-[10px]">Premios</span>
+                        <span className="font-bold text-sm text-red-400">{bs(b.premios)}</span>
+                      </div>
+                      <div>
+                        <span className="text-zinc-500 block uppercase text-[10px]">Neto</span>
+                        <span className={`font-bold text-sm ${b.neto >= 0 ? "text-[#00ff66]" : "text-red-400"}`}>
+                          {bs(b.neto)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {totals.porBanquero.length === 0 && (
+                  <p className="text-xs text-zinc-500 text-center py-6">No hay banqueros asociados o con actividad en esta carrera.</p>
+                )}
+              </div>
+            </section>
+          </>
+        )}
+      </main>
+    </div>
   );
 }
 
@@ -597,46 +627,46 @@ function RacePremioTablaEditor({ race, onUpdated }: { race: Race; onUpdated: () 
   if (!isEditing) {
     return (
       <div className="flex items-center gap-1.5">
-        <span className="text-xs text-muted-foreground">
-          · premio: Bs {bs(race.premio_tabla || 0)}
+        <span className="text-xs text-zinc-400">
+          · premio: <span className="text-[#00ff66] font-bold">Bs {bs(race.premio_tabla || 0)}</span>
         </span>
         <Button
           variant="ghost"
           size="icon"
-          className="h-5 w-5 no-print text-muted-foreground hover:text-foreground"
+          className="h-6 w-6 no-print text-zinc-400 hover:text-white"
           title="Editar premio por tabla"
           onClick={() => {
             setValor(String(race.premio_tabla ?? 1000));
             setIsEditing(true);
           }}
         >
-          <Edit2 className="h-3 w-3" />
+          <Edit2 className="h-3.5 w-3.5" />
         </Button>
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSave} className="flex items-center gap-1.5 no-print">
+    <form onSubmit={handleSave} className="flex items-center gap-1.5 no-print mt-1">
       <Input
         type="text"
         inputMode="decimal"
         value={valor}
         onChange={(e) => setValor(e.target.value)}
-        className="h-6 w-24 text-xs px-2 py-0"
+        className="h-8 w-28 text-xs bg-black text-white border-zinc-700 focus:border-[#00ff66]"
         required
       />
-      <Button type="submit" size="icon" className="h-6 w-6" disabled={saving} title="Guardar">
-        <Check className="h-3 w-3" />
+      <Button type="submit" size="icon" className="h-8 w-8 bg-[#00ff66] text-black hover:bg-[#00e65c]" disabled={saving} title="Guardar">
+        <Check className="h-4 w-4" />
       </Button>
       <Button
         type="button"
         variant="ghost"
         size="icon"
-        className="h-6 w-6 text-muted-foreground"
+        className="h-8 w-8 text-zinc-400 hover:text-white"
         onClick={() => setIsEditing(false)}
       >
-        <X className="h-3 w-3" />
+        <X className="h-4 w-4" />
       </Button>
     </form>
   );
@@ -687,14 +717,14 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
   if (!isEditing) {
     return (
       <div className="flex items-center gap-2">
-        <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+        <p className="flex items-center gap-1.5 text-xs font-bold text-amber-400">
           <Clock className="h-3.5 w-3.5 shrink-0" />
           <span>Cierre de apuestas: {formatCloseAt(race.close_at)}</span>
         </p>
         <Button
           variant="ghost"
           size="icon"
-          className="h-6 w-6 no-print text-muted-foreground hover:text-foreground"
+          className="h-6 w-6 no-print text-zinc-400 hover:text-white"
           title="Editar hora de cierre (retraso)"
           onClick={() => setIsEditing(true)}
         >
@@ -710,20 +740,20 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
         type="time"
         value={hora}
         onChange={(e) => setHora(e.target.value)}
-        className="h-7 w-28 text-xs px-2 py-1"
+        className="h-8 w-32 text-xs bg-black text-white border-zinc-700 focus:border-[#00ff66]"
         required
       />
-      <Button type="submit" size="icon" className="h-7 w-7" disabled={saving} title="Guardar hora">
-        <Check className="h-3.5 w-3.5" />
+      <Button type="submit" size="icon" className="h-8 w-8 bg-[#00ff66] text-black hover:bg-[#00e65c]" disabled={saving} title="Guardar hora">
+        <Check className="h-4 w-4" />
       </Button>
       <Button
         type="button"
         variant="ghost"
         size="icon"
-        className="h-7 w-7 text-muted-foreground"
+        className="h-8 w-8 text-zinc-400 hover:text-white"
         onClick={() => setIsEditing(false)}
       >
-        <X className="h-3.5 w-3.5" />
+        <X className="h-4 w-4" />
       </Button>
     </form>
   );
@@ -740,7 +770,11 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
 
   if (!open) {
     return (
-      <Button size="sm" onClick={() => setOpen(true)}>
+      <Button
+        size="sm"
+        className="h-10 bg-[#00ff66] text-black font-extrabold hover:bg-[#00e65c] shadow-[0_0_15px_rgba(0,255,102,0.2)]"
+        onClick={() => setOpen(true)}
+      >
         + Montar nueva carrera
       </Button>
     );
@@ -748,7 +782,7 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
 
   return (
     <form
-      className="space-y-3 rounded-2xl border bg-card p-4 absolute z-50 mt-10 shadow-lg w-80"
+      className="space-y-3 rounded-2xl border border-[#00ff66]/40 bg-[#060a08] p-5 absolute z-50 mt-12 shadow-[0_0_30px_rgba(0,255,102,0.2)] w-80"
       onSubmit={async (e) => {
         e.preventDefault();
         setSaving(true);
@@ -780,14 +814,20 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
         onCreated(data.id as string);
       }}
     >
-      <h2 className="text-xl font-bold">Nueva carrera</h2>
+      <h2 className="text-xl font-black text-white">Nueva carrera</h2>
       <div className="space-y-1.5">
-        <Label htmlFor="track">Hipódromo</Label>
-        <Input id="track" value={track} onChange={(e) => setTrack(e.target.value)} required />
+        <Label htmlFor="track" className="text-xs font-bold text-zinc-300 uppercase">Hipódromo</Label>
+        <Input
+          id="track"
+          value={track}
+          onChange={(e) => setTrack(e.target.value)}
+          required
+          className="h-11 bg-black text-white border-zinc-700 focus:border-[#00ff66]"
+        />
       </div>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 gap-2">
         <div className="space-y-1.5">
-          <Label htmlFor="num">Nº carrera</Label>
+          <Label htmlFor="num" className="text-xs font-bold text-zinc-300 uppercase">Nº</Label>
           <Input
             id="num"
             type="number"
@@ -795,40 +835,50 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
             value={number}
             onChange={(e) => setNumber(e.target.value)}
             required
+            className="h-11 bg-black text-white border-zinc-700 focus:border-[#00ff66]"
           />
         </div>
         <div className="space-y-1.5 col-span-2">
-          <Label htmlFor="valor">Premio por Tabla (Bs)</Label>
+          <Label htmlFor="valor" className="text-xs font-bold text-zinc-300 uppercase">Premio Tabla (Bs)</Label>
           <Input
             id="valor"
             inputMode="decimal"
             value={valorTicket}
             onChange={(e) => setValorTicket(e.target.value)}
             required
+            className="h-11 bg-black text-white border-zinc-700 focus:border-[#00ff66]"
           />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1.5">
-          <Label htmlFor="date">Fecha</Label>
-          <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          <Label htmlFor="date" className="text-xs font-bold text-zinc-300 uppercase">Fecha</Label>
+          <Input
+            id="date"
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            required
+            className="h-11 bg-black text-white border-zinc-700 focus:border-[#00ff66]"
+          />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="horaCierre">Hora de cierre (Vzla)</Label>
+          <Label htmlFor="horaCierre" className="text-xs font-bold text-zinc-300 uppercase">Cierre</Label>
           <Input
             id="horaCierre"
             type="time"
             value={horaCierre}
             onChange={(e) => setHoraCierre(e.target.value)}
             required
+            className="h-11 bg-black text-white border-zinc-700 focus:border-[#00ff66]"
           />
         </div>
       </div>
       <div className="flex gap-2 pt-2">
-        <Button type="submit" disabled={saving} className="flex-1">
+        <Button type="submit" disabled={saving} className="flex-1 h-11 bg-[#00ff66] text-black font-extrabold hover:bg-[#00e65c]">
           Guardar
         </Button>
-        <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+        <Button type="button" variant="ghost" className="h-11 text-zinc-400 hover:text-white" onClick={() => setOpen(false)}>
           Cancelar
         </Button>
       </div>
@@ -851,7 +901,7 @@ function HorseForm({
 
   return (
     <form
-      className="mt-4 grid grid-cols-[3.5rem_minmax(0,1fr)_4.5rem] gap-2"
+      className="mt-4 grid grid-cols-[3.5rem_minmax(0,1fr)_5.5rem] gap-2 pt-2 border-t border-zinc-800"
       onSubmit={async (e) => {
         e.preventDefault();
         const { error } = await supabase.from("horses").insert({
@@ -876,6 +926,7 @@ function HorseForm({
         value={number}
         onChange={(e) => setNumber(e.target.value)}
         required
+        className="h-11 bg-black text-white border-zinc-800 font-bold text-center focus:border-[#00ff66]"
       />
       <Input
         aria-label="Caballo"
@@ -883,6 +934,7 @@ function HorseForm({
         value={name}
         onChange={(e) => setName(e.target.value)}
         required
+        className="h-11 bg-black text-white border-zinc-800 focus:border-[#00ff66]"
       />
       <Input
         aria-label="Multiplicador"
@@ -890,8 +942,9 @@ function HorseForm({
         value={mult}
         onChange={(e) => setMult(e.target.value)}
         required
+        className="h-11 bg-black text-white border-zinc-800 font-bold text-center focus:border-[#00ff66]"
       />
-      <Button type="submit" className="col-span-3">
+      <Button type="submit" className="col-span-3 h-11 bg-[#00ff66] text-black font-extrabold hover:bg-[#00e65c]">
         Agregar caballo a la tabla
       </Button>
     </form>
@@ -979,20 +1032,20 @@ function HorseRow({
   }
 
   return (
-    <li className={`flex flex-col gap-2 px-3 py-2.5 ${horse.retired ? "opacity-60 bg-muted/30" : ""}`}>
+    <li className={`flex flex-col gap-2.5 p-3.5 hover:bg-zinc-900/40 transition-colors ${horse.retired ? "opacity-60 bg-zinc-900/20" : ""}`}>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-        <div className="min-w-0 flex items-center gap-2">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold">
+        <div className="min-w-0 flex items-center gap-2.5">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-white text-xs font-black">
             {horse.number}
           </span>
           <div className="min-w-0">
-            <p className={`truncate font-semibold ${horse.retired ? "line-through text-muted-foreground" : ""}`}>
+            <p className={`truncate font-bold text-white text-sm sm:text-base ${horse.retired ? "line-through text-zinc-500" : ""}`}>
               {horse.name} {isWinner && "🏆"}
             </p>
-            <p className="text-xs text-muted-foreground">
-              Factor: {Number(horse.multiplier).toFixed(2)} · Expuesto: Bs {bs(expuesto)} · {jugadas} jugada(s)
-              {horse.retired && <span className="text-destructive font-bold ml-1.5">(RETIRADO / REINTEGRO)</span>}
-              {horse.blocked && <span className="text-amber-500 font-bold ml-1.5">(BLOQUEADO)</span>}
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Factor: <span className="text-[#00ff66] font-bold">{Number(horse.multiplier).toFixed(2)}</span> · Expuesto: Bs {bs(expuesto)} · {jugadas} jugada(s)
+              {horse.retired && <span className="text-red-400 font-bold ml-1.5">(RETIRADO)</span>}
+              {horse.blocked && <span className="text-amber-400 font-bold ml-1.5">(BLOQUEADO)</span>}
             </p>
           </div>
         </div>
@@ -1003,7 +1056,7 @@ function HorseRow({
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 text-muted-foreground hover:text-amber-500"
+                className="h-8 w-8 text-zinc-400 hover:text-amber-400 hover:bg-amber-500/10"
                 title={horse.blocked ? "Desbloquear apuestas al caballo" : "Bloquear apuestas al caballo"}
                 onClick={handleBloquear}
               >
@@ -1012,7 +1065,7 @@ function HorseRow({
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                className="h-8 w-8 text-zinc-400 hover:text-red-400 hover:bg-red-500/10"
                 title="Retirar caballo y procesar reintegro"
                 onClick={handleRetirar}
               >
@@ -1024,7 +1077,7 @@ function HorseRow({
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 text-muted-foreground hover:text-primary"
+              className="h-8 w-8 text-zinc-400 hover:text-[#00ff66] hover:bg-[#00ff66]/10"
               title="Editar nombre o factor"
               onClick={() => setEdit(true)}
             >
@@ -1035,27 +1088,27 @@ function HorseRow({
       </div>
 
       <div className="grid grid-cols-3 gap-2 text-center text-xs">
-        <div className="rounded-md border border-border px-2 py-1.5">
-          <p className="uppercase text-muted-foreground">Retirado</p>
-          <p className={`font-bold ${horse.retired ? "text-destructive" : "text-foreground"}`}>{horse.retired ? "Sí" : "No"}</p>
+        <div className="rounded-xl border border-zinc-800 bg-black/60 px-2 py-1.5">
+          <p className="uppercase text-[10px] font-bold text-zinc-500">Retirado</p>
+          <p className={`font-bold mt-0.5 ${horse.retired ? "text-red-400" : "text-zinc-300"}`}>{horse.retired ? "Sí" : "No"}</p>
         </div>
-        <div className="rounded-md border border-border px-2 py-1.5">
-          <p className="uppercase text-muted-foreground">Bloqueado</p>
-          <p className={`font-bold ${horse.blocked ? "text-primary" : "text-foreground"}`}>{horse.blocked ? "Sí" : "No"}</p>
+        <div className="rounded-xl border border-zinc-800 bg-black/60 px-2 py-1.5">
+          <p className="uppercase text-[10px] font-bold text-zinc-500">Bloqueado</p>
+          <p className={`font-bold mt-0.5 ${horse.blocked ? "text-amber-400" : "text-zinc-300"}`}>{horse.blocked ? "Sí" : "No"}</p>
         </div>
-        <div className="rounded-md border border-border px-2 py-1.5">
-          <p className="uppercase text-muted-foreground">Total jugado</p>
-          <p className="font-bold tabular-nums text-foreground">Bs {bs(totalJugado)}</p>
+        <div className="rounded-xl border border-zinc-800 bg-black/60 px-2 py-1.5">
+          <p className="uppercase text-[10px] font-bold text-zinc-500">Total jugado</p>
+          <p className="font-bold tabular-nums text-white mt-0.5">Bs {bs(totalJugado)}</p>
         </div>
       </div>
 
       {edit && (
-        <form onSubmit={handleSaveEdit} className="grid grid-cols-[minmax(0,1fr)_5rem_auto_auto] gap-2 pt-1 no-print">
+        <form onSubmit={handleSaveEdit} className="grid grid-cols-[minmax(0,1fr)_6rem_auto_auto] gap-2 pt-1 no-print">
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
-            className="h-8 text-xs"
+            className="h-9 text-xs bg-black text-white border-zinc-700 focus:border-[#00ff66]"
             placeholder="Nombre"
           />
           <Input
@@ -1063,13 +1116,13 @@ function HorseRow({
             onChange={(e) => setMult(e.target.value)}
             required
             inputMode="decimal"
-            className="h-8 text-xs"
+            className="h-9 text-xs bg-black text-white border-zinc-700 focus:border-[#00ff66]"
             placeholder="Factor"
           />
-          <Button type="submit" size="sm" className="h-8 px-2" disabled={saving}>
+          <Button type="submit" size="sm" className="h-9 px-3 bg-[#00ff66] text-black hover:bg-[#00e65c]" disabled={saving}>
             <Check className="h-4 w-4" />
           </Button>
-          <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={() => setEdit(false)}>
+          <Button type="button" variant="ghost" size="sm" className="h-9 px-3 text-zinc-400 hover:text-white" onClick={() => setEdit(false)}>
             <X className="h-4 w-4" />
           </Button>
         </form>
