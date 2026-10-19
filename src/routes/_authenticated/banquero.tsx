@@ -1,10 +1,10 @@
 /* eslint-disable */
 // @ts-nocheck
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, HelpCircle, Info } from "lucide-react";
+import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, HelpCircle, Info , Trophy, Award, Ticket as TicketIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -31,8 +31,8 @@ export const Route = createFileRoute("/_authenticated/banquero")({
 
     if (isLoading || !session?.profile) {
       return (
-        <div className="flex items-center justify-center min-h-[50vh]">
-          <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
+        <div className="flex items-center justify-center min-h-screen bg-black">
+          <RefreshCw className="h-6 w-6 animate-spin text-[#00ff66]" />
         </div>
       );
     }
@@ -41,7 +41,7 @@ export const Route = createFileRoute("/_authenticated/banquero")({
     const allowedRoles = ["banquero", "admin", "superadmin"];
     if (role && !allowedRoles.includes(role)) {
       return (
-        <div className="p-6 text-center text-destructive font-semibold">
+        <div className="min-h-screen bg-black p-6 text-center text-red-500 font-semibold flex items-center justify-center">
           No tienes permisos para acceder a esta sección.
         </div>
       );
@@ -376,45 +376,60 @@ function BanqueroPage() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-xl px-4 pb-20">
+    <main className="min-h-screen bg-black text-slate-100 mx-auto w-full max-w-xl px-3 sm:px-4 pb-24">
       <AppNav title="Vender" />
 
-      {/* CABECERA CON BOTÓN DE AYUDA */}
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <div className="rounded-xl border bg-card px-3 py-1.5 text-xs flex items-center gap-2">
-          <span className="text-muted-foreground">Panel de Banquero</span>
+      {/* CABECERA CON BOTÓN DE GANADORES Y AYUDA */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#00ff66]/30 pb-3">
+        <div className="flex items-center gap-2">
+          <div className="rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 py-1.5 text-xs font-mono font-bold text-[#00ff66] flex items-center gap-1.5 shadow-[0_0_10px_rgba(0,255,102,0.1)]">
+            <span className="h-2 w-2 rounded-full bg-[#00ff66] animate-pulse" />
+            <span>BANQUERO</span>
+          </div>
+
+          {/* BOTÓN DESTACADO DE GANADORES (WIN) */}
+          <Button
+            asChild
+            size="sm"
+            className="h-9 px-3 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider text-xs shadow-[0_0_15px_rgba(0,255,102,0.4)] gap-1.5 transition-all"
+          >
+            <Link to="/apuestas-hipicas">
+              <Trophy className="h-4 w-4 text-black" />
+              <span>GANADORES</span>
+            </Link>
+          </Button>
         </div>
 
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
             size="sm"
-            className="gap-1.5 text-primary border-primary/40 hover:bg-primary/10"
+            className="h-9 gap-1.5 text-xs font-semibold bg-black/60 text-[#00ff66] border border-[#00ff66]/40 hover:bg-[#00ff66]/15 hover:border-[#00ff66]"
             onClick={() => setShowHelp(!showHelp)}
           >
-            <HelpCircle className="h-4 w-4" />
-            {showHelp ? "Ocultar ayuda" : "Ayuda"}
+            <HelpCircle className="h-3.5 w-3.5" />
+            {showHelp ? "Ocultar" : "Ayuda"}
           </Button>
 
           <Button
             variant="outline"
             size="sm"
-            className="gap-2"
+            className="h-9 gap-1.5 text-xs font-semibold bg-black/60 text-[#00ff66] border border-[#00ff66]/40 hover:bg-[#00ff66]/15 hover:border-[#00ff66]"
             disabled={isRefreshing}
             onClick={handleRefresh}
           >
-            <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
-            {isRefreshing ? "Actualizando..." : "Actualizar"}
+            <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+            {isRefreshing ? "..." : "Actualizar"}
           </Button>
         </div>
       </div>
 
       {/* SECCIÓN DE AYUDA EXPLICATIVA */}
       {showHelp && (
-        <section className="mb-5 rounded-2xl border border-primary/30 bg-primary/5 p-4 shadow-sm space-y-3">
+        <section className="mb-5 rounded-2xl border border-[#00ff66]/40 bg-[#060a08] p-4 shadow-[0_0_15px_rgba(0,255,102,0.1)] space-y-3">
           <div className="flex items-center gap-2">
-            <Info className="h-5 w-5 text-primary shrink-0" />
-            <h3 className="font-bold text-base">Guía del Panel de Banquero</h3>
+            <Info className="h-5 w-5 text-[#00ff66] shrink-0" />
+            <h3 className="font-bold text-base text-[#00ff66]">Guía del Panel de Banquero</h3>
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">
             Este panel está diseñado para que administres la relación financiera y comercial con tus jugadores vinculados:
@@ -437,10 +452,10 @@ function BanqueroPage() {
       )}
 
       {/* SECCIÓN DE DEPÓSITOS Y RETIROS PENDIENTES */}
-      <section id="pending-requests-section" className="mb-5 rounded-2xl border bg-card p-4 shadow-sm">
+      <section id="pending-requests-section" className="mb-5 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 shadow-[0_0_15px_rgba(0,255,102,0.08)]">
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-xl font-bold flex items-center gap-2">
-            <Bell className="h-5 w-5 text-primary" />
+          <h2 className="text-xl font-bold flex items-center gap-2 text-white">
+            <Bell className="h-5 w-5 text-[#00ff66]" />
             Solicitudes Pendientes (Depósitos / Retiros)
           </h2>
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${pendingRequests.length > 0 ? "bg-destructive text-destructive-foreground animate-pulse" : "bg-secondary text-secondary-foreground"}`}>
@@ -458,18 +473,18 @@ function BanqueroPage() {
               const playerName = req.profiles?.display_name || req.profiles?.email || "Jugador";
               const isDeposito = req.type === "deposito";
               return (
-                <div key={req.id} className="flex flex-col gap-2 rounded-xl border bg-muted/20 p-3 shadow-xs">
+                <div key={req.id} className="flex flex-col gap-2 rounded-xl border border-[#00ff66]/20 bg-black/80 p-3 shadow-sm">
                   <div className="flex items-center justify-between">
                     <p className="font-semibold text-sm flex items-center gap-1.5">
                       {isDeposito ? <ArrowDownLeft className="h-4 w-4 text-emerald-500" /> : <ArrowUpRight className="h-4 w-4 text-amber-500" />}
                       {playerName} — <span className={isDeposito ? "text-emerald-600 font-bold" : "text-amber-600 font-bold"}>{isDeposito ? "Depósito" : "Retiro"}</span>
                     </p>
-                    <span className="font-display text-base text-primary font-bold">
+                    <span className="font-display font-mono text-base text-[#00ff66] font-bold">
                       Bs {bs(Number(req.amount))}
                     </span>
                   </div>
 
-                  <div className="text-xs text-muted-foreground grid grid-cols-2 gap-1 bg-background/60 p-2 rounded-lg border">
+                  <div className="text-xs text-slate-300 grid grid-cols-2 gap-1 bg-black/90 p-2 rounded-lg border border-[#00ff66]/15">
                     {isDeposito ? (
                       <>
                         <p><strong>Ref:</strong> {req.referencia}</p>
@@ -490,14 +505,14 @@ function BanqueroPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      className="gap-1 border-destructive text-destructive hover:bg-destructive hover:text-white"
+                      className="gap-1 h-9 border border-red-500/50 bg-red-950/40 text-red-400 hover:bg-red-600 hover:text-white"
                       onClick={() => handleApproveReject(req.id, req.type, "rejected", req.player_id, Number(req.amount))}
                     >
                       <X className="h-4 w-4" /> Rechazar
                     </Button>
                     <Button
                       size="sm"
-                      className="gap-1 bg-primary text-primary-foreground hover:bg-primary/90"
+                      className="gap-1 h-9 bg-[#00ff66] text-black font-bold hover:bg-[#00e65c] shadow-[0_0_10px_rgba(0,255,102,0.3)]"
                       onClick={() => handleApproveReject(req.id, req.type, "approved", req.player_id, Number(req.amount))}
                     >
                       <Check className="h-4 w-4" /> {isDeposito ? "Aprobar y Acreditar" : "Aprobar y Descontar"}
@@ -511,7 +526,7 @@ function BanqueroPage() {
       </section>
 
       {!session?.profile?.admin_id && (
-        <section className="mb-4 rounded-2xl border border-primary/40 bg-card p-4">
+        <section className="mb-4 rounded-2xl border border-amber-500/40 bg-[#060a08] p-4 text-amber-300">
           <p className="text-sm text-muted-foreground">
             Todavía ningún administrador te tiene aprobado como banquero, por eso no ves carreras.
           </p>
@@ -521,12 +536,12 @@ function BanqueroPage() {
       <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />
 
       {races.length > 0 && (
-        <label className="mb-4 block space-y-1 text-[11px] uppercase tracking-widest text-muted-foreground">
+        <label className="mb-4 block space-y-1 text-[11px] uppercase tracking-widest text-[#00ff66] font-bold">
           Nombre del hipódromo
           <select
             value={race?.id ?? ""}
             onChange={(e) => setRaceId(e.target.value)}
-            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm normal-case tracking-normal text-foreground"
+            className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm normal-case tracking-normal text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
           >
             {races.map((r) => (
               <option key={r.id} value={r.id}>
@@ -539,12 +554,12 @@ function BanqueroPage() {
 
       {race ? (
         <>
-          <section className="rounded-2xl border bg-card p-4">
+          <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-              <h2 className="truncate text-2xl">
+              <h2 className="truncate text-2xl font-black text-white">
                 {race.track} — {race.race_number}ª
               </h2>
-              <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-[11px] font-bold uppercase">
+              <span className="shrink-0 rounded-full bg-black border border-[#00ff66]/40 text-[#00ff66] px-2.5 py-1 text-[11px] font-bold uppercase">
                 {statusLabel[race.status]}
               </span>
             </div>
@@ -554,7 +569,7 @@ function BanqueroPage() {
               {" · Haz clic en un caballo para seleccionarlo y vender rápido"}
             </p>
 
-            <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
+            <ul className="mt-4 divide-y divide-[#00ff66]/15 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
               {horses.map((h) => {
                 const isInactivo = h.retired || h.blocked;
                 const tablasCaballo = allMySales
@@ -568,11 +583,11 @@ function BanqueroPage() {
                   <li
                     key={h.id}
                     onClick={() => handleSelectHorseFromList(h.id, Boolean(isInactivo))}
-                    className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 cursor-pointer transition-colors hover:bg-muted/40 ${
+                    className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 cursor-pointer transition-colors hover:bg-[#00ff66]/5 ${
                       isInactivo ? "opacity-60 bg-destructive/5 cursor-not-allowed" : ""
                     }`}
                   >
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-secondary font-display">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-black border border-[#00ff66]/40 text-[#00ff66] font-display font-bold">
                       {h.number}
                     </span>
 
@@ -594,7 +609,7 @@ function BanqueroPage() {
                         Tablas vendidas: {tablasCaballo} / {maxTablasPermitidas} · Val: Bs {bs(valCaballo)}
                       </p>
                     </div>
-                    <span className="shrink-0 font-display text-lg text-primary">
+                    <span className="shrink-0 font-display font-mono text-lg text-[#00ff66] font-bold">
                       x{bs(valCaballo)}
                     </span>
                   </li>
@@ -628,14 +643,14 @@ function BanqueroPage() {
             />
           )}
 
-          <section className="mt-5 rounded-2xl border bg-card p-4">
+          <section className="mt-5 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
             <div className="flex items-center justify-between">
-              <h2 className="text-2xl">Mis ventas</h2>
+              <h2 className="text-2xl font-black text-white">Mis ventas</h2>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="gap-2 border-emerald-600 text-emerald-600 hover:bg-emerald-600 hover:text-white"
+                className="gap-2 h-9 border border-[#00ff66]/60 bg-black/60 text-[#00ff66] hover:bg-[#00ff66] hover:text-black font-bold shadow-[0_0_10px_rgba(0,255,102,0.15)]"
                 onClick={handleSendWhatsApp}
               >
                 <Share2 className="h-4 w-4" />
@@ -644,30 +659,30 @@ function BanqueroPage() {
             </div>
 
             <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl border p-3">
-                <dt className="text-[11px] uppercase text-muted-foreground">Vendido</dt>
-                <dd className="font-display text-xl">{bs(totals.vendido)}</dd>
+              <div className="rounded-xl border border-[#00ff66]/30 bg-black/80 p-3 shadow-xs">
+                <dt className="text-[11px] uppercase text-slate-400">Vendido</dt>
+                <dd className="font-display font-mono text-xl text-white font-bold">{bs(totals.vendido)}</dd>
               </div>
-              <div className="rounded-xl border p-3">
-                <dt className="text-[11px] uppercase text-muted-foreground">Pagado</dt>
-                <dd className="font-display text-xl text-destructive">{bs(totals.pagado)}</dd>
+              <div className="rounded-xl border border-[#00ff66]/30 bg-black/80 p-3 shadow-xs">
+                <dt className="text-[11px] uppercase text-slate-400">Pagado</dt>
+                <dd className="font-display font-mono text-xl text-red-400 font-bold">{bs(totals.pagado)}</dd>
               </div>
-              <div className="rounded-xl border p-3">
-                <dt className="text-[11px] uppercase text-muted-foreground">Balance</dt>
+              <div className="rounded-xl border border-[#00ff66]/30 bg-black/80 p-3 shadow-xs">
+                <dt className="text-[11px] uppercase text-[#00ff66] font-bold">Balance</dt>
                 <dd
-                  className={`font-display text-xl ${totals.neto >= 0 ? "text-primary" : "text-destructive"}`}
+                  className={`font-display text-xl ${totals.neto >= 0 ? "text-[#00ff66]" : "text-red-400"}`}
                 >
                   {bs(totals.neto)}
                 </dd>
               </div>
             </dl>
 
-            <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border">
+            <ul className="mt-4 divide-y divide-[#00ff66]/15 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
               {tickets.map((t) => {
                 const h = horses.find((x) => x.id === t.horse_id);
                 const isCancelled = t.status === "cancelled" || h?.retired;
                 return (
-                  <li key={t.id} className={`grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2.5 ${isCancelled ? "opacity-60 bg-muted/20" : ""}`}>
+                  <li key={t.id} className={`grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2.5 border-b border-[#00ff66]/15 hover:bg-[#00ff66]/5 transition-colors ${isCancelled ? "opacity-60 bg-red-950/20" : ""}`}>
                     <div className="min-w-0">
                       <p className={`truncate font-semibold ${isCancelled ? "line-through text-muted-foreground" : ""}`}>
                         {t.code} · {t.player_name}
@@ -796,7 +811,7 @@ function SellForm({
   return (
     <form
       ref={formRef}
-      className="mt-5 space-y-3 rounded-2xl border bg-card p-4"
+      className="mt-5 space-y-3.5 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 shadow-[0_0_20px_rgba(0,255,102,0.08)]"
       onSubmit={async (e) => {
         e.preventDefault();
         if (!horse) return;
@@ -849,15 +864,15 @@ function SellForm({
         onSaved();
       }}
     >
-      <h2 className="text-2xl">Vender ticket</h2>
+      <h2 className="text-2xl font-black text-white flex items-center gap-2"><span className="text-[#00ff66]">●</span> Vender ticket</h2>
 
       <div className="space-y-1.5">
-        <Label htmlFor="jug">Jugador</Label>
+        <Label htmlFor="jug" className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">Jugador</Label>
         <select
           id="jug"
           value={playerId}
           onChange={(e) => setPlayerId(e.target.value)}
-          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+          className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-black px-3 text-sm text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
         >
           <option value="">Jugador</option>
           {players.map((p) => (
@@ -872,22 +887,17 @@ function SellForm({
             {sinSaldo && " · no le alcanza para esta jugada"}
           </p>
         ) : (
-          <Input
-            aria-label="Nombre del jugador de la calle"
-            placeholder="Nombre (opcional)"
-            value={street}
-            onChange={(e) => setStreet(e.target.value)}
-          />
+          <Input aria-label="Nombre del jugador de la calle" placeholder="Nombre (opcional)" value={street} onChange={(e) => setStreet(e.target.value)} className="h-11 rounded-lg border border-[#00ff66]/40 bg-black text-white focus:border-[#00ff66]" />
         )}
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="cab">Caballo</Label>
+        <Label htmlFor="cab" className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">Caballo</Label>
         <select
           id="cab"
           value={horseId}
           onChange={(e) => setSelectedHorseId(e.target.value)}
-          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+          className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-black px-3 text-sm text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
         >
           {horses.map((h) => {
             const desc = h.retired ? " [RETIRADO]" : h.blocked ? " [BLOQUEADO]" : "";
@@ -909,15 +919,8 @@ function SellForm({
 
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1.5">
-          <Label htmlFor="qty">Cantidad de tablas</Label>
-          <Input
-            ref={quantityInputRef}
-            id="qty"
-            type="number"
-            min="1"
-            inputMode="numeric"
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
+          <Label htmlFor="qty" className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">Cantidad de tablas</Label>
+          <Input ref={quantityInputRef} id="qty" type="number" min="1" inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value)} className="h-11 rounded-lg border border-[#00ff66]/40 bg-black font-mono text-base text-white focus:border-[#00ff66]"
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
@@ -938,22 +941,16 @@ function SellForm({
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="monto">Valor del caballo (Bs)</Label>
-          <Input
-            id="monto"
-            inputMode="decimal"
-            value={unitAmount}
-            onChange={(e) => setUnitAmount(e.target.value)}
-            required
-          />
+          <Label htmlFor="monto" className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">Valor del caballo (Bs)</Label>
+          <Input id="monto" inputMode="decimal" value={unitAmount} onChange={(e) => setUnitAmount(e.target.value)} required className="h-11 rounded-lg border border-[#00ff66]/40 bg-black font-mono text-base text-white focus:border-[#00ff66]" />
         </div>
       </div>
 
-      <div className="rounded-md bg-muted/50 p-2.5 text-xs text-muted-foreground space-y-1">
+      <div className="rounded-xl border border-[#00ff66]/30 bg-black/80 p-3 text-xs text-slate-300 space-y-1 shadow-[0_0_10px_rgba(0,255,102,0.05)]">
         <p>
           Resumen: <strong className="text-foreground">{numTablas} tablas</strong> x{" "}
           <strong className="text-foreground">Bs {bs(valorPagoTabla)}</strong> ={" "}
-          <strong className="text-primary font-bold">Bs {bs(montoTotal)}</strong>
+          <strong className="text-[#00ff66] font-mono font-bold text-sm">Bs {bs(montoTotal)}</strong>
         </p>
         <p>Si pega, premio total: Bs {bs(pagaTotal)}</p>
         {excederiaLimite && (
@@ -963,13 +960,7 @@ function SellForm({
         )}
       </div>
 
-      <Button
-        type="submit"
-        className="w-full"
-        disabled={
-          saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite
-        }
-      >
+      <Button type="submit" className="w-full h-12 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider text-sm shadow-[0_0_20px_rgba(0,255,102,0.35)] transition-all disabled:opacity-40" disabled={saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite}>
         {excederiaLimite ? "Supera el límite de tablas" : "Registrar jugada"}
       </Button>
     </form>
