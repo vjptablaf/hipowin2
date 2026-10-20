@@ -1,5 +1,24 @@
-import React, { useState, useEffect, useMemo, ChangeEvent } from 'react';
-
+/* eslint-disable */
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import React, { useState, useEffect, useMemo, ChangeEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { 
+  Calculator, 
+  Trophy, 
+  ArrowLeft, 
+  RotateCcw, 
+  RefreshCw, 
+  Shield, 
+  Landmark, 
+  User, 
+  AlertCircle, 
+  Layers, 
+  DollarSign, 
+  CheckCircle2,
+  Sparkles
+} from "lucide-react";
 // ==========================================
 // INTERFACES Y TIPOS
 // ==========================================
