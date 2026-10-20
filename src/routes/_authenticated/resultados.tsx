@@ -21,14 +21,17 @@ import {
   Unlock,
   AlertTriangle,
   Flame,
-  LayoutDashboard
+  LayoutDashboard,
+  Calculator,
+  Info,
+  DollarSign
 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/resultados")({
   head: () => ({
     meta: [
       { title: "Resultados y Liquidación" },
-      { name: "description", content: "Carga de resultados y liquidación de apuestas Win." },
+      { name: "description", content: "Carga de resultados y liquidación de apuestas Win con reglas oficiales por tipo de hipódromo." },
     ],
   }),
   component: AdminResultadosPage,
@@ -51,6 +54,28 @@ interface DetProgEjemplar {
   nombreeje: string;
   ret_ok: boolean | null;
   divgan: number | null;
+  div_fijo?: number | null;
+  divfijo?: number | null;
+  [key: string]: any;
+}
+
+interface HipodromoItem {
+  idhip: string;
+  nomhip: string;
+  tipo: number;
+  cos_bol: number;
+  divmax: number;
+  [key: string]: any;
+}
+
+interface EvaluacionRegla {
+  dividendoFinal: number;
+  reglaNombre: string;
+  detalleRegla: string;
+  esFijoCaballo: boolean;
+  tipoHip: number;
+  divisor: number;
+  ejemploCalculo: string;
 }
 
 function AdminResultadosPage() {
@@ -71,8 +96,8 @@ function AdminResultadosPage() {
   const [logs, setLogs] = useState<string[]>([]);
   const [showLogs, setShowLogs] = useState(false);
 
-  // 1. Query: Hipódromos activos en la fecha seleccionada
-  const { data: hipodromos = [], isLoading: loadingHip } = useQuery({
+  // 1. Query: Hipódromos activos en la fecha seleccionada con sus campos tipo, divmax, cos_bol
+  const { data: hipodromos = [], isLoading: loadingHip } = useQuery<HipodromoItem[]>({
     enabled: !authLoading,
     queryKey: ["admin-hipodromos-res", fecha],
     queryFn: async () => {
@@ -87,15 +112,17 @@ function AdminResultadosPage() {
 
       const { data, error } = await supabase
         .from("hipodromos")
-        .select("idhip, nomhip")
+        .select("*")
         .in("idhip", ids)
-        .eq("activo", true)
         .order("nomhip");
 
       if (error) throw error;
-      return (data ?? []).map((h) => ({
+      return (data ?? []).map((h: any) => ({
         ...h,
         idhip: String(h.idhip).trim(),
+        tipo: parseInt(String(h.tipo !== undefined ? h.tipo : 0), 10) || 0,
+        cos_bol: parseFloat(String(h.cos_bol || (parseInt(String(h.tipo), 10) === 1 ? 2.0 : 100.0))) || (parseInt(String(h.tipo), 10) === 1 ? 2.0 : 100.0),
+        divmax: parseFloat(String(h.divmax || 0)) || 0,
       }));
     },
   });
@@ -130,6 +157,14 @@ function AdminResultadosPage() {
     return carreras.find((c) => String(c.carrera) === String(selectedCarrera));
   }, [carreras, selectedCarrera]);
 
+  const hipodromoActual = useMemo(() => {
+    return hipodromos.find((h) => String(h.idhip).trim() === String(selectedHip).trim()) || null;
+  }, [hipodromos, selectedHip]);
+
+  const tipoHipodromo = useMemo(() => {
+    return hipodromoActual ? hipodromoActual.tipo : 0;
+  }, [hipodromoActual]);
+
   useEffect(() => {
     if (carreraActual && carreraActual.conf_ok) {
       setPGanador(carreraActual.cabgan ? String(carreraActual.cabgan).trim() : "");
@@ -144,8 +179,8 @@ function AdminResultadosPage() {
     setSelectedCarrera("");
   }, [selectedHip]);
 
-  // 3. Query: Ejemplares inscritos de la carrera seleccionada
-  const { data: ejemplares = [], isLoading: loadingEjemplares } = useQuery({
+  // 3. Query: Ejemplares inscritos de la carrera seleccionada (con soporte para div_fijo / divfijo)
+  const { data: ejemplares = [], isLoading: loadingEjemplares } = useQuery<DetProgEjemplar[]>({
     enabled: !!selectedHip && !!selectedCarrera,
     queryKey: ["admin-carraballos-res", selectedHip, fecha, selectedCarrera],
     queryFn: async () => {
@@ -154,7 +189,7 @@ function AdminResultadosPage() {
 
       const { data, error } = await supabase
         .from("detprog")
-        .select("nroejem, nombreeje, ret_ok, divgan")
+        .select("*")
         .eq("idhip", strHip)
         .eq("fecha", fecha)
         .eq("carrera", nCarrera);
@@ -170,39 +205,131 @@ function AdminResultadosPage() {
     },
   });
 
-  // Lógica de cálculo que evalúa la tabla 'dividendos' y aplica el tope 'divmax' de 'hipodromos'
-  const consultarCalculadoraPorRangos = async (idhip: string, montoInh: number): Promise<number> => {
-    if (montoInh <= 0) return 0.00;
-    try {
-      const cleanHip = idhip.trim();
-      const { data: hipData } = await supabase
-        .from("hipodromos")
-        .select("divmax")
+  // Ejemplar actualmente seleccionado como ganador
+  const ejemplarGanadorObj = useMemo(() => {
+    if (!pGanador || ejemplares.length === 0) return null;
+    const gClean = pGanador.trim().replace(/^0+/, "") || pGanador.trim();
+    return (
+      ejemplares.find((e) => {
+        const nClean = String(e.nroejem || "").trim().replace(/^0+/, "") || String(e.nroejem || "").trim();
+        return nClean === gClean;
+      }) || null
+    );
+  }, [ejemplares, pGanador]);
+
+  // Dividendo fijo en detprog del caballo seleccionado
+  const divFijoCaballo = useMemo(() => {
+    if (!ejemplarGanadorObj) return 0;
+    const val = ejemplarGanadorObj.div_fijo ?? ejemplarGanadorObj.divfijo ?? 0;
+    return parseFloat(String(val)) || 0;
+  }, [ejemplarGanadorObj]);
+
+  // Si es Tipo 0 y el caballo tiene dividendo fijo > 0, auto-sugerir en el input si está vacío
+  useEffect(() => {
+    if (tipoHipodromo === 0 && divFijoCaballo > 0 && (!divWin1 || divWin1 === "0" || divWin1 === "0.00")) {
+      setDivWin1(divFijoCaballo.toFixed(2));
+    }
+  }, [tipoHipodromo, divFijoCaballo, pGanador]);
+
+  // 4. FUNCIÓN CENTRALIZADA DE REGLAS OFICIALES
+  // - Si TIPO = 0:
+  //     - Si caballo ganador en detprog tiene campo div_fijo > 0: PAGAS ESE DIVIDENDO.
+  //     - Si div_fijo = 0 (o nulo): ENTRA EN LA REGLA de la tabla 'dividendos' para ese hipódromo.
+  // - Si TIPO = 1:
+  //     - ENTRA EN LA REGLA de ese hipódromo en la tabla 'dividendos', arrojando el dividendo a pagar.
+  //     - Y le aplica la fórmula: (Apuesta ÷ 2) × Dividendo a Pagar (Ej: Si apuestas 100 Bs y dividendo = $4.00 ➔ (100 ÷ 2) × 4.00 = 200 Bs).
+  const evaluarReglaDividendo = async (
+    idhip: string,
+    montoOficial: number,
+    caballoNum: string
+  ): Promise<EvaluacionRegla> => {
+    const cleanHip = idhip.trim();
+
+    // 1. Obtener parámetros del hipódromo
+    const { data: hipData } = await supabase
+      .from("hipodromos")
+      .select("tipo, divmax, cos_bol")
+      .eq("idhip", cleanHip)
+      .maybeSingle();
+
+    const tipo = parseInt(String(hipData?.tipo !== undefined ? hipData.tipo : 0), 10) || 0;
+    const divMaxHip = parseFloat(String(hipData?.divmax || 0)) || 0;
+    const cosBolHip = parseFloat(String(hipData?.cos_bol || (tipo === 1 ? 2.0 : 100.0))) || (tipo === 1 ? 2.0 : 100.0);
+    // En tipo 1 el divisor de apuesta es estrictamente 2.00 (boleto americano estándar)
+    const divisor = tipo === 1 ? 2.0 : (cosBolHip > 0 ? cosBolHip : 100.0);
+
+    // 2. REGLA TIPO = 0: Caballo ganador en detprog con div_fijo > 0
+    if (tipo === 0 && caballoNum) {
+      const gClean = caballoNum.trim().replace(/^0+/, "") || caballoNum.trim();
+      const { data: detData } = await supabase
+        .from("detprog")
+        .select("*")
         .eq("idhip", cleanHip)
-        .maybeSingle();
+        .eq("fecha", fecha)
+        .eq("carrera", Number(selectedCarrera));
 
-      const divMaxHip = Number(hipData?.divmax ?? 140.00);
+      const horse = (detData ?? []).find((h: any) => {
+        const nClean = String(h.nroejem || "").trim().replace(/^0+/, "") || String(h.nroejem || "").trim();
+        return nClean === gClean;
+      });
 
+      const fixedDiv = parseFloat(String(horse?.div_fijo ?? horse?.divfijo ?? 0)) || 0;
+
+      if (fixedDiv > 0) {
+        const divFinal = Number(fixedDiv.toFixed(2));
+        const gananciaEjemplo = Number(((100 / divisor) * divFinal).toFixed(2));
+        return {
+          dividendoFinal: divFinal,
+          reglaNombre: "TIPO 0 - DIVIDENDO FIJO DE DETPROG",
+          detalleRegla: `Caballo #${gClean} tiene div_fijo = Bs. ${divFinal.toFixed(2)} en detprog. Se paga este dividendo directamente sin evaluar rangos.`,
+          esFijoCaballo: true,
+          tipoHip: 0,
+          divisor,
+          ejemploCalculo: `(100 ÷ ${divisor}) × ${divFinal.toFixed(2)} = ${gananciaEjemplo.toFixed(2)} Bs de ganancia`,
+        };
+      }
+    }
+
+    // 3. ENTRA EN LA REGLA DE LA TABLA 'DIVIDENDOS' (Para Tipo 0 cuando div_fijo = 0, o Tipo 1)
+    if (montoOficial <= 0) {
+      return {
+        dividendoFinal: 0.0,
+        reglaNombre: tipo === 1 ? "TIPO 1 - REGLA DE HIPÓDROMO" : "TIPO 0 - REGLA DE HIPÓDROMO (div_fijo = 0)",
+        detalleRegla: "Ingrese el dividendo oficial para evaluar la regla de la tabla dividendos.",
+        esFijoCaballo: false,
+        tipoHip: tipo,
+        divisor,
+        ejemploCalculo: "Esperando dividendo oficial...",
+      };
+    }
+
+    try {
       const { data: rangos } = await supabase
         .from("dividendos")
         .select("desde, hasta, fijo, divfijo, adicional")
         .eq("idhip", cleanHip)
         .order("desde", { ascending: true });
 
-      let calculada = montoInh;
+      let calculada = montoOficial;
+      let rangoAplicado: any = null;
 
       if (rangos && rangos.length > 0) {
         for (const r of rangos) {
-          const desde = Number(r.desde ?? 0);
-          const hasta = Number(r.hasta ?? 999999);
+          const desde = parseFloat(String(r.desde || 0));
+          const hasta = parseFloat(String(r.hasta || 999999));
 
-          if (montoInh >= desde && montoInh <= hasta) {
-            if (r.fijo !== null && r.fijo !== undefined && Number(r.fijo) > 0) {
-              calculada = Number(r.fijo);
-            } else if (r.divfijo !== null && r.divfijo !== undefined && Number(r.divfijo) > 0) {
-              calculada = Number(r.divfijo);
-            } else if (r.adicional !== null && r.adicional !== undefined && Number(r.adicional) > 0) {
-              calculada = montoInh + Number(r.adicional);
+          if (montoOficial >= desde && montoOficial <= hasta) {
+            rangoAplicado = r;
+            const f = parseFloat(String(r.fijo || 0));
+            const df = parseFloat(String(r.divfijo || 0));
+            const a = parseFloat(String(r.adicional || 0));
+
+            if (f > 0) {
+              calculada = f;
+            } else if (df > 0) {
+              calculada = df;
+            } else if (a > 0) {
+              calculada = montoOficial + a;
             }
             break;
           }
@@ -210,18 +337,66 @@ function AdminResultadosPage() {
       }
 
       // Tope de seguridad DIVMAX
+      let topeAplicado = false;
       if (divMaxHip > 0 && calculada > divMaxHip) {
         calculada = divMaxHip;
+        topeAplicado = true;
       }
 
-      return Number(calculada.toFixed(2));
-    } catch (e) {
-      console.error("Error evaluando rangos de dividendos:", e);
-      return Number(montoInh.toFixed(2));
+      const finalVal = Number(calculada.toFixed(2));
+      let detalle = "";
+
+      if (rangoAplicado) {
+        detalle = `Rango [${Number(rangoAplicado.desde).toFixed(2)} - ${Number(rangoAplicado.hasta).toFixed(2)}] ➔ Dividendo a pagar: ${tipo === 1 ? "$" : "Bs."} ${finalVal.toFixed(2)}`;
+      } else {
+        detalle = `Sin coincidencia de rango ➔ Dividendo a pagar: ${tipo === 1 ? "$" : "Bs."} ${finalVal.toFixed(2)}`;
+      }
+
+      if (topeAplicado) {
+        detalle += ` (Tope máximo DIVMAX aplicado: ${divMaxHip.toFixed(2)})`;
+      }
+
+      const gananciaEjemplo = Number(((100 / divisor) * finalVal).toFixed(2));
+      const ejemploCalculo = tipo === 1
+        ? `(100 ÷ 2) × ${finalVal.toFixed(2)} = ${gananciaEjemplo.toFixed(2)} Bs de ganancia`
+        : `(100 ÷ ${divisor}) × ${finalVal.toFixed(2)} = ${gananciaEjemplo.toFixed(2)} Bs de ganancia`;
+
+      return {
+        dividendoFinal: finalVal,
+        reglaNombre: tipo === 1
+          ? "TIPO 1 - REGLA DE HIPÓDROMO INTERNACIONAL"
+          : "TIPO 0 - REGLA DE HIPÓDROMO NACIONAL (div_fijo = 0)",
+        detalleRegla: detalle,
+        esFijoCaballo: false,
+        tipoHip: tipo,
+        divisor,
+        ejemploCalculo,
+      };
+    } catch (e: any) {
+      console.error("Error evaluando regla de dividendos:", e);
+      return {
+        dividendoFinal: Number(montoOficial.toFixed(2)),
+        reglaNombre: "ERROR EVALUANDO REGLA",
+        detalleRegla: e.message || "Error consultando tabla dividendos",
+        esFijoCaballo: false,
+        tipoHip: tipo,
+        divisor,
+        ejemploCalculo: `(100 ÷ ${divisor}) × ${montoOficial.toFixed(2)} = ${Number(((100 / divisor) * montoOficial).toFixed(2))} Bs`,
+      };
     }
   };
 
-  // Mutation: Guardar/Revertir Resultados y Liquidación
+  // 5. Query interactiva de previsualización en vivo de la regla
+  const { data: previewCalculo, isLoading: calculandoPreview } = useQuery<EvaluacionRegla>({
+    enabled: !!selectedHip && !!selectedCarrera && (!!pGanador || !!divWin1),
+    queryKey: ["admin-preview-calculo", selectedHip, selectedCarrera, pGanador, divWin1, fecha],
+    queryFn: async () => {
+      const rawDiv = parseFloat(divWin1) || 0;
+      return await evaluarReglaDividendo(selectedHip, rawDiv, pGanador);
+    },
+  });
+
+  // 6. Mutation: Guardar/Revertir Resultados y Liquidación con las Reglas Oficiales
   const mutationProcesar = useMutation({
     mutationFn: async () => {
       if (!selectedHip || !selectedCarrera || !pGanador) {
@@ -233,34 +408,43 @@ function AdminResultadosPage() {
       const cleanHip = selectedHip.trim();
       const numCarrera = Number(selectedCarrera);
       const g1 = pGanador.trim().replace(/^0+/, "") || pGanador.trim();
-
-      if (isReversion) {
-        setLogs((prev) => [
-          ...prev,
-          `[${new Date().toLocaleTimeString()}] 🔄 REVERSIÓN DETECTADA: Corrigiendo resultado de la carrera ${numCarrera}...`,
-        ]);
-      } else {
-        setLogs((prev) => [
-          ...prev,
-          `[${new Date().toLocaleTimeString()}] 🧮 Evaluando dividendo Win en tabla 'dividendos' y tope 'hipodromos.divmax'...`,
-        ]);
-      }
-
       const rawDiv = parseFloat(divWin1) || 0;
-      const finalWin = await consultarCalculadoraPorRangos(cleanHip, rawDiv);
+
+      // Evaluar la regla oficial aplicable
+      const evaluacion = await evaluarReglaDividendo(cleanHip, rawDiv, g1);
+      const finalWin = evaluacion.dividendoFinal;
+      const divisor = evaluacion.divisor;
+      const tipoHip = evaluacion.tipoHip;
 
       setLogs((prev) => [
         ...prev,
-        `> Hipódromo: ${cleanHip} | Carrera: ${numCarrera}ª`,
-        `> Dividendo Ingresado: Bs. ${rawDiv.toFixed(2)}`,
-        `> Dividendo Ajustado Final (Tope DIVMAX): Bs. ${finalWin.toFixed(2)}`,
+        `═══════════════════════════════════════════════════════════════`,
+        `[${new Date().toLocaleTimeString()}] ${isReversion ? "🔄 REVERSIÓN Y CORRECCIÓN" : "🏁 LIQUIDACIÓN DE CARRERA"}`,
+        `> Hipódromo: ${cleanHip} (${tipoHip === 1 ? "TIPO 1 - Internacional" : "TIPO 0 - Nacional"}) | Carrera: ${numCarrera}ª`,
+        `> Caballo Ganador: #${g1} | Dividendo Oficial Ingresado: ${rawDiv.toFixed(2)}`,
+        `> REGLA DETECTADA: ${evaluacion.reglaNombre}`,
+        `> DETALLE: ${evaluacion.detalleRegla}`,
+        `> DIVIDENDO FINAL A PAGAR: ${tipoHip === 1 ? "$" : "Bs."} ${finalWin.toFixed(2)}`,
+        `> Divisor de Apuesta: ${divisor} (Fórmula: Apuesta ÷ ${divisor} × Dividendo)`,
+        `> Ejemplo de Pago: ${evaluacion.ejemploCalculo}`,
       ]);
 
+      // Si es tipo 1, asegurarse de que cos_bol en hipodromos sea 2.00 para mantener consistencia
+      if (tipoHip === 1) {
+        try {
+          await supabase
+            .from("hipodromos")
+            .update({ cos_bol: 2.00 })
+            .eq("idhip", cleanHip)
+            .neq("cos_bol", 2.00);
+        } catch (_) {}
+      }
+
       if (isReversion) {
-        // Modo Reversión y Corrección
+        // MODO REVERSIÓN
         setLogs((prev) => [
           ...prev,
-          `> Revertiendo pagos anteriores y recalculando ganadores con nuevo ejemplar #${g1}...`,
+          `> Ejecutando reversión de pagos anteriores y recalculando ganadores con #${g1}...`,
         ]);
 
         const { data: resRev, error: errRev } = await supabase.rpc(
@@ -291,10 +475,10 @@ function AdminResultadosPage() {
           `> 🟢 Nuevos tickets ganadores abonados: ${infoRev?.tickets_ganadores ?? 0} (Bs. ${(infoRev?.total_abonado ?? 0).toFixed(2)} abonados)`,
         ]);
       } else {
-        // Modo Normal Primera Vez
+        // MODO LIQUIDACIÓN NORMAL
         setLogs((prev) => [
           ...prev,
-          `> Guardando resultado en 'programa' para la carrera ${numCarrera}...`,
+          `> Guardando resultado oficial en 'programa' para la carrera ${numCarrera}...`,
         ]);
 
         const { error: errProgUpdate } = await supabase
@@ -315,9 +499,13 @@ function AdminResultadosPage() {
 
         setLogs((prev) => [
           ...prev,
-          `> Liquidando tickets en apuestas_win y abonando premios a billeteras...`,
+          `> Liquidando tickets en 'apuestas_win' y abonando a billeteras de usuarios...`,
         ]);
 
+        let ticketsProcesados = 0;
+        let totalAbonado = 0;
+
+        // Intentar llamar a la RPC centralizada de PostgreSQL
         const { data: resPremios, error: errPremios } = await supabase.rpc(
           "procesar_premios_win",
           {
@@ -329,17 +517,77 @@ function AdminResultadosPage() {
           }
         );
 
-        if (errPremios) {
+        if (!errPremios && resPremios) {
+          const info = resPremios as { tickets_ganadores: number; total_abonado: number };
+          ticketsProcesados = info?.tickets_ganadores ?? 0;
+          totalAbonado = info?.total_abonado ?? 0;
           setLogs((prev) => [
             ...prev,
-            `⚠️ Advertencia liquidando tickets: ${errPremios.message}`,
+            `> ✅ RPC procesar_premios_win ejecutada:`,
+            `> 🎫 Tickets ganadores: ${ticketsProcesados}`,
+            `> 💰 Total abonado en saldos: Bs. ${Number(totalAbonado).toFixed(2)}`,
           ]);
         } else {
-          const info = resPremios as { tickets_ganadores: number; total_abonado: number };
+          // Fallback seguro en cliente: liquidar directamente con la regla exacta si la RPC falla
           setLogs((prev) => [
             ...prev,
-            `> ✅ Tickets ganadores procesados: ${info?.tickets_ganadores ?? 0}`,
-            `> 💰 Total abonado en saldos: Bs. ${(info?.total_abonado ?? 0).toFixed(2)}`,
+            `⚠️ RPC no disponible (${errPremios?.message || "sin respuesta"}). Ejecutando liquidación directa con divisor ${divisor}...`,
+          ]);
+
+          // Marcar tickets perdedores
+          await supabase
+            .from("apuestas_win")
+            .update({ status: "perdedor", monto_pagar: 0.0, divgan: finalWin })
+            .eq("idhip", cleanHip)
+            .eq("fecha", fecha)
+            .eq("carrera", numCarrera)
+            .neq("nroejem", g1);
+
+          // Obtener tickets ganadores
+          const { data: ganadoresApu } = await supabase
+            .from("apuestas_win")
+            .select("id, user_id, monto, nroticket")
+            .eq("idhip", cleanHip)
+            .eq("fecha", fecha)
+            .eq("carrera", numCarrera)
+            .eq("nroejem", g1);
+
+          if (ganadoresApu && ganadoresApu.length > 0) {
+            for (const t of ganadoresApu) {
+              const montoApostado = Number(t.monto) || 0;
+              // Aplicación estricta de la regla: (monto ÷ divisor) × finalWin
+              const premio = Number(((montoApostado / divisor) * finalWin).toFixed(2));
+
+              await supabase
+                .from("apuestas_win")
+                .update({ status: "ganador", monto_pagar: premio, divgan: finalWin })
+                .eq("id", t.id);
+
+              if (t.user_id && premio > 0) {
+                // Abonar saldo al perfil
+                const { data: prof } = await supabase
+                  .from("profiles")
+                  .select("balance")
+                  .eq("id", t.user_id)
+                  .maybeSingle();
+
+                const balActual = Number(prof?.balance || 0);
+                await supabase
+                  .from("profiles")
+                  .update({ balance: balActual + premio })
+                  .eq("id", t.user_id);
+              }
+
+              ticketsProcesados++;
+              totalAbonado += premio;
+            }
+          }
+
+          setLogs((prev) => [
+            ...prev,
+            `> ✅ Liquidación directa completada:`,
+            `> 🎫 Tickets ganadores pagados: ${ticketsProcesados}`,
+            `> 💰 Total abonado a usuarios: Bs. ${totalAbonado.toFixed(2)}`,
           ]);
         }
       }
@@ -371,24 +619,30 @@ function AdminResultadosPage() {
         console.warn("Nota: No se pudo actualizar detprog:", errDet);
       }
 
-      setLogs((prev) => [...prev, `> ✨ Proceso completado exitosamente.`]);
+      setLogs((prev) => [
+        ...prev,
+        `> ✨ Proceso finalizado exitosamente.`,
+        `═══════════════════════════════════════════════════════════════`,
+      ]);
 
       return {
         carrera: numCarrera,
         ganador: g1,
         dividendo: finalWin,
         esReversion: isReversion,
+        reglaNombre: evaluacion.reglaNombre,
       };
     },
     onSuccess: (data) => {
       const msg = data.esReversion
         ? `¡Carrera ${data.carrera}ª REVERTIDA y CORREGIDA! Ganador: #${data.ganador}`
-        : `¡Carrera ${data.carrera}ª liquidada! Ganador: #${data.ganador} (Bs. ${data.dividendo})`;
+        : `¡Carrera ${data.carrera}ª liquidada! Ganador: #${data.ganador} (${data.dividendo}) [${data.reglaNombre}]`;
 
       toast.success(msg);
 
       qc.invalidateQueries({ queryKey: ["admin-carreras-res", selectedHip, fecha] });
       qc.invalidateQueries({ queryKey: ["admin-carraballos-res", selectedHip, fecha, selectedCarrera] });
+      qc.invalidateQueries({ queryKey: ["admin-preview-calculo"] });
       qc.invalidateQueries({ queryKey: ["admin-carreras-panel"] });
       qc.invalidateQueries({ queryKey: ["carreras"] });
       qc.invalidateQueries({ queryKey: ["apuestas-carreras-win"] });
@@ -485,7 +739,6 @@ function AdminResultadosPage() {
 
       {/* CONTENIDO PRINCIPAL ADAPTADO A PANTALLA COMPLETA */}
       <main className="max-w-4xl mx-auto px-3 sm:px-4 pt-3 space-y-3.5">
-        
         {/* TÍTULO Y BADGE EN MÓVIL */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -549,7 +802,7 @@ function AdminResultadosPage() {
                 </option>
                 {hipodromos.map((h) => (
                   <option key={h.idhip} value={h.idhip} className="bg-zinc-950 text-[#00ff66]">
-                    {h.nomhip.trim()} ({h.idhip})
+                    {h.nomhip.trim()} ({h.idhip}) - [Tipo {h.tipo}: {h.tipo === 1 ? "Internacional" : "Nacional"}]
                   </option>
                 ))}
               </select>
@@ -582,29 +835,41 @@ function AdminResultadosPage() {
             </div>
           </div>
 
-          {/* Estado de la carrera seleccionada */}
-          {carreraActual && (
+          {/* Información del Hipódromo y Carrera seleccionada */}
+          {selectedHip && hipodromoActual && (
             <div className="pt-2 border-t border-emerald-500/20 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
               <div className="flex items-center gap-2">
-                <span className="text-slate-400 uppercase text-[11px]">Estatus:</span>
-                {carreraActual.conf_ok ? (
-                  <span className="bg-emerald-950/80 text-[#00ff66] border border-[#00ff66] px-2 py-0.5 rounded font-bold text-[11px] flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#00ff66]" /> CONFIRMADA / PAGADA
-                  </span>
-                ) : carreraActual.bloquea_ok ? (
-                  <span className="bg-amber-950/80 text-amber-300 border border-amber-500/50 px-2 py-0.5 rounded font-bold text-[11px] flex items-center gap-1">
-                    <Lock className="w-3.5 h-3.5" /> BLOQUEADA (Sin ganador)
-                  </span>
-                ) : (
-                  <span className="bg-blue-950/80 text-blue-300 border border-blue-500/50 px-2 py-0.5 rounded font-bold text-[11px] flex items-center gap-1">
-                    <Unlock className="w-3.5 h-3.5" /> ABIERTA (En juego)
+                <span className="text-slate-400 uppercase text-[11px]">Tipo Hipódromo:</span>
+                <span className={`px-2 py-0.5 rounded font-bold text-[11px] border ${
+                  tipoHipodromo === 1
+                    ? "bg-purple-950/80 text-purple-300 border-purple-500/50"
+                    : "bg-emerald-950/80 text-[#00ff66] border-emerald-500/50"
+                }`}>
+                  {tipoHipodromo === 1 ? "TIPO 1 (INTERNACIONAL - Base $2.00)" : "TIPO 0 (NACIONAL)"}
+                </span>
+                {hipodromoActual.divmax > 0 && (
+                  <span className="text-slate-400 text-[10px]">
+                    Tope DIVMAX: {hipodromoActual.divmax.toFixed(2)}
                   </span>
                 )}
               </div>
 
-              {carreraActual.conf_ok && (
-                <div className="text-[11px] text-slate-300">
-                  Ganador Registrado: <span className="font-bold text-[#00ff66]">#{carreraActual.cabgan}</span> (Bs. {carreraActual.divgan})
+              {carreraActual && (
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-400 uppercase text-[11px]">Estatus:</span>
+                  {carreraActual.conf_ok ? (
+                    <span className="bg-emerald-950/80 text-[#00ff66] border border-[#00ff66] px-2 py-0.5 rounded font-bold text-[11px] flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#00ff66]" /> CONFIRMADA / PAGADA
+                    </span>
+                  ) : carreraActual.bloquea_ok ? (
+                    <span className="bg-amber-950/80 text-amber-300 border border-amber-500/50 px-2 py-0.5 rounded font-bold text-[11px] flex items-center gap-1">
+                      <Lock className="w-3.5 h-3.5" /> BLOQUEADA
+                    </span>
+                  ) : (
+                    <span className="bg-blue-950/80 text-blue-300 border border-blue-500/50 px-2 py-0.5 rounded font-bold text-[11px] flex items-center gap-1">
+                      <Unlock className="w-3.5 h-3.5" /> ABIERTA
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -626,20 +891,33 @@ function AdminResultadosPage() {
             {/* Selector interactivo de ejemplares en chips táctiles móviles */}
             {ejemplares.length > 0 && (
               <div className="space-y-1.5">
-                <Label className="text-[10px] uppercase font-bold text-slate-400 block">
-                  Toque un ejemplar de la carrera para seleccionarlo:
-                </Label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-1.5 max-h-48 overflow-y-auto p-1 bg-black/60 rounded-lg border border-emerald-500/20">
+                <div className="flex items-center justify-between">
+                  <Label className="text-[10px] uppercase font-bold text-slate-400 block">
+                    Toque un ejemplar de la carrera para seleccionarlo:
+                  </Label>
+                  <span className="text-[9px] text-emerald-400 font-mono">
+                    {tipoHipodromo === 0 ? "* Los caballos con [Fijo] pagan dividendo directo" : "* Aplica regla internacional"}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-1.5 max-h-52 overflow-y-auto p-1 bg-black/60 rounded-lg border border-emerald-500/20">
                   {ejemplares.map((e) => {
-                    const isSelected = pGanador === String(e.nroejem).trim();
+                    const nClean = String(e.nroejem || "").trim().replace(/^0+/, "") || String(e.nroejem || "").trim();
+                    const pClean = pGanador.trim().replace(/^0+/, "") || pGanador.trim();
+                    const isSelected = pClean === nClean && !!pGanador;
                     const isRet = !!e.ret_ok;
+                    const fDiv = parseFloat(String(e.div_fijo ?? e.divfijo ?? 0)) || 0;
 
                     return (
                       <button
                         key={e.nroejem}
                         type="button"
                         disabled={isRet}
-                        onClick={() => setPGanador(String(e.nroejem).trim())}
+                        onClick={() => {
+                          setPGanador(String(e.nroejem).trim());
+                          if (tipoHipodromo === 0 && fDiv > 0) {
+                            setDivWin1(fDiv.toFixed(2));
+                          }
+                        }}
                         className={`p-2 rounded-md border text-left flex items-center gap-2 transition-all ${
                           isRet
                             ? "bg-zinc-900/60 border-zinc-800 text-zinc-500 line-through cursor-not-allowed opacity-60"
@@ -660,8 +938,16 @@ function AdminResultadosPage() {
                           {e.nroejem}
                         </span>
                         <div className="truncate text-[11px] font-semibold leading-tight flex-1">
-                          {e.nombreeje}
-                          {isRet && <span className="block text-[9px] text-rose-400 uppercase">RET</span>}
+                          <div className="truncate">{e.nombreeje}</div>
+                          {isRet ? (
+                            <span className="block text-[9px] text-rose-400 uppercase font-bold">RETIRADO</span>
+                          ) : fDiv > 0 ? (
+                            <span className={`block text-[9px] font-mono font-bold ${
+                              isSelected ? "text-black" : "text-amber-400"
+                            }`}>
+                              Fijo: {fDiv.toFixed(2)}
+                            </span>
+                          ) : null}
                         </div>
                       </button>
                     );
@@ -687,9 +973,16 @@ function AdminResultadosPage() {
               </div>
 
               <div className="col-span-7 sm:col-span-8 space-y-1">
-                <Label className="text-[10px] sm:text-xs font-bold uppercase text-emerald-400">
-                  Dividendo Oficial INH (Bs.)
-                </Label>
+                <div className="flex items-center justify-between">
+                  <Label className="text-[10px] sm:text-xs font-bold uppercase text-emerald-400">
+                    Dividendo Oficial {tipoHipodromo === 1 ? "Internacional ($)" : "Nacional (Bs.)"}
+                  </Label>
+                  {divFijoCaballo > 0 && tipoHipodromo === 0 && (
+                    <span className="text-[9px] font-mono text-amber-400 font-bold bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-500/40">
+                      CABALLO CON DIV_FIJO
+                    </span>
+                  )}
+                </div>
                 <Input
                   type="number"
                   step="0.01"
@@ -700,6 +993,53 @@ function AdminResultadosPage() {
                 />
               </div>
             </div>
+
+            {/* PREVISUALIZACIÓN REACTIVA DE LA REGLA APLICADA EN VIVO */}
+            {previewCalculo && (
+              <div className="bg-[#030604] border border-[#00ff66]/40 rounded-xl p-3 space-y-2.5 shadow-[0_0_12px_rgba(0,255,102,0.15)]">
+                <div className="flex flex-wrap items-center justify-between gap-1 border-b border-emerald-500/20 pb-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#00ff66] uppercase">
+                    <Calculator className="w-4 h-4 text-[#00ff66]" />
+                    Evaluación de Regla en Vivo
+                  </div>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 font-semibold">
+                    {previewCalculo.reglaNombre}
+                  </span>
+                </div>
+
+                <div className="text-[11px] text-slate-300 font-mono leading-relaxed">
+                  {previewCalculo.detalleRegla}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-emerald-500/20">
+                  <div className="bg-black/60 p-2 rounded border border-emerald-500/30 flex items-center justify-between">
+                    <span className="text-[10px] text-slate-400 uppercase font-semibold">
+                      Dividendo a Pagar:
+                    </span>
+                    <span className="font-mono text-lg font-black text-[#00ff66]">
+                      {tipoHipodromo === 1 ? "$" : "Bs."} {previewCalculo.dividendoFinal.toFixed(2)}
+                    </span>
+                  </div>
+
+                  <div className="bg-black/60 p-2 rounded border border-emerald-500/30 flex items-center justify-between">
+                    <span className="text-[10px] text-slate-400 uppercase font-semibold">
+                      Base Divisor:
+                    </span>
+                    <span className="font-mono text-xs font-bold text-emerald-300">
+                      Apuesta ÷ {previewCalculo.divisor}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="bg-emerald-950/50 border border-emerald-500/40 p-2 rounded-lg text-[10px] sm:text-[11px] font-mono text-emerald-200 flex items-center gap-2">
+                  <Info className="w-4 h-4 text-[#00ff66] shrink-0" />
+                  <div>
+                    <span className="font-bold text-[#00ff66]">Ejemplo de Ganancia (100 Bs apostados):</span>{" "}
+                    {previewCalculo.ejemploCalculo}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Advertencia o modo si ya estaba confirmada */}
             {carreraActual?.conf_ok && (
@@ -762,7 +1102,7 @@ function AdminResultadosPage() {
                 LIMPIAR
               </Button>
             </div>
-            <div className="font-mono text-xs bg-black text-[#00ff66] p-2.5 rounded max-h-40 overflow-y-auto space-y-1 border border-zinc-900">
+            <div className="font-mono text-xs bg-black text-[#00ff66] p-2.5 rounded max-h-48 overflow-y-auto space-y-1 border border-zinc-900">
               {logs.map((log, index) => (
                 <div key={index} className="leading-relaxed">
                   {log}
