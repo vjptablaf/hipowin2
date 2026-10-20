@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Upload, Download, FileText, Calendar, Trash2, RefreshCw } from "lucide-react";
+import { Upload, Download, Eye, FileText, Calendar, Trash2, RefreshCw, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
@@ -49,6 +49,7 @@ function RetrospectosPage() {
   const [selectedHip, setSelectedHip] = useState("la rinconada");
   const [raceDate, setRaceDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [file, setFile] = useState<File | null>(null);
+  const [previewItem, setPreviewItem] = useState<RetrospectoItem | null>(null);
 
   const isAdmin = session?.role === "admin";
 
@@ -103,7 +104,7 @@ function RetrospectosPage() {
 
       const { error: uploadError } = await supabase.storage
         .from("retrospectos")
-        .upload(filePath, file);
+        .upload(filePath, file, { contentType: file.type || undefined, upsert: false });
 
       if (uploadError) {
         throw new Error("Error al subir archivo al storage: " + uploadError.message);
@@ -267,11 +268,33 @@ function RetrospectosPage() {
 
                 <div className="flex items-center gap-2 shrink-0">
                   <Button
-                    asChild
+                    type="button"
                     size="sm"
                     className="h-10 px-3.5 bg-[#00ff66] text-black font-extrabold hover:bg-[#00e65c] shadow-[0_0_15px_rgba(0,255,102,0.2)]"
+                    onClick={() => setPreviewItem(item)}
+                    aria-label={`Ver ${item.file_name}`}
                   >
-                    <a href={item.file_url} target="_blank" rel="noopener noreferrer" download>
+                    <Eye className="h-4 w-4 mr-1.5" /> Ver
+                  </Button>
+
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="h-10 px-3 border-[#00ff66]/40 bg-[#060a08] text-[#00ff66] hover:bg-[#00ff66]/10"
+                  >
+                    <a href={item.file_url} target="_blank" rel="noopener noreferrer">
+                      <FileText className="h-4 w-4 mr-1.5" /> Abrir pestaña
+                    </a>
+                  </Button>
+
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="h-10 px-3 border-zinc-700 bg-black text-zinc-200 hover:border-[#00ff66]/50"
+                  >
+                    <a href={item.file_url} download={item.file_name}>
                       <Download className="h-4 w-4 mr-1.5" /> Descargar
                     </a>
                   </Button>
@@ -299,6 +322,48 @@ function RetrospectosPage() {
           </div>
         </section>
       </main>
+
+      {previewItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-2 sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Vista previa de ${previewItem.file_name}`}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setPreviewItem(null);
+          }}
+        >
+          <div className="flex h-[95dvh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-[#00ff66]/40 bg-[#060a08] shadow-[0_0_30px_rgba(0,255,102,0.15)]">
+            <div className="flex items-center justify-between gap-3 border-b border-[#00ff66]/20 p-3 sm:p-4">
+              <div className="min-w-0">
+                <h2 className="truncate text-sm font-bold text-white sm:text-base">{previewItem.track} · {previewItem.race_date}</h2>
+                <p className="truncate text-xs text-zinc-400">{previewItem.file_name}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Button asChild variant="outline" size="sm" className="border-[#00ff66]/40 text-[#00ff66]">
+                  <a href={previewItem.file_url} target="_blank" rel="noopener noreferrer">Abrir pestaña</a>
+                </Button>
+                <Button type="button" variant="ghost" size="icon" aria-label="Cerrar vista previa" onClick={() => setPreviewItem(null)}>
+                  <X className="h-5 w-5" />
+                </Button>
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 bg-zinc-900">
+              {previewItem.file_name.toLowerCase().endsWith(".pdf") || previewItem.file_url.toLowerCase().includes(".pdf") ? (
+                <iframe
+                  title={`Vista previa de ${previewItem.file_name}`}
+                  src={previewItem.file_url}
+                  className="h-full w-full border-0 bg-white"
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center overflow-auto p-2">
+                  <img src={previewItem.file_url} alt={previewItem.file_name} className="max-h-full max-w-full object-contain" />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
