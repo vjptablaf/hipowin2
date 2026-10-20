@@ -21,6 +21,16 @@ export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
 });
 
 const fmt = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function mensajeSaldo(error: unknown): string {
+  const detalle = error && typeof error === "object" ? error : {};
+  const codigo = "code" in detalle ? String(detalle.code) : "";
+  const mensaje = "message" in detalle ? String(detalle.message) : String(error);
+  if (codigo === "42501" || /permission denied|permiso denegado/i.test(mensaje)) {
+    return "No tienes permiso para consultar tu saldo. El administrador debe revisar el acceso a perfiles en esta aplicación.";
+  }
+  return "No se pudo consultar tu saldo. Intenta actualizarlo antes de confirmar el ticket.";
+}
+
 function todayISO() {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
@@ -35,7 +45,6 @@ function ApuestasHipicasPage() {
   const qc = useQueryClient();
   const { data: session, isLoading: sessionLoading } = useSession();
 
-  console.log("🔍 [ApuestasHipicas] Sesión activa:", session);
 
   const [fecha] = useState(todayISO);
   const [hip, setHip] = useState("");
@@ -54,7 +63,6 @@ function ApuestasHipicasPage() {
   const role = String(rawRole).toLowerCase();
   const userId = session?.userId || session?.profile?.id;
 
-  console.log("🎯 [Rol Efectivo Detectado]:", role, "| userId:", userId);
 
   const returnTarget = (() => {
     if (role === "admin" || role === "superadmin") {
@@ -67,7 +75,7 @@ function ApuestasHipicasPage() {
   })();
 
   // Consultar saldo actualizado del usuario logueado
-  const { data: perfil, isLoading: saldoLoading, isFetching: saldoFetching, refetch: refetchSaldo } = useQuery({
+  const { data: perfil, error: saldoError, isLoading: saldoLoading, isFetching: saldoFetching, refetch: refetchSaldo } = useQuery({
     enabled: !!userId,
     queryKey: ["user-profile-saldo-win", userId],
     queryFn: async () => {
@@ -81,11 +89,15 @@ function ApuestasHipicasPage() {
         console.error("❌ Error obteniendo saldo:", error);
         throw error;
       }
-      return { saldo: Number(data?.balance ?? 0) };
+      if (!data) throw new Error("Perfil no encontrado");
+      const saldo = Number(data.balance);
+      if (data.balance == null || !Number.isFinite(saldo)) throw new Error("Saldo no disponible");
+      return { saldo };
     },
   });
 
-  const saldoDisponible = perfil?.saldo ?? Number(session?.profile?.balance ?? 0);
+  const saldoDisponible = perfil?.saldo ?? 0;
+  const saldoVerificado = !!userId && !!perfil && !saldoError && !saldoFetching;
 
   const hipQuery = useQuery({
     queryKey: ["apuestas-hips-win", fecha],
@@ -165,6 +177,7 @@ function ApuestasHipicasPage() {
   const procesarTicketMutation = useMutation({
     mutationFn: async () => {
       if (!userId) throw new Error("Usuario no autenticado.");
+      if (!saldoVerificado) throw new Error(saldoError ? mensajeSaldo(saldoError) : "Actualiza el saldo antes de confirmar.");
       if (ticket.length === 0) throw new Error("El ticket está vacío.");
 
       const { data: profData, error: profErr } = await supabase
@@ -173,8 +186,11 @@ function ApuestasHipicasPage() {
         .eq("id", userId)
         .single();
 
-      if (profErr) throw new Error("No se pudo verificar el saldo actual.");
-      const saldoActual = Number(profData?.balance ?? 0);
+      if (profErr) throw new Error(mensajeSaldo(profErr));
+      if (!profData || profData.balance == null || !Number.isFinite(Number(profData.balance))) {
+        throw new Error("No se pudo verificar el saldo actual. No se procesó el ticket.");
+      }
+      const saldoActual = Number(profData.balance);
 
       if (saldoActual < total) {
         throw new Error(`Saldo insuficiente. Tu saldo actual es Bs. ${fmt.format(saldoActual)} y el ticket es de Bs. ${fmt.format(total)}.`);
@@ -225,10 +241,14 @@ function ApuestasHipicasPage() {
     },
   });
 
-  const handleManualRefresh = () => {
-    refetchSaldo();
-    qc.invalidateQueries({ queryKey: ["apuestas-hips-win"] });
-    toast.info("Saldo e información actualizados");
+  const handleManualRefresh = async () => {
+    const resultado = await refetchSaldo();
+    void qc.invalidateQueries({ queryKey: ["apuestas-hips-win"] });
+    if (resultado.error) {
+      toast.error(mensajeSaldo(resultado.error));
+      return;
+    }
+    toast.success("Saldo actualizado");
   };
 
   if (sessionLoading) {
@@ -269,7 +289,7 @@ function ApuestasHipicasPage() {
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#060a08] border border-[#00ff66]/50 shadow-[0_0_12px_rgba(0,255,102,0.15)] text-[#00ff66] font-mono text-xs font-bold">
               <Wallet className="h-4 w-4 text-[#00ff66]" />
-              <span>SALDO: Bs. {saldoLoading ? "..." : fmt.format(saldoDisponible)}</span>
+              <span>SALDO: Bs. {saldoLoading || saldoFetching ? "..." : saldoError || !perfil ? "No disponible" : fmt.format(saldoDisponible)}</span>
             </div>
 
             <Button
@@ -285,6 +305,12 @@ function ApuestasHipicasPage() {
             </Button>
           </div>
         </div>
+
+        {saldoError && (
+          <p role="alert" className="rounded-lg border border-red-500/40 bg-red-950/60 p-3 text-sm text-red-400">
+            {mensajeSaldo(saldoError)}
+          </p>
+        )}
 
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2">
@@ -561,19 +587,23 @@ function ApuestasHipicasPage() {
               <Button
                 size="lg"
                 className="w-full h-12 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider shadow-[0_0_20px_rgba(0,255,102,0.35)] transition-all disabled:opacity-40"
-                disabled={ticket.length === 0 || procesarTicketMutation.isPending || total > saldoDisponible}
+                disabled={ticket.length === 0 || procesarTicketMutation.isPending || !saldoVerificado || total > saldoDisponible}
                 onClick={() => procesarTicketMutation.mutate()}
               >
                 <Send className="w-4 h-4 mr-2" />
                 {procesarTicketMutation.isPending
                   ? "PROCESANDO..."
+                  : !saldoVerificado
+                  ? "SALDO NO DISPONIBLE"
                   : total > saldoDisponible
                   ? "SALDO INSUFICIENTE"
                   : "CONFIRMAR Y DESCONTAR TICKET"}
               </Button>
 
               <p role="status" className="text-[11px] text-slate-400 text-center">
-                {ticket.length === 0
+                {!saldoVerificado
+                  ? "No se puede confirmar hasta verificar el saldo."
+                  : ticket.length === 0
                   ? "Agrega al menos una apuesta para registrar el ticket."
                   : total > saldoDisponible
                   ? `Te faltan Bs. ${fmt.format(total - saldoDisponible)} para confirmar este ticket.`
