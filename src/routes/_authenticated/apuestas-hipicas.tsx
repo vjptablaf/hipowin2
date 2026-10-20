@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -45,15 +45,15 @@ function ApuestasHipicasPage() {
   const qc = useQueryClient();
   const { data: session, isLoading: sessionLoading } = useSession();
 
-
   const [fecha] = useState(todayISO);
   const [hip, setHip] = useState("");
   const [idprog, setIdprog] = useState<number | null>(null);
   const [caballo, setCaballo] = useState<Ejemplar | null>(null);
   const [monto, setMonto] = useState("");
   const [ticket, setTicket] = useState<Linea[]>([]);
+  const [ticketModalData, setTicketModalData] = useState<{ nroTicket: string; fecha: string; hora: string; lineas: Linea[]; total: number } | null>(null);
 
-  // Extracción robusta del rol desde cualquier propiedad de la sesión
+  // Extracción robusta del rol
   const rawRole = 
     session?.role || 
     session?.profile?.role || 
@@ -62,7 +62,6 @@ function ApuestasHipicasPage() {
 
   const role = String(rawRole).toLowerCase();
   const userId = session?.userId || session?.profile?.id;
-
 
   const returnTarget = (() => {
     if (role === "admin" || role === "superadmin") {
@@ -74,7 +73,7 @@ function ApuestasHipicasPage() {
     return { to: "/pizarra", label: "VOLVER A PIZARRA", icon: User, badge: "JUGADOR" };
   })();
 
-  // Consultar saldo actualizado del usuario logueado
+  // Consultar saldo actualizado
   const { data: perfil, error: saldoError, isLoading: saldoLoading, isFetching: saldoFetching, refetch: refetchSaldo } = useQuery({
     enabled: !!userId,
     queryKey: ["user-profile-saldo-win", userId],
@@ -85,10 +84,7 @@ function ApuestasHipicasPage() {
         .eq("id", userId)
         .maybeSingle();
 
-      if (error) {
-        console.error("❌ Error obteniendo saldo:", error);
-        throw error;
-      }
+      if (error) throw error;
       if (!data) throw new Error("Perfil no encontrado");
       const saldo = Number(data.balance);
       if (data.balance == null || !Number.isFinite(saldo)) throw new Error("Saldo no disponible");
@@ -98,6 +94,45 @@ function ApuestasHipicasPage() {
 
   const saldoDisponible = perfil?.saldo ?? 0;
   const saldoVerificado = !!userId && !!perfil && !saldoError && !saldoFetching;
+
+  // Consulta de tickets jugados por el usuario actual
+  const { data: misTickets = [], refetch: refetchMisTickets } = useQuery({
+    enabled: !!userId,
+    queryKey: ["mis-apuestas-win-user", userId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("apuestas_win")
+        .select("nroticket, fecha, carrera, nroejem, monto, created_at, idhip")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      // Agrupar por nroticket
+      const agrupadosMap = new Map();
+      (data ?? []).forEach((row) => {
+        const key = row.nroticket;
+        if (!agrupadosMap.has(key)) {
+          agrupadosMap.set(key, {
+            nroticket: row.nroticket,
+            fecha: row.fecha,
+            hora: row.created_at ? new Date(row.created_at).toLocaleTimeString() : "--:--:--",
+            total: 0,
+            lineas: [],
+          });
+        }
+        const t = agrupadosMap.get(key);
+        t.total += Number(row.monto ?? 0);
+        t.lineas.push({
+          carrera: row.carrera,
+          nro: row.nroejem,
+          monto: Number(row.monto ?? 0),
+        });
+      });
+
+      return Array.from(agrupadosMap.values());
+    },
+  });
 
   const hipQuery = useQuery({
     queryKey: ["apuestas-hips-win", fecha],
@@ -188,7 +223,7 @@ function ApuestasHipicasPage() {
 
       if (profErr) throw new Error(mensajeSaldo(profErr));
       if (!profData || profData.balance == null || !Number.isFinite(Number(profData.balance))) {
-        throw new Error("No se pudo verificar el saldo actual. No se procesó el ticket.");
+        throw new Error("No se pudo verificar el saldo actual.");
       }
       const saldoActual = Number(profData.balance);
 
@@ -198,6 +233,7 @@ function ApuestasHipicasPage() {
 
       const nuevoSaldo = saldoActual - total;
       const nroTicket = Date.now().toString().slice(-8);
+      const horaActual = new Date().toLocaleTimeString();
 
       const { error: updateProfErr } = await supabase
         .from("profiles")
@@ -228,13 +264,21 @@ function ApuestasHipicasPage() {
       const { error: insertErr } = await supabase.from("apuestas_win").insert(jugadasToInsert);
       if (insertErr) throw insertErr;
 
-      return { nroTicket, count: ticket.length, total, nuevoSaldo };
+      return { nroTicket, fecha, hora: horaActual, lineas: [...ticket], total, nuevoSaldo };
     },
     onSuccess: (data) => {
-      toast.success(`¡Ticket #${data.nroTicket} procesado con éxito! Saldo restante: Bs. ${fmt.format(data.nuevoSaldo)}`);
+      toast.success(`¡Ticket #${data.nroTicket} procesado con éxito!`);
+      setTicketModalData({
+        nroTicket: data.nroTicket,
+        fecha: data.fecha,
+        hora: data.hora,
+        lineas: data.lineas,
+        total: data.total,
+      });
       setTicket([]);
       qc.invalidateQueries({ queryKey: ["user-profile-saldo-win"] });
       qc.invalidateQueries({ queryKey: ["apuestas-carreras-win"] });
+      refetchMisTickets();
     },
     onError: (e: Error) => {
       toast.error(e.message || "Error al procesar el ticket");
@@ -619,7 +663,142 @@ function ApuestasHipicasPage() {
             </CardContent>
           </Card>
         </div>
+
+        {/* LISTADO DE TICKETS JUGADOS DEL USUARIO */}
+        <Card className="bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl mt-8">
+          <CardHeader className="border-b border-[#00ff66]/20 pb-3">
+            <CardTitle className="text-base font-bold text-[#00ff66]">
+              Mis Tickets Jugados
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-4">
+            {misTickets.length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-400">
+                Aún no has registrado tickets de apuestas hípicas.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-[#00ff66]/30 text-left text-xs uppercase tracking-wider text-[#00ff66]/80">
+                      <th className="py-2.5 px-3">Ticket #</th>
+                      <th className="py-2.5 px-3">Fecha</th>
+                      <th className="py-2.5 px-3">Hora</th>
+                      <th className="py-2.5 px-3">Jugadas</th>
+                      <th className="py-2.5 px-3 text-right">Total (Bs.)</th>
+                      <th className="py-2.5 px-3 text-center">Ver</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#00ff66]/15">
+                    {misTickets.map((t) => (
+                      <tr key={t.nroticket} className="hover:bg-[#00ff66]/5 transition-colors">
+                        <td className="py-3 px-3 font-mono font-bold text-[#00ff66]">{t.nroticket}</td>
+                        <td className="py-3 px-3 font-mono text-slate-300">{t.fecha}</td>
+                        <td className="py-3 px-3 font-mono text-slate-300">{t.hora}</td>
+                        <td className="py-3 px-3 text-slate-200">{t.lineas.length} jugada(s)</td>
+                        <td className="py-3 px-3 text-right font-mono font-bold text-white">{fmt.format(t.total)}</td>
+                        <td className="py-3 px-3 text-center">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 text-[#00ff66] hover:bg-[#00ff66]/20"
+                            title="Ver ticket"
+                            onClick={() => setTicketModalData({
+                              nroTicket: t.nroticket,
+                              fecha: t.fecha,
+                              hora: t.hora,
+                              lineas: t.lineas.map(l => ({ id: crypto.randomUUID(), idprog: 0, idhip: "", hip: "HÍPICO", carrera: l.carrera, nro: l.nro, nombre: `Ejemplar #${l.nro}`, monto: l.monto })),
+                              total: t.total,
+                            })}
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
       </div>
+
+      {/* MODAL / DIÁLOGO DE TICKET ESTILO RECIBO TÉRMICO */}
+      {ticketModalData && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white text-black p-6 shadow-2xl space-y-4 font-mono">
+            
+            <div className="flex items-center justify-between border-b pb-3">
+              <div className="flex items-center gap-2 text-emerald-600 font-bold">
+                <CheckCircle2 className="h-6 w-6" />
+                <span>¡Ticket Creado con Éxito!</span>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-black hover:bg-slate-200 rounded-full"
+                onClick={() => setTicketModalData(null)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            {/* RECIBO TÉRMICO VISUAL */}
+            <div className="rounded-xl border border-dashed border-slate-400 bg-slate-50 p-4 space-y-3 text-xs">
+              <div className="flex justify-between font-bold text-sm">
+                <span>TICKET:</span>
+                <span>{ticketModalData.nroTicket}</span>
+              </div>
+              <div className="flex justify-between text-[11px] text-slate-600 border-b pb-2">
+                <span>FECHA: {ticketModalData.fecha}</span>
+                <span>HORA: {ticketModalData.hora}</span>
+              </div>
+
+              <div className="text-center font-bold text-slate-800 tracking-wider py-1">
+                TABLA FIJA SOLUTORRES<br />
+                APUESTAS HÍPICAS (WIN)
+              </div>
+
+              <div className="border-t border-b border-dashed border-slate-300 py-2 space-y-1.5">
+                {ticketModalData.lineas.map((l, idx) => (
+                  <div key={idx} className="flex justify-between items-center">
+                    <div>
+                      <span className="font-bold">{l.carrera}ª CARRERA</span> — #{l.nro} {l.nombre}
+                    </div>
+                    <div className="font-bold">{fmt.format(l.monto)}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-1 pt-1">
+                <div className="flex justify-between text-slate-600">
+                  <span>({ticketModalData.lineas.length} JUGADAS) SUBETOTAL BS.</span>
+                  <span>{fmt.format(ticketModalData.total)}</span>
+                </div>
+                <div className="flex justify-between font-bold text-sm border-t border-slate-300 pt-1">
+                  <span>TOTAL BS.</span>
+                  <span>{fmt.format(ticketModalData.total)}</span>
+                </div>
+              </div>
+
+              <div className="text-center text-[10px] text-slate-400 pt-2 font-mono">
+                CONTROL: {Math.random().toString(36).substring(2, 15).toUpperCase()}
+              </div>
+            </div>
+
+            <Button
+              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase py-3 rounded-xl shadow-lg"
+              onClick={() => setTicketModalData(null)}
+            >
+              Continuar
+            </Button>
+
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
