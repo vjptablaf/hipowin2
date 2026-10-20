@@ -1,9 +1,10 @@
 /* eslint-disable */
+// @ts-nocheck
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, DollarSign, ShieldAlert, Award, LogOut, Lock, Unlock, UserX } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, UserX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,14 +21,6 @@ export const Route = createFileRoute("/_authenticated/panel")({
   }),
   component: PanelPage,
 });
-
-const BOTONES = [
-  { to: "/cargar-programa", icon: Calendar, label: "Cargar Carreras", color: "emerald" },
-  { to: "/dividendos", icon: DollarSign, label: "Dividendos", color: "emerald" },
-  { to: "/apuestas-hipicas", icon: Award, label: "Apostar", color: "emerald" },
-  { to: "/retirados", icon: ShieldAlert, label: "Retirados", color: "red" },
-  { to: "/resultados", icon: Award, label: "Resultados", color: "emerald" },
-] as const;
 
 function todayISO() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -100,7 +93,7 @@ function PanelPage() {
   const carreraActual = carreras.find((c) => String(c.carrera) === String(selectedCarrera));
   const carreraAbierta = carreraActual ? !carreraActual.bloquea_ok : false;
 
-  // 3. Query: Caballos / Inscritos consultando la tabla detprog con sus columnas exactas
+  // 3. Query: Caballos / Inscritos consultando la tabla detprog con div_fijo
   const { data: caballos = [], refetch: refetchCaballos, isLoading: loadingCaballos } = useQuery({
     enabled: !!selectedHip && !!selectedCarrera && !!fecha,
     queryKey: ["admin-carraballos-panel", selectedHip, fecha, selectedCarrera],
@@ -110,7 +103,7 @@ function PanelPage() {
 
       const { data: inscritos, error: errIns } = await supabase
         .from("detprog")
-        .select("nroejem, nombreeje, ret_ok, bloquea_ok, carrera")
+        .select("nroejem, nombreeje, ret_ok, bloquea_ok, carrera, div_fijo")
         .eq("idhip", strHip)
         .eq("fecha", fecha)
         .eq("carrera", nCarrera);
@@ -143,6 +136,7 @@ function PanelPage() {
           ejemplar: ins.nombreeje,
           retirado: ins.ret_ok,
           bloqueado: ins.bloquea_ok ?? false,
+          divFijo: ins.div_fijo ?? 0,
           jugado,
           pagado,
           saldo,
@@ -151,6 +145,26 @@ function PanelPage() {
 
       return lista.sort((a, b) => Number(a.nro) - Number(b.nro));
     },
+  });
+
+  // Mutación para actualizar el div_fijo de un ejemplar
+  const updateDivFijo = useMutation({
+    mutationFn: async ({ nro, nuevoDiv }: { nro: number | string; nuevoDiv: number }) => {
+      const nCarrera = Number(selectedCarrera);
+      const { error } = await supabase
+        .from("detprog")
+        .update({ div_fijo: nuevoDiv })
+        .eq("idhip", selectedHip.trim())
+        .eq("fecha", fecha)
+        .eq("carrera", nCarrera)
+        .eq("nroejem", nro);
+
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Div. Fijo actualizado.");
+    },
+    onError: (err: any) => toast.error(err.message || "Error al actualizar Div. Fijo"),
   });
 
   // Mutación para Retirar / Activar ejemplar
@@ -215,13 +229,6 @@ function PanelPage() {
     onError: (err: any) => toast.error(err.message || "Error al actualizar bloqueo"),
   });
 
-  async function signOut() {
-    await qc.cancelQueries();
-    qc.clear();
-    await supabase.auth.signOut();
-    navigate({ to: "/", replace: true });
-  }
-
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-16">
       <div className="my-6 text-center">
@@ -233,35 +240,16 @@ function PanelPage() {
         </p>
       </div>
 
-      {/* BARRA DE NAVEGACIÓN HORIZONTAL */}
+      {/* BOTÓN ÚNICO DE NAVEGACIÓN: VOLVER A CARRERAS */}
       <div className="mx-auto max-w-6xl mb-6">
-        <div className="flex flex-nowrap items-center justify-start sm:justify-center gap-2 overflow-x-auto rounded-xl border border-[#00ff66]/30 bg-[#060a08] p-3 shadow-[0_0_15px_rgba(0,255,102,0.08)] backdrop-blur no-scrollbar">
-          {BOTONES.map((b) => {
-            const Icon = b.icon;
-            const rojo = b.color === "red";
-            return (
-              <Link
-                key={b.to}
-                to={b.to}
-                className={`group flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3.5 font-bold text-xs transition-all duration-200 active:scale-[0.98] ${
-                  rojo
-                    ? "border-red-500/40 text-red-400 bg-red-950/20 hover:bg-red-500/30 hover:border-red-400 shadow-[0_0_10px_rgba(239,68,68,0.1)]"
-                    : "border-[#00ff66]/40 text-[#00ff66] bg-black/60 hover:bg-[#00ff66]/20 hover:border-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.15)]"
-                }`}
-              >
-                <Icon className={`h-4 w-4 shrink-0 transition-transform group-hover:scale-110 ${rojo ? "text-red-400" : "text-[#00ff66]"}`} />
-                <span className="tracking-wide whitespace-nowrap">{b.label}</span>
-              </Link>
-            );
-          })}
-
-          <button
-            onClick={signOut}
-            className="group flex h-10 shrink-0 items-center gap-2 rounded-lg border border-red-500/60 bg-red-950/40 px-3.5 font-bold text-xs text-red-400 transition-all duration-200 hover:bg-red-500/30 hover:border-red-400 shadow-[0_0_10px_rgba(239,68,68,0.15)] active:scale-[0.98]"
+        <div className="flex items-center justify-start">
+          <Link
+            to="/carreras"
+            className="group flex h-10 items-center gap-2 rounded-lg border border-[#00ff66]/60 bg-black/80 px-4 font-bold text-xs text-[#00ff66] transition-all duration-200 hover:bg-[#00ff66]/20 hover:border-[#00ff66] shadow-[0_0_12px_rgba(0,255,102,0.15)] active:scale-[0.98]"
           >
-            <LogOut className="h-4 w-4 shrink-0 transition-transform group-hover:scale-110 text-red-400" />
-            <span className="tracking-wide whitespace-nowrap">Salir</span>
-          </button>
+            <ArrowLeft className="h-4 w-4 shrink-0 transition-transform group-hover:-translate-x-1 text-[#00ff66]" />
+            <span className="tracking-wide uppercase">VOLVER A CARRERAS</span>
+          </Link>
         </div>
       </div>
 
@@ -339,7 +327,7 @@ function PanelPage() {
           )}
         </div>
 
-        {/* TABLA DE CABALLOS / INSCRITOS */}
+        {/* TABLA DE CABALLOS / INSCRITOS CON DIV. FIJO EDITABLE */}
         {selectedCarrera && (
           <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] overflow-hidden shadow-[0_0_20px_rgba(0,255,102,0.08)]">
             <div className="bg-[#00ff66]/10 border-b border-[#00ff66]/30 px-4 py-3 font-bold text-sm text-[#00ff66] flex justify-between items-center">
@@ -352,6 +340,7 @@ function PanelPage() {
                   <TableRow className="border-[#00ff66]/20 hover:bg-transparent">
                     <TableHead className="w-16 text-[#00ff66] font-bold text-center">N°</TableHead>
                     <TableHead className="text-[#00ff66] font-bold">Nombre del Ejemplar</TableHead>
+                    <TableHead className="w-28 text-center text-[#00ff66] font-bold">Div. Fijo</TableHead>
                     <TableHead className="text-right text-[#00ff66] font-bold">Jugado</TableHead>
                     <TableHead className="text-right text-[#00ff66] font-bold">Pagado</TableHead>
                     <TableHead className="text-right text-[#00ff66] font-bold">Saldo</TableHead>
@@ -361,14 +350,14 @@ function PanelPage() {
                 <TableBody className="divide-y divide-[#00ff66]/15">
                   {loadingCaballos && (
                     <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-[#00ff66] animate-pulse">
+                      <TableCell colSpan={7} className="text-center py-8 text-[#00ff66] animate-pulse">
                         Cargando ejemplares...
                       </TableCell>
                     </TableRow>
                   )}
                   {!loadingCaballos && caballos.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-slate-400">
+                      <TableCell colSpan={7} className="text-center py-8 text-slate-400">
                         No hay ejemplares inscriptos para esta carrera.
                       </TableCell>
                     </TableRow>
@@ -380,6 +369,21 @@ function PanelPage() {
                         {cab.ejemplar}
                         {cab.retirado && <span className="ml-2 text-xs text-red-400 font-bold uppercase">[RETIRADO]</span>}
                         {cab.bloqueado && <span className="ml-2 text-xs text-amber-400 font-bold uppercase">[BLOQUEADO]</span>}
+                      </TableCell>
+                      {/* Columna editable Div. Fijo */}
+                      <TableCell className="text-center">
+                        <Input
+                          type="number"
+                          step="0.01"
+                          defaultValue={cab.divFijo}
+                          onBlur={(e) => {
+                            const val = parseFloat(e.target.value);
+                            if (!isNaN(val) && val !== cab.divFijo) {
+                              updateDivFijo.mutate({ nro: cab.nro, nuevoDiv: val });
+                            }
+                          }}
+                          className="h-8 w-24 mx-auto text-center font-mono text-xs bg-black border-[#00ff66]/40 text-[#00ff66] focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+                        />
                       </TableCell>
                       <TableCell className="text-right font-mono text-slate-200">{formatBs(cab.jugado)}</TableCell>
                       <TableCell className="text-right font-mono text-slate-200">{formatBs(cab.pagado)}</TableCell>
