@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2 } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, DollarSign, Award, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -62,12 +62,13 @@ function ApuestasHipicasPage() {
 
   const role = String(rawRole).toLowerCase();
   const userId = session?.userId || session?.profile?.id;
+  const isBanquero = role === "banquero";
 
   const returnTarget = (() => {
     if (role === "admin" || role === "superadmin") {
       return { to: "/carreras", label: "VOLVER A CARRERAS", icon: Shield, badge: "ADMIN" };
     }
-    if (role === "banquero") {
+    if (isBanquero) {
       return { to: "/banquero", label: "VOLVER A BANQUERO", icon: Landmark, badge: "BANQUERO" };
     }
     return { to: "/pizarra", label: "VOLVER A PIZARRA", icon: User, badge: "JUGADOR" };
@@ -92,23 +93,35 @@ function ApuestasHipicasPage() {
     },
   });
 
-  const saldoDisponible = perfil?.saldo ?? 0;
+  const saldoDisponible = perfil?.balance ?? 0;
   const saldoVerificado = !!userId && !!perfil && !saldoError && !saldoFetching;
 
-  // Consulta de tickets jugados por el usuario actual
+  // Consulta de tickets: Si es banquero, consulta los de todos sus jugadores; si es jugador, solo los suyos.
   const { data: misTickets = [], refetch: refetchMisTickets } = useQuery({
     enabled: !!userId,
-    queryKey: ["mis-apuestas-win-user", userId],
+    queryKey: ["mis-apuestas-win-user-or-banquero", userId, isBanquero],
     queryFn: async () => {
+      let targetUserIds = [userId];
+
+      if (isBanquero) {
+        const { data: jugadores, error: errJug } = await supabase
+          .from("profiles")
+          .select("id")
+          .eq("banquero_id", userId);
+
+        if (!errJug && jugadores && jugadores.length > 0) {
+          targetUserIds = [...targetUserIds, ...jugadores.map((j) => j.id)];
+        }
+      }
+
       const { data, error } = await supabase
         .from("apuestas_win")
-        .select("nroticket, fecha, carrera, nroejem, monto, created_at, idhip")
-        .eq("user_id", userId)
+        .select("nroticket, fecha, carrera, nroejem, monto, status, monto_pagar, created_at, idhip, user_id")
+        .in("user_id", targetUserIds)
         .order("created_at", { ascending: false });
 
       if (error) throw error;
 
-      // Agrupar por nroticket
       const agrupadosMap = new Map();
       (data ?? []).forEach((row) => {
         const key = row.nroticket;
@@ -118,21 +131,90 @@ function ApuestasHipicasPage() {
             fecha: row.fecha,
             hora: row.created_at ? new Date(row.created_at).toLocaleTimeString() : "--:--:--",
             total: 0,
+            pagadoTotal: 0,
+            status: row.status ?? "pendiente",
             lineas: [],
           });
         }
         const t = agrupadosMap.get(key);
-        t.total += Number(row.monto ?? 0);
+        const montoLinea = Number(row.monto ?? 0);
+        const pagoLinea = row.status === "ganador" ? Number(row.monto_pagar ?? 0) : 0;
+        
+        t.total += montoLinea;
+        t.pagadoTotal += pagoLinea;
         t.lineas.push({
           carrera: row.carrera,
           nro: row.nroejem,
-          monto: Number(row.monto ?? 0),
+          monto: montoLinea,
         });
       });
 
       return Array.from(agrupadosMap.values());
     },
   });
+
+  // Resumen general del banquero
+  const resumenBanquero = misTickets.reduce(
+    (acc, t) => {
+      acc.ventas += t.total;
+      acc.pagado += t.pagadoTotal;
+      return acc;
+    },
+    { ventas: 0, pagado: 0 }
+  );
+  const saldoNetoBanquero = resumenBanquero.ventas - resumenBanquero.pagado;
+
+  // Resumen desglosado POR CARRERA para el banquero
+  const resumenPorCarreraMap = new Map();
+  misTickets.forEach((t) => {
+    t.lineas.forEach((l) => {
+      const carreraKey = l.carrera;
+      if (!resumenPorCarreraMap.has(carreraKey)) {
+        resumenPorCarreraMap.set(carreraKey, { carrera: carreraKey, ventas: 0, pagado: 0 });
+      }
+      const cObj = resumenPorCarreraMap.get(carreraKey);
+      cObj.ventas += l.monto;
+      // Si el ticket es ganador, asignamos proporcional o sumamos
+      if (t.status === "ganador") {
+        cObj.pagado += t.pagadoTotal / t.lineas.length;
+      }
+    });
+  });
+  const resumenPorCarrera = Array.from(resumenPorCarreraMap.values()).sort((a, b) => Number(a.carrera) - Number(b.carrera));
+
+  // Función para enviar resumen por WhatsApp
+  function enviarResumenWhatsApp() {
+    let texto = `📊 *RESUMEN DE VENTAS HÍPICAS* 📊\n`;
+    texto += `Fecha: ${todayISO()}\n\n`;
+    resumenPorCarrera.forEach((rc) => {
+      const neto = rc.ventas - rc.pagado;
+      texto += `🏇 *${rc.carrera}ª Carrera*:\n`;
+      texto += `• Ventas: Bs. ${fmt.format(rc.ventas)}\n`;
+      texto += `• Pagados: Bs. ${fmt.format(rc.pagado)}\n`;
+      texto += `• Neto: Bs. ${fmt.format(neto)}\n\n`;
+    });
+    texto += `💰 *TOTAL GENERAL*:\n`;
+    texto += `• Ventas: Bs. ${fmt.format(resumenBanquero.ventas)}\n`;
+    texto += `• Pagado: Bs. ${fmt.format(resumenBanquero.pagado)}\n`;
+    texto += `• Saldo Neto: Bs. ${fmt.format(saldoNetoBanquero)}`;
+
+    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
+    window.open(url, "_blank");
+  }
+
+  // Función para enviar ticket individual por WhatsApp
+  function enviarTicketWhatsApp(tData: typeof ticketModalData) {
+    if (!tData) return;
+    let texto = `🎟️ *TICKET DE APUESTA HÍPICA #${tData.nroTicket}* 🎟️\n`;
+    texto += `Fecha: ${tData.fecha} | Hora: ${tData.hora}\n\n`;
+    tData.lineas.forEach((l) => {
+      texto += `• ${l.carrera}ª Carrera - Ejemplar #${l.nro}: Bs. ${fmt.format(l.monto)}\n`;
+    });
+    texto += `\n💵 *TOTAL BS.: ${fmt.format(tData.total)}*`;
+
+    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
+    window.open(url, "_blank");
+  }
 
   const hipQuery = useQuery({
     queryKey: ["apuestas-hips-win", fecha],
@@ -365,6 +447,94 @@ function ApuestasHipicasPage() {
             Selección directa de ejemplares ganadores y confirmación de tickets con descuento automático.
           </p>
         </div>
+
+        {/* RESUMEN DE VENTAS Y PAGADOS PARA EL BANQUERO (GENERAL Y POR CARRERA) */}
+        {isBanquero && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="rounded-xl border border-[#00ff66]/40 bg-[#060a08] p-4 shadow-[0_0_15px_rgba(0,255,102,0.06)] flex items-center justify-between">
+                <div>
+                  <p className="text-xs uppercase font-bold text-slate-400 tracking-wider">Ventas Totales</p>
+                  <p className="text-xl sm:text-2xl font-mono font-black text-[#00ff66] mt-1">Bs. {fmt.format(resumenBanquero.ventas)}</p>
+                </div>
+                <div className="h-10 w-10 rounded-full bg-[#00ff66]/10 border border-[#00ff66]/30 flex items-center justify-center text-[#00ff66]">
+                  <DollarSign className="h-5 w-5" />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-red-500/40 bg-[#060a08] p-4 shadow-[0_0_15px_rgba(239,68,68,0.06)] flex items-center justify-between">
+                <div>
+                  <p className="text-xs uppercase font-bold text-slate-400 tracking-wider">Total Pagado</p>
+                  <p className="text-xl sm:text-2xl font-mono font-black text-red-400 mt-1">Bs. {fmt.format(resumenBanquero.pagado)}</p>
+                </div>
+                <div className="h-10 w-10 rounded-full bg-red-950/30 border border-red-500/30 flex items-center justify-center text-red-400">
+                  <Award className="h-5 w-5" />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-amber-500/40 bg-[#060a08] p-4 shadow-[0_0_15px_rgba(245,158,11,0.06)] flex items-center justify-between">
+                <div>
+                  <p className="text-xs uppercase font-bold text-slate-400 tracking-wider">Saldo / Balance Neto</p>
+                  <p className={`text-xl sm:text-2xl font-mono font-black mt-1 ${saldoNetoBanquero >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
+                    Bs. {fmt.format(saldoNetoBanquero)}
+                  </p>
+                </div>
+                <div className="h-10 w-10 rounded-full bg-amber-950/30 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                  <Wallet className="h-5 w-5" />
+                </div>
+              </div>
+            </div>
+
+            {/* TABLA DE RESUMEN POR CARRERA CON BOTÓN DE WHATSAPP */}
+            <Card className="bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
+              <CardHeader className="border-b border-[#00ff66]/20 pb-3 flex flex-row items-center justify-between">
+                <CardTitle className="text-base font-bold text-[#00ff66]">
+                  Resumen de Ventas y Pagados por Carrera
+                </CardTitle>
+                <Button
+                  size="sm"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-9 px-3"
+                  onClick={enviarResumenWhatsApp}
+                >
+                  <MessageCircle className="w-4 h-4 mr-1.5" /> Enviar Resumen WhatsApp
+                </Button>
+              </CardHeader>
+              <CardContent className="pt-4">
+                {resumenPorCarrera.length === 0 ? (
+                  <p className="py-4 text-center text-sm text-slate-400">No hay ventas registradas aún.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-[#00ff66]/30 text-left text-xs uppercase tracking-wider text-[#00ff66]/80">
+                          <th className="py-2.5 px-3">Carrera</th>
+                          <th className="py-2.5 px-3 text-right">Ventas (Bs.)</th>
+                          <th className="py-2.5 px-3 text-right">Pagado (Bs.)</th>
+                          <th className="py-2.5 px-3 text-right">Neto (Bs.)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#00ff66]/15">
+                        {resumenPorCarrera.map((rc) => {
+                          const netoCarrera = rc.ventas - rc.pagado;
+                          return (
+                            <tr key={rc.carrera} className="hover:bg-[#00ff66]/5 transition-colors font-mono">
+                              <td className="py-3 px-3 font-bold text-[#00ff66]">{rc.carrera}ª Carrera</td>
+                              <td className="py-3 px-3 text-right text-slate-200">{fmt.format(rc.ventas)}</td>
+                              <td className="py-3 px-3 text-right text-red-400">{fmt.format(rc.pagado)}</td>
+                              <td className={`py-3 px-3 text-right font-bold ${netoCarrera >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
+                                {fmt.format(netoCarrera)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        )}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -664,17 +834,17 @@ function ApuestasHipicasPage() {
           </Card>
         </div>
 
-        {/* LISTADO DE TICKETS JUGADOS DEL USUARIO */}
+        {/* LISTADO DE TICKETS JUGADOS */}
         <Card className="bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl mt-8">
           <CardHeader className="border-b border-[#00ff66]/20 pb-3">
             <CardTitle className="text-base font-bold text-[#00ff66]">
-              Mis Tickets Jugados
+              {isBanquero ? "Tickets de Jugadores Asignados" : "Mis Tickets Jugados"}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4">
             {misTickets.length === 0 ? (
               <p className="py-6 text-center text-sm text-slate-400">
-                Aún no has registrado tickets de apuestas hípicas.
+                No hay tickets registrados.
               </p>
             ) : (
               <div className="overflow-x-auto">
@@ -725,7 +895,7 @@ function ApuestasHipicasPage() {
 
       </div>
 
-      {/* MODAL / DIÁLOGO DE TICKET ESTILO RECIBO TÉRMICO */}
+      {/* MODAL / DIÁLOGO DE TICKET ESTILO RECIBO TÉRMICO CON WHATSAPP */}
       {ticketModalData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-2xl bg-white text-black p-6 shadow-2xl space-y-4 font-mono">
@@ -733,7 +903,7 @@ function ApuestasHipicasPage() {
             <div className="flex items-center justify-between border-b pb-3">
               <div className="flex items-center gap-2 text-emerald-600 font-bold">
                 <CheckCircle2 className="h-6 w-6" />
-                <span>¡Ticket Creado con Éxito!</span>
+                <span>Comprobante de Ticket</span>
               </div>
               <Button
                 variant="ghost"
@@ -774,7 +944,7 @@ function ApuestasHipicasPage() {
 
               <div className="space-y-1 pt-1">
                 <div className="flex justify-between text-slate-600">
-                  <span>({ticketModalData.lineas.length} JUGADAS) SUBETOTAL BS.</span>
+                  <span>({ticketModalData.lineas.length} JUGADAS) SUBTOTAL BS.</span>
                   <span>{fmt.format(ticketModalData.total)}</span>
                 </div>
                 <div className="flex justify-between font-bold text-sm border-t border-slate-300 pt-1">
@@ -788,12 +958,20 @@ function ApuestasHipicasPage() {
               </div>
             </div>
 
-            <Button
-              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase py-3 rounded-xl shadow-lg"
-              onClick={() => setTicketModalData(null)}
-            >
-              Continuar
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase py-3 rounded-xl shadow-lg"
+                onClick={() => enviarTicketWhatsApp(ticketModalData)}
+              >
+                <MessageCircle className="w-4 h-4 mr-2" /> WhatsApp
+              </Button>
+              <Button
+                className="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-bold uppercase py-3 rounded-xl shadow-lg"
+                onClick={() => setTicketModalData(null)}
+              >
+                Cerrar
+              </Button>
+            </div>
 
           </div>
         </div>
