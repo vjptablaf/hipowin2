@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { HelpCircle, X, KeyRound } from "lucide-react";
+import { HelpCircle, X, KeyRound, ShieldAlert } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -130,154 +130,166 @@ function AdminPage() {
   const users = usersQ.data ?? [];
 
   return (
-    <main className="mx-auto w-full max-w-xl px-4 pb-20">
-      <div className="flex items-center justify-between mb-4">
-        <AppNav title="Administración" subtitle="Administrador" />
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1.5 mt-2"
-          onClick={() => setHelpOpen(true)}
-        >
-          <HelpCircle className="h-4 w-4" />
-          Ayuda
-        </Button>
-      </div>
+    <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20">
+      <div className="mx-auto w-full max-w-xl space-y-5 pt-4">
+        <div className="flex items-center justify-between mb-4">
+          <AppNav title="Administración" subtitle="Administrador" />
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/40 bg-black/60 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.1)] transition-all gap-1.5 mt-2"
+            onClick={() => setHelpOpen(true)}
+          >
+            <HelpCircle className="h-4 w-4" />
+            Ayuda
+          </Button>
+        </div>
 
-      {/* Modal de Ayuda Explicativa */}
-      {helpOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-card border p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-xl font-bold flex items-center gap-2">
-                <HelpCircle className="h-5 w-5 text-primary" />
-                Ayuda: Usuarios y Roles (Admin)
-              </h3>
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setHelpOpen(false)}>
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-            <div className="space-y-3 text-sm text-muted-foreground">
-              <p>
-                Este panel centraliza la gestión de cuentas del sistema Tabla Fija, permitiendo controlar banqueros, límites y claves de acceso.
-              </p>
-              <div className="space-y-2 border-t pt-3">
-                <p className="font-semibold text-foreground">Funciones principales:</p>
-                <ul className="list-disc pl-5 space-y-1.5">
-                  <li><strong className="text-foreground">Aprobar Banqueros:</strong> Otorga o retira el rol de banquero a los usuarios.</li>
-                  <li><strong className="text-foreground">Límite de Tablas:</strong> Configura la cantidad máxima de tablas permitidas por banquero.</li>
-                  <li><strong className="text-foreground">Restablecer Clave:</strong> Permite cambiar la contraseña de cualquier usuario de forma directa (por defecto a 87186233 o una personalizada) ideal para usuarios con correos ficticios.</li>
-                </ul>
+        {/* Modal de Ayuda Explicativa */}
+        {helpOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+            <div className="w-full max-w-lg rounded-2xl border border-[#00ff66]/40 bg-[#060a08] p-6 shadow-[0_0_25px_rgba(0,255,102,0.15)] max-h-[90vh] overflow-y-auto">
+              <div className="flex justify-between items-center mb-4 border-b border-[#00ff66]/20 pb-3">
+                <h3 className="text-lg font-bold text-[#00ff66] flex items-center gap-2">
+                  <HelpCircle className="h-5 w-5" />
+                  Ayuda: Usuarios y Roles (Admin)
+                </h3>
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-white" onClick={() => setHelpOpen(false)}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+              <div className="space-y-3 text-xs text-slate-300">
+                <p>
+                  Este panel centraliza la gestión de cuentas del sistema Tabla Fija, permitiendo controlar banqueros, límites y claves de acceso.
+                </p>
+                <div className="space-y-2 border-t border-[#00ff66]/20 pt-3">
+                  <p className="font-bold text-[#00ff66]">Funciones principales:</p>
+                  <ul className="list-disc pl-5 space-y-1.5 text-slate-300">
+                    <li><strong className="text-white">Aprobar Banqueros:</strong> Otorga o retira el rol de banquero a los usuarios.</li>
+                    <li><strong className="text-white">Límite de Tablas:</strong> Configura la cantidad máxima de tablas permitidas por banquero.</li>
+                    <li><strong className="text-white">Restablecer Clave:</strong> Permite cambiar la contraseña de cualquier usuario de forma directa (por defecto a 87186233 o una personalizada) ideal para usuarios con correos ficticios.</li>
+                  </ul>
+                </div>
+              </div>
+              <div className="mt-6 flex justify-end">
+                <Button
+                  className="h-10 px-6 font-bold uppercase tracking-wider bg-[#00ff66] hover:bg-[#00e65c] text-black shadow-[0_0_12px_rgba(0,255,102,0.3)] transition-all"
+                  onClick={() => setHelpOpen(false)}
+                >
+                  Entendido
+                </Button>
               </div>
             </div>
-            <div className="mt-6 flex justify-end">
-              <Button onClick={() => setHelpOpen(false)}>Entendido</Button>
-            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <section className="rounded-2xl border bg-card p-4">
-        <h2 className="text-2xl font-bold">Usuarios registrados ({users.length})</h2>
-        <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border">
-          {users.map((u) => {
-            const isBanquero = u.roles.includes("banquero");
-            const isAdmin = u.roles.includes("admin");
-            
-            const currentVal = limites[u.id] !== undefined ? limites[u.id] : String(u.max_tablas ?? 10);
-            const userPassInput = u.email ? (passwords[u.email] !== undefined ? passwords[u.email] : "") : "";
+        <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
+          <h2 className="text-lg font-bold text-[#00ff66] flex items-center gap-2">
+            <ShieldAlert className="h-5 w-5" /> Usuarios registrados ({users.length})
+          </h2>
+          <ul className="mt-4 divide-y divide-[#00ff66]/20 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
+            {users.map((u) => {
+              const isBanquero = u.roles.includes("banquero");
+              const isAdmin = u.roles.includes("admin");
+              
+              const currentVal = limites[u.id] !== undefined ? limites[u.id] : String(u.max_tablas ?? 10);
+              const userPassInput = u.email ? (passwords[u.email] !== undefined ? passwords[u.email] : "") : "";
 
-            return (
-              <li key={u.id} className="px-3 py-3 space-y-3">
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold">{u.display_name ?? "Sin nombre"}</p>
-                    <p className="truncate text-xs text-muted-foreground">{u.email}</p>
-                    <p className="mt-1 text-[11px] uppercase tracking-wide text-primary">
-                      {isAdmin ? "Admin · " : ""}
-                      {isBanquero ? "Banquero" : "Jugador"}
-                      {u.invite_code ? ` · ${u.invite_code}` : ""}
-                    </p>
+              return (
+                <li key={u.id} className="px-4 py-4 space-y-3 hover:bg-[#00ff66]/5 transition-colors">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-slate-100 text-sm">{u.display_name ?? "Sin nombre"}</p>
+                      <p className="truncate text-xs text-slate-400 font-mono">{u.email}</p>
+                      <p className="mt-1 text-[10px] uppercase font-bold tracking-wider text-[#00ff66]">
+                        {isAdmin ? "Admin · " : ""}
+                        {isBanquero ? "Banquero" : "Jugador"}
+                        {u.invite_code ? ` · ${u.invite_code}` : ""}
+                      </p>
+                    </div>
+                    {!isAdmin && (
+                      <Button
+                        size="sm"
+                        variant={isBanquero ? "outline" : "default"}
+                        className={`h-9 px-4 text-xs font-bold uppercase tracking-wider transition-all ${
+                          isBanquero
+                            ? "bg-red-950/60 border-red-500/50 text-red-400 hover:bg-red-600 hover:text-white"
+                            : "bg-[#00ff66] text-black hover:bg-[#00e65c] shadow-[0_0_10px_rgba(0,255,102,0.3)]"
+                        }`}
+                        onClick={() => toggleBanquero(u.id, !isBanquero)}
+                      >
+                        {isBanquero ? "Quitar" : "Aprobar"}
+                      </Button>
+                    )}
                   </div>
-                  {!isAdmin && (
-                    <Button
-                      size="sm"
-                      variant={isBanquero ? "outline" : "default"}
-                      className="shrink-0"
-                      onClick={() => toggleBanquero(u.id, !isBanquero)}
-                    >
-                      {isBanquero ? "Quitar" : "Aprobar"}
-                    </Button>
+
+                  {isBanquero && !isAdmin && (
+                    <div className="flex items-end gap-2 pt-2 border-t border-[#00ff66]/15">
+                      <div className="flex-1 space-y-1">
+                        <Label htmlFor={`limite-${u.id}`} className="text-[11px] uppercase font-bold text-slate-300">
+                          Límite de tablas permitidas
+                        </Label>
+                        <Input
+                          id={`limite-${u.id}`}
+                          type="number"
+                          min="0"
+                          className="h-9 bg-black border-[#00ff66]/40 text-white font-mono text-sm focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+                          value={currentVal}
+                          onChange={(e) =>
+                            setLimites((prev) => ({ ...prev, [u.id]: e.target.value }))
+                          }
+                        />
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="h-9 px-3 text-xs font-bold uppercase tracking-wider bg-[#00ff66]/20 text-[#00ff66] border border-[#00ff66]/50 hover:bg-[#00ff66] hover:text-black transition-all"
+                        onClick={() => actualizarLimite(u.id, u.max_tablas)}
+                      >
+                        Fijar límite
+                      </Button>
+                    </div>
                   )}
-                </div>
 
-                {isBanquero && !isAdmin && (
-                  <div className="flex items-end gap-2 pt-2 border-t border-border/50">
-                    <div className="flex-1 space-y-1">
-                      <Label htmlFor={`limite-${u.id}`} className="text-xs">
-                        Límite de tablas permitidas
-                      </Label>
-                      <Input
-                        id={`limite-${u.id}`}
-                        type="number"
-                        min="0"
-                        className="h-8 text-sm"
-                        value={currentVal}
-                        onChange={(e) =>
-                          setLimites((prev) => ({ ...prev, [u.id]: e.target.value }))
-                        }
-                      />
+                  {/* Sección para restablecer la clave de cualquier usuario */}
+                  {u.email && (
+                    <div className="flex items-end gap-2 pt-2 border-t border-[#00ff66]/15 bg-black/40 p-3 rounded-lg">
+                      <div className="flex-1 space-y-1">
+                        <Label htmlFor={`pass-${u.id}`} className="text-[11px] uppercase font-bold text-slate-300 flex items-center gap-1.5">
+                          <KeyRound className="h-3 w-3 text-[#00ff66]" /> Nueva clave (vacío = 87186233)
+                        </Label>
+                        <Input
+                          id={`pass-${u.id}`}
+                          type="text"
+                          className="h-9 bg-black border-[#00ff66]/40 text-white font-mono text-sm focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+                          placeholder="87186233"
+                          value={userPassInput}
+                          onChange={(e) =>
+                            setPasswords((prev) => ({ ...prev, [u.email!]: e.target.value }))
+                          }
+                        />
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/50 bg-black/60 text-[#00ff66] hover:bg-[#00ff66] hover:text-black transition-all shadow-[0_0_8px_rgba(0,255,102,0.15)]"
+                        onClick={() => actualizarClave(u.email)}
+                      >
+                        Cambiar clave
+                      </Button>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="h-8"
-                      onClick={() => actualizarLimite(u.id, u.max_tablas)}
-                    >
-                      Fijar límite
-                    </Button>
-                  </div>
-                )}
-
-                {/* Sección para restablecer la clave del usuario */}
-                {/* Sección para restablecer la clave de cualquier usuario */}
-                {u.email && (
-                  <div className="flex items-end gap-2 pt-2 border-t border-border/50 bg-muted/20 p-2 rounded-lg">
-                    <div className="flex-1 space-y-1">
-                      <Label htmlFor={`pass-${u.id}`} className="text-xs flex items-center gap-1">
-                        <KeyRound className="h-3 w-3 text-primary" /> Nueva clave (dejar vacío = 87186233)
-                      </Label>
-                      <Input
-                        id={`pass-${u.id}`}
-                        type="text"
-                        className="h-8 text-sm"
-                        placeholder="87186233"
-                        value={userPassInput}
-                        onChange={(e) =>
-                          setPasswords((prev) => ({ ...prev, [u.email!]: e.target.value }))
-                        }
-                      />
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 border-primary/50 text-primary hover:bg-primary/10"
-                      onClick={() => actualizarClave(u.email)}
-                    >
-                      Cambiar clave
-                    </Button>
-                  </div>
-                )}
+                  )}
+                </li>
+              );
+            })}
+            {users.length === 0 && (
+              <li className="px-4 py-8 text-center text-xs text-slate-400">
+                Todavía no hay usuarios registrados.
               </li>
-            );
-          })}
-          {users.length === 0 && (
-            <li className="px-3 py-6 text-center text-sm text-muted-foreground">
-              Todavía no hay usuarios registrados.
-            </li>
-          )}
-        </ul>
-      </section>
+            )}
+          </ul>
+        </section>
+      </div>
     </main>
   );
 }
