@@ -37,7 +37,7 @@ function todayISO() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-type Ejemplar = { nroejem: string | null; nombreeje: string | null; ret_ok: boolean | null; bloquea_ok: boolean | null };
+type Ejemplar = { nroejem: string | null; nombreeje: string | null; ret_ok: boolean | null; bloquea_ok: boolean | null; div_fijo: number | null };
 type Linea = { id: string; idprog: number; idhip: string; hip: string; carrera: number; nro: string; nombre: string; monto: number };
 
 function ApuestasHipicasPage() {
@@ -128,7 +128,7 @@ function ApuestasHipicasPage() {
     queryKey: ["apuestas-ejem-win", idprog],
     queryFn: async () => {
       if (idprog === null) return [];
-      const { data, error } = await supabase.from("detprog").select("nroejem, nombreeje, ret_ok, bloquea_ok").eq("idprog", idprog);
+      const { data, error } = await supabase.from("detprog").select("nroejem, nombreeje, ret_ok, bloquea_ok, div_fijo").eq("idprog", idprog);
       if (error) throw error;
       return (data ?? []).sort((a, b) => Number(a.nroejem) - Number(b.nroejem));
     },
@@ -400,12 +400,16 @@ function ApuestasHipicasPage() {
                       <tr className="border-b border-[#00ff66]/30 text-left text-xs uppercase tracking-wider text-[#00ff66]/80">
                         <th className="w-12 py-2.5 px-2">#</th>
                         <th className="py-2.5 px-2">Ejemplar / Caballo</th>
+                        <th className="w-24 py-2.5 px-2 text-center">Div Fijo</th>
                         <th className="w-28 py-2.5 px-2 text-right">Acción</th>
                       </tr>
                     </thead>
                     <tbody>
                       {ejemplares.map((e, index) => {
                         const isSelected = caballo?.nroejem === e.nroejem;
+                        const divFijoNum = Number(e.div_fijo ?? 0);
+                        const tieneDivFijo = divFijoNum > 0;
+
                         return (
                           <tr
                             key={`${e.nroejem}-${index}`}
@@ -420,6 +424,9 @@ function ApuestasHipicasPage() {
                             </td>
                             <td className={`break-words py-2.5 px-2 ${e.ret_ok ? "text-slate-500 line-through" : "text-slate-100 font-medium"}`}>
                               {e.nombreeje || "Sin nombre"}
+                            </td>
+                            <td className="py-2.5 px-2 text-center font-mono text-xs font-bold text-[#00ff66]">
+                              {tieneDivFijo ? fmt.format(divFijoNum) : ""}
                             </td>
                             <td className="py-2.5 px-2 text-right">
                               {e.ret_ok || e.bloquea_ok ? (
