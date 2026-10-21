@@ -1,19 +1,41 @@
 /* eslint-disable */
 // @ts-nocheck
+import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { RoleGate } from "@/components/RoleGate";
+import { AppNav } from "@/components/AppNav";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { 
   ShieldAlert, KeyRound, UserX, Database, RefreshCw, 
-  Search, Lock, CheckCircle2, AlertTriangle, ShieldCheck 
+  Search, Lock, ShieldCheck, Wrench 
 } from "lucide-react";
 import { toast } from "sonner";
 
-export function SuperadminMaintenanceView() {
+export const Route = createFileRoute("/_authenticated/mantenimiento")({
+  head: () => ({
+    meta: [
+      { title: "Mantenimiento Superadmin — Tabla Fija" },
+      {
+        name: "description",
+        content: "Mantenimiento global de la base de datos, cambio de claves y gestión de usuarios.",
+      },
+      { property: "og:title", content: "Mantenimiento Superadmin — Tabla Fija" },
+      { property: "og:description", content: "Gestión avanzada de base de datos y usuarios." },
+    ],
+  }),
+  component: () => (
+    <RoleGate allow={["superadmin", "admin"]}>
+      <MantenimientoPage />
+    </RoleGate>
+  ),
+});
+
+function MantenimientoPage() {
   const qc = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
   const [targetEmail, setTargetEmail] = useState("");
@@ -23,7 +45,7 @@ export function SuperadminMaintenanceView() {
 
   // Consulta de usuarios registrados con sus roles y perfiles
   const { data: usuarios = [], isLoading, refetch } = useQuery({
-    queryKey: ["superadmin-users-list"],
+    queryKey: ["superadmin-users-mantenimiento"],
     queryFn: async () => {
       const [{ data: profs, error: pErr }, { data: roles, error: rErr }] = await Promise.all([
         supabase.from("profiles").select("id, email, display_name, balance, created_at").order("created_at", { ascending: false }),
@@ -108,18 +130,20 @@ export function SuperadminMaintenanceView() {
   );
 
   return (
-    <div className="min-h-screen bg-black text-[#00ff66] font-mono p-3 sm:p-5">
-      <div className="container mx-auto max-w-5xl space-y-6">
+    <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20">
+      <div className="mx-auto w-full max-w-5xl space-y-6 pt-4">
         
-        {/* ENCABEZADO Y TÍTULO */}
+        <AppNav title="Mantenimiento" subtitle="Superadmin" />
+
+        {/* ENCABEZADO */}
         <div className="border-b border-[#00ff66]/30 pb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-white flex items-center gap-2 tracking-tight">
-              <ShieldAlert className="h-7 w-7 text-[#00ff66] drop-shadow-[0_0_10px_rgba(0,255,102,0.6)]" />
-              Mantenimiento Superadmin
+              <Wrench className="h-7 w-7 text-[#00ff66] drop-shadow-[0_0_10px_rgba(0,255,102,0.6)]" />
+              Mantenimiento de Base de Datos
             </h1>
             <p className="text-xs text-slate-400 mt-1">
-              Control total de la base de datos: cambio de contraseñas, purga de usuarios y revisión de seguridad.
+              Control total del sistema: restablecimiento de claves, eliminación de cuentas y monitoreo global.
             </p>
           </div>
 
@@ -186,13 +210,13 @@ export function SuperadminMaintenanceView() {
         <Card className="bg-[#060a08] border border-[#00ff66]/40 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
           <CardHeader className="border-b border-[#00ff66]/20 pb-3 flex flex-row items-center justify-between">
             <CardTitle className="text-base font-bold text-[#00ff66] flex items-center gap-2">
-              <Database className="h-5 w-5 text-[#00ff66]" /> Lista de Usuarios Registrados ({usuarios.length})
+              <Database className="h-5 w-5 text-[#00ff66]" /> Usuarios Registrados ({usuarios.length})
             </CardTitle>
 
             <div className="relative w-48 sm:w-64">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <Input
-                placeholder="Buscar correo o nombre..."
+                placeholder="Buscar por correo o nombre..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="h-9 pl-9 bg-black border-[#00ff66]/30 text-xs text-white focus:border-[#00ff66]"
@@ -251,7 +275,6 @@ export function SuperadminMaintenanceView() {
                           </td>
                           <td className="py-3 px-3 text-center">
                             <div className="flex items-center justify-center gap-2">
-                              {/* Botón rápido para autocompletar cambio de clave */}
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -264,7 +287,6 @@ export function SuperadminMaintenanceView() {
                                 <Lock className="h-3.5 w-3.5 mr-1" /> Clave
                               </Button>
 
-                              {/* Eliminar usuario (Deshabilitado para el propio superadmin) */}
                               {!isSuper && (
                                 <Button
                                   size="sm"
@@ -288,6 +310,6 @@ export function SuperadminMaintenanceView() {
         </Card>
 
       </div>
-    </div>
+    </main>
   );
 }
