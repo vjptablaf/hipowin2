@@ -21,6 +21,7 @@ export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
 });
 
 const fmt = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 function mensajeSaldo(error: unknown): string {
   const detalle = error && typeof error === "object" ? error : {};
   const codigo = "code" in detalle ? String(detalle.code) : "";
@@ -53,7 +54,7 @@ function ApuestasHipicasPage() {
   const [ticket, setTicket] = useState<Linea[]>([]);
   const [ticketModalData, setTicketModalData] = useState<{ nroTicket: string; fecha: string; hora: string; lineas: Linea[]; total: number } | null>(null);
 
-  // Extracción robusta del rol
+  // Extracción del rol
   const rawRole = 
     session?.role || 
     session?.profile?.role || 
@@ -74,7 +75,7 @@ function ApuestasHipicasPage() {
     return { to: "/pizarra", label: "VOLVER A PIZARRA", icon: User, badge: "JUGADOR" };
   })();
 
-  // Consultar saldo actualizado
+  // CONSULTA DE SALDO CORREGIDA
   const { data: perfil, error: saldoError, isLoading: saldoLoading, isFetching: saldoFetching, refetch: refetchSaldo } = useQuery({
     enabled: !!userId,
     queryKey: ["user-profile-saldo-win", userId],
@@ -87,16 +88,15 @@ function ApuestasHipicasPage() {
 
       if (error) throw error;
       if (!data) throw new Error("Perfil no encontrado");
-      const saldo = Number(data.balance);
-      if (data.balance == null || !Number.isFinite(saldo)) throw new Error("Saldo no disponible");
-      return { saldo };
+      return { balance: Number(data.balance ?? 0) };
     },
   });
 
   const saldoDisponible = perfil?.balance ?? 0;
-  const saldoVerificado = !!userId && !!perfil && !saldoError && !saldoFetching;
+  // Permitir la verificación del saldo aun durante el refresco en segundo plano (isFetching)
+  const saldoVerificado = !!userId && perfil !== undefined && !saldoError;
 
-  // Consulta de tickets: Si es banquero, consulta los de todos sus jugadores; si es jugador, solo los suyos.
+  // Consulta de tickets
   const { data: misTickets = [], refetch: refetchMisTickets } = useQuery({
     enabled: !!userId,
     queryKey: ["mis-apuestas-win-user-or-banquero", userId, isBanquero],
@@ -153,7 +153,7 @@ function ApuestasHipicasPage() {
     },
   });
 
-  // Resumen general del banquero
+  // Resumen general banquero
   const resumenBanquero = misTickets.reduce(
     (acc, t) => {
       acc.ventas += t.total;
@@ -164,7 +164,7 @@ function ApuestasHipicasPage() {
   );
   const saldoNetoBanquero = resumenBanquero.ventas - resumenBanquero.pagado;
 
-  // Resumen desglosado POR CARRERA para el banquero
+  // Resumen por carrera
   const resumenPorCarreraMap = new Map();
   misTickets.forEach((t) => {
     t.lineas.forEach((l) => {
@@ -174,7 +174,6 @@ function ApuestasHipicasPage() {
       }
       const cObj = resumenPorCarreraMap.get(carreraKey);
       cObj.ventas += l.monto;
-      // Si el ticket es ganador, asignamos proporcional o sumamos
       if (t.status === "ganador") {
         cObj.pagado += t.pagadoTotal / t.lineas.length;
       }
@@ -182,7 +181,6 @@ function ApuestasHipicasPage() {
   });
   const resumenPorCarrera = Array.from(resumenPorCarreraMap.values()).sort((a, b) => Number(a.carrera) - Number(b.carrera));
 
-  // Función para enviar resumen por WhatsApp
   function enviarResumenWhatsApp() {
     let texto = `📊 *RESUMEN DE VENTAS HÍPICAS* 📊\n`;
     texto += `Fecha: ${todayISO()}\n\n`;
@@ -198,11 +196,9 @@ function ApuestasHipicasPage() {
     texto += `• Pagado: Bs. ${fmt.format(resumenBanquero.pagado)}\n`;
     texto += `• Saldo Neto: Bs. ${fmt.format(saldoNetoBanquero)}`;
 
-    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
-    window.open(url, "_blank");
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`, "_blank");
   }
 
-  // Función para enviar ticket individual por WhatsApp
   function enviarTicketWhatsApp(tData: typeof ticketModalData) {
     if (!tData) return;
     let texto = `🎟️ *TICKET DE APUESTA HÍPICA #${tData.nroTicket}* 🎟️\n`;
@@ -212,8 +208,7 @@ function ApuestasHipicasPage() {
     });
     texto += `\n💵 *TOTAL BS.: ${fmt.format(tData.total)}*`;
 
-    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
-    window.open(url, "_blank");
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`, "_blank");
   }
 
   const hipQuery = useQuery({
@@ -223,7 +218,7 @@ function ApuestasHipicasPage() {
       if (progError) throw progError;
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
       if (!ids.length) return [];
-      const { data, error } = await supabase.from("hipodromos").select("idhip, nomhip, cos_bol").in("idhip", ids).eq("activo", true).order("nomhip");
+      const { data, error } = await supabase.from("hipodromos").select("idhip, nomhip, cos_bol, tipo").in("idhip", ids).eq("activo", true).order("nomhip");
       if (error) throw error;
       return data ?? [];
     },
@@ -260,6 +255,11 @@ function ApuestasHipicasPage() {
   const total = ticket.reduce((sum, linea) => sum + linea.monto, 0);
 
   const cosBol = Number(hipSel?.cos_bol) > 0 ? Number(hipSel?.cos_bol) : 20;
+
+  // Lógica de Montos Rápidos según tipo de Hipódromo (o por defecto 100, 500, 1000, 2000)
+  const esTipo1 = hipSel?.tipo === 1 || !hipSel?.tipo;
+  const montosFijos = esTipo1 ? [100, 500, 1000, 2000] : [cosBol, cosBol * 2, cosBol * 5, cosBol * 10];
+  const montosSumar = esTipo1 ? [100, 500, 1000] : [cosBol, cosBol * 2, cosBol * 5];
 
   function agregar() {
     if (!caballo?.nroejem || !carreraSel || !hipSel || caballo.ret_ok || caballo.bloquea_ok) { 
@@ -415,7 +415,7 @@ function ApuestasHipicasPage() {
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#060a08] border border-[#00ff66]/50 shadow-[0_0_12px_rgba(0,255,102,0.15)] text-[#00ff66] font-mono text-xs font-bold">
               <Wallet className="h-4 w-4 text-[#00ff66]" />
-              <span>SALDO: Bs. {saldoLoading || saldoFetching ? "..." : saldoError || !perfil ? "No disponible" : fmt.format(saldoDisponible)}</span>
+              <span>SALDO: Bs. {saldoLoading ? "..." : saldoError || !perfil ? "0.00" : fmt.format(saldoDisponible)}</span>
             </div>
 
             <Button
@@ -448,7 +448,7 @@ function ApuestasHipicasPage() {
           </p>
         </div>
 
-        {/* RESUMEN DE VENTAS Y PAGADOS PARA EL BANQUERO (GENERAL Y POR CARRERA) */}
+        {/* RESUMEN BANQUERO */}
         {isBanquero && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -485,7 +485,6 @@ function ApuestasHipicasPage() {
               </div>
             </div>
 
-            {/* TABLA DE RESUMEN POR CARRERA CON BOTÓN DE WHATSAPP */}
             <Card className="bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
               <CardHeader className="border-b border-[#00ff66]/20 pb-3 flex flex-row items-center justify-between">
                 <CardTitle className="text-base font-bold text-[#00ff66]">
@@ -705,12 +704,13 @@ function ApuestasHipicasPage() {
                 )}
               </div>
 
+              {/* SECCIÓN DE MONTOS RÁPIDOS ADAPTADOS A TIPO = 1 O 100, 500, 1000, 2000 */}
               <div className="space-y-1.5">
                 <div className="text-[11px] uppercase font-bold text-slate-400">
                   Montos rápidos (Bs.)
                 </div>
                 <div className="grid grid-cols-4 gap-1.5">
-                  {[cosBol, cosBol * 2, cosBol * 5, cosBol * 10].map((v) => (
+                  {montosFijos.map((v) => (
                     <Button
                       key={v}
                       type="button"
@@ -721,7 +721,7 @@ function ApuestasHipicasPage() {
                       {v}
                     </Button>
                   ))}
-                  {[cosBol, cosBol * 2, cosBol * 5].map((v) => (
+                  {montosSumar.map((v) => (
                     <Button
                       key={`+${v}`}
                       type="button"
@@ -815,7 +815,7 @@ function ApuestasHipicasPage() {
                 {procesarTicketMutation.isPending
                   ? "PROCESANDO..."
                   : !saldoVerificado
-                  ? "SALDO NO DISPONIBLE"
+                  ? "VERIFICANDO SALDO..."
                   : total > saldoDisponible
                   ? "SALDO INSUFICIENTE"
                   : "CONFIRMAR Y DESCONTAR TICKET"}
@@ -823,7 +823,7 @@ function ApuestasHipicasPage() {
 
               <p role="status" className="text-[11px] text-slate-400 text-center">
                 {!saldoVerificado
-                  ? "No se puede confirmar hasta verificar el saldo."
+                  ? "Verificando saldo disponible..."
                   : ticket.length === 0
                   ? "Agrega al menos una apuesta para registrar el ticket."
                   : total > saldoDisponible
@@ -895,7 +895,7 @@ function ApuestasHipicasPage() {
 
       </div>
 
-      {/* MODAL / DIÁLOGO DE TICKET ESTILO RECIBO TÉRMICO CON WHATSAPP */}
+      {/* MODAL / DIÁLOGO DE TICKET ESTILO RECIBO TÉRMICO */}
       {ticketModalData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-2xl bg-white text-black p-6 shadow-2xl space-y-4 font-mono">
@@ -915,7 +915,6 @@ function ApuestasHipicasPage() {
               </Button>
             </div>
 
-            {/* RECIBO TÉRMICO VISUAL */}
             <div className="rounded-xl border border-dashed border-slate-400 bg-slate-50 p-4 space-y-3 text-xs">
               <div className="flex justify-between font-bold text-sm">
                 <span>TICKET:</span>
