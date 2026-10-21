@@ -43,6 +43,19 @@ function MantenimientoPage() {
   const [updatingPass, setUpdatingPass] = useState(false);
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
 
+  // Estados para mantenimiento de tablas seleccionadas
+  const [selectedTable, setSelectedTable] = useState("apuestas_win");
+  const [loadingTableAction, setLoadingTableAction] = useState(false);
+
+  const tablasDisponibles = [
+    { id: "apuestas_win", label: "Apuestas Hípicas (apuestas_win)" },
+    { id: "tickets", label: "Tickets Emitidos (tickets)" },
+    { id: "movimientos", label: "Historial de Movimientos (movimientos)" },
+    { id: "depositos", label: "Depósitos Solicitados (depositos)" },
+    { id: "retiros", label: "Retiros Solicitados (retiros)" },
+    { id: "retrospectos", label: "Archivos Retrospectos (retrospectos)" },
+  ];
+
   // Consulta de usuarios registrados con sus roles y perfiles
   const { data: usuarios = [], isLoading, refetch } = useQuery({
     queryKey: ["superadmin-users-mantenimiento"],
@@ -123,6 +136,29 @@ function MantenimientoPage() {
     }
   }
 
+  // Ejecutar mantenimiento de la tabla seleccionada
+  async function handleMaintainTable(actionType: "TRUNCATE" | "VACUUM") {
+    const actionLabel = actionType === "TRUNCATE" ? "VACIAR DATOS DE" : "OPTIMIZAR";
+    if (!confirm(`⚠️ ¿Estás seguro de ejecutar '${actionLabel}' en la tabla [${selectedTable}]?`)) {
+      return;
+    }
+
+    setLoadingTableAction(true);
+    try {
+      const { error } = await supabase.rpc("superadmin_maintain_table", {
+        target_table: selectedTable,
+        action_type: actionType,
+      });
+
+      if (error) throw error;
+      toast.success(`Acción '${actionType}' ejecutada correctamente en la tabla ${selectedTable}.`);
+    } catch (err: any) {
+      toast.error(err.message || "Error al realizar mantenimiento en la tabla.");
+    } finally {
+      setLoadingTableAction(false);
+    }
+  }
+
   const usuariosFiltrados = usuarios.filter(
     (u) =>
       u.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -143,7 +179,7 @@ function MantenimientoPage() {
               Mantenimiento de Base de Datos
             </h1>
             <p className="text-xs text-slate-400 mt-1">
-              Control total del sistema: restablecimiento de claves, eliminación de cuentas y monitoreo global.
+              Control total del sistema: restablecimiento de claves, selección de tablas y gestión de usuarios.
             </p>
           </div>
 
@@ -206,72 +242,54 @@ function MantenimientoPage() {
           </CardContent>
         </Card>
 
-        {/* TARJETA NUEVA: MANTENIMIENTO DE TABLAS Y SALDOS */}
+        {/* TARJETA 2: SELECCIÓN Y MANTENIMIENTO DE TABLAS */}
         <Card className="bg-[#060a08] border border-[#00ff66]/40 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
           <CardHeader className="border-b border-[#00ff66]/20 pb-3">
             <CardTitle className="text-base font-bold text-[#00ff66] flex items-center gap-2">
-              <Database className="h-5 w-5 text-[#00ff66]" /> Acciones de Mantenimiento de Tablas
+              <Database className="h-5 w-5 text-[#00ff66]" /> Seleccionar Tabla de BD para Mantenimiento
             </CardTitle>
           </CardHeader>
-          <CardContent className="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            
-            <div className="p-4 rounded-xl border border-red-500/30 bg-red-950/10 space-y-2">
-              <h3 className="font-bold text-red-400 text-sm flex items-center gap-2">
-                <Trash2 className="h-4 w-4" /> Purgar Apuestas y Tickets
-              </h3>
-              <p className="text-xs text-slate-400">
-                Elimina todas las filas de <code className="text-[#00ff66]">apuestas_win</code>, <code className="text-[#00ff66]">tickets</code> y <code className="text-[#00ff66]">movimientos</code>.
-              </p>
-              <Button
-                size="sm"
-                className="w-full h-10 bg-red-950 border border-red-500 text-red-400 hover:bg-red-600 hover:text-white font-bold uppercase text-xs tracking-wider"
-                onClick={async () => {
-                  if (confirm("⚠️ ¿Deseas ELIMINAR TODAS LAS APUESTAS Y TICKETS del sistema?")) {
-                    try {
-                      const { error } = await supabase.rpc("superadmin_truncate_bets");
-                      if (error) throw error;
-                      toast.success("Tablas de apuestas y tickets purgadas con éxito.");
-                    } catch (err: any) {
-                      toast.error(err.message || "Error al purgar tablas.");
-                    }
-                  }
-                }}
+          <CardContent className="pt-4 space-y-4">
+            <div className="space-y-1.5">
+              <Label className="text-xs uppercase font-bold text-slate-300">
+                Selecciona la Tabla a intervenir:
+              </Label>
+              <select
+                value={selectedTable}
+                onChange={(e) => setSelectedTable(e.target.value)}
+                className="w-full h-11 bg-black border border-[#00ff66]/40 text-[#00ff66] font-mono text-sm rounded-lg px-3 focus:border-[#00ff66] focus:outline-none"
               >
-                Limpiar Apuestas y Tickets
-              </Button>
+                {tablasDisponibles.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-950/10 space-y-2">
-              <h3 className="font-bold text-amber-400 text-sm flex items-center gap-2">
-                <RefreshCw className="h-4 w-4" /> Reiniciar Saldos de Usuarios
-              </h3>
-              <p className="text-xs text-slate-400">
-                Resetea el campo <code className="text-[#00ff66]">balance</code> a 0.00 Bs. para todos los jugadores registrados.
-              </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
               <Button
-                size="sm"
-                className="w-full h-10 bg-amber-950 border border-amber-500 text-amber-400 hover:bg-amber-600 hover:text-white font-bold uppercase text-xs tracking-wider"
-                onClick={async () => {
-                  if (confirm("⚠️ ¿Deseas REINICIAR A 0.00 Bs. el saldo de TODOS los usuarios?")) {
-                    try {
-                      const { error } = await supabase.rpc("superadmin_reset_balances");
-                      if (error) throw error;
-                      toast.success("Saldos reiniciados correctamente a 0.00 Bs.");
-                      refetch();
-                    } catch (err: any) {
-                      toast.error(err.message || "Error al reiniciar saldos.");
-                    }
-                  }
-                }}
+                type="button"
+                className="h-11 bg-red-950 border border-red-500 text-red-400 hover:bg-red-600 hover:text-white font-bold uppercase text-xs tracking-wider"
+                disabled={loadingTableAction}
+                onClick={() => handleMaintainTable("TRUNCATE")}
               >
-                Reiniciar Saldos a 0.00
+                <Trash2 className="h-4 w-4 mr-2" /> Vaciar Tabla Seleccionada
+              </Button>
+
+              <Button
+                type="button"
+                className="h-11 bg-black border border-[#00ff66] text-[#00ff66] hover:bg-[#00ff66]/20 font-bold uppercase text-xs tracking-wider"
+                disabled={loadingTableAction}
+                onClick={() => handleMaintainTable("VACUUM")}
+              >
+                <RefreshCw className="h-4 w-4 mr-2" /> Optimizar e Indizar (Vacuum)
               </Button>
             </div>
-
           </CardContent>
         </Card>
 
-        {/* TARJETA 2: GESTIÓN Y ELIMINACIÓN DE USUARIOS */}
+        {/* TARJETA 3: GESTIÓN Y ELIMINACIÓN DE USUARIOS */}
         <Card className="bg-[#060a08] border border-[#00ff66]/40 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
           <CardHeader className="border-b border-[#00ff66]/20 pb-3 flex flex-row items-center justify-between">
             <CardTitle className="text-base font-bold text-[#00ff66] flex items-center gap-2">
