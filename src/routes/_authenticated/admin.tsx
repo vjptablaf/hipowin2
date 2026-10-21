@@ -48,20 +48,42 @@ function AdminPage() {
   const usersQ = useQuery({
     queryKey: ["admin-users"],
     queryFn: async () => {
-      const [{ data: profiles, error }, { data: roles, error: rErr }] = await Promise.all([
-        supabase
-          .from("profiles")
-          .select("id, email, display_name, invite_code, banquero_id, max_tablas")
-          .order("created_at", { ascending: false }),
-        supabase.from("user_roles").select("user_id, role"),
-      ]);
-      if (error) throw error;
+      // 1. Obtener los roles de todos los usuarios para identificar banqueros y administradores
+      const { data: roles, error: rErr } = await supabase.from("user_roles").select("user_id, role");
       if (rErr) throw rErr;
+
       const byUser = new Map<string, string[]>();
       for (const r of roles ?? []) {
         byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), r.role as string]);
       }
-      return (profiles as Row[]).map((p) => ({ ...p, roles: byUser.get(p.id) ?? [] }));
+
+      // 2. Obtener todos los perfiles de la base de datos
+      const { data: profiles, error } = await supabase
+        .from("profiles")
+        .select("id, email, display_name, invite_code, banquero_id, max_tablas")
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      const allProfiles = (profiles as Row[]).map((p) => ({ ...p, roles: byUser.get(p.id) ?? [] }));
+
+      // 3. Filtrar estrictamente:
+      // - Mostrar administradores y banqueros.
+      // - Mostrar jugadores cuyo 'banquero_id' pertenezca a uno de los banqueros registrados en el sistema.
+      const banqueroIds = new Set(
+        allProfiles.filter((p) => p.roles.includes("banquero")).map((p) => p.id)
+      );
+
+      const filteredUsers = allProfiles.filter((p) => {
+        const isAdm = p.roles.includes("admin");
+        const isBan = p.roles.includes("banquero");
+        // Si es jugador, verificamos que su banquero_id esté asociado a un banquero válido
+        const isJugadorDeBanquero = p.banquero_id && banqueroIds.has(p.banquero_id);
+
+        return isAdm || isBan || isJugadorDeBanquero;
+      });
+
+      return filteredUsers;
     },
   });
 
@@ -106,7 +128,7 @@ function AdminPage() {
       toast.error("Este usuario no tiene correo asociado");
       return;
     }
-    const nuevaClave = passwords[email] || "87186233"; // Usa 87186233 por defecto si está vacío
+    const nuevaClave = passwords[email] || "87186233";
 
     if (nuevaClave.length < 6) {
       toast.error("La clave debe tener al menos 6 caracteres");
@@ -160,14 +182,14 @@ function AdminPage() {
               </div>
               <div className="space-y-3 text-xs text-slate-300">
                 <p>
-                  Este panel centraliza la gestión de cuentas del sistema Tabla Fija, permitiendo controlar banqueros, límites y claves de acceso.
+                  Este panel centraliza la gestión de cuentas asociadas a tu red de banqueros y jugadores en el sistema Tabla Fija.
                 </p>
                 <div className="space-y-2 border-t border-[#00ff66]/20 pt-3">
                   <p className="font-bold text-[#00ff66]">Funciones principales:</p>
                   <ul className="list-disc pl-5 space-y-1.5 text-slate-300">
                     <li><strong className="text-white">Aprobar Banqueros:</strong> Otorga o retira el rol de banquero a los usuarios.</li>
                     <li><strong className="text-white">Límite de Tablas:</strong> Configura la cantidad máxima de tablas permitidas por banquero.</li>
-                    <li><strong className="text-white">Restablecer Clave:</strong> Permite cambiar la contraseña de cualquier usuario de forma directa (por defecto a 87186233 o una personalizada) ideal para usuarios con correos ficticios.</li>
+                    <li><strong className="text-white">Restablecer Clave:</strong> Permite cambiar la contraseña de cualquier usuario de forma directa.</li>
                   </ul>
                 </div>
               </div>
@@ -185,7 +207,7 @@ function AdminPage() {
 
         <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
           <h2 className="text-lg font-bold text-[#00ff66] flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5" /> Usuarios registrados ({users.length})
+            <ShieldAlert className="h-5 w-5" /> Banqueros y Jugadores de la Red ({users.length})
           </h2>
           <ul className="mt-4 divide-y divide-[#00ff66]/20 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
             {users.map((u) => {
@@ -284,7 +306,7 @@ function AdminPage() {
             })}
             {users.length === 0 && (
               <li className="px-4 py-8 text-center text-xs text-slate-400">
-                Todavía no hay usuarios registrados.
+                No hay banqueros ni jugadores asociados en tu red.
               </li>
             )}
           </ul>
