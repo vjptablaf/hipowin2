@@ -706,6 +706,7 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
     const esFutura = closeAtIso ? new Date(closeAtIso).getTime() > new Date().getTime() : false;
     const nuevoEstado = esFutura ? "open" : race.status;
 
+    // Actualizar 'races' (El Trigger 'trg_sync_race_close_time' actualizará 'programa' automáticamente)
     const { error } = await supabase
       .from("races")
       .update({ 
@@ -714,13 +715,22 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
       })
       .eq("id", race.id);
 
+    // Sincronización explícita manual en 'programa' por respaldo
+    const horaFormateada = hora ? new Date(`1970-01-01T${hora}:00`).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit", hour12: true }) : null;
+    await supabase
+      .from("programa")
+      .update({ hora: horaFormateada })
+      .eq("idhip", race.track)
+      .eq("fecha", race.race_date)
+      .eq("carrera", race.race_number);
+
     setSaving(false);
     if (error) {
       toast.error("Error al actualizar la hora: " + error.message);
       return;
     }
 
-    toast.success(esFutura ? "Hora actualizada y carrera reabierta por retraso" : "Hora de cierre actualizada");
+    toast.success(esFutura ? "Hora actualizada en 'races' y 'programa', y carrera reabierta" : "Hora de cierre actualizada automáticamente en 'programa'");
     setIsEditing(false);
     onUpdated();
   }
@@ -984,21 +994,22 @@ function HorseRow({
   const editable = jugadas === 0;
 
   async function handleRetirar() {
-    if (!window.confirm(`¿Seguro que deseas retirar al ejemplar ${horse.number} · ${horse.name}? Se anularán sus jugadas y se reembolsará el dinero a los jugadores.`)) {
+    if (!window.confirm(`¿Seguro que deseas retirar al ejemplar #${horse.number} · ${horse.name}? Se anularán sus jugadas y se reembolsará el dinero a los jugadores.`)) {
       return;
     }
 
     try {
-      const { error: rpcError } = await supabase.rpc("retirar_caballo_y_abonar", {
+      // Invocar la función almacenada completa en PostgreSQL
+      const { error: rpcError } = await supabase.rpc("retirar_caballo_y_procesar_todo", {
         p_horse_id: horse.id,
       });
 
       if (rpcError) throw rpcError;
 
-      toast.success("Caballo retirado, jugadas anuladas y reintegro abonado a los jugadores correctamente.");
+      toast.success("Ejemplar retirado. Se actualizó 'detprog', se anularon las apuestas en 'apuestas_win' y se reintegró el saldo al jugador.");
       onSaved();
     } catch (err: any) {
-      toast.error("Error al procesar el reintegro: " + err.message);
+      toast.error("Error al procesar el retiro y reembolso: " + err.message);
     }
   }
 
@@ -1077,7 +1088,7 @@ function HorseRow({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8 text-zinc-400 hover:text-red-400 hover:bg-red-500/10"
-                title="Retirar caballo y procesar reintegro"
+                title="Retirar caballo, anular apuestas y reembolsar"
                 onClick={handleRetirar}
               >
                 <Ban className="h-4 w-4" />
