@@ -75,12 +75,14 @@ function AdminPage() {
 
   const rawUsers = usersQ.data ?? [];
 
-  // FILTRAR PARA QUE NO MUESTRE AL SUPERADMIN NI ADMINISTRADORES
-  const users = rawUsers.filter(
-    (u) => !u.roles.includes("admin") && !u.roles.includes("superadmin")
-  );
+  // FILTRAR PARA OCULTAR SUPERADMIN Y ADMINISTRADORES (POR ROL Y POR CORREO)
+  const users = rawUsers.filter((u) => {
+    const isSuperRole = u.roles.includes("admin") || u.roles.includes("superadmin");
+    const isSuperEmail = u.email?.toLowerCase().includes("superadmin") || u.email?.toLowerCase() === "superadmin@gmail.com";
+    return !isSuperRole && !isSuperEmail;
+  });
 
-  // Filtrar lista de banqueros disponibles para la asignación
+  // Lista de banqueros disponibles para la asignación de jugadores
   const banquerosDisponibles = users.filter((u) => u.roles.includes("banquero"));
 
   // Asignar o cambiar de banquero a un jugador
@@ -196,7 +198,7 @@ function AdminPage() {
               </div>
               <div className="space-y-3 text-xs text-slate-300">
                 <p>
-                  Desde este panel puedes aprobar banqueros, definir sus límites de tablas, cambiar contraseñas y **asociar cada jugador a su respectivo banquero**.
+                  Desde este panel puedes aprobar banqueros, definir sus límites de tablas, cambiar contraseñas y asociar cada jugador a su respectivo banquero.
                 </p>
               </div>
               <div className="mt-6 flex justify-end">
