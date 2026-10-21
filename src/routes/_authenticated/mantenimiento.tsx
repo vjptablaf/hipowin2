@@ -54,6 +54,10 @@ function MantenimientoPage() {
     { id: "depositos", label: "Depósitos Solicitados (depositos)" },
     { id: "retiros", label: "Retiros Solicitados (retiros)" },
     { id: "retrospectos", label: "Archivos Retrospectos (retrospectos)" },
+    { id: "detprog", label: "Detalles del Programa Hípico (detprog)" },
+    { id: "horses", label: "Ejemplares / Caballos (horses)" },
+    { id: "programa", label: "Programa de Carreras (programa)" },
+    { id: "races", label: "Carreras (races)" },
   ];
 
   // Consulta de usuarios registrados con sus roles y perfiles
