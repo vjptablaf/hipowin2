@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { 
   ShieldAlert, KeyRound, UserX, Database, RefreshCw, 
-  Search, Lock, ShieldCheck, Wrench 
+  Search, Lock, ShieldCheck, Wrench, Trash2 
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -203,6 +203,71 @@ function MantenimientoPage() {
                 {updatingPass ? "Actualizando..." : "Cambiar Contraseña"}
               </Button>
             </form>
+          </CardContent>
+        </Card>
+
+        {/* TARJETA NUEVA: MANTENIMIENTO DE TABLAS Y SALDOS */}
+        <Card className="bg-[#060a08] border border-[#00ff66]/40 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
+          <CardHeader className="border-b border-[#00ff66]/20 pb-3">
+            <CardTitle className="text-base font-bold text-[#00ff66] flex items-center gap-2">
+              <Database className="h-5 w-5 text-[#00ff66]" /> Acciones de Mantenimiento de Tablas
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            
+            <div className="p-4 rounded-xl border border-red-500/30 bg-red-950/10 space-y-2">
+              <h3 className="font-bold text-red-400 text-sm flex items-center gap-2">
+                <Trash2 className="h-4 w-4" /> Purgar Apuestas y Tickets
+              </h3>
+              <p className="text-xs text-slate-400">
+                Elimina todas las filas de <code className="text-[#00ff66]">apuestas_win</code>, <code className="text-[#00ff66]">tickets</code> y <code className="text-[#00ff66]">movimientos</code>.
+              </p>
+              <Button
+                size="sm"
+                className="w-full h-10 bg-red-950 border border-red-500 text-red-400 hover:bg-red-600 hover:text-white font-bold uppercase text-xs tracking-wider"
+                onClick={async () => {
+                  if (confirm("⚠️ ¿Deseas ELIMINAR TODAS LAS APUESTAS Y TICKETS del sistema?")) {
+                    try {
+                      const { error } = await supabase.rpc("superadmin_truncate_bets");
+                      if (error) throw error;
+                      toast.success("Tablas de apuestas y tickets purgadas con éxito.");
+                    } catch (err: any) {
+                      toast.error(err.message || "Error al purgar tablas.");
+                    }
+                  }
+                }}
+              >
+                Limpiar Apuestas y Tickets
+              </Button>
+            </div>
+
+            <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-950/10 space-y-2">
+              <h3 className="font-bold text-amber-400 text-sm flex items-center gap-2">
+                <RefreshCw className="h-4 w-4" /> Reiniciar Saldos de Usuarios
+              </h3>
+              <p className="text-xs text-slate-400">
+                Resetea el campo <code className="text-[#00ff66]">balance</code> a 0.00 Bs. para todos los jugadores registrados.
+              </p>
+              <Button
+                size="sm"
+                className="w-full h-10 bg-amber-950 border border-amber-500 text-amber-400 hover:bg-amber-600 hover:text-white font-bold uppercase text-xs tracking-wider"
+                onClick={async () => {
+                  if (confirm("⚠️ ¿Deseas REINICIAR A 0.00 Bs. el saldo de TODOS los usuarios?")) {
+                    try {
+                      const { error } = await supabase.rpc("superadmin_reset_balances");
+                      if (error) throw error;
+                      toast.success("Saldos reiniciados correctamente a 0.00 Bs.");
+                      refetch();
+                    } catch (err: any) {
+                      toast.error(err.message || "Error al reiniciar saldos.");
+                    }
+                  }
+                }}
+              >
+                Reiniciar Saldos a 0.00
+              </Button>
+            </div>
+
           </CardContent>
         </Card>
 
