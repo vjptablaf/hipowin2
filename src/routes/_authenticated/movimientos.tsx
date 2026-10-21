@@ -15,15 +15,12 @@ import { Button } from "@/components/ui/button";
 
 type MovimientoRow = {
   id: string;
-  user_id?: string;
-  player_id?: string;
+  player_id: string;
   banquero_id?: string;
-  tipo: "ticket" | "apuesta" | "deposito" | "retiro" | string;
+  tipo: string;
   monto: number;
-  descripcion?: string;
-  concepto?: string;
-  estado?: string;
-  status?: string;
+  descripcion: string;
+  estado: string;
   referencia_id?: string;
   created_at: string;
 };
@@ -42,7 +39,6 @@ function MovimientosPage() {
   const { data: session } = useSession();
   const qc = useQueryClient();
 
-  // Estados para los filtros
   const [filtroTipo, setFiltroTipo] = useState<string>("todos");
   const [filtroDesde, setFiltroDesde] = useState("");
   const [filtroHasta, setFiltroHasta] = useState("");
@@ -53,11 +49,10 @@ function MovimientosPage() {
     queryKey: ["movimientos-tabla", userId],
     enabled: !!userId,
     queryFn: async () => {
-      // Búsqueda flexible que soporta tanto 'user_id' como 'player_id'
       const { data, error } = await supabase
         .from("movimientos")
         .select("*")
-        .or(`user_id.eq.${userId},player_id.eq.${userId}`)
+        .eq("player_id", userId)
         .order("created_at", { ascending: false });
 
       if (error) {
@@ -76,27 +71,23 @@ function MovimientosPage() {
     toast.success("Movimientos actualizados");
   }
 
-  // Filtrar movimientos por tipo y rango de fechas
   const movimientosFiltrados = useMemo(() => {
     return movimientos.filter((m) => {
       const tipoNormalizado = m.tipo === "apuesta" ? "ticket" : m.tipo;
 
-      // Filtro por tipo
       if (filtroTipo !== "todos" && tipoNormalizado !== filtroTipo) {
         return false;
       }
 
-      // Filtro por fecha
       if (!m.created_at) return true;
       const fechaMov = m.created_at.split("T")[0] ?? "";
       if (filtroDesde && fechaMov < filtroDesde) return false;
-      if (filtroHasta && fechaMov > filtroHasta) return false;
+      if (filtroHasta && fechaMov > fechaHasta) return false;
 
       return true;
     });
   }, [movimientos, filtroTipo, filtroDesde, filtroHasta]);
 
-  // Función para enviar los movimientos por WhatsApp
   function enviarMovimientosWhatsApp() {
     if (movimientosFiltrados.length === 0) {
       toast.error("No hay movimientos en los filtros seleccionados para enviar.");
@@ -112,19 +103,15 @@ function MovimientosPage() {
     movimientosFiltrados.forEach((m, index) => {
       const fechaCorta = m.created_at ? m.created_at.split("T")[0] : "";
       const tipoIcono = m.tipo === "deposito" ? "📥" : m.tipo === "retiro" ? "📤" : "🎟️";
-      const desc = m.descripcion || m.concepto || "Movimiento general";
-      const est = m.estado || m.status || "COMPLETADO";
 
       mensaje += `${index + 1}. ${tipoIcono} *${m.tipo.toUpperCase()}* | ${fechaCorta}%0A`;
-      mensaje += `   ${desc}%0A`;
-      mensaje += `   Monto: Bs ${bs(Number(m.monto))} | _${est.toUpperCase()}_%0A`;
+      mensaje += `   ${m.descripcion}%0A`;
+      mensaje += `   Monto: Bs ${bs(Number(m.monto))} | _${m.estado.toUpperCase()}_%0A`;
       mensaje += `----------------------------------%0A`;
     });
 
     mensaje += `Total registros: ${movimientosFiltrados.length}`;
-
-    const urlWhatsApp = `https://api.whatsapp.com/send?text=${mensaje}`;
-    window.open(urlWhatsApp, "_blank");
+    window.open(`https://api.whatsapp.com/send?text=${mensaje}`, "_blank");
   }
 
   return (
@@ -234,8 +221,6 @@ function MovimientosPage() {
               const horaCorta = m.created_at ? new Date(m.created_at).toLocaleTimeString() : "";
               const isDeposito = m.tipo === "deposito";
               const isRetiro = m.tipo === "retiro";
-              const descripcionTexto = m.descripcion || m.concepto || "Movimiento general";
-              const estadoTexto = m.estado || m.status || "COMPLETADO";
 
               return (
                 <li key={m.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 hover:bg-[#00ff66]/5 transition-colors">
@@ -250,10 +235,10 @@ function MovimientosPage() {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate font-bold text-slate-100 text-sm">{descripcionTexto}</p>
+                      <p className="truncate font-bold text-slate-100 text-sm">{m.descripcion}</p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
                         {fechaCorta} {horaCorta && `· ${horaCorta}`} ·{" "}
-                        <span className="font-bold uppercase text-[#00ff66]">{estadoTexto}</span>
+                        <span className="font-bold uppercase text-[#00ff66]">{m.estado}</span>
                       </p>
                     </div>
                   </div>
