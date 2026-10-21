@@ -93,7 +93,6 @@ function ApuestasHipicasPage() {
   });
 
   const saldoDisponible = perfil?.balance ?? 0;
-  // Permitir la verificación del saldo aun durante el refresco en segundo plano (isFetching)
   const saldoVerificado = !!userId && perfil !== undefined && !saldoError;
 
   // Consulta de tickets
@@ -256,7 +255,6 @@ function ApuestasHipicasPage() {
 
   const cosBol = Number(hipSel?.cos_bol) > 0 ? Number(hipSel?.cos_bol) : 20;
 
-  // Lógica de Montos Rápidos según tipo de Hipódromo (o por defecto 100, 500, 1000, 2000)
   const esTipo1 = hipSel?.tipo === 1 || !hipSel?.tipo;
   const montosFijos = esTipo1 ? [100, 500, 1000, 2000] : [cosBol, cosBol * 2, cosBol * 5, cosBol * 10];
   const montosSumar = esTipo1 ? [100, 500, 1000] : [cosBol, cosBol * 2, cosBol * 5];
@@ -317,6 +315,7 @@ function ApuestasHipicasPage() {
       const nroTicket = Date.now().toString().slice(-8);
       const horaActual = new Date().toLocaleTimeString();
 
+      // 1. Actualizar saldo del usuario
       const { error: updateProfErr } = await supabase
         .from("profiles")
         .update({ balance: nuevoSaldo })
@@ -324,14 +323,22 @@ function ApuestasHipicasPage() {
 
       if (updateProfErr) throw new Error(`Error al actualizar saldo: ${updateProfErr.message}`);
 
-      await supabase.from("movimientos").insert({
-        user_id: userId,
-        tipo: "apuesta",
+      // 2. INSERTAR AUTOMÁTICAMENTE EN LA TABLA MOVIMIENTOS
+      const { error: movErr } = await supabase.from("movimientos").insert({
+        player_id: userId,
+        tipo: "ticket",
         monto: total,
-        concepto: `Apuesta Hípica Win - Ticket #${nroTicket}`,
-        fecha: fecha,
+        descripcion: `Apuesta Hípica Win - Ticket #${nroTicket}`,
+        estado: "completado",
+        created_at: new Date().toISOString(),
       });
 
+      if (movErr) {
+        console.error("Error al registrar movimiento:", movErr);
+        throw new Error("Error al registrar el movimiento financiero del ticket.");
+      }
+
+      // 3. Registrar líneas en apuestas_win
       const jugadasToInsert = ticket.map((l) => ({
         nroticket: nroTicket,
         idprog: l.idprog,
@@ -360,6 +367,7 @@ function ApuestasHipicasPage() {
       setTicket([]);
       qc.invalidateQueries({ queryKey: ["user-profile-saldo-win"] });
       qc.invalidateQueries({ queryKey: ["apuestas-carreras-win"] });
+      qc.invalidateQueries({ queryKey: ["movimientos-tabla"] });
       refetchMisTickets();
     },
     onError: (e: Error) => {
@@ -704,7 +712,7 @@ function ApuestasHipicasPage() {
                 )}
               </div>
 
-              {/* SECCIÓN DE MONTOS RÁPIDOS ADAPTADOS A TIPO = 1 O 100, 500, 1000, 2000 */}
+              {/* SECCIÓN DE MONTOS RÁPIDOS */}
               <div className="space-y-1.5">
                 <div className="text-[11px] uppercase font-bold text-slate-400">
                   Montos rápidos (Bs.)
