@@ -73,7 +73,12 @@ function AdminPage() {
     },
   });
 
-  const users = usersQ.data ?? [];
+  const rawUsers = usersQ.data ?? [];
+
+  // FILTRAR PARA QUE NO MUESTRE AL SUPERADMIN NI ADMINISTRADORES
+  const users = rawUsers.filter(
+    (u) => !u.roles.includes("admin") && !u.roles.includes("superadmin")
+  );
 
   // Filtrar lista de banqueros disponibles para la asignación
   const banquerosDisponibles = users.filter((u) => u.roles.includes("banquero"));
@@ -214,8 +219,7 @@ function AdminPage() {
           <ul className="mt-4 divide-y divide-[#00ff66]/20 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
             {users.map((u) => {
               const isBanquero = u.roles.includes("banquero");
-              const isAdmin = u.roles.includes("admin");
-              const isJugador = !isBanquero && !isAdmin;
+              const isJugador = !isBanquero;
               
               const currentVal = limites[u.id] !== undefined ? limites[u.id] : String(u.max_tablas ?? 10);
               const userPassInput = u.email ? (passwords[u.email] !== undefined ? passwords[u.email] : "") : "";
@@ -227,25 +231,22 @@ function AdminPage() {
                       <p className="truncate font-bold text-slate-100 text-sm">{u.display_name ?? "Sin nombre"}</p>
                       <p className="truncate text-xs text-slate-400 font-mono">{u.email}</p>
                       <p className="mt-1 text-[10px] uppercase font-bold tracking-wider text-[#00ff66]">
-                        {isAdmin ? "Admin · " : ""}
                         {isBanquero ? "Banquero" : "Jugador"}
                         {u.invite_code ? ` · Código: ${u.invite_code}` : ""}
                       </p>
                     </div>
-                    {!isAdmin && (
-                      <Button
-                        size="sm"
-                        variant={isBanquero ? "outline" : "default"}
-                        className={`h-9 px-4 text-xs font-bold uppercase tracking-wider transition-all ${
-                          isBanquero
-                            ? "bg-red-950/60 border-red-500/50 text-red-400 hover:bg-red-600 hover:text-white"
-                            : "bg-[#00ff66] text-black hover:bg-[#00e65c] shadow-[0_0_10px_rgba(0,255,102,0.3)]"
-                        }`}
-                        onClick={() => toggleBanquero(u.id, !isBanquero)}
-                      >
-                        {isBanquero ? "Quitar Banquero" : "Hacer Banquero"}
-                      </Button>
-                    )}
+                    <Button
+                      size="sm"
+                      variant={isBanquero ? "outline" : "default"}
+                      className={`h-9 px-4 text-xs font-bold uppercase tracking-wider transition-all ${
+                        isBanquero
+                          ? "bg-red-950/60 border-red-500/50 text-red-400 hover:bg-red-600 hover:text-white"
+                          : "bg-[#00ff66] text-black hover:bg-[#00e65c] shadow-[0_0_10px_rgba(0,255,102,0.3)]"
+                      }`}
+                      onClick={() => toggleBanquero(u.id, !isBanquero)}
+                    >
+                      {isBanquero ? "Quitar Banquero" : "Hacer Banquero"}
+                    </Button>
                   </div>
 
                   {/* SELECTOR PARA ASOCIAR JUGADOR A UN BANQUERO */}
@@ -272,7 +273,7 @@ function AdminPage() {
                   )}
 
                   {/* CONFIGURACIÓN DE LÍMITE DE TABLAS (PARA BANQUEROS) */}
-                  {isBanquero && !isAdmin && (
+                  {isBanquero && (
                     <div className="flex items-end gap-2 pt-2 border-t border-[#00ff66]/15">
                       <div className="flex-1 space-y-1">
                         <Label htmlFor={`limite-${u.id}`} className="text-[11px] uppercase font-bold text-slate-300">
