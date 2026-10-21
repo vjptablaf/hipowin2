@@ -19,7 +19,6 @@ import {
   CheckCircle2,
   Sparkles
 } from "lucide-react";
-
 // ==========================================
 // INTERFACES Y MODELOS DE BASE DE DATOS
 // ==========================================
@@ -50,7 +49,6 @@ export interface ReglaDividendo {
   divfijop?: number | string;
   DivFijoP?: number | string;
 }
-
 export interface HipodromoDB {
   idhip: string;
   nomhip: string;
@@ -60,7 +58,6 @@ export interface HipodromoDB {
   empate?: number;
   activo_ok?: boolean;
 }
-
 export interface HipodromoOpcion {
   id: string;
   nombre: string;
@@ -68,11 +65,9 @@ export interface HipodromoOpcion {
   cosbol: number;
   divmax: number;
 }
-
 interface CalculadoraProps {
   agencyID?: string | number;
 }
-
 // ==========================================
 // CONFIGURACIÓN DE RUTA TANSTACK
 // ==========================================
@@ -85,21 +80,17 @@ export const Route = createFileRoute("/_authenticated/calculadora")({
   }),
   component: CalculadoraPage,
 });
-
 export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
   const { user, isAdmin } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
-
   // Estados de navegación y pestañas
   const [activeTab, setActiveTab] = useState<"calculadora" | "resultados">("calculadora");
-
   // Campos del formulario
   const [idHip, setIdHip] = useState<string>("");
   const [tipoJugada, setTipoJugada] = useState<"win" | "place">("win");
   const [apuesta, setApuesta] = useState<string>("100.00");
   const [divOficial, setDivOficial] = useState<string>("");
-
   // Estados del cálculo
   const [resTotal, setResTotal] = useState<string>("0.00");
   const [infoRegla, setInfoRegla] = useState<string>("ESPERANDO DATOS...");
@@ -110,11 +101,9 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
     topeUnitario: number;
     reglaNombre: string;
   } | null>(null);
-
   // Formateadores numéricos
   const fmat = useMemo(() => new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), []);
   const fmatUSD = useMemo(() => new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), []);
-
   // ==========================================
   // DETECCIÓN DE ROL Y RETORNO DINÁMICO
   // ==========================================
@@ -128,7 +117,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
         .eq("user_id", user.id)
         .maybeSingle();
       if (roleRow?.role) return String(roleRow.role).toLowerCase();
-
       const { data: profRow } = await supabase
         .from("profiles")
         .select("role")
@@ -139,14 +127,12 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
     },
     enabled: !!user?.id,
   });
-
   const role = (
     userRole ||
     (user as any)?.role ||
     ((useAuth() as any)?.role) ||
     (isAdmin ? "admin" : "jugador")
   );
-
   const getNavBack = () => {
     if (role === "admin" || role === "superadmin") {
       return { to: "/carreras", label: "VOLVER A CARRERAS", icon: Shield, badge: "ADMIN" };
@@ -156,10 +142,8 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
     }
     return { to: "/pizarra", label: "VOLVER A PIZARRA", icon: User, badge: "JUGADOR" };
   };
-
   const navBack = getNavBack();
   const NavIcon = navBack.icon;
-
   // ==========================================
   // CONSULTAS A SUPABASE (HIPÓDROMOS Y DIVIDENDOS)
   // ==========================================
@@ -177,7 +161,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
       return (data || []) as HipodromoDB[];
     },
   });
-
   const { data: reglasConfiguradas = [], isLoading: loadingReglas, refetch: refetchReglas } = useQuery({
     queryKey: ["calculadora-reglas-dividendos"],
     queryFn: async () => {
@@ -192,7 +175,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
       return (data || []) as ReglaDividendo[];
     },
   });
-
   // Lista normalizada de opciones de hipódromos
   const listaHipodromosOpts: HipodromoOpcion[] = useMemo(() => {
     if (!hipodromos || hipodromos.length === 0) return [];
@@ -204,26 +186,22 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
       divmax: parseFloat(String(h.divmax ?? 140.0)) || 140.0,
     }));
   }, [hipodromos]);
-
   // Selección automática del primer hipódromo si no hay ninguno seleccionado
   useEffect(() => {
     if (!idHip && listaHipodromosOpts.length > 0) {
       setIdHip(listaHipodromosOpts[0].id);
     }
   }, [listaHipodromosOpts, idHip]);
-
   // Hipódromo activo seleccionado
   const hipoSeleccionadoObj = useMemo(() => {
     return listaHipodromosOpts.find((h) => h.id === idHip.toLowerCase().trim()) || null;
   }, [listaHipodromosOpts, idHip]);
-
   // ==========================================
   // MOTOR DE CÁLCULO ESTRICTO (REGLAS DE RESULTADOS.TSX)
   // ==========================================
   useEffect(() => {
     const valApuesta = parseFloat(apuesta) || 0;
     const valDivOficial = parseFloat(divOficial) || 0;
-
     if (!valApuesta || !valDivOficial || !idHip || !hipoSeleccionadoObj) {
       setResTotal("0.00");
       setInfoRegla("ESPERANDO DATOS...");
@@ -231,20 +209,19 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
       setDetalleCalculo(null);
       return;
     }
-
     const tipoHipodromo = hipoSeleccionadoObj.tipo;
-    const COSTO_BOLETO_BASE = hipoSeleccionadoObj.cosbol > 0 ? hipoSeleccionadoObj.cosbol : 20.0;
+    const esTipo1 = tipoHipodromo === 1;
+    const COSTO_BOLETO_BASE = esTipo1 
+      ? 2.0 
+      : (hipoSeleccionadoObj.cosbol > 0 ? hipoSeleccionadoObj.cosbol : 20.0);
     const MAX_DIV_HIPODROMO = hipoSeleccionadoObj.divmax > 0 ? hipoSeleccionadoObj.divmax : 140.0;
-
     // Filtrar reglas de la tabla dividendos para este hipódromo
     const reglasHipo = reglasConfiguradas.filter((reg) => {
       const regId = (reg.idhip || reg.IdHip || reg.id_hipodromo || "").toLowerCase().trim();
       return regId === idHip.toLowerCase().trim();
     });
-
     const totalBoletos = valApuesta / COSTO_BOLETO_BASE;
     const divPorBoletoUnitario = valDivOficial;
-
     // Tope general configurado en hipódromo o primera regla (divfijo)
     let divFijoMax = MAX_DIV_HIPODROMO;
     if (reglasHipo.length > 0) {
@@ -257,13 +234,11 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
       }
     }
     const TOPE_ABSOLUTO = divFijoMax;
-
-    // Evaluación idéntica a resultados.tsx (consultarCalculadoraPorRangos)
+    // Evaluación del dividendo según rangos de la tabla dividendos
     let calculadaUnitario = divPorBoletoUnitario;
     let encajaEnRango = false;
     let nroRangoDetectado = 0;
     let reglaNombre = "SIN RANGO DIRECTO";
-
     if (reglasHipo && reglasHipo.length > 0) {
       for (let i = 0; i < reglasHipo.length; i++) {
         const r = reglasHipo[i];
@@ -272,7 +247,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
         let fijo = 0;
         let divfijo = 0;
         let adicional = 0;
-
         if (tipoJugada === "win") {
           desde = parseFloat(String(r.desde ?? r.Desde ?? 0)) || 0;
           hasta = parseFloat(String(r.hasta ?? r.Hasta ?? 999999)) || 999999;
@@ -286,11 +260,9 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
           divfijo = parseFloat(String(r.divfijop ?? r.DivFijoP ?? 0)) || 0;
           adicional = parseFloat(String(r.adicionalp ?? r.AdicionalP ?? 0)) || 0;
         }
-
         if (divPorBoletoUnitario >= desde && divPorBoletoUnitario <= hasta) {
           encajaEnRango = true;
           nroRangoDetectado = i + 1;
-
           if (fijo > 0 && adicional > 0) {
             calculadaUnitario = fijo + adicional;
             reglaNombre = `RANGO ${nroRangoDetectado}: FIJO Bs. ${fmat.format(fijo)} + ADIC. Bs. ${fmat.format(adicional)}`;
@@ -311,13 +283,11 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
         }
       }
     }
-
-    // Si no encaja en rango según resultados.tsx: se aplica el tope divmax
+    // Si no encaja en rango: se aplica el tope divmax
     if (!encajaEnRango && reglasHipo.length > 0) {
       calculadaUnitario = TOPE_ABSOLUTO;
       reglaNombre = `FUERA DE RANGOS -> APLICADO TOPE MÁXIMO`;
     }
-
     let topeAlerta = false;
     // Si la cuota unitaria supera el tope del hipódromo
     if (calculadaUnitario > TOPE_ABSOLUTO) {
@@ -325,34 +295,32 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
       reglaNombre += ` [TOPE MÁXIMO UNITARIO BS. ${fmat.format(TOPE_ABSOLUTO)}]`;
       topeAlerta = true;
     }
-
     // Cálculo del Total según Tipo de Hipódromo
     let montoTotalFinal = 0;
     let infoText = "";
-
     if (tipoHipodromo === 1) {
-      // Regla especial Hipódromo Tipo 1
-      const factorRegla = calculadaUnitario;
-      montoTotalFinal = (valApuesta / 2) * factorRegla;
-      infoText = `TIPO 1 (${hipoSeleccionadoObj.nombre}): (${fmat.format(valApuesta)} ÷ 2) × ${fmat.format(factorRegla)} = Bs. ${fmat.format(montoTotalFinal)}`;
+      // Regla especial Hipódromo Tipo 1 (Internacional / Americano):
+      // Busca el dividendo en los rangos de ese hipódromo y calcula siempre (monto apostado ÷ 2.00) × dividendo a pagar
+      const dividendoAPagar = calculadaUnitario;
+      montoTotalFinal = (valApuesta / 2.0) * dividendoAPagar;
+      infoText = `TIPO 1 (${hipoSeleccionadoObj.nombre}): (${fmat.format(valApuesta)} ÷ 2.00) × ${fmat.format(dividendoAPagar)} = Bs. ${fmat.format(montoTotalFinal)}`;
     } else {
-      // Regla estándar (Tipo 0 / General): Dividendo Unitario x Cantidad de Boletos
+      // Regla estándar (Tipo 0 / Nacional): Dividendo Unitario x Cantidad de Boletos
       montoTotalFinal = calculadaUnitario * totalBoletos;
       infoText = `${reglaNombre} | ${fmat.format(totalBoletos)} BOLETOS (${fmat.format(valApuesta)} ÷ ${fmat.format(COSTO_BOLETO_BASE)}) × Bs. ${fmat.format(calculadaUnitario)}`;
     }
-
-    // Ajuste y verificación final de tope absoluto si aplica al monto total
-    const TOPE_TOTAL_MONTO = TOPE_ABSOLUTO * totalBoletos;
-    if (montoTotalFinal > TOPE_TOTAL_MONTO) {
-      montoTotalFinal = TOPE_TOTAL_MONTO;
-      topeAlerta = true;
+    // Ajuste y verificación de tope si aplica al total en Tipo 0
+    if (tipoHipodromo === 0) {
+      const TOPE_TOTAL_MONTO = TOPE_ABSOLUTO * totalBoletos;
+      if (montoTotalFinal > TOPE_TOTAL_MONTO) {
+        montoTotalFinal = TOPE_TOTAL_MONTO;
+        topeAlerta = true;
+      }
     }
-
     if (calculadaUnitario >= TOPE_ABSOLUTO || topeAlerta) {
       topeAlerta = true;
       infoText += ` • TOPE ALCANZADO`;
     }
-
     setResTotal(fmat.format(montoTotalFinal));
     setInfoRegla(infoText.toUpperCase());
     setMostrarTope(topeAlerta);
@@ -362,15 +330,12 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
       topeUnitario: TOPE_ABSOLUTO,
       reglaNombre,
     });
-
   }, [apuesta, divOficial, idHip, tipoJugada, hipoSeleccionadoObj, reglasConfiguradas, fmat]);
-
   // Manejador de limpieza
   const limpiarFormulario = () => {
     setDivOficial("");
     setApuesta("100.00");
   };
-
   // Filtrado de filas para la pestaña Pizarra Bases
   const reglasFiltradasPizarra = useMemo(() => {
     if (!idHip) return reglasConfiguradas;
@@ -379,7 +344,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
       return regId === idHip.toLowerCase().trim();
     });
   }, [reglasConfiguradas, idHip]);
-
   return (
     <div className="min-h-screen bg-black text-[#f5f5f5] font-sans selection:bg-[#00ff66]/20 selection:text-[#00ff66] pb-16">
       
@@ -398,7 +362,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
               {navBack.badge}
             </span>
           </Link>
-
           {/* Título y badge de agencia */}
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#00ff66]/10 border border-[#00ff66]/30 text-[#00ff66] text-xs font-bold">
@@ -413,10 +376,8 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
           </div>
         </div>
       </header>
-
       {/* ================= CONTENEDOR PRINCIPAL ================= */}
       <main className="max-w-4xl mx-auto px-3 sm:px-6 pt-5 space-y-4">
-
         {/* NAVEGACIÓN POR PESTAÑAS */}
         <div className="grid grid-cols-2 gap-2 p-1.5 rounded-xl bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_15px_rgba(0,0,0,0.8)]">
           <button
@@ -431,7 +392,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
             <Calculator className="h-4 w-4" />
             <span>PAGOS Y CÁLCULO</span>
           </button>
-
           <button
             type="button"
             onClick={() => setActiveTab("resultados")}
@@ -445,7 +405,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
             <span>PIZARRA BASES</span>
           </button>
         </div>
-
         {/* ================= CONTENIDO: PESTAÑA PAGOS ================= */}
         {activeTab === "calculadora" && (
           <div className="space-y-4">
@@ -480,7 +439,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                   ))}
                 </select>
               </div>
-
               {/* Fila: Tipo de Jugada y Monto del Ticket */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 
@@ -514,7 +472,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                     </button>
                   </div>
                 </div>
-
                 {/* Monto Ticket en Bs. */}
                 <div>
                   <label className="text-[11px] font-mono font-bold tracking-wider uppercase text-neutral-400 block mb-1.5">
@@ -537,7 +494,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                   </div>
                 </div>
               </div>
-
               {/* Dividendo Oficial Revista / INH */}
               <div>
                 <label className="text-[11px] font-mono font-bold tracking-wider uppercase text-yellow-400 flex items-center justify-between mb-1.5">
@@ -565,7 +521,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                   </span>
                 </div>
               </div>
-
               {/* ================= CAJA DE RESULTADO FINAL ================= */}
               <div className="relative rounded-2xl bg-gradient-to-b from-[#0a110d] to-black border-2 border-[#00ff66] p-5 sm:p-6 text-center shadow-[0_0_30px_rgba(0,255,102,0.25)] overflow-hidden">
                 
@@ -575,11 +530,9 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                     TOPE APLICADO
                   </div>
                 )}
-
                 <span className="text-xs font-mono font-bold text-neutral-400 tracking-widest uppercase block mb-1">
                   Total a Pagar al Jugador
                 </span>
-
                 <div className="flex items-center justify-center gap-2 my-1">
                   <span className="text-sm font-mono font-bold text-[#00ff66]/70">Bs.</span>
                   <span
@@ -589,12 +542,10 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                     {resTotal}
                   </span>
                 </div>
-
                 {/* Explicación de la regla aplicada */}
                 <div className="mt-3 py-2 px-3 rounded-lg bg-black/60 border border-neutral-800 text-[11px] sm:text-xs font-mono font-bold text-cyan-400">
                   {infoRegla}
                 </div>
-
                 {/* Desglose adicional si hay datos */}
                 {detalleCalculo && (
                   <div className="mt-3 pt-3 border-t border-neutral-800/80 grid grid-cols-2 sm:grid-cols-3 gap-2 text-left text-[11px] font-mono">
@@ -613,7 +564,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                   </div>
                 )}
               </div>
-
               {/* Botón de Limpiar */}
               <button
                 type="button"
@@ -623,11 +573,9 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                 <RotateCcw className="h-4 w-4" />
                 <span>Limpiar Calculadora</span>
               </button>
-
             </div>
           </div>
         )}
-
         {/* ================= CONTENIDO: PESTAÑA PIZARRA BASES ================= */}
         {activeTab === "resultados" && (
           <div className="rounded-2xl bg-[#060a08] border border-[#00ff66]/40 overflow-hidden shadow-[0_4px_25px_rgba(0,0,0,0.9)]">
@@ -657,7 +605,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                 </span>
               </div>
             </div>
-
             {/* Tabla de Rangos con scroll horizontal táctil */}
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs font-mono">
@@ -694,7 +641,6 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                       const f = parseFloat(String(r.fijo ?? r.Fijo ?? 0)) || 0;
                       const df = parseFloat(String(r.divfijo ?? r.DivFijo ?? 0)) || 0;
                       const a = parseFloat(String(r.adicional ?? r.Adicional ?? 0)) || 0;
-
                       return (
                         <tr key={r.id_div ?? index} className="hover:bg-neutral-950/60 transition-colors">
                           <td className="py-3 px-4 font-bold text-white bg-black/40">
@@ -725,20 +671,16 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                 </tbody>
               </table>
             </div>
-
             {/* Pie de la pizarra con información técnica */}
             <div className="p-3 bg-neutral-950 border-t border-neutral-900 flex flex-wrap items-center justify-between text-[10px] text-neutral-500 font-mono gap-2">
               <span>Sincronizado directamente con Supabase (tabla 'dividendos' e 'hipodromos')</span>
               <span>Total rangos listados: {reglasFiltradasPizarra.length}</span>
             </div>
-
           </div>
         )}
-
       </main>
     </div>
   );
 }
-
 export default CalculadoraPage;
 export const Calculadora = CalculadoraPage;
