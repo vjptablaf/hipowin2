@@ -229,7 +229,8 @@ function ApuestasHipicasPage() {
     queryKey: ["apuestas-carreras-win", hip, fecha],
     queryFn: async () => {
       if (!hip) return [];
-      const { data, error } = await supabase.from("programa").select("idprog, carrera, hora").eq("idhip", hip).eq("fecha", fecha).eq("bloquea_ok", false).eq("conf_ok", false).order("carrera");
+      // Consulta flexible para listar todas las carreras del programa sin omitir las actualizadas
+      const { data, error } = await supabase.from("programa").select("idprog, carrera, hora").eq("idhip", hip).eq("fecha", fecha).order("carrera");
       if (error) throw error;
       return data ?? [];
     },
@@ -328,7 +329,7 @@ function ApuestasHipicasPage() {
       const movimientoPayload = {
         player_id: userId,
         banquero_id: profData.banquero_id || banqueroIdUsuario || null,
-        tipo: "apuesta", // Tipo compatible con ENUM
+        tipo: "apuesta",
         monto: total,
         descripcion: `Apuesta Hípica Win - Ticket #${nroTicket}`,
         estado: "completado",
@@ -339,7 +340,6 @@ function ApuestasHipicasPage() {
 
       if (movErr) {
         console.warn("Aviso en movimientos (intentando fallback):", movErr.message);
-        // Fallback probando tipo 'ticket' si el ENUM usa 'ticket'
         await supabase.from("movimientos").insert({
           ...movimientoPayload,
           tipo: "ticket",
