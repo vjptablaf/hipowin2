@@ -229,7 +229,6 @@ function ApuestasHipicasPage() {
     queryKey: ["apuestas-carreras-win", hip, fecha],
     queryFn: async () => {
       if (!hip) return [];
-      // Consulta flexible para listar todas las carreras del programa sin omitir las actualizadas
       const { data, error } = await supabase.from("programa").select("idprog, carrera, hora").eq("idhip", hip).eq("fecha", fecha).order("carrera");
       if (error) throw error;
       return data ?? [];
@@ -325,11 +324,11 @@ function ApuestasHipicasPage() {
 
       if (updateProfErr) throw new Error(`Error al actualizar saldo: ${updateProfErr.message}`);
 
-      // 2. REGISTRAR EL MOVIMIENTO FINANCIERO CON FORMATO DE ENUM Y BANQUERO_ID
+      // 2. REGISTRAR EL MOVIMIENTO FINANCIERO USANDO 'jugada' PARA ALIMENTAR LA TABLA DE MOVIMIENTOS
       const movimientoPayload = {
         player_id: userId,
         banquero_id: profData.banquero_id || banqueroIdUsuario || null,
-        tipo: "apuesta",
+        tipo: "jugada", // Tipo permitido y compatible en la tabla movimientos
         monto: total,
         descripcion: `Apuesta Hípica Win - Ticket #${nroTicket}`,
         estado: "completado",
@@ -339,11 +338,7 @@ function ApuestasHipicasPage() {
       const { error: movErr } = await supabase.from("movimientos").insert(movimientoPayload);
 
       if (movErr) {
-        console.warn("Aviso en movimientos (intentando fallback):", movErr.message);
-        await supabase.from("movimientos").insert({
-          ...movimientoPayload,
-          tipo: "ticket",
-        });
+        console.warn("Aviso al registrar movimiento financiero:", movErr.message);
       }
 
       // 3. Registrar líneas en apuestas_win
