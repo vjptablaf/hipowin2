@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { HelpCircle, X, KeyRound, ShieldAlert } from "lucide-react";
+import { HelpCircle, X, KeyRound, ShieldAlert, UserCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
       { title: "Usuarios y roles — Tabla Fija" },
       {
         name: "description",
-        content: "Panel del administrador: aprueba banqueros, fija límites y gestiona claves.",
+        content: "Panel del administrador: aprueba banqueros, fija límites, asigna jugadores y gestiona claves.",
       },
       { property: "og:title", content: "Usuarios y roles — Tabla Fija" },
       { property: "og:description", content: "Aprueba banqueros, fija límites y gestiona claves." },
@@ -44,11 +44,12 @@ function AdminPage() {
   const [limites, setLimites] = useState<Record<string, string>>({});
   const [passwords, setPasswords] = useState<Record<string, string>>({});
   const [helpOpen, setHelpOpen] = useState(false);
+  const [assigning, setAssigning] = useState<string | null>(null);
 
   const usersQ = useQuery({
-    queryKey: ["admin-users"],
+    queryKey: ["admin-users-network"],
     queryFn: async () => {
-      // 1. Obtener los roles de todos los usuarios para identificar banqueros y administradores
+      // 1. Obtener roles de los usuarios
       const { data: roles, error: rErr } = await supabase.from("user_roles").select("user_id, role");
       if (rErr) throw rErr;
 
@@ -57,7 +58,7 @@ function AdminPage() {
         byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), r.role as string]);
       }
 
-      // 2. Obtener todos los perfiles de la base de datos
+      // 2. Obtener perfiles completos
       const { data: profiles, error } = await supabase
         .from("profiles")
         .select("id, email, display_name, invite_code, banquero_id, max_tablas")
@@ -65,27 +66,37 @@ function AdminPage() {
 
       if (error) throw error;
 
-      const allProfiles = (profiles as Row[]).map((p) => ({ ...p, roles: byUser.get(p.id) ?? [] }));
-
-      // 3. Filtrar estrictamente:
-      // - Mostrar administradores y banqueros.
-      // - Mostrar jugadores cuyo 'banquero_id' pertenezca a uno de los banqueros registrados en el sistema.
-      const banqueroIds = new Set(
-        allProfiles.filter((p) => p.roles.includes("banquero")).map((p) => p.id)
-      );
-
-      const filteredUsers = allProfiles.filter((p) => {
-        const isAdm = p.roles.includes("admin");
-        const isBan = p.roles.includes("banquero");
-        // Si es jugador, verificamos que su banquero_id esté asociado a un banquero válido
-        const isJugadorDeBanquero = p.banquero_id && banqueroIds.has(p.banquero_id);
-
-        return isAdm || isBan || isJugadorDeBanquero;
-      });
-
-      return filteredUsers;
+      return (profiles as Row[]).map((p) => ({
+        ...p,
+        roles: byUser.get(p.id) ?? [],
+      }));
     },
   });
+
+  const users = usersQ.data ?? [];
+
+  // Filtrar lista de banqueros disponibles para la asignación
+  const banquerosDisponibles = users.filter((u) => u.roles.includes("banquero"));
+
+  // Asignar o cambiar de banquero a un jugador
+  async function handleAssignBanquero(jugadorId: string, banqueroId: string) {
+    setAssigning(jugadorId);
+    try {
+      const { error } = await supabase
+        .from("profiles")
+        .update({ banquero_id: banqueroId || null })
+        .eq("id", jugadorId);
+
+      if (error) throw error;
+
+      toast.success("Banquero asignado al jugador correctamente.");
+      qc.invalidateQueries({ queryKey: ["admin-users-network"] });
+    } catch (err: any) {
+      toast.error(err.message || "Error al asociar banquero.");
+    } finally {
+      setAssigning(null);
+    }
+  }
 
   async function toggleBanquero(userId: string, enable: boolean) {
     const { error } = await supabase.rpc("admin_set_banquero", {
@@ -97,7 +108,7 @@ function AdminPage() {
       return;
     }
     toast.success(enable ? "Ahora es banquero" : "Rol de banquero retirado");
-    qc.invalidateQueries({ queryKey: ["admin-users"] });
+    qc.invalidateQueries({ queryKey: ["admin-users-network"] });
   }
 
   async function actualizarLimite(userId: string, currentMax: number | null) {
@@ -120,7 +131,7 @@ function AdminPage() {
     }
 
     toast.success("Límite de tablas actualizado exitosamente");
-    qc.invalidateQueries({ queryKey: ["admin-users"] });
+    qc.invalidateQueries({ queryKey: ["admin-users-network"] });
   }
 
   async function actualizarClave(email: string | null) {
@@ -149,8 +160,6 @@ function AdminPage() {
     setPasswords((prev) => ({ ...prev, [email]: "" }));
   }
 
-  const users = usersQ.data ?? [];
-
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20">
       <div className="mx-auto w-full max-w-xl space-y-5 pt-4">
@@ -167,14 +176,14 @@ function AdminPage() {
           </Button>
         </div>
 
-        {/* Modal de Ayuda Explicativa */}
+        {/* Modal de Ayuda */}
         {helpOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
             <div className="w-full max-w-lg rounded-2xl border border-[#00ff66]/40 bg-[#060a08] p-6 shadow-[0_0_25px_rgba(0,255,102,0.15)] max-h-[90vh] overflow-y-auto">
               <div className="flex justify-between items-center mb-4 border-b border-[#00ff66]/20 pb-3">
                 <h3 className="text-lg font-bold text-[#00ff66] flex items-center gap-2">
                   <HelpCircle className="h-5 w-5" />
-                  Ayuda: Usuarios y Roles (Admin)
+                  Ayuda: Gestión de Red
                 </h3>
                 <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-white" onClick={() => setHelpOpen(false)}>
                   <X className="h-4 w-4" />
@@ -182,16 +191,8 @@ function AdminPage() {
               </div>
               <div className="space-y-3 text-xs text-slate-300">
                 <p>
-                  Este panel centraliza la gestión de cuentas asociadas a tu red de banqueros y jugadores en el sistema Tabla Fija.
+                  Desde este panel puedes aprobar banqueros, definir sus límites de tablas, cambiar contraseñas y **asociar cada jugador a su respectivo banquero**.
                 </p>
-                <div className="space-y-2 border-t border-[#00ff66]/20 pt-3">
-                  <p className="font-bold text-[#00ff66]">Funciones principales:</p>
-                  <ul className="list-disc pl-5 space-y-1.5 text-slate-300">
-                    <li><strong className="text-white">Aprobar Banqueros:</strong> Otorga o retira el rol de banquero a los usuarios.</li>
-                    <li><strong className="text-white">Límite de Tablas:</strong> Configura la cantidad máxima de tablas permitidas por banquero.</li>
-                    <li><strong className="text-white">Restablecer Clave:</strong> Permite cambiar la contraseña de cualquier usuario de forma directa.</li>
-                  </ul>
-                </div>
               </div>
               <div className="mt-6 flex justify-end">
                 <Button
@@ -207,12 +208,14 @@ function AdminPage() {
 
         <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
           <h2 className="text-lg font-bold text-[#00ff66] flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5" /> Banqueros y Jugadores de la Red ({users.length})
+            <ShieldAlert className="h-5 w-5" /> Gestión de Red de Usuarios ({users.length})
           </h2>
+          
           <ul className="mt-4 divide-y divide-[#00ff66]/20 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
             {users.map((u) => {
               const isBanquero = u.roles.includes("banquero");
               const isAdmin = u.roles.includes("admin");
+              const isJugador = !isBanquero && !isAdmin;
               
               const currentVal = limites[u.id] !== undefined ? limites[u.id] : String(u.max_tablas ?? 10);
               const userPassInput = u.email ? (passwords[u.email] !== undefined ? passwords[u.email] : "") : "";
@@ -226,7 +229,7 @@ function AdminPage() {
                       <p className="mt-1 text-[10px] uppercase font-bold tracking-wider text-[#00ff66]">
                         {isAdmin ? "Admin · " : ""}
                         {isBanquero ? "Banquero" : "Jugador"}
-                        {u.invite_code ? ` · ${u.invite_code}` : ""}
+                        {u.invite_code ? ` · Código: ${u.invite_code}` : ""}
                       </p>
                     </div>
                     {!isAdmin && (
@@ -240,11 +243,35 @@ function AdminPage() {
                         }`}
                         onClick={() => toggleBanquero(u.id, !isBanquero)}
                       >
-                        {isBanquero ? "Quitar" : "Aprobar"}
+                        {isBanquero ? "Quitar Banquero" : "Hacer Banquero"}
                       </Button>
                     )}
                   </div>
 
+                  {/* SELECTOR PARA ASOCIAR JUGADOR A UN BANQUERO */}
+                  {isJugador && (
+                    <div className="pt-2 border-t border-[#00ff66]/15 space-y-1.5">
+                      <Label htmlFor={`assoc-${u.id}`} className="text-[11px] uppercase font-bold text-slate-300 flex items-center gap-1">
+                        <UserCheck className="h-3.5 w-3.5 text-[#00ff66]" /> Banquero Asignado:
+                      </Label>
+                      <select
+                        id={`assoc-${u.id}`}
+                        value={u.banquero_id || ""}
+                        disabled={assigning === u.id}
+                        onChange={(e) => handleAssignBanquero(u.id, e.target.value)}
+                        className="w-full h-9 bg-black border border-[#00ff66]/40 text-[#00ff66] font-mono text-xs rounded-lg px-2 focus:border-[#00ff66] focus:outline-none"
+                      >
+                        <option value="">-- Sin Banquero Asignado --</option>
+                        {banquerosDisponibles.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.display_name || b.email} ({b.email})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {/* CONFIGURACIÓN DE LÍMITE DE TABLAS (PARA BANQUEROS) */}
                   {isBanquero && !isAdmin && (
                     <div className="flex items-end gap-2 pt-2 border-t border-[#00ff66]/15">
                       <div className="flex-1 space-y-1">
@@ -273,7 +300,7 @@ function AdminPage() {
                     </div>
                   )}
 
-                  {/* Sección para restablecer la clave de cualquier usuario */}
+                  {/* CAMBIO DE CLAVE DIRECTO */}
                   {u.email && (
                     <div className="flex items-end gap-2 pt-2 border-t border-[#00ff66]/15 bg-black/40 p-3 rounded-lg">
                       <div className="flex-1 space-y-1">
@@ -304,11 +331,6 @@ function AdminPage() {
                 </li>
               );
             })}
-            {users.length === 0 && (
-              <li className="px-4 py-8 text-center text-xs text-slate-400">
-                No hay banqueros ni jugadores asociados en tu red.
-              </li>
-            )}
           </ul>
         </section>
       </div>
