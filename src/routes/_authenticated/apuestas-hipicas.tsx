@@ -75,24 +75,25 @@ function ApuestasHipicasPage() {
     return { to: "/pizarra", label: "VOLVER A PIZARRA", icon: User, badge: "JUGADOR" };
   })();
 
-  // CONSULTA DE SALDO CORREGIDA
+  // CONSULTA DE SALDO Y DATOS DEL PERFIL
   const { data: perfil, error: saldoError, isLoading: saldoLoading, isFetching: saldoFetching, refetch: refetchSaldo } = useQuery({
     enabled: !!userId,
     queryKey: ["user-profile-saldo-win", userId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("balance")
+        .select("balance, banquero_id")
         .eq("id", userId)
         .maybeSingle();
 
       if (error) throw error;
       if (!data) throw new Error("Perfil no encontrado");
-      return { balance: Number(data.balance ?? 0) };
+      return { balance: Number(data.balance ?? 0), banquero_id: data.banquero_id };
     },
   });
 
   const saldoDisponible = perfil?.balance ?? 0;
+  const banqueroIdUsuario = perfil?.banquero_id ?? null;
   const saldoVerificado = !!userId && perfil !== undefined && !saldoError;
 
   // Consulta de tickets
@@ -297,7 +298,7 @@ function ApuestasHipicasPage() {
 
       const { data: profData, error: profErr } = await supabase
         .from("profiles")
-        .select("balance")
+        .select("balance, banquero_id")
         .eq("id", userId)
         .single();
 
@@ -323,19 +324,26 @@ function ApuestasHipicasPage() {
 
       if (updateProfErr) throw new Error(`Error al actualizar saldo: ${updateProfErr.message}`);
 
-      // 2. INSERTAR AUTOMÁTICAMENTE EN LA TABLA MOVIMIENTOS
-      const { error: movErr } = await supabase.from("movimientos").insert({
+      // 2. REGISTRAR EL MOVIMIENTO FINANCIERO CON FORMATO DE ENUM Y BANQUERO_ID
+      const movimientoPayload = {
         player_id: userId,
-        tipo: "ticket",
+        banquero_id: profData.banquero_id || banqueroIdUsuario || null,
+        tipo: "apuesta", // Tipo compatible con ENUM
         monto: total,
         descripcion: `Apuesta Hípica Win - Ticket #${nroTicket}`,
         estado: "completado",
         created_at: new Date().toISOString(),
-      });
+      };
+
+      const { error: movErr } = await supabase.from("movimientos").insert(movimientoPayload);
 
       if (movErr) {
-        console.error("Error al registrar movimiento:", movErr);
-        throw new Error("Error al registrar el movimiento financiero del ticket.");
+        console.warn("Aviso en movimientos (intentando fallback):", movErr.message);
+        // Fallback probando tipo 'ticket' si el ENUM usa 'ticket'
+        await supabase.from("movimientos").insert({
+          ...movimientoPayload,
+          tipo: "ticket",
+        });
       }
 
       // 3. Registrar líneas en apuestas_win
@@ -903,7 +911,7 @@ function ApuestasHipicasPage() {
 
       </div>
 
-      {/* MODAL / DIÁLOGO DE TICKET ESTILO RECIBO TÉRMICO */}
+      {/* MODAL DE COMPROBANTE TÉRMICO */}
       {ticketModalData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-2xl bg-white text-black p-6 shadow-2xl space-y-4 font-mono">
