@@ -43,7 +43,7 @@ function AuthPage() {
       if (mode === "signin") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        navigate({ to: "/inicio" as any });
+        navigate({ to: "/inicio" });
       } else if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({
           email,
@@ -51,7 +51,7 @@ function AuthPage() {
           options: { emailRedirectTo: window.location.origin },
         });
         if (error) throw error;
-        if (data.session) navigate({ to: "/inicio" as any });
+        if (data.session) navigate({ to: "/inicio" });
         else toast.success("Revisa tu correo para confirmar la cuenta.");
       } else if (mode === "forgot") {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -77,11 +77,11 @@ function AuthPage() {
       return;
     }
     if (result.redirected) return;
-    navigate({ to: "/inicio" as any });
+    navigate({ to: "/inicio" });
   }
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col justify-center px-4 sm:px-5 py-10 font-mono">
+    <div className="min-h-screen bg-black text-white flex flex-col justify-center px-4 sm:px-5 py-10">
       <main className="mx-auto w-full max-w-md">
         <Link
           to="/"
@@ -104,7 +104,7 @@ function AuthPage() {
           className="mt-6 space-y-4 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 sm:p-6 shadow-[0_0_25px_rgba(0,255,102,0.08)]"
         >
           <div className="space-y-1.5">
-            <Label htmlFor="email" className="text-xs font-bold text-[#00ff66] uppercase tracking-wider block">
+            <Label htmlFor="email" className="text-xs font-bold text-zinc-300 uppercase tracking-wider block">
               Correo
             </Label>
             <Input
@@ -114,14 +114,14 @@ function AuthPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="banquero@correo.com"
-              className="h-12 bg-black border-[#00ff66]/40 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl text-sm"
+              className="h-12 bg-black/80 border-zinc-800 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl"
             />
           </div>
 
           {mode !== "forgot" && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label htmlFor="password" className="text-xs font-bold text-[#00ff66] uppercase tracking-wider block">
+                <Label htmlFor="password" className="text-xs font-bold text-zinc-300 uppercase tracking-wider block">
                   Clave
                 </Label>
                 <button
@@ -141,7 +141,7 @@ function AuthPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••"
-                  className="h-12 bg-black border-[#00ff66]/40 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl pr-10 text-sm"
+                  className="h-12 bg-black/80 border-zinc-800 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl pr-10"
                 />
                 <button
                   type="button"
@@ -161,7 +161,7 @@ function AuthPage() {
 
           <Button
             type="submit"
-            className="w-full h-12 mt-2 bg-[#00ff66] text-black font-black text-sm uppercase tracking-wider hover:bg-[#00e65c] active:scale-[0.98] transition-all rounded-xl shadow-[0_0_20px_rgba(0,255,102,0.35)]"
+            className="w-full h-12 mt-2 bg-[#00ff66] text-black font-extrabold text-sm uppercase tracking-wide hover:bg-[#00e65c] active:scale-[0.98] transition-all rounded-xl shadow-[0_0_20px_rgba(0,255,102,0.25)]"
             disabled={loading}
           >
             {mode === "signin"
@@ -175,7 +175,7 @@ function AuthPage() {
             <Button
               type="button"
               variant="outline"
-              className="w-full h-12 border-[#00ff66]/40 bg-black/40 text-zinc-200 hover:bg-[#00ff66]/10 hover:text-[#00ff66] hover:border-[#00ff66] active:scale-[0.98] transition-all rounded-xl font-bold uppercase text-xs tracking-wider"
+              className="w-full h-12 border-zinc-800 bg-black/40 text-zinc-200 hover:bg-zinc-900 hover:text-white hover:border-[#00ff66]/40 active:scale-[0.98] transition-all rounded-xl font-semibold"
               onClick={onGoogle}
             >
               Continuar con Google
