@@ -36,14 +36,46 @@ function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // Redirección estricta basada en la tabla user_roles
+  async function handleRoleRedirect(userId: string) {
+    try {
+      const { data: userRoles, error } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userId);
+
+      if (error) throw error;
+
+      const roles = (userRoles ?? []).map((r) => r.role);
+
+      if (roles.includes("superadmin")) {
+        navigate({ to: "/mantenimiento" as any });
+      } else if (roles.includes("admin")) {
+        navigate({ to: "/panel" as any });
+      } else if (roles.includes("banquero")) {
+        navigate({ to: "/banquero" as any });
+      } else {
+        navigate({ to: "/pizarra" as any });
+      }
+    } catch (err) {
+      console.error("Error al determinar rol:", err);
+      navigate({ to: "/pizarra" as any });
+    }
+  }
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     try {
       if (mode === "signin") {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        navigate({ to: "/inicio" as any });
+
+        if (data.user) {
+          await handleRoleRedirect(data.user.id);
+        } else {
+          navigate({ to: "/pizarra" as any });
+        }
       } else if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({
           email,
@@ -51,8 +83,11 @@ function AuthPage() {
           options: { emailRedirectTo: window.location.origin },
         });
         if (error) throw error;
-        if (data.session) navigate({ to: "/inicio" as any });
-        else toast.success("Revisa tu correo para confirmar la cuenta.");
+        if (data.session && data.user) {
+          await handleRoleRedirect(data.user.id);
+        } else {
+          toast.success("Revisa tu correo para confirmar la cuenta.");
+        }
       } else if (mode === "forgot") {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/auth`,
@@ -77,7 +112,13 @@ function AuthPage() {
       return;
     }
     if (result.redirected) return;
-    navigate({ to: "/inicio" as any });
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      await handleRoleRedirect(user.id);
+    } else {
+      navigate({ to: "/pizarra" as any });
+    }
   }
 
   return (
