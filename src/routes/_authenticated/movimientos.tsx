@@ -5,7 +5,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet } from "lucide-react";
-import * as XLSX from "xlsx";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
@@ -55,7 +54,7 @@ function MovimientosPage() {
         .from("movimientos")
         .select("*")
         .eq("player_id", userId)
-        .order("created_at", { ascending: true }); // Orden cronológico ascendente para cálculo correcto de saldo
+        .order("created_at", { ascending: true });
 
       if (error) {
         console.error("Error al cargar movimientos:", error);
@@ -90,7 +89,7 @@ function MovimientosPage() {
     });
   }, [movimientos, filtroTipo, filtroDesde, filtroHasta]);
 
-  // EXPORTAR A EXCEL CON ENCABEZADOS Y FÓRMULA DE SALDO
+  // EXPORTAR A EXCEL / CSV CON FÓRMULA DE SALDO
   function exportarAExcel() {
     if (movimientosFiltrados.length === 0) {
       toast.error("No hay datos para exportar con los filtros seleccionados.");
@@ -101,17 +100,13 @@ function MovimientosPage() {
       const rangoDesde = filtroDesde || "INICIO";
       const rangoHasta = filtroHasta || "HOY";
 
-      // Encabezado informativo del reporte
-      const dataExcel: any[] = [
-        ["ESTADO DE CUENTA - TABLA FIJA SOLUTORRES"],
-        [`JUGADOR: ${nombreJugador.toUpperCase()}`],
-        [`RANGO DE FECHAS: DESDE ${rangoDesde} HASTA ${rangoHasta}`],
-        [], // Fila en blanco
-        ["FECHA", "HORA", "CONCEPTO", "DEPOSITO", "RETIRO", "JUGADAS", "TICKETS", "COBRAR", "SALDO"]
-      ];
+      // Encabezado del reporte
+      let csvContent = "ESTADO DE CUENTA - TABLA FIJA SOLUTORRES\n";
+      csvContent += `JUGADOR: ${nombreJugador.toUpperCase()}\n`;
+      csvContent += `RANGO DE FECHAS: DESDE ${rangoDesde} HASTA ${rangoHasta}\n\n`;
+      csvContent += "FECHA;HORA;CONCEPTO;DEPOSITO;RETIRO;JUGADAS;TICKETS;COBRAR;SALDO\n";
 
-      // Fila donde empiezan los datos (1-indexed en Excel) -> Fila 6
-      const startRow = 6;
+      const startRow = 6; // Fila 6 en Excel donde empiezan los datos
 
       movimientosFiltrados.forEach((m, index) => {
         const rowNum = startRow + index;
@@ -139,54 +134,35 @@ function MovimientosPage() {
         } else if (tipo === "ganador" || tipo === "cobrar") {
           cobrar = monto;
         } else {
-          // Por defecto si es una salida
           jugada = monto;
         }
 
-        // Formula en Excel: DEPOSITO - RETIRO - JUGADAS - TICKETS + COBRAR
-        // D: Deposito, E: Retiro, F: Jugadas, G: Tickets, H: Cobrar
+        // Fórmula de Saldo Excel: DEPOSITO - RETIRO - JUGADAS - TICKETS + COBRAR
         const formulaSaldo = rowNum === startRow
           ? `=D${rowNum}-E${rowNum}-F${rowNum}-G${rowNum}+H${rowNum}`
           : `=I${rowNum - 1}+D${rowNum}-E${rowNum}-F${rowNum}-G${rowNum}+H${rowNum}`;
 
-        dataExcel.push([
-          fecha,
-          hora,
-          m.descripcion || m.tipo,
-          deposito,
-          retiro,
-          jugada,
-          ticketVal,
-          cobrar,
-          { f: formulaSaldo }
-        ]);
+        const conceptoLimpio = (m.descripcion || m.tipo).replace(/;/g, " ");
+
+        csvContent += `${fecha};${hora};"${conceptoLimpio}";${deposito};${retiro};${jugada};${ticketVal};${cobrar};"${formulaSaldo}"\n`;
       });
 
-      const worksheet = XLSX.utils.aoa_to_sheet(dataExcel);
+      // Crear archivo con soporte UTF-8 BOM para apertura correcta en Microsoft Excel
+      const blob = new Blob(["\ufeff" + csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const nombreArchivo = `Movimientos_${nombreJugador.replace(/\s+/g, "_")}_${rangoDesde}_${rangoHasta}.csv`;
 
-      // Ajustar anchos de columnas
-      worksheet["!cols"] = [
-        { wch: 12 }, // FECHA
-        { wch: 12 }, // HORA
-        { wch: 40 }, // CONCEPTO
-        { wch: 14 }, // DEPOSITO
-        { wch: 14 }, // RETIRO
-        { wch: 14 }, // JUGADAS
-        { wch: 14 }, // TICKETS
-        { wch: 14 }, // COBRAR
-        { wch: 16 }  // SALDO
-      ];
+      link.setAttribute("href", url);
+      link.setAttribute("download", nombreArchivo);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
 
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, "Movimientos");
-
-      const nombreArchivo = `Movimientos_${nombreJugador.replace(/\s+/g, "_")}_${rangoDesde}_${rangoHasta}.xlsx`;
-      XLSX.writeFile(workbook, nombreArchivo);
-
-      toast.success("Archivo Excel generado con éxito");
+      toast.success("Archivo Excel/CSV descargado con éxito");
     } catch (err: any) {
-      console.error("Error al exportar a Excel:", err);
-      toast.error("Ocurrió un error al generar el archivo Excel.");
+      console.error("Error al exportar:", err);
+      toast.error("Ocurrió un error al generar el archivo.");
     }
   }
 
@@ -217,7 +193,6 @@ function MovimientosPage() {
     window.open(`https://api.whatsapp.com/send?text=${mensaje}`, "_blank");
   }
 
-  // Orden de visualización en la pantalla (más recientes primero)
   const movimientosVisuales = useMemo(() => {
     return [...movimientosFiltrados].reverse();
   }, [movimientosFiltrados]);
