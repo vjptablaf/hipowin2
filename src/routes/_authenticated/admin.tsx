@@ -46,6 +46,9 @@ function AdminPage() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [assigning, setAssigning] = useState<string | null>(null);
 
+  // Estado para controlar la visibilidad del cambio de clave (desactivado por defecto)
+  const [enablePasswordChange, setEnablePasswordChange] = useState(false);
+
   const usersQ = useQuery({
     queryKey: ["admin-users-network"],
     queryFn: async () => {
@@ -168,7 +171,18 @@ function AdminPage() {
   }
 
   return (
-    <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20">
+    <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20 relative">
+      {/* CHECKBOX DISCRETO SIN TÍTULO EN LA PARTE SUPERIOR IZQUIERDA */}
+      <div className="absolute top-2 left-2 z-20">
+        <input
+          type="checkbox"
+          checked={enablePasswordChange}
+          onChange={(e) => setEnablePasswordChange(e.target.checked)}
+          className="w-3 h-3 accent-[#00ff66] bg-black border-zinc-700 rounded cursor-pointer opacity-60 hover:opacity-100 transition-opacity"
+          title="Modo Edición Claves"
+        />
+      </div>
+
       <div className="mx-auto w-full max-w-xl space-y-5 pt-4">
         <div className="flex items-center justify-between mb-4">
           <AppNav title="Administración" subtitle="Administrador" />
@@ -303,8 +317,8 @@ function AdminPage() {
                     </div>
                   )}
 
-                  {/* CAMBIO DE CLAVE DIRECTO */}
-                  {u.email && (
+                  {/* CAMBIO DE CLAVE DIRECTO (SOLO SI EL CHECKBOX ESTÁ MARCADO) */}
+                  {enablePasswordChange && u.email && (
                     <div className="flex items-end gap-2 pt-2 border-t border-[#00ff66]/15 bg-black/40 p-3 rounded-lg">
                       <div className="flex-1 space-y-1">
                         <Label htmlFor={`pass-${u.id}`} className="text-[11px] uppercase font-bold text-slate-300 flex items-center gap-1.5">
