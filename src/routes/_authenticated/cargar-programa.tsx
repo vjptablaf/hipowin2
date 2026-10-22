@@ -285,7 +285,7 @@ function CargarProgramaPage() {
             .from("races")
             .update({ 
               close_at: closeAt,
-              premio_tabla: 1000
+              premio_tabla: 0 // PRECIO POR DEFECTO SETEADO A 0
             })
             .eq("id", raceId);
           if (uErr) throw uErr;
@@ -302,7 +302,7 @@ function CargarProgramaPage() {
               race_date: fechac,
               status: "open",
               close_at: closeAt,
-              premio_tabla: 1000,
+              premio_tabla: 0, // PRECIO POR DEFECTO SETEADO A 0
             })
             .select("id")
             .single();
@@ -343,170 +343,207 @@ function CargarProgramaPage() {
   const limpiar = () => { setTexto(""); };
 
   return (
-    <div className="container mx-auto max-w-7xl p-3 sm:p-4 space-y-4 sm:space-y-6">
-      {/* Cabecera optimizada para móvil y escritorio */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/80 pb-3">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-full sm:w-auto h-9 px-3.5 text-xs font-semibold justify-center sm:justify-start shadow-sm"
-          onClick={() => navigate({ to: "/carreras" })}
-        >
-          <ArrowLeft className="h-4 w-4 mr-1.5 shrink-0" /> Volver a Carreras
-        </Button>
-        <div className="flex items-center justify-between sm:justify-end gap-2">
-          <h1 className="text-xl sm:text-2xl md:text-3xl font-bold flex items-center gap-2">
-            <Zap className="h-6 w-6 text-primary shrink-0" /> Cargar Programa
-          </h1>
+    <div className="min-h-screen bg-black text-[#00ff66] font-mono p-3 sm:p-5 pb-20">
+      <div className="mx-auto max-w-7xl space-y-4 sm:space-y-6">
+        {/* Cabecera optimizada para móvil y escritorio */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#00ff66]/30 pb-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full sm:w-auto h-9 px-3.5 text-xs font-bold uppercase tracking-wider bg-black border border-[#00ff66]/50 text-[#00ff66] hover:bg-[#00ff66]/20 justify-center sm:justify-start shadow-[0_0_10px_rgba(0,255,102,0.1)] transition-all"
+            onClick={() => navigate({ to: "/carreras" })}
+          >
+            <ArrowLeft className="h-4 w-4 mr-1.5 shrink-0 text-[#00ff66]" /> Volver a Carreras
+          </Button>
+          <div className="flex items-center justify-between sm:justify-end gap-2">
+            <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-white flex items-center gap-2">
+              <Zap className="h-6 w-6 text-[#00ff66] shrink-0 drop-shadow-[0_0_10px_rgba(0,255,102,0.6)]" /> Cargar Programa
+            </h1>
+          </div>
         </div>
-      </div>
-      <p className="text-xs sm:text-sm text-muted-foreground -mt-2">
-        Parser inteligente: limpia y convierte automáticamente el texto pegado de cualquier pista al formato estándar.
-      </p>
+        <p className="text-xs sm:text-sm text-slate-400 -mt-2">
+          Parser inteligente: limpia y convierte automáticamente el texto pegado de cualquier pista al formato estándar.
+        </p>
 
-      <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
-        <Card className="shadow-md border-0 rounded-xl">
-          <CardHeader><CardTitle className="text-base font-bold">Configuración</CardTitle></CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label>Hipódromo</Label>
-              <Select value={idhip} onValueChange={setIdhip}>
-                <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
-                <SelectContent>
-                  {hipodromos.map((h) => (
-                    <SelectItem key={h.idhip} value={h.idhip}>{h.nomhip}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="fechac" className="text-xs font-medium">Fecha de carrera</Label>
-                <Input id="fechac" type="date" value={fechac} onChange={(e) => setFechac(e.target.value)} className="h-10 text-sm" />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="carrera" className="text-xs font-medium">Nº carrera</Label>
-                  <Input id="carrera" type="number" min="1" value={carrera} onChange={(e) => setCarrera(e.target.value)} className="h-10 text-sm font-semibold" />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="horac" className="text-xs font-medium">Hora de cierre</Label>
-                  <Input id="horac" type="time" value={horac} onChange={(e) => setHorac(e.target.value)} className="h-10 text-sm" />
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-border bg-muted/40 p-4 space-y-4">
-              <div className="text-xs uppercase tracking-widest text-muted-foreground font-bold">Configuración de Polla</div>
-              <div className="flex items-center justify-between gap-3">
-                <Label htmlFor="valida-polla" className="cursor-pointer font-semibold">⭐ Válida para la polla</Label>
-                <Switch id="valida-polla" checked={validaPolla} onCheckedChange={setValidaPolla} />
-              </div>
-
-              {validaPolla && (
-                <div className="space-y-2 pt-2 border-t border-border animate-in fade-in-50 duration-200">
-                  <Label htmlFor="valida-nro" className="text-xs font-bold text-amber-500">Número de Válida correspondiente</Label>
-                  <Select value={validaNro} onValueChange={setValidaNro}>
-                    <SelectTrigger id="valida-nro" className="border-amber-500/40">
-                      <SelectValue placeholder="Seleccionar válida..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="1">1ª Válida</SelectItem>
-                      <SelectItem value="2">2ª Válida</SelectItem>
-                      <SelectItem value="3">3ª Válida</SelectItem>
-                      <SelectItem value="4">4ª Válida</SelectItem>
-                      <SelectItem value="5">5ª Válida</SelectItem>
-                      <SelectItem value="6">6ª Válida</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-            </div>
-
-            <div className="rounded-xl border border-border bg-muted/40 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <Label htmlFor="valida-tf" className="cursor-pointer font-semibold">⭐ Válida para tabla fija</Label>
-                <Switch id="valida-tf" checked={validaTablaFija} onCheckedChange={setValidaTablaFija} />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <div className="space-y-4">
-          <Card className="shadow-md border-0 rounded-xl">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-base font-bold">Texto del programa (cuerpo)</CardTitle>
-              <span className="rounded-md bg-primary/20 px-2 py-1 text-xs font-semibold text-primary">Modo Inteligente</span>
+        <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
+          <Card className="bg-[#060a08] border border-[#00ff66]/40 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
+            <CardHeader className="border-b border-[#00ff66]/20 pb-3">
+              <CardTitle className="text-base font-bold text-[#00ff66]">Configuración</CardTitle>
             </CardHeader>
-            <CardContent>
-              <Textarea
-                value={texto}
-                onChange={(e) => handleTextoChange(e.target.value)}
-                rows={12}
-                placeholder={`1\nNo Mor Stones\nJockey: Joezer Rangel\n2\nIt's Authentic\nJockey: RETIRADO`}
-                className="font-mono text-xs sm:text-sm"
-              />
-              <div className="mt-3 flex gap-2">
-                <Button variant="outline" size="sm" onClick={limpiar} type="button">
-                  <Trash2 className="mr-2 h-4 w-4" /> Limpiar
-                </Button>
-                <div className="ml-auto text-xs sm:text-sm text-muted-foreground self-center">
-                  Detectados: <span className="font-bold text-foreground">{parsed.length}</span> ejemplares
+            <CardContent className="space-y-4 pt-4">
+              <div className="space-y-2">
+                <Label className="text-xs uppercase font-bold text-slate-300">Hipódromo</Label>
+                <Select value={idhip} onValueChange={setIdhip}>
+                  <SelectTrigger className="h-11 bg-black border-[#00ff66]/40 text-[#00ff66] font-mono text-sm focus:border-[#00ff66]">
+                    <SelectValue placeholder="Seleccionar..." />
+                  </SelectTrigger>
+                  <SelectContent className="bg-[#060a08] border border-[#00ff66]/40 text-white">
+                    {hipodromos.map((h) => (
+                      <SelectItem key={h.idhip} value={h.idhip} className="focus:bg-[#00ff66]/20 focus:text-[#00ff66]">
+                        {h.nomhip}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="fechac" className="text-xs font-bold text-slate-300 uppercase">Fecha de carrera</Label>
+                  <Input 
+                    id="fechac" 
+                    type="date" 
+                    value={fechac} 
+                    onChange={(e) => setFechac(e.target.value)} 
+                    className="h-10 bg-black border-[#00ff66]/40 text-white font-mono text-sm focus:border-[#00ff66]" 
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="carrera" className="text-xs font-bold text-slate-300 uppercase">Nº carrera</Label>
+                    <Input 
+                      id="carrera" 
+                      type="number" 
+                      min="1" 
+                      value={carrera} 
+                      onChange={(e) => setCarrera(e.target.value)} 
+                      className="h-10 bg-black border-[#00ff66]/40 text-[#00ff66] font-mono text-sm font-bold focus:border-[#00ff66]" 
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="horac" className="text-xs font-bold text-slate-300 uppercase">Hora de cierre</Label>
+                    <Input 
+                      id="horac" 
+                      type="time" 
+                      value={horac} 
+                      onChange={(e) => setHorac(e.target.value)} 
+                      className="h-10 bg-black border-[#00ff66]/40 text-white font-mono text-sm focus:border-[#00ff66]" 
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#00ff66]/30 bg-black/60 p-4 space-y-4">
+                <div className="text-xs uppercase tracking-widest text-[#00ff66]/80 font-bold">Configuración de Polla</div>
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="valida-polla" className="cursor-pointer font-bold text-slate-200 text-sm">⭐ Válida para la polla</Label>
+                  <Switch id="valida-polla" checked={validaPolla} onCheckedChange={setValidaPolla} />
+                </div>
+
+                {validaPolla && (
+                  <div className="space-y-2 pt-2 border-t border-[#00ff66]/20 animate-in fade-in-50 duration-200">
+                    <Label htmlFor="valida-nro" className="text-xs font-bold text-amber-400 uppercase">Número de Válida correspondiente</Label>
+                    <Select value={validaNro} onValueChange={setValidaNro}>
+                      <SelectTrigger id="valida-nro" className="bg-black border-amber-500/50 text-amber-400 font-mono text-sm">
+                        <SelectValue placeholder="Seleccionar válida..." />
+                      </SelectTrigger>
+                      <SelectContent className="bg-[#060a08] border border-amber-500/40 text-amber-400">
+                        <SelectItem value="1">1ª Válida</SelectItem>
+                        <SelectItem value="2">2ª Válida</SelectItem>
+                        <SelectItem value="3">3ª Válida</SelectItem>
+                        <SelectItem value="4">4ª Válida</SelectItem>
+                        <SelectItem value="5">5ª Válida</SelectItem>
+                        <SelectItem value="6">6ª Válida</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-[#00ff66]/30 bg-black/60 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="valida-tf" className="cursor-pointer font-bold text-slate-200 text-sm">⭐ Válida para tabla fija</Label>
+                  <Switch id="valida-tf" checked={validaTablaFija} onCheckedChange={setValidaTablaFija} />
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          {parsed.length > 0 && (
-            <Card className="shadow-md border-0 rounded-xl">
-              <CardHeader><CardTitle className="text-base font-bold">Vista previa de la lista</CardTitle></CardHeader>
-              <CardContent>
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-20">Nº</TableHead>
-                        <TableHead>Ejemplar</TableHead>
-                        <TableHead className="w-28 text-center">Estado</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {parsed.map((e, i) => (
-                        <TableRow key={i}>
-                          <TableCell className="font-mono font-bold">{e.nroejem}</TableCell>
-                          <TableCell>{e.nombreeje}</TableCell>
-                          <TableCell className="text-center">
-                            {e.retirado ? (
-                              <span className="rounded bg-destructive/20 px-2 py-0.5 text-xs font-bold text-destructive">
-                                RETIRADO
-                              </span>
-                            ) : (
-                              <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-xs font-bold text-emerald-500">
-                                CORRE
-                              </span>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+          <div className="space-y-4">
+            <Card className="bg-[#060a08] border border-[#00ff66]/40 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
+              <CardHeader className="border-b border-[#00ff66]/20 pb-3 flex flex-row items-center justify-between">
+                <CardTitle className="text-base font-bold text-[#00ff66]">Texto del programa (cuerpo)</CardTitle>
+                <span className="rounded-md border border-[#00ff66]/50 bg-[#00ff66]/10 px-2.5 py-0.5 text-xs font-bold text-[#00ff66]">
+                  Modo Inteligente
+                </span>
+              </CardHeader>
+              <CardContent className="pt-4">
+                <Textarea
+                  value={texto}
+                  onChange={(e) => handleTextoChange(e.target.value)}
+                  rows={12}
+                  placeholder={`1\nNo Mor Stones\nJockey: Joezer Rangel\n2\nIt's Authentic\nJockey: RETIRADO`}
+                  className="font-mono text-xs sm:text-sm bg-black border-[#00ff66]/40 text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl"
+                />
+                <div className="mt-3 flex gap-2">
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={limpiar} 
+                    type="button"
+                    className="bg-red-950/60 border border-red-500/50 text-red-400 hover:bg-red-600 hover:text-white font-bold text-xs uppercase"
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" /> Limpiar
+                  </Button>
+                  <div className="ml-auto text-xs sm:text-sm text-slate-400 self-center font-mono">
+                    Detectados: <span className="font-bold text-[#00ff66]">{parsed.length}</span> ejemplares
+                  </div>
                 </div>
               </CardContent>
             </Card>
-          )}
 
-          <Button
-            className="w-full h-12 sm:h-14 text-sm sm:text-base font-bold shadow-lg bg-blue-600 hover:bg-blue-700 text-white transition-all active:scale-[0.99] touch-manipulation"
-            onClick={() => saveMutation.mutate()}
-            disabled={saveMutation.isPending || parsed.length === 0}
-          >
-            <Save className="mr-2 h-5 w-5 shrink-0" />
-            {saveMutation.isPending ? "Guardando carrera..." : "⚡ Guardar e Incrementar Carrera"}
-          </Button>
+            {parsed.length > 0 && (
+              <Card className="bg-[#060a08] border border-[#00ff66]/40 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
+                <CardHeader className="border-b border-[#00ff66]/20 pb-3">
+                  <CardTitle className="text-base font-bold text-[#00ff66]">Vista previa de la lista</CardTitle>
+                </CardHeader>
+                <CardContent className="pt-4">
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="border-b border-[#00ff66]/30 hover:bg-transparent">
+                          <TableHead className="w-20 text-[#00ff66] font-bold text-xs uppercase">Nº</TableHead>
+                          <TableHead className="text-[#00ff66] font-bold text-xs uppercase">Ejemplar</TableHead>
+                          <TableHead className="w-28 text-center text-[#00ff66] font-bold text-xs uppercase">Estado</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody className="divide-y divide-[#00ff66]/15">
+                        {parsed.map((e, i) => (
+                          <TableRow key={i} className="hover:bg-[#00ff66]/5 transition-colors">
+                            <TableCell className="font-mono font-bold text-white">{e.nroejem}</TableCell>
+                            <TableCell className="font-bold text-slate-200 text-sm">{e.nombreeje}</TableCell>
+                            <TableCell className="text-center">
+                              {e.retirado ? (
+                                <span className="rounded bg-red-950 border border-red-500/50 px-2 py-0.5 text-xs font-bold text-red-400">
+                                  RETIRADO
+                                </span>
+                              ) : (
+                                <span className="rounded bg-[#00ff66]/20 border border-[#00ff66]/40 px-2 py-0.5 text-xs font-bold text-[#00ff66]">
+                                  CORRE
+                                </span>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            <Button
+              className="w-full h-12 sm:h-14 text-sm sm:text-base font-black tracking-wider uppercase shadow-[0_0_20px_rgba(0,255,102,0.35)] bg-[#00ff66] hover:bg-[#00e65c] text-black transition-all active:scale-[0.99] touch-manipulation rounded-xl"
+              onClick={() => saveMutation.mutate()}
+              disabled={saveMutation.isPending || parsed.length === 0}
+            >
+              <Save className="mr-2 h-5 w-5 shrink-0" />
+              {saveMutation.isPending ? "Guardando carrera..." : "⚡ Guardar e Incrementar Carrera"}
+            </Button>
+          </div>
         </div>
       </div>
     </div>
