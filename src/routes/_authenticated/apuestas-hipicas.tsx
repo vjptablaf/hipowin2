@@ -38,6 +38,14 @@ function todayISO() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+// Obtener la hora actual en Venezuela (formato 24h: HH:mm)
+function nowTimeVET() {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date());
+  const hour = parts.find((p) => p.type === "hour")?.value ?? "00";
+  const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
+  return `${hour}:${minute}`;
+}
+
 type Ejemplar = { nroejem: string | null; nombreeje: string | null; ret_ok: boolean | null; bloquea_ok: boolean | null; div_fijo: number | null };
 type Linea = { id: string; idprog: number; idhip: string; hip: string; carrera: number; nro: string; nombre: string; monto: number };
 
@@ -224,14 +232,32 @@ function ApuestasHipicasPage() {
     },
   });
 
+  // CONSULTA DE CARRERAS ABIERTAS FILTRANDO POR HORA ACTUAL
   const carrerasQuery = useQuery({
     enabled: !!hip,
     queryKey: ["apuestas-carreras-win", hip, fecha],
     queryFn: async () => {
       if (!hip) return [];
-      const { data, error } = await supabase.from("programa").select("idprog, carrera, hora").eq("idhip", hip).eq("fecha", fecha).order("carrera");
+      const { data, error } = await supabase
+        .from("programa")
+        .select("idprog, carrera, hora")
+        .eq("idhip", hip)
+        .eq("fecha", fecha)
+        .order("carrera");
+
       if (error) throw error;
-      return data ?? [];
+
+      const horaActual = nowTimeVET();
+
+      // Filtrar únicamente aquellas carreras cuya hora de cierre aún NO haya expirado
+      return (data ?? []).filter((c) => {
+        if (!c.hora) return true;
+        // Si es una fecha futura, la muestra siempre; si es la fecha de hoy, compara la hora
+        if (fecha === todayISO()) {
+          return c.hora > horaActual;
+        }
+        return fecha > todayISO();
+      });
     },
   });
 
@@ -324,11 +350,11 @@ function ApuestasHipicasPage() {
 
       if (updateProfErr) throw new Error(`Error al actualizar saldo: ${updateProfErr.message}`);
 
-      // 2. REGISTRAR EL MOVIMIENTO FINANCIERO USANDO 'jugada' PARA ALIMENTAR LA TABLA DE MOVIMIENTOS
+      // 2. REGISTRAR EL MOVIMIENTO FINANCIERO
       const movimientoPayload = {
         player_id: userId,
         banquero_id: profData.banquero_id || banqueroIdUsuario || null,
-        tipo: "jugada", // Tipo permitido y compatible en la tabla movimientos
+        tipo: "jugada",
         monto: total,
         descripcion: `Apuesta Hípica Win - Ticket #${nroTicket}`,
         estado: "completado",
@@ -381,11 +407,12 @@ function ApuestasHipicasPage() {
   const handleManualRefresh = async () => {
     const resultado = await refetchSaldo();
     void qc.invalidateQueries({ queryKey: ["apuestas-hips-win"] });
+    void qc.invalidateQueries({ queryKey: ["apuestas-carreras-win"] });
     if (resultado.error) {
       toast.error(mensajeSaldo(resultado.error));
       return;
     }
-    toast.success("Saldo actualizado");
+    toast.success("Saldo y carreras actualizadas");
   };
 
   if (sessionLoading) {
@@ -434,7 +461,7 @@ function ApuestasHipicasPage() {
               variant="ghost"
               size="icon"
               className="h-8 w-8 rounded-full border border-[#00ff66]/30 bg-black/60 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
-              title="Actualizar saldo"
+              title="Actualizar saldo y carreras"
               onClick={handleManualRefresh}
               disabled={saldoFetching}
             >
