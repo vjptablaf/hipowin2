@@ -4,7 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, UserX } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,7 +91,6 @@ function PanelPage() {
   }, [selectedHip]);
 
   const carreraActual = carreras.find((c) => String(c.carrera) === String(selectedCarrera));
-  const carreraAbierta = carreraActual ? !carreraActual.bloquea_ok : false;
 
   // 3. Query: Caballos / Inscritos consultando la tabla detprog con div_fijo
   const { data: caballos = [], refetch: refetchCaballos, isLoading: loadingCaballos } = useQuery({
@@ -165,27 +164,6 @@ function PanelPage() {
       toast.success("Div. Fijo actualizado.");
     },
     onError: (err: any) => toast.error(err.message || "Error al actualizar Div. Fijo"),
-  });
-
-  // Mutación para Retirar / Activar ejemplar
-  const toggleRetirado = useMutation({
-    mutationFn: async ({ nro, retiradoActual }: { nro: number | string; retiradoActual: boolean }) => {
-      const nCarrera = Number(selectedCarrera);
-      const { error } = await supabase
-        .from("detprog")
-        .update({ ret_ok: !retiradoActual })
-        .eq("idhip", selectedHip.trim())
-        .eq("fecha", fecha)
-        .eq("carrera", nCarrera)
-        .eq("nroejem", nro);
-
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Estatus de retiro actualizado.");
-      refetchCaballos();
-    },
-    onError: (err: any) => toast.error(err.message || "Error al actualizar retiro"),
   });
 
   // Mutación para Bloquear / Desbloquear un caballo específico individualmente
@@ -344,7 +322,7 @@ function PanelPage() {
                     <TableHead className="text-right text-[#00ff66] font-bold">Jugado</TableHead>
                     <TableHead className="text-right text-[#00ff66] font-bold">Pagado</TableHead>
                     <TableHead className="text-right text-[#00ff66] font-bold">Saldo</TableHead>
-                    <TableHead className="text-center text-[#00ff66] font-bold w-48">Acciones</TableHead>
+                    <TableHead className="text-center text-[#00ff66] font-bold w-36">Acciones</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-y divide-[#00ff66]/15">
@@ -392,21 +370,6 @@ function PanelPage() {
                       </TableCell>
                       <TableCell className="text-center">
                         <div className="flex items-center justify-center gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={!carreraAbierta}
-                            onClick={() => toggleRetirado.mutate({ nro: cab.nro, retiradoActual: cab.retirado })}
-                            className={`h-8 px-2.5 text-xs font-bold border-[#00ff66]/40 bg-black/60 ${
-                              cab.retirado
-                                ? "text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
-                                : "text-red-400 hover:bg-red-950/50 hover:border-red-500"
-                            } disabled:opacity-40`}
-                          >
-                            <UserX className="w-3.5 h-3.5 mr-1" />
-                            {cab.retirado ? "Activar" : "Retirar"}
-                          </Button>
-
                           <Button
                             size="sm"
                             variant="outline"
