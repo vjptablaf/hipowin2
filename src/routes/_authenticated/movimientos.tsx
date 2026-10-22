@@ -4,7 +4,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket } from "lucide-react";
+import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet } from "lucide-react";
+import * as XLSX from "xlsx";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
@@ -44,6 +45,7 @@ function MovimientosPage() {
   const [filtroHasta, setFiltroHasta] = useState("");
 
   const userId = session?.userId || session?.profile?.id;
+  const nombreJugador = session?.profile?.display_name || session?.profile?.email || session?.email || "JUGADOR";
 
   const movimientosQ = useQuery({
     queryKey: ["movimientos-tabla", userId],
@@ -53,7 +55,7 @@ function MovimientosPage() {
         .from("movimientos")
         .select("*")
         .eq("player_id", userId)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: true }); // Orden cronológico ascendente para cálculo correcto de saldo
 
       if (error) {
         console.error("Error al cargar movimientos:", error);
@@ -82,11 +84,111 @@ function MovimientosPage() {
       if (!m.created_at) return true;
       const fechaMov = m.created_at.split("T")[0] ?? "";
       if (filtroDesde && fechaMov < filtroDesde) return false;
-      if (filtroHasta && fechaMov > fechaHasta) return false;
+      if (filtroHasta && fechaMov > filtroHasta) return false;
 
       return true;
     });
   }, [movimientos, filtroTipo, filtroDesde, filtroHasta]);
+
+  // EXPORTAR A EXCEL CON ENCABEZADOS Y FÓRMULA DE SALDO
+  function exportarAExcel() {
+    if (movimientosFiltrados.length === 0) {
+      toast.error("No hay datos para exportar con los filtros seleccionados.");
+      return;
+    }
+
+    try {
+      const rangoDesde = filtroDesde || "INICIO";
+      const rangoHasta = filtroHasta || "HOY";
+
+      // Encabezado informativo del reporte
+      const dataExcel: any[] = [
+        ["ESTADO DE CUENTA - TABLA FIJA SOLUTORRES"],
+        [`JUGADOR: ${nombreJugador.toUpperCase()}`],
+        [`RANGO DE FECHAS: DESDE ${rangoDesde} HASTA ${rangoHasta}`],
+        [], // Fila en blanco
+        ["FECHA", "HORA", "CONCEPTO", "DEPOSITO", "RETIRO", "JUGADAS", "TICKETS", "COBRAR", "SALDO"]
+      ];
+
+      // Fila donde empiezan los datos (1-indexed en Excel) -> Fila 6
+      const startRow = 6;
+
+      movimientosFiltrados.forEach((m, index) => {
+        const rowNum = startRow + index;
+        const dt = m.created_at ? new Date(m.created_at) : null;
+        const fecha = dt ? dt.toISOString().split("T")[0] : "";
+        const hora = dt ? dt.toLocaleTimeString("es-VE") : "";
+        const monto = Number(m.monto || 0);
+
+        let deposito = 0;
+        let retiro = 0;
+        let jugada = 0;
+        let ticketVal = 0;
+        let cobrar = 0;
+
+        const tipo = String(m.tipo || "").toLowerCase();
+
+        if (tipo === "deposito" || tipo === "reembolso") {
+          deposito = monto;
+        } else if (tipo === "retiro") {
+          retiro = monto;
+        } else if (tipo === "jugada" || tipo === "apuesta_win") {
+          jugada = monto;
+        } else if (tipo === "ticket" || tipo === "apuesta") {
+          ticketVal = monto;
+        } else if (tipo === "ganador" || tipo === "cobrar") {
+          cobrar = monto;
+        } else {
+          // Por defecto si es una salida
+          jugada = monto;
+        }
+
+        // Formula en Excel: DEPOSITO - RETIRO - JUGADAS - TICKETS + COBRAR
+        // D: Deposito, E: Retiro, F: Jugadas, G: Tickets, H: Cobrar
+        const formulaSaldo = rowNum === startRow
+          ? `=D${rowNum}-E${rowNum}-F${rowNum}-G${rowNum}+H${rowNum}`
+          : `=I${rowNum - 1}+D${rowNum}-E${rowNum}-F${rowNum}-G${rowNum}+H${rowNum}`;
+
+        dataExcel.push([
+          fecha,
+          hora,
+          m.descripcion || m.tipo,
+          deposito,
+          retiro,
+          jugada,
+          ticketVal,
+          cobrar,
+          { f: formulaSaldo }
+        ]);
+      });
+
+      const worksheet = XLSX.utils.aoa_to_sheet(dataExcel);
+
+      // Ajustar anchos de columnas
+      worksheet["!cols"] = [
+        { wch: 12 }, // FECHA
+        { wch: 12 }, // HORA
+        { wch: 40 }, // CONCEPTO
+        { wch: 14 }, // DEPOSITO
+        { wch: 14 }, // RETIRO
+        { wch: 14 }, // JUGADAS
+        { wch: 14 }, // TICKETS
+        { wch: 14 }, // COBRAR
+        { wch: 16 }  // SALDO
+      ];
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Movimientos");
+
+      const nombreArchivo = `Movimientos_${nombreJugador.replace(/\s+/g, "_")}_${rangoDesde}_${rangoHasta}.xlsx`;
+      XLSX.writeFile(workbook, nombreArchivo);
+
+      toast.success("Archivo Excel generado con éxito");
+    } catch (err: any) {
+      console.error("Error al exportar a Excel:", err);
+      toast.error("Ocurrió un error al generar el archivo Excel.");
+    }
+  }
 
   function enviarMovimientosWhatsApp() {
     if (movimientosFiltrados.length === 0) {
@@ -95,6 +197,7 @@ function MovimientosPage() {
     }
 
     let mensaje = `*HISTORIAL DE MOVIMIENTOS - TABLA FIJA*%0A`;
+    mensaje += `Jugador: ${nombreJugador}%0A`;
     if (filtroTipo !== "todos") mensaje += `Tipo: ${filtroTipo.toUpperCase()}%0A`;
     if (filtroDesde) mensaje += `Desde: ${filtroDesde}%0A`;
     if (filtroHasta) mensaje += `Hasta: ${filtroHasta}%0A`;
@@ -114,18 +217,33 @@ function MovimientosPage() {
     window.open(`https://api.whatsapp.com/send?text=${mensaje}`, "_blank");
   }
 
+  // Orden de visualización en la pantalla (más recientes primero)
+  const movimientosVisuales = useMemo(() => {
+    return [...movimientosFiltrados].reverse();
+  }, [movimientosFiltrados]);
+
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20">
-      <div className="mx-auto w-full max-w-xl space-y-5 pt-4">
+      <div className="mx-auto w-full max-w-2xl space-y-5 pt-4">
         
         <AppNav title="Movimientos" subtitle="Historial Financiero" />
 
-        <div className="flex items-center justify-between border-b border-[#00ff66]/30 pb-3">
+        <div className="flex flex-wrap items-center justify-between border-b border-[#00ff66]/30 pb-3 gap-2">
           <h2 className="text-lg sm:text-xl font-black text-white uppercase tracking-tight flex items-center gap-2">
             <span className="text-[#00ff66] drop-shadow-[0_0_8px_rgba(0,255,102,0.6)]">●</span>
             Historial General
           </h2>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/40 bg-black/80 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.1)] transition-all gap-1.5"
+              onClick={exportarAExcel}
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 text-[#00ff66]" />
+              <span>Excel</span>
+            </Button>
+
             <Button
               variant="outline"
               size="sm"
@@ -216,10 +334,10 @@ function MovimientosPage() {
         {/* LISTA DE MOVIMIENTOS */}
         <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 sm:p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
           <ul className="divide-y divide-[#00ff66]/20 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
-            {movimientosFiltrados.map((m) => {
+            {movimientosVisuales.map((m) => {
               const fechaCorta = m.created_at ? m.created_at.split("T")[0] : "";
               const horaCorta = m.created_at ? new Date(m.created_at).toLocaleTimeString() : "";
-              const isDeposito = m.tipo === "deposito";
+              const isDeposito = m.tipo === "deposito" || m.tipo === "reembolso";
               const isRetiro = m.tipo === "retiro";
 
               return (
@@ -259,7 +377,7 @@ function MovimientosPage() {
               );
             })}
 
-            {movimientosFiltrados.length === 0 && (
+            {movimientosVisuales.length === 0 && (
               <li className="px-4 py-10 text-center text-xs text-slate-400 font-mono">
                 No se encontraron movimientos registrados con los filtros seleccionados.
               </li>
