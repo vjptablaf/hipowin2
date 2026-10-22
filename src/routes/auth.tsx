@@ -36,9 +36,40 @@ function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Redirección estricta basada en la tabla user_roles
+  // Vincular automáticamente si el perfil recién creado no tiene banquero asignado
+  async function asegurarBanqueroAsignado(userId: string) {
+    try {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("banquero_id")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (profile && !profile.banquero_id) {
+        // Buscar un banquero disponible
+        const { data: banqueros } = await supabase
+          .from("user_roles")
+          .select("user_id")
+          .eq("role", "banquero")
+          .limit(1);
+
+        if (banqueros && banqueros.length > 0) {
+          await supabase
+            .from("profiles")
+            .update({ banquero_id: banqueros[0].user_id })
+            .eq("id", userId);
+        }
+      }
+    } catch (e) {
+      console.warn("Aviso al verificar asignación automática de banquero:", e);
+    }
+  }
+
+  // Redirección basada en la tabla user_roles
   async function handleRoleRedirect(userId: string) {
     try {
+      await asegurarBanqueroAsignado(userId);
+
       const { data: userRoles, error } = await supabase
         .from("user_roles")
         .select("role")
