@@ -4,7 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -92,7 +92,47 @@ function PanelPage() {
 
   const carreraActual = carreras.find((c) => String(c.carrera) === String(selectedCarrera));
 
-  // 3. Query: Caballos / Inscritos consultando la tabla detprog con div_fijo
+  // 3. Query: Resumen General por Carrera del Hipódromo Seleccionado
+  const { data: resumenCarreras = [], isLoading: loadingResumen } = useQuery({
+    enabled: !!selectedHip && !!fecha && carreras.length > 0,
+    queryKey: ["admin-resumen-hipodromo-panel", selectedHip, fecha, carreras],
+    queryFn: async () => {
+      const strHip = selectedHip.trim();
+      const { data: apuestas, error: errApu } = await supabase
+        .from("apuestas_win")
+        .select("carrera, monto, monto_pagar, status")
+        .eq("idhip", strHip)
+        .eq("fecha", fecha);
+
+      if (errApu) throw errApu;
+
+      const resumen = carreras.map((c) => {
+        const numC = Number(c.carrera);
+        const apus = (apuestas ?? []).filter((a) => Number(a.carrera) === numC);
+        const jugado = apus.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+        const pagado = apus.filter((a) => a.status === "ganador").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
+        const saldo = jugado - pagado;
+
+        return {
+          carrera: numC,
+          hora: c.hora,
+          bloqueada: c.bloquea_ok,
+          jugado,
+          pagado,
+          saldo,
+        };
+      });
+
+      return resumen.sort((a, b) => a.carrera - b.carrera);
+    },
+  });
+
+  // Totales generales del hipódromo
+  const totalJugado = resumenCarreras.reduce((sum, r) => sum + r.jugado, 0);
+  const totalPagado = resumenCarreras.reduce((sum, r) => sum + r.pagado, 0);
+  const totalSaldo = totalJugado - totalPagado;
+
+  // 4. Query: Caballos / Inscritos consultando detprog con div_fijo
   const { data: caballos = [], refetch: refetchCaballos, isLoading: loadingCaballos } = useQuery({
     enabled: !!selectedHip && !!selectedCarrera && !!fecha,
     queryKey: ["admin-carraballos-panel", selectedHip, fecha, selectedCarrera],
@@ -107,10 +147,7 @@ function PanelPage() {
         .eq("fecha", fecha)
         .eq("carrera", nCarrera);
 
-      if (errIns) {
-        console.error("Error al obtener detprog:", errIns);
-        throw errIns;
-      }
+      if (errIns) throw errIns;
 
       const { data: apuestas, error: errApu } = await supabase
         .from("apuestas_win")
@@ -146,7 +183,7 @@ function PanelPage() {
     },
   });
 
-  // Mutación para actualizar el div_fijo de un ejemplar
+  // Mutación para actualizar div_fijo
   const updateDivFijo = useMutation({
     mutationFn: async ({ nro, nuevoDiv }: { nro: number | string; nuevoDiv: number }) => {
       const nCarrera = Number(selectedCarrera);
@@ -166,7 +203,7 @@ function PanelPage() {
     onError: (err: any) => toast.error(err.message || "Error al actualizar Div. Fijo"),
   });
 
-  // Mutación para Bloquear / Desbloquear un caballo específico individualmente
+  // Mutación Bloquear/Desbloquear Caballo
   const toggleBloqueoCaballo = useMutation({
     mutationFn: async ({ nro, bloqueadoActual }: { nro: number | string; bloqueadoActual: boolean }) => {
       const nCarrera = Number(selectedCarrera);
@@ -181,13 +218,13 @@ function PanelPage() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Estatus de bloqueo del ejemplar actualizado.");
+      toast.success("Estatus del ejemplar actualizado.");
       refetchCaballos();
     },
-    onError: (err: any) => toast.error(err.message || "Error al actualizar bloqueo del caballo"),
+    onError: (err: any) => toast.error(err.message || "Error al actualizar bloqueo"),
   });
 
-  // Mutación para Bloquear/Abrir la Carrera completa
+  // Mutación Bloquear/Abrir Carrera
   const toggleBloqueoCarrera = useMutation({
     mutationFn: async (nuevoEstado: boolean) => {
       const nCarrera = Number(selectedCarrera);
@@ -207,9 +244,39 @@ function PanelPage() {
     onError: (err: any) => toast.error(err.message || "Error al actualizar bloqueo"),
   });
 
+  const nomHipodromo = hipodromos.find((h) => h.idhip === selectedHip)?.nomhip?.trim() || selectedHip;
+
+  // Acción Enviar por WhatsApp
+  const handleShareWhatsApp = () => {
+    if (!selectedHip || resumenCarreras.length === 0) return;
+
+    let mensaje = `*RESUMEN DE OPERACIONES*\n`;
+    mensaje += `📌 *Hipódromo:* ${nomHipodromo}\n`;
+    mensaje += `📅 *Fecha:* ${fecha}\n`;
+    mensaje += `-----------------------------------\n`;
+
+    resumenCarreras.forEach((r) => {
+      mensaje += `*C${r.carrera}:* Jugado: ${formatBs(r.jugado)} | Pagado: ${formatBs(r.pagado)} | *Saldo: ${formatBs(r.saldo)}*\n`;
+    });
+
+    mensaje += `-----------------------------------\n`;
+    mensaje += `🏆 *TOTAL GENERAL*\n`;
+    mensaje += `🔹 *Jugado:* ${formatBs(totalJugado)}\n`;
+    mensaje += `🔸 *Pagado:* ${formatBs(totalPagado)}\n`;
+    mensaje += `💵 *SALDO TOTAL:* *${formatBs(totalSaldo)}*\n`;
+
+    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(mensaje)}`;
+    window.open(url, "_blank");
+  };
+
+  // Acción Imprimir
+  const handlePrint = () => {
+    window.print();
+  };
+
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-16">
-      <div className="my-6 text-center">
+      <div className="my-6 text-center print:hidden">
         <h1 className="font-display text-2xl sm:text-3xl font-black tracking-wider text-white drop-shadow-[0_0_10px_rgba(0,255,102,0.6)]">
           <span className="text-[#00ff66]">●</span> PANEL HÍPICO
         </h1>
@@ -218,8 +285,8 @@ function PanelPage() {
         </p>
       </div>
 
-      {/* BOTÓN ÚNICO DE NAVEGACIÓN: VOLVER A CARRERAS */}
-      <div className="mx-auto max-w-6xl mb-6">
+      {/* BOTÓN ÚNICO DE NAVEGACIÓN */}
+      <div className="mx-auto max-w-6xl mb-6 print:hidden">
         <div className="flex items-center justify-start">
           <Link
             to="/carreras"
@@ -233,7 +300,7 @@ function PanelPage() {
 
       {/* BLOQUE DE SELECCIÓN DE FECHA, HIPÓDROMO Y CARRERA */}
       <div className="mx-auto max-w-5xl space-y-5">
-        <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] p-4 sm:p-6 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
+        <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] p-4 sm:p-6 shadow-[0_0_20px_rgba(0,255,102,0.08)] print:hidden">
           <h2 className="text-base font-bold text-[#00ff66] mb-4 flex items-center gap-2">
             <Calendar className="h-4 w-4 text-[#00ff66]" />
             Control y Gestión de Carreras en Vivo
@@ -260,22 +327,28 @@ function PanelPage() {
                 onChange={(e) => setSelectedHip(e.target.value)}
                 className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-black px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.05)]"
               >
-                <option value="" className="bg-[#060a08] text-slate-300">{loadingHip ? "Cargando…" : hipodromos.length ? "Selecciona Hipódromo" : "Sin programa hoy"}</option>
+                <option value="" className="bg-[#060a08] text-slate-300">
+                  {loadingHip ? "Cargando…" : hipodromos.length ? "Selecciona Hipódromo" : "Sin programa hoy"}
+                </option>
                 {hipodromos.map((h) => (
-                  <option key={h.idhip} value={h.idhip} className="bg-[#060a08] text-white">{h.nomhip.trim()}</option>
+                  <option key={h.idhip} value={h.idhip} className="bg-[#060a08] text-white">
+                    {h.nomhip.trim()}
+                  </option>
                 ))}
               </select>
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold uppercase tracking-wider text-[#00ff66]">Carrera</Label>
+              <Label className="text-xs font-bold uppercase tracking-wider text-[#00ff66]">Carrera Detalle</Label>
               <select
                 value={selectedCarrera}
                 disabled={!selectedHip}
                 onChange={(e) => setSelectedCarrera(e.target.value)}
                 className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-black px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] disabled:opacity-40 shadow-[0_0_10px_rgba(0,255,102,0.05)]"
               >
-                <option value="" className="bg-[#060a08] text-slate-300">{loadingCarreras ? "Cargando…" : !carreras.length ? "Sin carreras" : "Selecciona Carrera"}</option>
+                <option value="" className="bg-[#060a08] text-slate-300">
+                  {loadingCarreras ? "Cargando…" : !carreras.length ? "Sin carreras" : "Ver Ejemplares (Opcional)"}
+                </option>
                 {carreras.map((c) => (
                   <option key={c.idprog} value={c.carrera} className="bg-[#060a08] text-white">
                     {c.carrera}ª Carrera {c.hora ? `(${c.hora})` : ""} {c.bloquea_ok ? "🔒 [BLOQUEADA]" : "🟢 [ABIERTA]"}
@@ -284,32 +357,106 @@ function PanelPage() {
               </select>
             </div>
           </div>
-
-          {selectedCarrera && carreraActual && (
-            <div className="mt-4 flex flex-wrap items-center justify-between border-t border-[#00ff66]/20 pt-4 gap-3">
-              <div className="text-xs text-slate-300">
-                Estatus: <span className={carreraActual.bloquea_ok ? "text-red-400 font-bold" : "text-[#00ff66] font-bold"}>
-                  {carreraActual.bloquea_ok ? "CARRERA BLOQUEADA (Apuestas cerradas)" : "CARRERA ABIERTA (Aceptando jugadas)"}
-                </span>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => toggleBloqueoCarrera.mutate(!carreraActual.bloquea_ok)}
-                className={`border-[#00ff66]/50 text-xs font-bold bg-black/60 ${carreraActual.bloquea_ok ? "text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]" : "text-red-400 hover:bg-red-950/50 hover:border-red-500"}`}
-              >
-                {carreraActual.bloquea_ok ? <Unlock className="w-3.5 h-3.5 mr-1" /> : <Lock className="w-3.5 h-3.5 mr-1" />}
-                {carreraActual.bloquea_ok ? "ABRIR CARRERA" : "BLOQUEAR CARRERA"}
-              </Button>
-            </div>
-          )}
         </div>
 
-        {/* TABLA DE CABALLOS / INSCRITOS CON DIV. FIJO EDITABLE */}
-        {selectedCarrera && (
+        {/* TABLA DE RESUMEN POR CARRERA Y TOTALES GENERALES DEL HIPÓDROMO */}
+        {selectedHip && (
           <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] overflow-hidden shadow-[0_0_20px_rgba(0,255,102,0.08)]">
+            <div className="bg-[#00ff66]/10 border-b border-[#00ff66]/30 px-4 py-3 font-bold text-sm text-[#00ff66] flex flex-wrap justify-between items-center gap-2">
+              <span className="text-white text-base">
+                RESUMEN DE OPERACIONES — <span className="text-[#00ff66]">{nomHipodromo}</span>
+              </span>
+
+              {/* Botones WhatsApp e Imprimir */}
+              <div className="flex items-center gap-2 print:hidden">
+                <Button
+                  size="sm"
+                  onClick={handleShareWhatsApp}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold gap-1.5 h-8 px-3"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  WhatsApp
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handlePrint}
+                  className="border-[#00ff66]/50 text-[#00ff66] hover:bg-[#00ff66]/20 text-xs font-bold gap-1.5 h-8 px-3 bg-black"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Imprimir
+                </Button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <Table className="w-full text-sm">
+                <TableHeader className="bg-black/60 border-b border-[#00ff66]/30">
+                  <TableRow className="border-[#00ff66]/20 hover:bg-transparent">
+                    <TableHead className="w-24 text-[#00ff66] font-bold text-center">Carrera</TableHead>
+                    <TableHead className="text-right text-[#00ff66] font-bold">Jugado</TableHead>
+                    <TableHead className="text-right text-[#00ff66] font-bold">Pagado</TableHead>
+                    <TableHead className="text-right text-[#00ff66] font-bold">Saldo</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="divide-y divide-[#00ff66]/15">
+                  {loadingResumen && (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-center py-8 text-[#00ff66] animate-pulse">
+                        Cargando resumen del hipódromo...
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {!loadingResumen && resumenCarreras.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-center py-8 text-slate-400">
+                        No hay jugadas registradas para este hipódromo en la fecha seleccionada.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {!loadingResumen &&
+                    resumenCarreras.map((r) => (
+                      <TableRow key={r.carrera} className="border-[#00ff66]/15 hover:bg-[#00ff66]/5 transition-colors">
+                        <TableCell className="text-center font-mono font-bold text-[#00ff66]">
+                          {r.carrera}ª Carrera
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-slate-200">{formatBs(r.jugado)}</TableCell>
+                        <TableCell className="text-right font-mono text-slate-200">{formatBs(r.pagado)}</TableCell>
+                        <TableCell className={`text-right font-mono font-bold ${r.saldo >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
+                          {formatBs(r.saldo)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                </TableBody>
+                {/* FILA DE TOTALES GENERALES */}
+                {!loadingResumen && resumenCarreras.length > 0 && (
+                  <tfoot className="bg-black border-t-2 border-[#00ff66]/50">
+                    <TableRow>
+                      <TableCell className="text-center font-mono font-black text-white uppercase text-base">
+                        TOTAL GENERAL
+                      </TableCell>
+                      <TableCell className="text-right font-mono font-black text-white text-base">
+                        {formatBs(totalJugado)}
+                      </TableCell>
+                      <TableCell className="text-right font-mono font-black text-white text-base">
+                        {formatBs(totalPagado)}
+                      </TableCell>
+                      <TableCell className={`text-right font-mono font-black text-base ${totalSaldo >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
+                        {formatBs(totalSaldo)}
+                      </TableCell>
+                    </TableRow>
+                  </tfoot>
+                )}
+              </Table>
+            </div>
+          </div>
+        )}
+
+        {/* TABLA DE DETALLE DE EJEMPLARES (AL SELECCIONAR UNA CARRERA ESPECÍFICA) */}
+        {selectedCarrera && (
+          <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] overflow-hidden shadow-[0_0_20px_rgba(0,255,102,0.08)] print:hidden">
             <div className="bg-[#00ff66]/10 border-b border-[#00ff66]/30 px-4 py-3 font-bold text-sm text-[#00ff66] flex justify-between items-center">
-              <span>Ejemplares Inscriptos - {selectedCarrera}ª Carrera</span>
+              <span>Detalle Ejemplares Inscriptos - {selectedCarrera}ª Carrera</span>
               <span className="text-xs text-slate-300 font-mono font-normal">{caballos.length} ejemplares</span>
             </div>
             <div className="overflow-x-auto">
@@ -340,53 +487,56 @@ function PanelPage() {
                       </TableCell>
                     </TableRow>
                   )}
-                  {!loadingCaballos && caballos.map((cab) => (
-                    <TableRow key={cab.nro} className={`border-[#00ff66]/15 hover:bg-[#00ff66]/5 transition-colors ${cab.retirado ? "opacity-50 bg-red-950/20" : ""}`}>
-                      <TableCell className="text-center font-mono font-bold text-[#00ff66] text-base">{cab.nro}</TableCell>
-                      <TableCell className="text-sm font-medium text-slate-100">
-                        {cab.ejemplar}
-                        {cab.retirado && <span className="ml-2 text-xs text-red-400 font-bold uppercase">[RETIRADO]</span>}
-                        {cab.bloqueado && <span className="ml-2 text-xs text-amber-400 font-bold uppercase">[BLOQUEADO]</span>}
-                      </TableCell>
-                      {/* Columna editable Div. Fijo */}
-                      <TableCell className="text-center">
-                        <Input
-                          type="number"
-                          step="0.01"
-                          defaultValue={cab.divFijo}
-                          onBlur={(e) => {
-                            const val = parseFloat(e.target.value);
-                            if (!isNaN(val) && val !== cab.divFijo) {
-                              updateDivFijo.mutate({ nro: cab.nro, nuevoDiv: val });
-                            }
-                          }}
-                          className="h-8 w-24 mx-auto text-center font-mono text-xs bg-black border-[#00ff66]/40 text-[#00ff66] focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
-                        />
-                      </TableCell>
-                      <TableCell className="text-right font-mono text-slate-200">{formatBs(cab.jugado)}</TableCell>
-                      <TableCell className="text-right font-mono text-slate-200">{formatBs(cab.pagado)}</TableCell>
-                      <TableCell className={`text-right font-mono font-bold ${cab.saldo >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
-                        {formatBs(cab.saldo)}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => toggleBloqueoCaballo.mutate({ nro: cab.nro, bloqueadoActual: cab.bloqueado })}
-                            className={`h-8 px-2.5 text-xs font-bold border-[#00ff66]/40 bg-black/60 ${
-                              cab.bloqueado
-                                ? "text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
-                                : "text-amber-400 hover:bg-amber-950/50 hover:border-amber-500"
-                            }`}
-                          >
-                            {cab.bloqueado ? <Unlock className="w-3.5 h-3.5 mr-1" /> : <Lock className="w-3.5 h-3.5 mr-1" />}
-                            {cab.bloqueado ? "Abrir" : "Bloquear"}
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {!loadingCaballos &&
+                    caballos.map((cab) => (
+                      <TableRow
+                        key={cab.nro}
+                        className={`border-[#00ff66]/15 hover:bg-[#00ff66]/5 transition-colors ${cab.retirado ? "opacity-50 bg-red-950/20" : ""}`}
+                      >
+                        <TableCell className="text-center font-mono font-bold text-[#00ff66] text-base">{cab.nro}</TableCell>
+                        <TableCell className="text-sm font-medium text-slate-100">
+                          {cab.ejemplar}
+                          {cab.retirado && <span className="ml-2 text-xs text-red-400 font-bold uppercase">[RETIRADO]</span>}
+                          {cab.bloqueado && <span className="ml-2 text-xs text-amber-400 font-bold uppercase">[BLOQUEADO]</span>}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          <Input
+                            type="number"
+                            step="0.01"
+                            defaultValue={cab.divFijo}
+                            onBlur={(e) => {
+                              const val = parseFloat(e.target.value);
+                              if (!isNaN(val) && val !== cab.divFijo) {
+                                updateDivFijo.mutate({ nro: cab.nro, nuevoDiv: val });
+                              }
+                            }}
+                            className="h-8 w-24 mx-auto text-center font-mono text-xs bg-black border-[#00ff66]/40 text-[#00ff66] focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+                          />
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-slate-200">{formatBs(cab.jugado)}</TableCell>
+                        <TableCell className="text-right font-mono text-slate-200">{formatBs(cab.pagado)}</TableCell>
+                        <TableCell className={`text-right font-mono font-bold ${cab.saldo >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
+                          {formatBs(cab.saldo)}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => toggleBloqueoCaballo.mutate({ nro: cab.nro, bloqueadoActual: cab.bloqueado })}
+                              className={`h-8 px-2.5 text-xs font-bold border-[#00ff66]/40 bg-black/60 ${
+                                cab.bloqueado
+                                  ? "text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
+                                  : "text-amber-400 hover:bg-amber-950/50 hover:border-amber-500"
+                              }`}
+                            >
+                              {cab.bloqueado ? <Unlock className="w-3.5 h-3.5 mr-1" /> : <Lock className="w-3.5 h-3.5 mr-1" />}
+                              {cab.bloqueado ? "Abrir" : "Bloquear"}
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
                 </TableBody>
               </Table>
             </div>
