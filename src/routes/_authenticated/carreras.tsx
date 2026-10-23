@@ -14,6 +14,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 
+function todayISO() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Caracas",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
 function formatCloseAt(closeAt: string | null | undefined): string {
   if (!closeAt) return "No definida";
   try {
@@ -50,7 +61,8 @@ export const Route = createFileRoute("/_authenticated/carreras")({
 function CarrerasPage() {
   const qc = useQueryClient();
   const [raceId, setRaceId] = useState<string | null>(null);
-  const [fecha, setFecha] = useState("");
+  // SE INICIALIZA CON LA FECHA DEL DÍA EN VENEZUELA POR DEFECTO
+  const [fecha, setFecha] = useState(() => todayISO());
   const [helpOpen, setHelpOpen] = useState(false);
 
   const racesQ = useQuery({
@@ -784,7 +796,7 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const [track, setTrack] = useState("La Rinconada");
   const [number, setNumber] = useState("1");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => todayISO());
   const [horaCierre, setHoraCierre] = useState("14:30");
   const [valorTicket, setValorTicket] = useState("1000.00");
   const [saving, setSaving] = useState(false);
