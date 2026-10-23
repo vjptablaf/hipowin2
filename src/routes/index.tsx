@@ -9,7 +9,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Sistema Hípico venezolano: cada banquero monta sus carreras y sus jugadores ven la pizarra, los multiplicadores y sus tickets.",
+          "Sistema Hípico: cada banquero monta sus carreras y sus jugadores ven la pizarra, los multiplicadores y sus tickets.",
       },
       { property: "og:title", content: "Tabla Fija — Sistema Hípico" },
       {
@@ -33,14 +33,10 @@ function Landing() {
           revisar tus tickets. Los banqueros montan sus carreras y llevan su balance.
         </p>
 
-        {/* IMAGEN ILUSTRATIVA DE CABALLOS CORRIENDO */}
+        {/* IMAGEN LOCAL RUTA SEGURA HTTPS */}
         <div className="mt-6 overflow-hidden rounded-2xl border border-[#00ff66]/40 shadow-[0_0_25px_rgba(0,255,102,0.15)] bg-[#060a08]">
           <img
-            src="
-
-http://googleusercontent.com/image_generation_content/100_902
-
-"
+            src="/caballos.jpg"
             alt="Caballos corriendo en pista"
             className="w-full h-48 sm:h-56 object-cover opacity-90 hover:scale-105 transition-transform duration-500"
           />
