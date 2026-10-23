@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, DollarSign, Award, MessageCircle } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, DollarSign, Award, MessageCircle, Zap } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -73,12 +73,12 @@ function ApuestasHipicasPage() {
 
   const returnTarget = (() => {
     if (role === "admin" || role === "superadmin") {
-      return { to: "/carreras", label: "VOLVER A CARRERAS", icon: Shield, badge: "ADMIN" };
+      return { to: "/carreras", label: "CARRERAS", icon: Shield, badge: "ADMIN" };
     }
     if (isBanquero) {
-      return { to: "/banquero", label: "VOLVER A BANQUERO", icon: Landmark, badge: "BANQUERO" };
+      return { to: "/banquero", label: "BANQUERO", icon: Landmark, badge: "BANQUERO" };
     }
-    return { to: "/pizarra", label: "VOLVER A PIZARRA", icon: User, badge: "JUGADOR" };
+    return { to: "/pizarra", label: "PIZARRA", icon: User, badge: "JUGADOR" };
   })();
 
   const { data: perfil, error: saldoError, isLoading: saldoLoading, isFetching: saldoFetching, refetch: refetchSaldo } = useQuery({
@@ -118,7 +118,6 @@ function ApuestasHipicasPage() {
         }
       }
 
-      // Traer apuestas con relación a detprog o hipódromos para obtener nombres reales
       const { data, error } = await supabase
         .from("apuestas_win")
         .select("nroticket, fecha, carrera, nroejem, monto, status, monto_pagar, created_at, idhip, user_id")
@@ -127,11 +126,9 @@ function ApuestasHipicasPage() {
 
       if (error) throw error;
 
-      // Obtener lista de hipódromos para mapear sus nombres
       const { data: hipsData } = await supabase.from("hipodromos").select("idhip, nomhip");
       const hipsMap = new Map((hipsData ?? []).map((h) => [String(h.idhip).trim(), h.nomhip.trim()]));
 
-      // Obtener detalles de ejemplares de las apuestas jugadas
       const { data: detData } = await supabase.from("detprog").select("idhip, fecha, carrera, nroejem, nombreeje");
       const detMap = new Map((detData ?? []).map((d) => [`${String(d.idhip).trim()}_${d.fecha}_${d.carrera}_${d.nroejem}`, d.nombreeje]));
 
@@ -216,7 +213,6 @@ function ApuestasHipicasPage() {
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`, "_blank");
   }
 
-  // Enviar ticket formateado con Hipódromo y Nombre del Caballo por WhatsApp
   function enviarTicketWhatsApp(tData: typeof ticketModalData) {
     if (!tData) return;
     let texto = `🎟️ *TICKET DE APUESTA HÍPICA #${tData.nroTicket}* 🎟️\n`;
@@ -433,137 +429,116 @@ function ApuestasHipicasPage() {
   const ReturnIcon = returnTarget.icon;
 
   return (
-    <div className="min-h-screen bg-black text-slate-100 p-3 sm:p-5">
-      <div className="container mx-auto max-w-6xl space-y-5">
+    <div className="min-h-screen bg-black text-slate-100 p-2 sm:p-5 pb-20 select-none">
+      <div className="container mx-auto max-w-6xl space-y-3 sm:space-y-5">
         
-        <div className="flex flex-wrap gap-2 items-center justify-between border-b border-[#00ff66]/30 pb-3">
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9 px-3 text-xs font-bold uppercase tracking-wider bg-black/80 text-[#00ff66] border border-[#00ff66]/60 hover:bg-[#00ff66]/15 hover:border-[#00ff66] shadow-[0_0_12px_rgba(0,255,102,0.15)] transition-all"
-              onClick={() => navigate({ to: returnTarget.to as any })}
-            >
-              <ArrowLeft className="h-4 w-4 mr-1.5 text-[#00ff66]" />
-              <ReturnIcon className="h-3.5 w-3.5 mr-1 text-[#00ff66]" />
-              {returnTarget.label}
-            </Button>
+        {/* BARRA SUPERIOR MÓVIL Y SALDO */}
+        <div className="flex items-center justify-between border-b border-[#00ff66]/30 pb-2.5 pt-1 gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 sm:h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs font-bold uppercase tracking-wider bg-black/80 text-[#00ff66] border border-[#00ff66]/60 hover:bg-[#00ff66]/15 hover:border-[#00ff66] shadow-[0_0_12px_rgba(0,255,102,0.15)] transition-all"
+            onClick={() => navigate({ to: returnTarget.to as any })}
+          >
+            <ArrowLeft className="h-3.5 w-3.5 mr-1 text-[#00ff66]" />
+            <span className="truncate">{returnTarget.label}</span>
+          </Button>
 
-            <span className="hidden sm:inline-flex items-center rounded-md border border-[#00ff66]/40 bg-[#060a08] px-2 py-1 text-[10px] font-mono font-bold uppercase text-[#00ff66]/80">
-              ROL: {returnTarget.badge}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#060a08] border border-[#00ff66]/50 shadow-[0_0_12px_rgba(0,255,102,0.15)] text-[#00ff66] font-mono text-xs font-bold">
-              <Wallet className="h-4 w-4 text-[#00ff66]" />
-              <span>SALDO: Bs. {saldoLoading ? "..." : saldoError || !perfil ? "0.00" : fmt.format(saldoDisponible)}</span>
+          <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#060a08] border border-[#00ff66]/50 shadow-[0_0_12px_rgba(0,255,102,0.15)] text-[#00ff66] font-mono text-[11px] sm:text-xs font-bold">
+              <Wallet className="h-3.5 w-3.5 text-[#00ff66]" />
+              <span>Bs. {saldoLoading ? "..." : saldoError || !perfil ? "0.00" : fmt.format(saldoDisponible)}</span>
             </div>
 
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-full border border-[#00ff66]/30 bg-black/60 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
+              className="h-7 w-7 sm:h-8 sm:w-8 rounded-full border border-[#00ff66]/30 bg-black/60 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
               title="Actualizar saldo y carreras"
               onClick={handleManualRefresh}
               disabled={saldoFetching}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${saldoFetching ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${saldoFetching ? "animate-spin" : ""}`} />
             </Button>
           </div>
         </div>
 
         {saldoError && (
-          <p role="alert" className="rounded-lg border border-red-500/40 bg-red-950/60 p-3 text-sm text-red-400">
+          <p role="alert" className="rounded-lg border border-red-500/40 bg-red-950/60 p-2.5 text-xs sm:text-sm text-red-400">
             {mensajeSaldo(saldoError)}
           </p>
         )}
 
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2">
+          <h1 className="font-display text-xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2">
             <span className="text-[#00ff66] drop-shadow-[0_0_8px_rgba(0,255,102,0.6)]">●</span>
             Apuestas Hípicas (Win)
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Selección directa de ejemplares ganadores y confirmación de tickets con descuento automático.
+          <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5">
+            Selección directa de ejemplares ganadores y confirmación de tickets.
           </p>
         </div>
 
         {/* RESUMEN BANQUERO */}
         {isBanquero && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="rounded-xl border border-[#00ff66]/40 bg-[#060a08] p-4 shadow-[0_0_15px_rgba(0,255,102,0.06)] flex items-center justify-between">
-                <div>
-                  <p className="text-xs uppercase font-bold text-slate-400 tracking-wider">Ventas Totales</p>
-                  <p className="text-xl sm:text-2xl font-mono font-black text-[#00ff66] mt-1">Bs. {fmt.format(resumenBanquero.ventas)}</p>
-                </div>
-                <div className="h-10 w-10 rounded-full bg-[#00ff66]/10 border border-[#00ff66]/30 flex items-center justify-center text-[#00ff66]">
-                  <DollarSign className="h-5 w-5" />
-                </div>
+          <div className="space-y-3">
+            <div className="grid grid-cols-3 gap-2 sm:gap-4">
+              <div className="rounded-xl border border-[#00ff66]/40 bg-[#060a08] p-2.5 sm:p-4 shadow-[0_0_15px_rgba(0,255,102,0.06)] flex flex-col justify-center">
+                <p className="text-[9px] sm:text-xs uppercase font-bold text-slate-400">Ventas</p>
+                <p className="text-xs sm:text-2xl font-mono font-black text-[#00ff66] mt-0.5">Bs. {fmt.format(resumenBanquero.ventas)}</p>
               </div>
 
-              <div className="rounded-xl border border-red-500/40 bg-[#060a08] p-4 shadow-[0_0_15px_rgba(239,68,68,0.06)] flex items-center justify-between">
-                <div>
-                  <p className="text-xs uppercase font-bold text-slate-400 tracking-wider">Total Pagado</p>
-                  <p className="text-xl sm:text-2xl font-mono font-black text-red-400 mt-1">Bs. {fmt.format(resumenBanquero.pagado)}</p>
-                </div>
-                <div className="h-10 w-10 rounded-full bg-red-950/30 border border-red-500/30 flex items-center justify-center text-red-400">
-                  <Award className="h-5 w-5" />
-                </div>
+              <div className="rounded-xl border border-red-500/40 bg-[#060a08] p-2.5 sm:p-4 shadow-[0_0_15px_rgba(239,68,68,0.06)] flex flex-col justify-center">
+                <p className="text-[9px] sm:text-xs uppercase font-bold text-slate-400">Pagado</p>
+                <p className="text-xs sm:text-2xl font-mono font-black text-red-400 mt-0.5">Bs. {fmt.format(resumenBanquero.pagado)}</p>
               </div>
 
-              <div className="rounded-xl border border-amber-500/40 bg-[#060a08] p-4 shadow-[0_0_15px_rgba(245,158,11,0.06)] flex items-center justify-between">
-                <div>
-                  <p className="text-xs uppercase font-bold text-slate-400 tracking-wider">Saldo / Balance Neto</p>
-                  <p className={`text-xl sm:text-2xl font-mono font-black mt-1 ${saldoNetoBanquero >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
-                    Bs. {fmt.format(saldoNetoBanquero)}
-                  </p>
-                </div>
-                <div className="h-10 w-10 rounded-full bg-amber-950/30 border border-amber-500/30 flex items-center justify-center text-amber-400">
-                  <Wallet className="h-5 w-5" />
-                </div>
+              <div className="rounded-xl border border-amber-500/40 bg-[#060a08] p-2.5 sm:p-4 shadow-[0_0_15px_rgba(245,158,11,0.06)] flex flex-col justify-center">
+                <p className="text-[9px] sm:text-xs uppercase font-bold text-slate-400">Neto</p>
+                <p className={`text-xs sm:text-2xl font-mono font-black mt-0.5 ${saldoNetoBanquero >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
+                  Bs. {fmt.format(saldoNetoBanquero)}
+                </p>
               </div>
             </div>
 
             <Card className="bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
-              <CardHeader className="border-b border-[#00ff66]/20 pb-3 flex flex-row items-center justify-between">
-                <CardTitle className="text-base font-bold text-[#00ff66]">
-                  Resumen de Ventas y Pagados por Carrera
+              <CardHeader className="border-b border-[#00ff66]/20 p-3 flex flex-row items-center justify-between">
+                <CardTitle className="text-xs sm:text-base font-bold text-[#00ff66]">
+                  Ventas y Pagados por Carrera
                 </CardTitle>
                 <Button
                   size="sm"
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-9 px-3"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] h-7 px-2.5"
                   onClick={enviarResumenWhatsApp}
                 >
-                  <MessageCircle className="w-4 h-4 mr-1.5" /> Enviar Resumen WhatsApp
+                  <MessageCircle className="w-3.5 h-3.5 mr-1" /> WhatsApp
                 </Button>
               </CardHeader>
-              <CardContent className="pt-4">
+              <CardContent className="p-2 sm:p-4">
                 {resumenPorCarrera.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-slate-400">No hay ventas registradas aún.</p>
+                  <p className="py-3 text-center text-xs text-slate-400">No hay ventas registradas aún.</p>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="w-full text-xs">
                       <thead>
-                        <tr className="border-b border-[#00ff66]/30 text-left text-xs uppercase tracking-wider text-[#00ff66]/80">
-                          <th className="py-2.5 px-3">Carrera</th>
-                          <th className="py-2.5 px-3 text-right">Ventas (Bs.)</th>
-                          <th className="py-2.5 px-3 text-right">Pagado (Bs.)</th>
-                          <th className="py-2.5 px-3 text-right">Neto (Bs.)</th>
+                        <tr className="border-b border-[#00ff66]/30 text-left uppercase text-[#00ff66]/80 text-[10px]">
+                          <th className="py-1.5 px-2">Carrera</th>
+                          <th className="py-1.5 px-2 text-right">Ventas</th>
+                          <th className="py-1.5 px-2 text-right">Pagado</th>
+                          <th className="py-1.5 px-2 text-right">Neto</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#00ff66]/15">
                         {resumenPorCarrera.map((rc) => {
                           const netoCarrera = rc.ventas - rc.pagado;
                           return (
-                            <tr key={rc.carrera} className="hover:bg-[#00ff66]/5 transition-colors font-mono">
-                              <td className="py-3 px-3 font-bold text-[#00ff66]">{rc.carrera}ª Carrera</td>
-                              <td className="py-3 px-3 text-right text-slate-200">{fmt.format(rc.ventas)}</td>
-                              <td className="py-3 px-3 text-right text-red-400">{fmt.format(rc.pagado)}</td>
-                              <td className={`py-3 px-3 text-right font-bold ${netoCarrera >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
+                            <tr key={rc.carrera} className="font-mono">
+                              <td className="py-2 px-2 font-bold text-[#00ff66]">{rc.carrera}ª C.</td>
+                              <td className="py-2 px-2 text-right text-slate-200">{fmt.format(rc.ventas)}</td>
+                              <td className="py-2 px-2 text-right text-red-400">{fmt.format(rc.pagado)}</td>
+                              <td className={`py-2 px-2 text-right font-bold ${netoCarrera >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
                                 {fmt.format(netoCarrera)}
                               </td>
                             </tr>
@@ -578,30 +553,31 @@ function ApuestasHipicasPage() {
           </div>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="win-hip" className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">
+        {/* SELECTORES DE HIPÓDROMO Y CARRERA */}
+        <div className="grid gap-2 sm:gap-3 grid-cols-1 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label htmlFor="win-hip" className="text-[11px] uppercase font-bold tracking-wider text-[#00ff66]">
               Hipódromo
             </Label>
             <select
               id="win-hip"
               value={hip}
               onChange={(e) => { setHip(e.target.value); setIdprog(null); setCaballo(null); }}
-              className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.05)]"
+              className="h-10 sm:h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-xs sm:text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.05)] font-semibold"
             >
               <option value="" className="bg-[#060a08] text-slate-300">
-                {hipQuery.isLoading ? "Cargando hipódromos..." : hipodromos.length ? "Selecciona hipódromo" : "Sin carreras hoy"}
+                {hipQuery.isLoading ? "Cargando hipódromos..." : hipodromos.length ? "-- SELECCIONA HIPÓDROMO --" : "Sin carreras hoy"}
               </option>
               {hipodromos.map((h) => (
                 <option key={h.idhip} value={h.idhip} className="bg-[#060a08] text-white">
-                  {h.nomhip.trim()} {h.cos_bol ? `(Boleto: Bs. ${fmt.format(Number(h.cos_bol))})` : ""}
+                  {h.nomhip.trim()} {h.cos_bol ? `(Bs. ${fmt.format(Number(h.cos_bol))})` : ""}
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="win-carrera" className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">
+          <div className="space-y-1">
+            <Label htmlFor="win-carrera" className="text-[11px] uppercase font-bold tracking-wider text-[#00ff66]">
               Carrera
             </Label>
             <select
@@ -609,10 +585,10 @@ function ApuestasHipicasPage() {
               value={idprog ?? ""}
               disabled={!hip}
               onChange={(e) => { setIdprog(e.target.value ? Number(e.target.value) : null); setCaballo(null); }}
-              className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] disabled:opacity-40 shadow-[0_0_10px_rgba(0,255,102,0.05)]"
+              className="h-10 sm:h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-xs sm:text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] disabled:opacity-40 shadow-[0_0_10px_rgba(0,255,102,0.05)] font-semibold"
             >
               <option value="" className="bg-[#060a08] text-slate-300">
-                {carrerasQuery.isLoading ? "Cargando carreras..." : hip && !carreras.length ? "Sin carreras abiertas" : "Selecciona carrera"}
+                {carrerasQuery.isLoading ? "Cargando carreras..." : hip && !carreras.length ? "Sin carreras abiertas" : "-- SELECCIONA CARRERA --"}
               </option>
               {carreras.map((c) => (
                 <option key={c.idprog} value={c.idprog} className="bg-[#060a08] text-white">
@@ -623,141 +599,152 @@ function ApuestasHipicasPage() {
           </div>
         </div>
 
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_400px]">
+        {/* LAYOUT TÁCTIL MÓVIL Y ESCRITORIO */}
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
           
+          {/* PANEL DE EJEMPLARES INTERACTIVO */}
           <Card className="min-w-0 bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
-            <CardHeader className="border-b border-[#00ff66]/20 pb-3">
-              <CardTitle className="text-base font-bold text-[#00ff66] flex items-center justify-between">
-                <span>Ejemplares del Programa</span>
+            <CardHeader className="border-b border-[#00ff66]/20 p-3 sm:pb-3">
+              <CardTitle className="text-xs sm:text-base font-bold text-[#00ff66] flex items-center justify-between">
+                <span>Ejemplares Inscriptos</span>
                 {carreraSel && (
-                  <span className="text-xs font-mono font-normal text-slate-300">
+                  <span className="text-[11px] font-mono font-normal text-slate-300">
                     Carrera #{carreraSel.carrera}
                   </span>
                 )}
               </CardTitle>
             </CardHeader>
-            <CardContent className="pt-4">
+            <CardContent className="p-2 sm:pt-4">
               {idprog === null ? (
-                <p className="py-8 text-center text-sm text-slate-400">
+                <p className="py-8 text-center text-xs sm:text-sm text-slate-400">
                   Selecciona hipódromo y carrera para ver los ejemplares disponibles.
                 </p>
               ) : ejemplaresQuery.isLoading ? (
-                <p className="py-8 text-center text-sm text-[#00ff66] animate-pulse">
+                <p className="py-8 text-center text-xs sm:text-sm text-[#00ff66] animate-pulse">
                   Cargando ejemplares...
                 </p>
               ) : !ejemplares.length ? (
-                <p className="py-8 text-center text-sm text-slate-400">
+                <p className="py-8 text-center text-xs sm:text-sm text-slate-400">
                   Sin ejemplares registrados en esta carrera.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full table-fixed text-sm">
-                    <thead>
-                      <tr className="border-b border-[#00ff66]/30 text-left text-xs uppercase tracking-wider text-[#00ff66]/80">
-                        <th className="w-12 py-2.5 px-2">#</th>
-                        <th className="py-2.5 px-2">Ejemplar / Caballo</th>
-                        <th className="w-24 py-2.5 px-2 text-center">Div Fijo</th>
-                        <th className="w-28 py-2.5 px-2 text-right">Acción</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {ejemplares.map((e, index) => {
-                        const isSelected = caballo?.nroejem === e.nroejem;
-                        const divFijoNum = Number(e.div_fijo ?? 0);
-                        const tieneDivFijo = divFijoNum > 0;
+                /* CHIPS TÁCTILES MÓVILES + TABLA EN ESCRITORIO */
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {ejemplares.map((e, index) => {
+                      const isSelected = caballo?.nroejem === e.nroejem;
+                      const isRet = !!e.ret_ok || !!e.bloquea_ok;
+                      const divFijoNum = Number(e.div_fijo ?? 0);
 
-                        return (
-                          <tr
-                            key={`${e.nroejem}-${index}`}
-                            className={`border-b border-[#00ff66]/15 transition-colors ${
-                              isSelected
-                                ? "bg-[#00ff66]/15 border-l-4 border-l-[#00ff66]"
-                                : "hover:bg-[#00ff66]/5"
-                            }`}
-                          >
-                            <td className="py-2.5 px-2 font-mono font-bold text-base text-[#00ff66]">
+                      return (
+                        <button
+                          key={`${e.nroejem}-${index}`}
+                          type="button"
+                          disabled={isRet}
+                          onClick={() => setCaballo(e)}
+                          className={`w-full p-2.5 rounded-lg border text-left flex items-center justify-between transition-all ${
+                            isRet
+                              ? "bg-zinc-900/60 border-zinc-800 text-zinc-500 cursor-not-allowed opacity-60"
+                              : isSelected
+                              ? "bg-[#00ff66] text-black border-[#00ff66] font-black shadow-[0_0_15px_rgba(0,255,102,0.6)]"
+                              : "bg-black/80 text-slate-100 border-[#00ff66]/30 hover:border-[#00ff66] hover:bg-[#00ff66]/10"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                            <span
+                              className={`w-7 h-7 shrink-0 rounded-md flex items-center justify-center font-mono font-bold text-sm ${
+                                isSelected
+                                  ? "bg-black text-[#00ff66]"
+                                  : isRet
+                                  ? "bg-zinc-800 text-zinc-600"
+                                  : "bg-[#00ff66]/20 text-[#00ff66] border border-[#00ff66]/40"
+                              }`}
+                            >
                               {e.nroejem}
-                            </td>
-                            <td className={`break-words py-2.5 px-2 ${e.ret_ok ? "text-slate-500 line-through" : "text-slate-100 font-medium"}`}>
-                              {e.nombreeje || "Sin nombre"}
-                            </td>
-                            <td className="py-2.5 px-2 text-center font-mono text-xs font-bold text-[#00ff66]">
-                              {tieneDivFijo ? fmt.format(divFijoNum) : ""}
-                            </td>
-                            <td className="py-2.5 px-2 text-right">
-                              {e.ret_ok || e.bloquea_ok ? (
-                                <span className="inline-block px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-red-950/80 text-red-400 border border-red-500/40">
-                                  {e.ret_ok ? "RETIRADO" : "BLOQUEADO"}
+                            </span>
+                            <div className="truncate text-xs font-semibold">
+                              <div className={`truncate ${e.ret_ok ? "line-through text-red-400" : ""}`}>
+                                {e.nombreeje || "Sin nombre"}
+                              </div>
+                              {divFijoNum > 0 && (
+                                <span className={`block text-[10px] font-mono ${isSelected ? "text-black" : "text-[#00ff66]"}`}>
+                                  Div Fijo: {fmt.format(divFijoNum)}
                                 </span>
-                              ) : (
-                                <Button
-                                  size="sm"
-                                  className={`h-9 px-3 text-xs font-bold uppercase tracking-wider transition-all ${
-                                    isSelected
-                                      ? "bg-[#00ff66] text-black shadow-[0_0_12px_rgba(0,255,102,0.4)]"
-                                      : "bg-[#00ff66]/20 text-[#00ff66] border border-[#00ff66]/50 hover:bg-[#00ff66] hover:text-black"
-                                  }`}
-                                  onClick={() => setCaballo(e)}
-                                >
-                                  {isSelected ? "ELEGIDO" : "JUGAR"}
-                                </Button>
                               )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                            </div>
+                          </div>
+
+                          <div className="shrink-0">
+                            {isRet ? (
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-red-400 bg-red-950/80 px-2 py-0.5 rounded border border-red-500/40">
+                                {e.ret_ok ? "RET" : "BLOQ"}
+                              </span>
+                            ) : (
+                              <span
+                                className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-md border ${
+                                  isSelected
+                                    ? "bg-black text-[#00ff66] border-black"
+                                    : "bg-[#00ff66]/20 text-[#00ff66] border-[#00ff66]/50"
+                                }`}
+                              >
+                                {isSelected ? "ELEGIDO" : "JUGAR"}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </CardContent>
           </Card>
 
+          {/* TICKET DE APUESTAS FLOTANTE / ADAPTADO */}
           <Card className="min-w-0 bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl lg:sticky lg:top-4">
-            <CardHeader className="border-b border-[#00ff66]/20 pb-3">
-              <CardTitle className="text-base font-bold text-[#00ff66]">
-                Ticket de Apuestas
+            <CardHeader className="border-b border-[#00ff66]/20 p-3">
+              <CardTitle className="text-xs sm:text-base font-bold text-[#00ff66] flex items-center justify-between">
+                <span>Ticket de Apuestas</span>
+                <span className="text-[10px] font-mono text-slate-400">WIN</span>
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4 pt-4">
+            <CardContent className="space-y-3 p-3">
               
-              <div className="flex min-h-14 items-center justify-between gap-2 rounded-lg border border-[#00ff66]/40 bg-black/80 p-3 text-sm">
+              <div className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-[#00ff66]/40 bg-black/80 p-2.5 text-xs">
                 {caballo ? (
                   <>
                     <span className="min-w-0 break-words text-slate-100">
-                      <b className="font-mono text-base text-[#00ff66]">#{caballo.nroejem}</b>{" "}
-                      <span className="font-semibold">{caballo.nombreeje}</span> ·{" "}
-                      <span className="font-bold text-[#00ff66]">WIN (GANADOR)</span>
+                      <b className="font-mono text-sm text-[#00ff66]">#{caballo.nroejem}</b>{" "}
+                      <span className="font-semibold">{caballo.nombreeje}</span>
                     </span>
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="shrink-0 h-8 w-8 text-slate-400 hover:text-red-400 hover:bg-red-950/40"
-                      aria-label="Quitar selección"
-                      title="Quitar selección"
+                      className="shrink-0 h-7 w-7 text-slate-400 hover:text-red-400 hover:bg-red-950/40"
                       onClick={() => setCaballo(null)}
                     >
-                      <X className="h-4 w-4" />
+                      <X className="h-3.5 w-3.5" />
                     </Button>
                   </>
                 ) : (
-                  <span className="text-xs text-slate-400">
-                    Selecciona un ejemplar con el botón <b className="text-[#00ff66]">JUGAR</b>.
+                  <span className="text-[11px] text-slate-400">
+                    Toque un ejemplar para jugarlo.
                   </span>
                 )}
               </div>
 
-              <div className="space-y-1.5">
-                <div className="text-[11px] uppercase font-bold text-slate-400">
+              {/* MONTOS RÁPIDOS TECLADO TÁCTIL */}
+              <div className="space-y-1">
+                <div className="text-[10px] uppercase font-bold text-slate-400">
                   Montos rápidos (Bs.)
                 </div>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-4 gap-1">
                   {montosFijos.map((v) => (
                     <Button
                       key={v}
                       type="button"
                       variant="outline"
-                      className="h-10 px-2 font-mono text-xs font-semibold bg-black/60 border border-[#00ff66]/30 text-slate-200 hover:bg-[#00ff66]/15 hover:border-[#00ff66] hover:text-[#00ff66]"
+                      className="h-9 px-1 font-mono text-[11px] font-bold bg-black/60 border border-[#00ff66]/30 text-slate-200 hover:bg-[#00ff66]/15 hover:border-[#00ff66] hover:text-[#00ff66]"
                       onClick={() => setMonto(String(v))}
                     >
                       {v}
@@ -768,7 +755,7 @@ function ApuestasHipicasPage() {
                       key={`+${v}`}
                       type="button"
                       variant="outline"
-                      className="h-10 px-2 font-mono text-xs font-semibold bg-black/60 border border-[#00ff66]/30 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
+                      className="h-9 px-1 font-mono text-[11px] font-bold bg-black/60 border border-[#00ff66]/30 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
                       onClick={() => setMonto(String((Number.isFinite(montoNum) ? montoNum : 0) + v))}
                     >
                       +{v}
@@ -777,9 +764,7 @@ function ApuestasHipicasPage() {
                   <Button
                     type="button"
                     variant="destructive"
-                    className="h-10 font-mono text-xs font-bold bg-red-950/60 border border-red-500/50 text-red-400 hover:bg-red-600 hover:text-white"
-                    aria-label="Limpiar monto"
-                    title="Limpiar monto"
+                    className="h-9 font-mono text-xs font-bold bg-red-950/60 border border-red-500/50 text-red-400 hover:bg-red-600 hover:text-white"
                     onClick={() => setMonto("")}
                   >
                     C
@@ -787,9 +772,9 @@ function ApuestasHipicasPage() {
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="win-monto" className="text-xs uppercase font-bold tracking-wider text-slate-300">
-                  Monto (Bs.) {hipSel && <span className="text-[11px] text-[#00ff66] font-normal">(Múltiplo de {fmt.format(cosBol)})</span>}
+              <div className="space-y-1">
+                <Label htmlFor="win-monto" className="text-[11px] uppercase font-bold tracking-wider text-slate-300">
+                  Monto (Bs.) {hipSel && <span className="text-[10px] text-[#00ff66] font-normal">(Base {fmt.format(cosBol)})</span>}
                 </Label>
                 <Input
                   id="win-monto"
@@ -800,121 +785,106 @@ function ApuestasHipicasPage() {
                   value={monto}
                   placeholder={`Múltiplo de ${cosBol}`}
                   onChange={(e) => setMonto(e.target.value)}
-                  className="h-11 bg-black border border-[#00ff66]/50 text-white font-mono text-lg focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+                  className="h-10 bg-black border border-[#00ff66]/50 text-white font-mono text-base focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
                 />
               </div>
 
               <Button
                 size="lg"
-                className="w-full h-11 bg-[#00ff66]/20 hover:bg-[#00ff66]/30 text-[#00ff66] border border-[#00ff66]/60 font-bold tracking-wider transition-all disabled:opacity-40"
+                className="w-full h-10 bg-[#00ff66]/20 hover:bg-[#00ff66]/30 text-[#00ff66] border border-[#00ff66]/60 text-xs font-bold tracking-wider transition-all disabled:opacity-40"
                 onClick={agregar}
                 disabled={!caballo || !Number.isFinite(montoNum) || montoNum <= 0}
               >
-                <Plus className="mr-1.5 h-4 w-4" /> AGREGAR AL TICKET
+                <Plus className="mr-1 h-3.5 w-3.5" /> AGREGAR AL TICKET
               </Button>
 
-              <div className="space-y-2 max-h-48 overflow-y-auto pr-1" aria-live="polite">
+              <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
                 {ticket.map((l) => (
                   <div
                     key={l.id}
-                    className="flex items-center justify-between gap-2 rounded-lg bg-black/80 border border-[#00ff66]/20 px-3 py-2 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-lg bg-black/80 border border-[#00ff66]/20 px-2.5 py-1.5 text-[11px]"
                   >
                     <div className="min-w-0 break-words">
-                      <div className="font-bold text-[#00ff66]">{l.hip} · {l.carrera}ª · WIN</div>
+                      <div className="font-bold text-[#00ff66]">{l.hip} · {l.carrera}ªC</div>
                       <div className="text-slate-300">#{l.nro} {l.nombre}</div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <span className="font-mono font-bold text-white">Bs. {fmt.format(l.monto)}</span>
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7 text-slate-400 hover:text-red-400 hover:bg-red-950/40"
-                        aria-label={`Eliminar apuesta ${l.nro}`}
-                        title="Eliminar apuesta"
+                        className="h-6 w-6 text-slate-400 hover:text-red-400"
                         onClick={() => setTicket((t) => t.filter((x) => x.id !== l.id))}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3 w-3" />
                       </Button>
                     </div>
                   </div>
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#00ff66]/60 bg-[#00ff66]/10 p-3 shadow-[0_0_15px_rgba(0,255,102,0.12)]">
-                <span className="text-xs uppercase font-bold tracking-wider text-slate-200">Total ticket</span>
-                <span className="font-display font-mono text-xl sm:text-2xl font-black text-[#00ff66]">
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-[#00ff66]/60 bg-[#00ff66]/10 p-2.5 shadow-[0_0_15px_rgba(0,255,102,0.12)]">
+                <span className="text-[11px] uppercase font-bold tracking-wider text-slate-200">Total Ticket</span>
+                <span className="font-display font-mono text-lg sm:text-xl font-black text-[#00ff66]">
                   Bs. {fmt.format(total)}
                 </span>
               </div>
 
               <Button
                 size="lg"
-                className="w-full h-12 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider shadow-[0_0_20px_rgba(0,255,102,0.35)] transition-all disabled:opacity-40"
+                className="w-full h-11 bg-[#00ff66] hover:bg-[#00e65c] text-black text-xs font-black uppercase tracking-wider shadow-[0_0_20px_rgba(0,255,102,0.35)] transition-all disabled:opacity-40"
                 disabled={ticket.length === 0 || procesarTicketMutation.isPending || !saldoVerificado || total > saldoDisponible}
                 onClick={() => procesarTicketMutation.mutate()}
               >
-                <Send className="w-4 h-4 mr-2" />
+                <Send className="w-3.5 h-3.5 mr-1.5" />
                 {procesarTicketMutation.isPending
                   ? "PROCESANDO..."
                   : !saldoVerificado
-                  ? "VERIFICANDO SALDO..."
+                  ? "VERIFICANDO..."
                   : total > saldoDisponible
                   ? "SALDO INSUFICIENTE"
-                  : "CONFIRMAR Y DESCONTAR TICKET"}
+                  : "CONFIRMAR TICKET"}
               </Button>
-
-              <p role="status" className="text-[11px] text-slate-400 text-center">
-                {!saldoVerificado
-                  ? "Verificando saldo disponible..."
-                  : ticket.length === 0
-                  ? "Agrega al menos una apuesta para registrar el ticket."
-                  : total > saldoDisponible
-                  ? `Te faltan Bs. ${fmt.format(total - saldoDisponible)} para confirmar este ticket.`
-                  : "Haz clic para registrar el ticket y descontar de tu saldo."}
-              </p>
             </CardContent>
           </Card>
         </div>
 
         {/* LISTADO DE TICKETS JUGADOS */}
-        <Card className="bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl mt-8">
-          <CardHeader className="border-b border-[#00ff66]/20 pb-3">
-            <CardTitle className="text-base font-bold text-[#00ff66]">
+        <Card className="bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl mt-6">
+          <CardHeader className="border-b border-[#00ff66]/20 p-3">
+            <CardTitle className="text-xs sm:text-base font-bold text-[#00ff66]">
               {isBanquero ? "Tickets de Jugadores Asignados" : "Mis Tickets Jugados"}
             </CardTitle>
           </CardHeader>
-          <CardContent className="pt-4">
+          <CardContent className="p-2 sm:pt-4">
             {misTickets.length === 0 ? (
-              <p className="py-6 text-center text-sm text-slate-400">
+              <p className="py-4 text-center text-xs text-slate-400">
                 No hay tickets registrados.
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full text-xs">
                   <thead>
-                    <tr className="border-b border-[#00ff66]/30 text-left text-xs uppercase tracking-wider text-[#00ff66]/80">
-                      <th className="py-2.5 px-3">Ticket #</th>
-                      <th className="py-2.5 px-3">Fecha</th>
-                      <th className="py-2.5 px-3">Hora</th>
-                      <th className="py-2.5 px-3">Jugadas</th>
-                      <th className="py-2.5 px-3 text-right">Total (Bs.)</th>
-                      <th className="py-2.5 px-3 text-center">Ver</th>
+                    <tr className="border-b border-[#00ff66]/30 text-left uppercase text-[#00ff66]/80 text-[10px]">
+                      <th className="py-2 px-2">Ticket #</th>
+                      <th className="py-2 px-2">Hora</th>
+                      <th className="py-2 px-2">Jugadas</th>
+                      <th className="py-2 px-2 text-right">Total</th>
+                      <th className="py-2 px-2 text-center">Ver</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#00ff66]/15">
+                  <tbody className="divide-y divide-[#00ff66]/15 font-mono">
                     {misTickets.map((t) => (
                       <tr key={t.nroticket} className="hover:bg-[#00ff66]/5 transition-colors">
-                        <td className="py-3 px-3 font-mono font-bold text-[#00ff66]">{t.nroticket}</td>
-                        <td className="py-3 px-3 font-mono text-slate-300">{t.fecha}</td>
-                        <td className="py-3 px-3 font-mono text-slate-300">{t.hora}</td>
-                        <td className="py-3 px-3 text-slate-200">{t.lineas.length} jugada(s)</td>
-                        <td className="py-3 px-3 text-right font-mono font-bold text-white">{fmt.format(t.total)}</td>
-                        <td className="py-3 px-3 text-center">
+                        <td className="py-2 px-2 font-bold text-[#00ff66]">{t.nroticket}</td>
+                        <td className="py-2 px-2 text-slate-300">{t.hora}</td>
+                        <td className="py-2 px-2 text-slate-200">{t.lineas.length} jug.</td>
+                        <td className="py-2 px-2 text-right font-bold text-white">{fmt.format(t.total)}</td>
+                        <td className="py-2 px-2 text-center">
                           <Button
                             size="icon"
                             variant="ghost"
-                            className="h-8 w-8 text-[#00ff66] hover:bg-[#00ff66]/20"
-                            title="Ver ticket"
+                            className="h-7 w-7 text-[#00ff66] hover:bg-[#00ff66]/20"
                             onClick={() => setTicketModalData({
                               nroTicket: t.nroticket,
                               fecha: t.fecha,
@@ -923,7 +893,7 @@ function ApuestasHipicasPage() {
                               total: t.total,
                             })}
                           >
-                            <Eye className="h-4 w-4" />
+                            <Eye className="h-3.5 w-3.5" />
                           </Button>
                         </td>
                       </tr>
@@ -937,48 +907,48 @@ function ApuestasHipicasPage() {
 
       </div>
 
-      {/* MODAL DE COMPROBANTE TÉRMICO */}
+      {/* MODAL COMPROBANTE TÉRMICO MÓVIL */}
       {ticketModalData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white text-black p-6 shadow-2xl space-y-4 font-mono">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3">
+          <div className="w-full max-w-sm rounded-2xl bg-white text-black p-4 shadow-2xl space-y-3 font-mono">
             
-            <div className="flex items-center justify-between border-b pb-3">
-              <div className="flex items-center gap-2 text-emerald-600 font-bold">
-                <CheckCircle2 className="h-6 w-6" />
+            <div className="flex items-center justify-between border-b pb-2">
+              <div className="flex items-center gap-1.5 text-emerald-600 font-bold text-xs">
+                <CheckCircle2 className="h-5 w-5" />
                 <span>Comprobante de Ticket</span>
               </div>
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 text-black hover:bg-slate-200 rounded-full"
+                className="h-7 w-7 text-black hover:bg-slate-200 rounded-full"
                 onClick={() => setTicketModalData(null)}
               >
                 <X className="h-4 w-4" />
               </Button>
             </div>
 
-            <div className="rounded-xl border border-dashed border-slate-400 bg-slate-50 p-4 space-y-3 text-xs">
-              <div className="flex justify-between font-bold text-sm">
+            <div className="rounded-xl border border-dashed border-slate-400 bg-slate-50 p-3 space-y-2 text-xs">
+              <div className="flex justify-between font-bold text-xs">
                 <span>TICKET:</span>
                 <span>{ticketModalData.nroTicket}</span>
               </div>
-              <div className="flex justify-between text-[11px] text-slate-600 border-b pb-2">
+              <div className="flex justify-between text-[10px] text-slate-600 border-b pb-1.5">
                 <span>FECHA: {ticketModalData.fecha}</span>
                 <span>HORA: {ticketModalData.hora}</span>
               </div>
 
-              <div className="text-center font-bold text-slate-800 tracking-wider py-1">
+              <div className="text-center font-bold text-slate-800 tracking-wider py-0.5 text-[11px]">
                 TABLA FIJA SOLUTORRES<br />
                 APUESTAS HÍPICAS (WIN)
               </div>
 
-              <div className="border-t border-b border-dashed border-slate-300 py-2 space-y-2">
+              <div className="border-t border-b border-dashed border-slate-300 py-1.5 space-y-1.5">
                 {ticketModalData.lineas.map((l, idx) => (
-                  <div key={idx} className="space-y-0.5 border-b border-slate-200 pb-1.5 last:border-b-0 last:pb-0">
-                    <div className="font-bold text-emerald-800 uppercase">
+                  <div key={idx} className="space-y-0.5 border-b border-slate-200 pb-1 last:border-b-0 last:pb-0">
+                    <div className="font-bold text-emerald-800 uppercase text-[10px]">
                       📌 {l.hip} — {l.carrera}ª CARRERA
                     </div>
-                    <div className="flex justify-between items-center text-slate-800">
+                    <div className="flex justify-between items-center text-slate-800 text-[11px]">
                       <span>• #{l.nro} {l.nombre}</span>
                       <span className="font-bold text-black">{fmt.format(l.monto)}</span>
                     </div>
@@ -986,31 +956,27 @@ function ApuestasHipicasPage() {
                 ))}
               </div>
 
-              <div className="space-y-1 pt-1">
-                <div className="flex justify-between text-slate-600">
-                  <span>({ticketModalData.lineas.length} JUGADAS) SUBTOTAL BS.</span>
-                  <span>{fmt.format(ticketModalData.total)}</span>
-                </div>
-                <div className="flex justify-between font-bold text-sm border-t border-slate-300 pt-1">
+              <div className="space-y-0.5 pt-1">
+                <div className="flex justify-between font-bold text-xs border-t border-slate-300 pt-1">
                   <span>TOTAL BS.</span>
                   <span>{fmt.format(ticketModalData.total)}</span>
                 </div>
               </div>
 
-              <div className="text-center text-[10px] text-slate-400 pt-2 font-mono">
-                CONTROL: {Math.random().toString(36).substring(2, 15).toUpperCase()}
+              <div className="text-center text-[9px] text-slate-400 pt-1 font-mono">
+                CONTROL: {Math.random().toString(36).substring(2, 12).toUpperCase()}
               </div>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex gap-2 pt-1">
               <Button
-                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase py-3 rounded-xl shadow-lg"
+                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase text-xs py-2.5 rounded-xl shadow-lg"
                 onClick={() => enviarTicketWhatsApp(ticketModalData)}
               >
-                <MessageCircle className="w-4 h-4 mr-2" /> WhatsApp
+                <MessageCircle className="w-3.5 h-3.5 mr-1.5" /> WhatsApp
               </Button>
               <Button
-                className="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-bold uppercase py-3 rounded-xl shadow-lg"
+                className="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-bold uppercase text-xs py-2.5 rounded-xl shadow-lg"
                 onClick={() => setTicketModalData(null)}
               >
                 Cerrar
