@@ -91,7 +91,7 @@ function PizarraPage() {
 
   const racesQ = useQuery({
     queryKey: ["races"],
-    refetchInterval: 15_000,
+    refetchInterval: false,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("races")
