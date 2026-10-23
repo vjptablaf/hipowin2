@@ -301,24 +301,9 @@ function PizarraPage() {
       <div className="mx-auto w-full max-w-xl px-3 sm:px-4 pt-2">
         <AppNav title="Pizarra" />
 
-        {/* BOTÓN PRINCIPAL DESTACADO PARA APOSTAR GANADORES */}
-        <div className="my-3">
-          <Button
-            size="lg"
-            className="w-full h-12 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider shadow-[0_0_20px_rgba(0,255,102,0.4)] flex items-center justify-center gap-2 text-sm sm:text-base border border-[#00ff66] rounded-xl transition-all"
-            asChild
-          >
-            <Link to="/apuestas-hipicas">
-              <Trophy className="w-5 h-5 text-black" />
-              <span>APOSTAR GANADORES (WIN)</span>
-              <Zap className="w-4 h-4 text-black fill-black animate-pulse" />
-            </Link>
-          </Button>
-        </div>
-
         {/* BARRA DE ACCESOS RÁPIDOS MÓVIL EN FONDO NEGRO Y VERDE NEÓN */}
-        <div className="mb-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {/* Botón Apostar Ganadores también en la botonera */}
+        <div className="my-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {/* Botón Apostar Ganadores en la botonera */}
           <Button
             variant="outline"
             size="sm"
