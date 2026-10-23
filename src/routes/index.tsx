@@ -5,13 +5,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Tabla Fija — Juego hípico de oriente" },
+      { title: "Tabla Fija — Sistema Hípico" },
       {
         name: "description",
         content:
-          "Tabla fija venezolana: cada banquero monta sus carreras y sus jugadores ven la pizarra, los multiplicadores y sus tickets.",
+          "Sistema Hípico venezolano: cada banquero monta sus carreras y sus jugadores ven la pizarra, los multiplicadores y sus tickets.",
       },
-      { property: "og:title", content: "Tabla Fija — Juego hípico de oriente" },
+      { property: "og:title", content: "Tabla Fija — Sistema Hípico" },
       {
         property: "og:description",
         content: "Pizarra, multiplicadores fijos y tickets, cada jugador con su banquero.",
@@ -25,16 +25,26 @@ function Landing() {
   return (
     <div className="min-h-screen bg-black text-white flex flex-col justify-center">
       <main className="mx-auto w-full max-w-xl px-5 py-12">
-        <p className="text-[11px] uppercase tracking-[0.25em] text-[#00ff66] font-extrabold">
-          Juego hípico de oriente
-        </p>
-        <h1 className="mt-2 text-5xl sm:text-6xl font-black tracking-tight text-white">
-          Tabla Fija
+        <h1 className="text-4xl sm:text-5xl font-black tracking-tight text-white uppercase">
+          SISTEMA HIPICO
         </h1>
         <p className="mt-4 text-xs sm:text-sm text-zinc-400 leading-relaxed">
           Entra con tu cuenta para ver la pizarra de tu banquero, calcular cuánto paga cada caballo y
           revisar tus tickets. Los banqueros montan sus carreras y llevan su balance.
         </p>
+
+        {/* IMAGEN ILUSTRATIVA DE CABALLOS CORRIENDO */}
+        <div className="mt-6 overflow-hidden rounded-2xl border border-[#00ff66]/40 shadow-[0_0_25px_rgba(0,255,102,0.15)] bg-[#060a08]">
+          <img
+            src="
+
+http://googleusercontent.com/image_generation_content/100_902
+
+"
+            alt="Caballos corriendo en pista"
+            className="w-full h-48 sm:h-56 object-cover opacity-90 hover:scale-105 transition-transform duration-500"
+          />
+        </div>
 
         <div className="mt-7 space-y-3">
           <Link
