@@ -67,7 +67,7 @@ function CarrerasPage() {
 
   const racesQ = useQuery({
     queryKey: ["my-races"],
-    refetchInterval: 20_000,
+    refetchInterval: false,
     queryFn: async () => {
       const { data: auth } = await supabase.auth.getUser();
       const { data, error } = await supabase
