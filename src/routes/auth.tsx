@@ -168,7 +168,7 @@ function AuthPage() {
         <p className="mt-1.5 text-xs sm:text-sm text-zinc-400">
           {mode === "forgot"
             ? "Ingresa tu correo para enviarte las instrucciones."
-            : "Jugadores y banqueros entran por aquí. Al registrarte entras como jugador."}
+            : ""}
         </p>
 
         <form
