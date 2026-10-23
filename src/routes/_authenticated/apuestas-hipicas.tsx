@@ -38,7 +38,6 @@ function todayISO() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-// Obtener la hora actual en Venezuela (formato 24h: HH:mm)
 function nowTimeVET() {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date());
   const hour = parts.find((p) => p.type === "hour")?.value ?? "00";
@@ -62,7 +61,6 @@ function ApuestasHipicasPage() {
   const [ticket, setTicket] = useState<Linea[]>([]);
   const [ticketModalData, setTicketModalData] = useState<{ nroTicket: string; fecha: string; hora: string; lineas: Linea[]; total: number } | null>(null);
 
-  // Extracción del rol
   const rawRole = 
     session?.role || 
     session?.profile?.role || 
@@ -83,7 +81,6 @@ function ApuestasHipicasPage() {
     return { to: "/pizarra", label: "VOLVER A PIZARRA", icon: User, badge: "JUGADOR" };
   })();
 
-  // CONSULTA DE SALDO Y DATOS DEL PERFIL
   const { data: perfil, error: saldoError, isLoading: saldoLoading, isFetching: saldoFetching, refetch: refetchSaldo } = useQuery({
     enabled: !!userId,
     queryKey: ["user-profile-saldo-win", userId],
@@ -104,7 +101,6 @@ function ApuestasHipicasPage() {
   const banqueroIdUsuario = perfil?.banquero_id ?? null;
   const saldoVerificado = !!userId && perfil !== undefined && !saldoError;
 
-  // Consulta de tickets
   const { data: misTickets = [], refetch: refetchMisTickets } = useQuery({
     enabled: !!userId,
     queryKey: ["mis-apuestas-win-user-or-banquero", userId, isBanquero],
@@ -122,6 +118,7 @@ function ApuestasHipicasPage() {
         }
       }
 
+      // Traer apuestas con relación a detprog o hipódromos para obtener nombres reales
       const { data, error } = await supabase
         .from("apuestas_win")
         .select("nroticket, fecha, carrera, nroejem, monto, status, monto_pagar, created_at, idhip, user_id")
@@ -130,9 +127,21 @@ function ApuestasHipicasPage() {
 
       if (error) throw error;
 
+      // Obtener lista de hipódromos para mapear sus nombres
+      const { data: hipsData } = await supabase.from("hipodromos").select("idhip, nomhip");
+      const hipsMap = new Map((hipsData ?? []).map((h) => [String(h.idhip).trim(), h.nomhip.trim()]));
+
+      // Obtener detalles de ejemplares de las apuestas jugadas
+      const { data: detData } = await supabase.from("detprog").select("idhip, fecha, carrera, nroejem, nombreeje");
+      const detMap = new Map((detData ?? []).map((d) => [`${String(d.idhip).trim()}_${d.fecha}_${d.carrera}_${d.nroejem}`, d.nombreeje]));
+
       const agrupadosMap = new Map();
       (data ?? []).forEach((row) => {
         const key = row.nroticket;
+        const hipNombre = hipsMap.get(String(row.idhip).trim()) || "HÍPICO";
+        const ejKey = `${String(row.idhip).trim()}_${row.fecha}_${row.carrera}_${row.nroejem}`;
+        const caballoNombre = detMap.get(ejKey) || `Ejemplar #${row.nroejem}`;
+
         if (!agrupadosMap.has(key)) {
           agrupadosMap.set(key, {
             nroticket: row.nroticket,
@@ -151,8 +160,10 @@ function ApuestasHipicasPage() {
         t.total += montoLinea;
         t.pagadoTotal += pagoLinea;
         t.lineas.push({
+          hip: hipNombre,
           carrera: row.carrera,
           nro: row.nroejem,
+          nombre: caballoNombre,
           monto: montoLinea,
         });
       });
@@ -161,7 +172,6 @@ function ApuestasHipicasPage() {
     },
   });
 
-  // Resumen general banquero
   const resumenBanquero = misTickets.reduce(
     (acc, t) => {
       acc.ventas += t.total;
@@ -172,7 +182,6 @@ function ApuestasHipicasPage() {
   );
   const saldoNetoBanquero = resumenBanquero.ventas - resumenBanquero.pagado;
 
-  // Resumen por carrera
   const resumenPorCarreraMap = new Map();
   misTickets.forEach((t) => {
     t.lineas.forEach((l) => {
@@ -207,14 +216,16 @@ function ApuestasHipicasPage() {
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`, "_blank");
   }
 
+  // Enviar ticket formateado con Hipódromo y Nombre del Caballo por WhatsApp
   function enviarTicketWhatsApp(tData: typeof ticketModalData) {
     if (!tData) return;
     let texto = `🎟️ *TICKET DE APUESTA HÍPICA #${tData.nroTicket}* 🎟️\n`;
-    texto += `Fecha: ${tData.fecha} | Hora: ${tData.hora}\n\n`;
+    texto += `📅 Fecha: ${tData.fecha} | Hora: ${tData.hora}\n\n`;
     tData.lineas.forEach((l) => {
-      texto += `• ${l.carrera}ª Carrera - Ejemplar #${l.nro}: Bs. ${fmt.format(l.monto)}\n`;
+      texto += `🏇 *${l.hip}* — ${l.carrera}ª Carrera\n`;
+      texto += `• Ejemplar #${l.nro} (${l.nombre}): Bs. ${fmt.format(l.monto)}\n\n`;
     });
-    texto += `\n💵 *TOTAL BS.: ${fmt.format(tData.total)}*`;
+    texto += `💵 *TOTAL BS.: ${fmt.format(tData.total)}*`;
 
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`, "_blank");
   }
@@ -232,7 +243,6 @@ function ApuestasHipicasPage() {
     },
   });
 
-  // CONSULTA DE CARRERAS ABIERTAS FILTRANDO POR HORA ACTUAL
   const carrerasQuery = useQuery({
     enabled: !!hip,
     queryKey: ["apuestas-carreras-win", hip, fecha],
@@ -249,10 +259,8 @@ function ApuestasHipicasPage() {
 
       const horaActual = nowTimeVET();
 
-      // Filtrar únicamente aquellas carreras cuya hora de cierre aún NO haya expirado
       return (data ?? []).filter((c) => {
         if (!c.hora) return true;
-        // Si es una fecha futura, la muestra siempre; si es la fecha de hoy, compara la hora
         if (fecha === todayISO()) {
           return c.hora > horaActual;
         }
@@ -342,7 +350,6 @@ function ApuestasHipicasPage() {
       const nroTicket = Date.now().toString().slice(-8);
       const horaActual = new Date().toLocaleTimeString();
 
-      // 1. Actualizar saldo del usuario
       const { error: updateProfErr } = await supabase
         .from("profiles")
         .update({ balance: nuevoSaldo })
@@ -350,7 +357,6 @@ function ApuestasHipicasPage() {
 
       if (updateProfErr) throw new Error(`Error al actualizar saldo: ${updateProfErr.message}`);
 
-      // 2. REGISTRAR EL MOVIMIENTO FINANCIERO
       const movimientoPayload = {
         player_id: userId,
         banquero_id: profData.banquero_id || banqueroIdUsuario || null,
@@ -367,7 +373,6 @@ function ApuestasHipicasPage() {
         console.warn("Aviso al registrar movimiento financiero:", movErr.message);
       }
 
-      // 3. Registrar líneas en apuestas_win
       const jugadasToInsert = ticket.map((l) => ({
         nroticket: nroTicket,
         idprog: l.idprog,
@@ -742,7 +747,6 @@ function ApuestasHipicasPage() {
                 )}
               </div>
 
-              {/* SECCIÓN DE MONTOS RÁPIDOS */}
               <div className="space-y-1.5">
                 <div className="text-[11px] uppercase font-bold text-slate-400">
                   Montos rápidos (Bs.)
@@ -915,7 +919,7 @@ function ApuestasHipicasPage() {
                               nroTicket: t.nroticket,
                               fecha: t.fecha,
                               hora: t.hora,
-                              lineas: t.lineas.map(l => ({ id: crypto.randomUUID(), idprog: 0, idhip: "", hip: "HÍPICO", carrera: l.carrera, nro: l.nro, nombre: `Ejemplar #${l.nro}`, monto: l.monto })),
+                              lineas: t.lineas.map(l => ({ id: crypto.randomUUID(), idprog: 0, idhip: "", hip: l.hip || "HÍPICO", carrera: l.carrera, nro: l.nro, nombre: l.nombre || `Ejemplar #${l.nro}`, monto: l.monto })),
                               total: t.total,
                             })}
                           >
@@ -968,13 +972,16 @@ function ApuestasHipicasPage() {
                 APUESTAS HÍPICAS (WIN)
               </div>
 
-              <div className="border-t border-b border-dashed border-slate-300 py-2 space-y-1.5">
+              <div className="border-t border-b border-dashed border-slate-300 py-2 space-y-2">
                 {ticketModalData.lineas.map((l, idx) => (
-                  <div key={idx} className="flex justify-between items-center">
-                    <div>
-                      <span className="font-bold">{l.carrera}ª CARRERA</span> — #{l.nro} {l.nombre}
+                  <div key={idx} className="space-y-0.5 border-b border-slate-200 pb-1.5 last:border-b-0 last:pb-0">
+                    <div className="font-bold text-emerald-800 uppercase">
+                      📌 {l.hip} — {l.carrera}ª CARRERA
                     </div>
-                    <div className="font-bold">{fmt.format(l.monto)}</div>
+                    <div className="flex justify-between items-center text-slate-800">
+                      <span>• #{l.nro} {l.nombre}</span>
+                      <span className="font-bold text-black">{fmt.format(l.monto)}</span>
+                    </div>
                   </div>
                 ))}
               </div>
