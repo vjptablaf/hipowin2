@@ -13,10 +13,10 @@ import {
   HelpCircle,
   Trophy,
   Zap,
-  ArrowLeft,
-  Flame,
   Calculator,
   BookOpen,
+  ShieldCheck,
+  Info,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
@@ -154,6 +154,21 @@ function PizarraPage() {
   const puedeJugar = session?.role === "jugador" && !!session.profile?.banquero_id;
   const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
 
+  // LÍMITES PERSONALIZADOS DEL JUGADOR
+  const isInternacional = race?.track_type === 1 || race?.is_international === true;
+  
+  const limitePersonalCarrera = Number(
+    isInternacional
+      ? session?.profile?.limite_tabla_int_carrera ?? 1500
+      : session?.profile?.limite_tabla_nac_carrera ?? 3000
+  );
+
+  const limitePersonalCaballo = Number(
+    isInternacional
+      ? session?.profile?.limite_tabla_int_caballo ?? 800
+      : session?.profile?.limite_tabla_nac_caballo ?? 1500
+  );
+
   const primerDisponible = horses.find((h) => !h.retired && !h.blocked);
   const horseId = selectedHorseId && horses.some((h) => h.id === selectedHorseId) 
     ? selectedHorseId 
@@ -180,6 +195,7 @@ function PizarraPage() {
   const valorPagoTabla = Number.parseFloat(String(unitAmount).replace(",", ".")) || 0;
   const montoTotal = numTablas * valorPagoTabla;
 
+  // CÁLCULO DE ACUMULADOS ACTUALES DEL JUGADOR
   const misTablasCaballo = useMemo(
     () =>
       tickets
@@ -188,7 +204,26 @@ function PizarraPage() {
     [tickets, race?.id, horse?.id],
   );
 
-  const excederiaLimite = misTablasCaballo + numTablas > maxTablasPermitidas;
+  const miMontoAcumuladoCarrera = useMemo(
+    () =>
+      tickets
+        .filter((t) => t.race_id === race?.id && t.status !== "cancelled")
+        .reduce((acc, t) => acc + Number(t.amount || 0), 0),
+    [tickets, race?.id],
+  );
+
+  const miMontoAcumuladoCaballo = useMemo(
+    () =>
+      tickets
+        .filter((t) => t.race_id === race?.id && t.horse_id === horse?.id && t.status !== "cancelled")
+        .reduce((acc, t) => acc + Number(t.amount || 0), 0),
+    [tickets, race?.id, horse?.id],
+  );
+
+  const excederiaLimiteTablasCount = misTablasCaballo + numTablas > maxTablasPermitidas;
+  const excederiaLimiteMontoCarrera = miMontoAcumuladoCarrera + montoTotal > limitePersonalCarrera;
+  const excederiaLimiteMontoCaballo = miMontoAcumuladoCaballo + montoTotal > limitePersonalCaballo;
+
   const isHorseInvalid = !horse || !!horse.retired || !!horse.blocked;
   const sinSaldo = montoTotal > saldo;
   const cerrada = !race || race.status !== "open";
@@ -211,9 +246,21 @@ function PizarraPage() {
       toast.error("Acción denegada: este caballo está retirado o bloqueado y no permite jugadas.");
       return;
     }
-    if (excederiaLimite) {
+    if (excederiaLimiteTablasCount) {
       toast.error(
-        `Límite excedido: ya tienes ${misTablasCaballo} tablas en este caballo. Con ${numTablas} más superarías el límite de ${maxTablasPermitidas}.`,
+        `Límite excedido: ya tienes ${misTablasCaballo} tablas en este caballo. Con ${numTablas} más superarías el límite de ${maxTablasPermitidas} tablas.`,
+      );
+      return;
+    }
+    if (excederiaLimiteMontoCarrera) {
+      toast.error(
+        `Límite de monto excedido por carrera: Tu límite personal es Bs. ${bs(limitePersonalCarrera)}. Acumulas Bs. ${bs(miMontoAcumuladoCarrera)}.`,
+      );
+      return;
+    }
+    if (excederiaLimiteMontoCaballo) {
+      toast.error(
+        `Límite de monto excedido para este caballo: Tu límite personal es Bs. ${bs(limitePersonalCaballo)}. Acumulas Bs. ${bs(miMontoAcumuladoCaballo)}.`,
       );
       return;
     }
@@ -255,7 +302,15 @@ function PizarraPage() {
   }
 
   const bloqueado =
-    saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite || cerrada;
+    saving ||
+    sinSaldo ||
+    montoTotal <= 0 ||
+    isHorseInvalid ||
+    horses.length === 0 ||
+    excederiaLimiteTablasCount ||
+    excederiaLimiteMontoCarrera ||
+    excederiaLimiteMontoCaballo ||
+    cerrada;
 
   return (
     <main className="min-h-screen bg-black text-slate-100 pb-24 select-none">
@@ -552,6 +607,32 @@ function PizarraPage() {
               </span>
             </div>
 
+            {/* PANEL INFORMATIVO DE LÍMITES PERSONALES DEL JUGADOR EN TABLAS FIJAS */}
+            {puedeJugar && (
+              <div className="mt-3 rounded-xl border border-[#00ff66]/30 bg-black/80 p-3 text-xs space-y-1.5 font-mono shadow-[0_0_10px_rgba(0,255,102,0.05)]">
+                <div className="flex items-center gap-1.5 text-[#00ff66] font-bold border-b border-[#00ff66]/20 pb-1">
+                  <ShieldCheck className="h-4 w-4" />
+                  <span>Tus Límites de Jugada (Tablas Fijas)</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
+                  <div>
+                    <span className="text-slate-400 block">Límite / Carrera:</span>
+                    <span className="font-bold text-white">Bs. {bs(limitePersonalCarrera)}</span>
+                    <span className="block text-[10px] text-slate-400 mt-0.5">
+                      (Jugado: Bs. {bs(miMontoAcumuladoCarrera)})
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">Límite / Ejemplar:</span>
+                    <span className="font-bold text-white">Bs. {bs(limitePersonalCaballo)}</span>
+                    <span className="block text-[10px] text-slate-400 mt-0.5">
+                      (Jugado: Bs. {bs(miMontoAcumuladoCaballo)})
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* LISTA DE CABALLOS */}
             <ul className="mt-4 divide-y divide-zinc-800 overflow-hidden rounded-xl border border-zinc-800 bg-black/60">
               {horses.map((h) => {
@@ -714,18 +795,32 @@ function PizarraPage() {
                   </div>
                 </div>
 
-                {/* RESUMEN DE LA JUGADA */}
+                {/* RESUMEN DE LA JUGADA Y ADVERTENCIAS DE LÍMITES */}
                 <div className="space-y-1 rounded-xl bg-black border border-emerald-500/30 p-3 text-xs text-slate-300 font-mono">
                   <p>
                     Resumen: <strong className="text-white">{numTablas} tablas</strong> x{" "}
                     <strong className="text-white">Bs {bs(valorPagoTabla)}</strong> ={" "}
                     <strong className="font-black text-base text-[#00ff66] ml-1">Bs {bs(montoTotal)}</strong>
                   </p>
-                  {excederiaLimite && (
+
+                  {excederiaLimiteTablasCount && (
                     <p className="pt-1 font-bold text-rose-400">
-                      ⚠️ Supera el límite permitido por este caballo ({misTablasCaballo + numTablas}/{maxTablasPermitidas} tablas)
+                      ⚠️ Supera el límite de tablas permitido por este caballo ({misTablasCaballo + numTablas}/{maxTablasPermitidas} tablas)
                     </p>
                   )}
+
+                  {excederiaLimiteMontoCarrera && (
+                    <p className="pt-1 font-bold text-rose-400">
+                      ⚠️ Supera tu límite personal de monto por carrera (Acumulado: Bs. {bs(miMontoAcumuladoCarrera + montoTotal)} / Máx: Bs. {bs(limitePersonalCarrera)})
+                    </p>
+                  )}
+
+                  {excederiaLimiteMontoCaballo && (
+                    <p className="pt-1 font-bold text-rose-400">
+                      ⚠️ Supera tu límite personal de monto para este ejemplar (Acumulado: Bs. {bs(miMontoAcumuladoCaballo + montoTotal)} / Máx: Bs. {bs(limitePersonalCaballo)})
+                    </p>
+                  )}
+
                   {sinSaldo && <p className="font-bold text-rose-400">⚠️ No te alcanza el saldo en cuenta</p>}
                 </div>
 
@@ -737,8 +832,12 @@ function PizarraPage() {
                 >
                   {cerrada
                     ? "CARRERA CERRADA"
-                    : excederiaLimite
+                    : excederiaLimiteTablasCount
                     ? "SUPERA LÍMITE DE TABLAS"
+                    : excederiaLimiteMontoCarrera
+                    ? "EXCEDE LÍMITE CARRERA"
+                    : excederiaLimiteMontoCaballo
+                    ? "EXCEDE LÍMITE EJEMPLAR"
                     : saving
                     ? "REGISTRANDO JUGADA…"
                     : "CONFIRMAR JUGADA"}
