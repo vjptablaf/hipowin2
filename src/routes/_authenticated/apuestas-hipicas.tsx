@@ -130,38 +130,42 @@ function ApuestasHipicasPage() {
 
   const { data: misTickets = [], refetch: refetchMisTickets } = useQuery({
     enabled: !!userId,
-    queryKey: ["mis-apuestas-win-user-or-banquero", userId, isBanquero],
+    queryKey: ["mis-apuestas-win-user-or-banquero", userId, isBanquero, fecha],
     queryFn: async () => {
-      let targetUserIds = [userId];
-      const profilesMap = new Map();
+      let dataQuery = supabase
+        .from("apuestas_win")
+        .select("nroticket, fecha, carrera, nroejem, monto, status, monto_pagar, created_at, idhip, user_id")
+        .eq("fecha", fecha)
+        .order("created_at", { ascending: false });
 
       if (isBanquero) {
-        const { data: jugadores, error: errJug } = await supabase
+        // Consultar jugadores del banquero y también incluir al propio banquero si tuviera jugadas
+        const { data: jugadores } = await supabase
           .from("profiles")
           .select("id, nombre, email")
           .eq("banquero_id", userId);
 
-        if (!errJug && jugadores && jugadores.length > 0) {
-          jugadores.forEach((j) => {
-            profilesMap.set(j.id, j.nombre || j.email || "Jugador");
-          });
-          targetUserIds = [...targetUserIds, ...jugadores.map((j) => j.id)];
-        }
+        const targetIds = [userId, ...(jugadores ?? []).map((j) => j.id)];
+        dataQuery = dataQuery.in("user_id", targetIds);
+      } else {
+        dataQuery = dataQuery.eq("user_id", userId);
       }
 
-      // Consultar el perfil propio también si es necesario
-      const { data: selfProf } = await supabase.from("profiles").select("id, nombre, email").eq("id", userId).maybeSingle();
-      if (selfProf) {
-        profilesMap.set(selfProf.id, selfProf.nombre || selfProf.email || "Mi Usuario");
-      }
-
-      const { data, error } = await supabase
-        .from("apuestas_win")
-        .select("nroticket, fecha, carrera, nroejem, monto, status, monto_pagar, created_at, idhip, user_id")
-        .in("user_id", targetUserIds)
-        .order("created_at", { ascending: false });
-
+      const { data, error } = await dataQuery;
       if (error) throw error;
+
+      // Mapear nombres de jugadores
+      const userIdsList = Array.from(new Set((data ?? []).map((r) => r.user_id)));
+      const profilesMap = new Map();
+      if (userIdsList.length > 0) {
+        const { data: profsData } = await supabase
+          .from("profiles")
+          .select("id, nombre, email")
+          .in("id", userIdsList);
+        (profsData ?? []).forEach((p) => {
+          profilesMap.set(p.id, p.nombre || p.email || "Jugador");
+        });
+      }
 
       const { data: hipsData } = await supabase.from("hipodromos").select("idhip, nomhip");
       const hipsMap = new Map((hipsData ?? []).map((h) => [String(h.idhip).trim(), h.nomhip.trim()]));
@@ -318,7 +322,7 @@ function ApuestasHipicasPage() {
           const item = mapa.get(carreraNum);
           item.jugado += Number(l.monto ?? 0);
           if (t.status === "ganador") {
-            item.pagado += Number(t.pagadoTotal ?? 0) / t.lineas.length; // proporcional
+            item.pagado += Number(t.pagadoTotal ?? 0) / t.lineas.length;
           }
         });
       });
@@ -529,11 +533,12 @@ function ApuestasHipicasPage() {
     const resultado = await refetchSaldo();
     void qc.invalidateQueries({ queryKey: ["apuestas-hips-win"] });
     void qc.invalidateQueries({ queryKey: ["apuestas-carreras-win"] });
+    void qc.invalidateQueries({ queryKey: ["mis-apuestas-win-user-or-banquero"] });
     if (resultado.error) {
       toast.error(mensajeSaldo(resultado.error));
       return;
     }
-    toast.success("Saldo y carreras actualizadas");
+    toast.success("Saldo, carreras y tickets actualizados");
   };
 
   if (sessionLoading) {
@@ -1176,7 +1181,7 @@ function ApuestasHipicasPage() {
             <div className="rounded-xl border border-dashed border-slate-400 bg-slate-50 p-4 space-y-3 text-xs">
               <div className="flex justify-between font-bold text-sm">
                 <span>TICKET:</span>
-                <span>{ticketModalData.nroTicket}</span>
+                <span>{ticketModalData.nroticket}</span>
               </div>
               <div className="flex justify-between text-[11px] text-slate-600 border-b pb-2">
                 <span>FECHA: {ticketModalData.fecha}</span>
