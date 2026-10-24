@@ -38,13 +38,6 @@ function todayISO() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-function nowTimeVET() {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date());
-  const hour = parts.find((p) => p.type === "hour")?.value ?? "00";
-  const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
-  return `${hour}:${minute}`;
-}
-
 type Ejemplar = { nroejem: string | null; nombreeje: string | null; ret_ok: boolean | null; bloquea_ok: boolean | null; div_fijo: number | null };
 type Linea = { id: string; idprog: number; idhip: string; hip: string; carrera: number; nro: string; nombre: string; monto: number };
 
@@ -218,15 +211,8 @@ function ApuestasHipicasPage() {
 
       if (error) throw error;
 
-      const horaActual = nowTimeVET();
-
-      return (data ?? []).filter((c) => {
-        if (!c.hora) return true;
-        if (fecha === todayISO()) {
-          return c.hora > horaActual;
-        }
-        return fecha > todayISO();
-      });
+      // Se eliminó el filtro restrictivo de hora para permitir visualizar carreras reabiertas o reprogramadas
+      return data ?? [];
     },
   });
 
