@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
@@ -88,17 +88,19 @@ function JugadoresPage() {
       limite_tabla_int_carrera: number;
       limite_tabla_int_caballo: number;
     }) => {
-      const { error } = await supabase.rpc("banquero_set_player_limits", {
-        _player: payload.id,
-        _win_nac_carrera: payload.limite_win_nac_carrera,
-        _win_nac_caballo: payload.limite_win_nac_caballo,
-        _win_int_carrera: payload.limite_win_int_carrera,
-        _win_int_caballo: payload.limite_win_int_caballo,
-        _tabla_nac_carrera: payload.limite_tabla_nac_carrera,
-        _tabla_nac_caballo: payload.limite_tabla_nac_caballo,
-        _tabla_int_carrera: payload.limite_tabla_int_carrera,
-        _tabla_int_caballo: payload.limite_tabla_int_caballo,
-      });
+      const { error } = await supabase
+        .from("profiles")
+        .update({
+          limite_win_nac_carrera: payload.limite_win_nac_carrera,
+          limite_win_nac_caballo: payload.limite_win_nac_caballo,
+          limite_win_int_carrera: payload.limite_win_int_carrera,
+          limite_win_int_caballo: payload.limite_win_int_caballo,
+          limite_tabla_nac_carrera: payload.limite_tabla_nac_carrera,
+          limite_tabla_nac_caballo: payload.limite_tabla_nac_caballo,
+          limite_tabla_int_carrera: payload.limite_tabla_int_carrera,
+          limite_tabla_int_caballo: payload.limite_tabla_int_caballo,
+        })
+        .eq("id", payload.id);
 
       if (error) throw error;
     },
@@ -184,6 +186,7 @@ function JugadoresPage() {
       {/* MODAL DE EDICIÓN DE LÍMITES */}
       {editingPlayer && (
         <EditLimitsModal
+          key={editingPlayer.id}
           player={editingPlayer}
           onClose={() => setEditingPlayer(null)}
           onSave={(payload) => updateLimitsMutation.mutate(payload)}
@@ -246,6 +249,18 @@ function EditLimitsModal({
   const [tablaNacCaballo, setTablaNacCaballo] = useState(player.limite_tabla_nac_caballo ?? 1500);
   const [tablaIntCarrera, setTablaIntCarrera] = useState(player.limite_tabla_int_carrera ?? 1500);
   const [tablaIntCaballo, setTablaIntCaballo] = useState(player.limite_tabla_int_caballo ?? 800);
+
+  // Sincronizar estados si el jugador prop cambia
+  useEffect(() => {
+    setWinNacCarrera(player.limite_win_nac_carrera ?? 5000);
+    setWinNacCaballo(player.limite_win_nac_caballo ?? 2000);
+    setWinIntCarrera(player.limite_win_int_carrera ?? 2000);
+    setWinIntCaballo(player.limite_win_int_caballo ?? 1000);
+    setTablaNacCarrera(player.limite_tabla_nac_carrera ?? 3000);
+    setTablaNacCaballo(player.limite_tabla_nac_caballo ?? 1500);
+    setTablaIntCarrera(player.limite_tabla_int_carrera ?? 1500);
+    setTablaIntCaballo(player.limite_tabla_int_caballo ?? 800);
+  }, [player]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
