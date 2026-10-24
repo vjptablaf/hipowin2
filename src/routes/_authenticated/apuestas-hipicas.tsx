@@ -1,7 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/useSession";
@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, DollarSign, Award, MessageCircle } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, DollarSign, Award, MessageCircle, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -87,19 +87,52 @@ function ApuestasHipicasPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("balance, banquero_id")
+        .select(`
+          balance, banquero_id,
+          limite_win_nac_carrera, limite_win_nac_caballo,
+          limite_win_int_carrera, limite_win_int_caballo
+        `)
         .eq("id", userId)
         .maybeSingle();
 
       if (error) throw error;
       if (!data) throw new Error("Perfil no encontrado");
-      return { balance: Number(data.balance ?? 0), banquero_id: data.banquero_id };
+      return data;
     },
   });
 
-  const saldoDisponible = perfil?.balance ?? 0;
+  const saldoDisponible = Number(perfil?.balance ?? 0);
   const banqueroIdUsuario = perfil?.banquero_id ?? null;
   const saldoVerificado = !!userId && perfil !== undefined && !saldoError;
+
+  const hipQuery = useQuery({
+    queryKey: ["apuestas-hips-win", fecha],
+    queryFn: async () => {
+      const { data: progs, error: progError } = await supabase.from("programa").select("idhip").eq("fecha", fecha);
+      if (progError) throw progError;
+      const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
+      if (!ids.length) return [];
+      const { data, error } = await supabase.from("hipodromos").select("idhip, nomhip, cos_bol, tipo").in("idhip", ids).eq("activo", true).order("nomhip");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const hipodromos = hipQuery.data ?? [];
+  const hipSel = hipodromos.find((h) => h.idhip === hip);
+
+  // LÍMITES PERSONALES DEL JUGADOR PARA GANADORES (WIN)
+  const isInternacional = hipSel?.tipo === 1;
+  const limiteWinCarrera = Number(
+    isInternacional
+      ? perfil?.limite_win_int_carrera ?? 2000
+      : perfil?.limite_win_nac_carrera ?? 5000
+  );
+  const limiteWinCaballo = Number(
+    isInternacional
+      ? perfil?.limite_win_int_caballo ?? 1000
+      : perfil?.limite_win_nac_caballo ?? 2000
+  );
 
   const { data: misTickets = [], refetch: refetchMisTickets } = useQuery({
     enabled: !!userId,
@@ -118,7 +151,6 @@ function ApuestasHipicasPage() {
         }
       }
 
-      // Traer apuestas con relación a detprog o hipódromos para obtener nombres reales
       const { data, error } = await supabase
         .from("apuestas_win")
         .select("nroticket, fecha, carrera, nroejem, monto, status, monto_pagar, created_at, idhip, user_id")
@@ -127,11 +159,9 @@ function ApuestasHipicasPage() {
 
       if (error) throw error;
 
-      // Obtener lista de hipódromos para mapear sus nombres
       const { data: hipsData } = await supabase.from("hipodromos").select("idhip, nomhip");
       const hipsMap = new Map((hipsData ?? []).map((h) => [String(h.idhip).trim(), h.nomhip.trim()]));
 
-      // Obtener detalles de ejemplares de las apuestas jugadas
       const { data: detData } = await supabase.from("detprog").select("idhip, fecha, carrera, nroejem, nombreeje");
       const detMap = new Map((detData ?? []).map((d) => [`${String(d.idhip).trim()}_${d.fecha}_${d.carrera}_${d.nroejem}`, d.nombreeje]));
 
@@ -145,6 +175,8 @@ function ApuestasHipicasPage() {
         if (!agrupadosMap.has(key)) {
           agrupadosMap.set(key, {
             nroticket: row.nroticket,
+            idhip: row.idhip,
+            carrera: row.carrera,
             fecha: row.fecha,
             hora: row.created_at ? new Date(row.created_at).toLocaleTimeString() : "--:--:--",
             total: 0,
@@ -169,77 +201,6 @@ function ApuestasHipicasPage() {
       });
 
       return Array.from(agrupadosMap.values());
-    },
-  });
-
-  const resumenBanquero = misTickets.reduce(
-    (acc, t) => {
-      acc.ventas += t.total;
-      acc.pagado += t.pagadoTotal;
-      return acc;
-    },
-    { ventas: 0, pagado: 0 }
-  );
-  const saldoNetoBanquero = resumenBanquero.ventas - resumenBanquero.pagado;
-
-  const resumenPorCarreraMap = new Map();
-  misTickets.forEach((t) => {
-    t.lineas.forEach((l) => {
-      const carreraKey = l.carrera;
-      if (!resumenPorCarreraMap.has(carreraKey)) {
-        resumenPorCarreraMap.set(carreraKey, { carrera: carreraKey, ventas: 0, pagado: 0 });
-      }
-      const cObj = resumenPorCarreraMap.get(carreraKey);
-      cObj.ventas += l.monto;
-      if (t.status === "ganador") {
-        cObj.pagado += t.pagadoTotal / t.lineas.length;
-      }
-    });
-  });
-  const resumenPorCarrera = Array.from(resumenPorCarreraMap.values()).sort((a, b) => Number(a.carrera) - Number(b.carrera));
-
-  function enviarResumenWhatsApp() {
-    let texto = `📊 *RESUMEN DE VENTAS HÍPICAS* 📊\n`;
-    texto += `Fecha: ${todayISO()}\n\n`;
-    resumenPorCarrera.forEach((rc) => {
-      const neto = rc.ventas - rc.pagado;
-      texto += `🏇 *${rc.carrera}ª Carrera*:\n`;
-      texto += `• Ventas: Bs. ${fmt.format(rc.ventas)}\n`;
-      texto += `• Pagados: Bs. ${fmt.format(rc.pagado)}\n`;
-      texto += `• Neto: Bs. ${fmt.format(neto)}\n\n`;
-    });
-    texto += `💰 *TOTAL GENERAL*:\n`;
-    texto += `• Ventas: Bs. ${fmt.format(resumenBanquero.ventas)}\n`;
-    texto += `• Pagado: Bs. ${fmt.format(resumenBanquero.pagado)}\n`;
-    texto += `• Saldo Neto: Bs. ${fmt.format(saldoNetoBanquero)}`;
-
-    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`, "_blank");
-  }
-
-  // Enviar ticket formateado con Hipódromo y Nombre del Caballo por WhatsApp
-  function enviarTicketWhatsApp(tData: typeof ticketModalData) {
-    if (!tData) return;
-    let texto = `🎟️ *TICKET DE APUESTA HÍPICA #${tData.nroTicket}* 🎟️\n`;
-    texto += `📅 Fecha: ${tData.fecha} | Hora: ${tData.hora}\n\n`;
-    tData.lineas.forEach((l) => {
-      texto += `🏇 *${l.hip}* — ${l.carrera}ª Carrera\n`;
-      texto += `• Ejemplar #${l.nro} (${l.nombre}): Bs. ${fmt.format(l.monto)}\n\n`;
-    });
-    texto += `💵 *TOTAL BS.: ${fmt.format(tData.total)}*`;
-
-    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`, "_blank");
-  }
-
-  const hipQuery = useQuery({
-    queryKey: ["apuestas-hips-win", fecha],
-    queryFn: async () => {
-      const { data: progs, error: progError } = await supabase.from("programa").select("idhip").eq("fecha", fecha);
-      if (progError) throw progError;
-      const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
-      if (!ids.length) return [];
-      const { data, error } = await supabase.from("hipodromos").select("idhip, nomhip, cos_bol, tipo").in("idhip", ids).eq("activo", true).order("nomhip");
-      if (error) throw error;
-      return data ?? [];
     },
   });
 
@@ -280,11 +241,9 @@ function ApuestasHipicasPage() {
     },
   });
 
-  const hipodromos = hipQuery.data ?? [];
   const carreras = carrerasQuery.data ?? [];
   const ejemplares = ejemplaresQuery.data ?? [];
   const carreraSel = carreras.find((c) => c.idprog === idprog);
-  const hipSel = hipodromos.find((h) => h.idhip === hip);
   const montoNum = Number(monto);
   const total = ticket.reduce((sum, linea) => sum + linea.monto, 0);
 
@@ -293,6 +252,50 @@ function ApuestasHipicasPage() {
   const esTipo1 = hipSel?.tipo === 1 || !hipSel?.tipo;
   const montosFijos = esTipo1 ? [100, 500, 1000, 2000] : [cosBol, cosBol * 2, cosBol * 5, cosBol * 10];
   const montosSumar = esTipo1 ? [100, 500, 1000] : [cosBol, cosBol * 2, cosBol * 5];
+
+  // ACUMULADOS ACTUALES DEL JUGADOR EN GANADORES (WIN)
+  const miMontoWinCarrera = useMemo(() => {
+    if (!hip || !carreraSel) return 0;
+    return misTickets
+      .filter((t) => t.idhip === hip && t.carrera === carreraSel.carrera)
+      .reduce((acc, t) => acc + t.total, 0);
+  }, [misTickets, hip, carreraSel]);
+
+  const miMontoWinCaballo = useMemo(() => {
+    if (!hip || !carreraSel || !caballo?.nroejem) return 0;
+    let suma = 0;
+    misTickets
+      .filter((t) => t.idhip === hip && t.carrera === carreraSel.carrera)
+      .forEach((t) => {
+        t.lineas.forEach((l) => {
+          if (String(l.nro) === String(caballo.nroejem)) {
+            suma += l.monto;
+          }
+        });
+      });
+    return suma;
+  }, [misTickets, hip, carreraSel, caballo?.nroejem]);
+
+  // ACUMULADOS EN EL TICKET LOCAL ACTUAL
+  const ticketLocalCarrera = useMemo(() => {
+    if (!hip || !carreraSel) return 0;
+    return ticket
+      .filter((l) => l.idhip === hip && l.carrera === carreraSel.carrera)
+      .reduce((sum, l) => sum + l.monto, 0);
+  }, [ticket, hip, carreraSel]);
+
+  const ticketLocalCaballo = useMemo(() => {
+    if (!hip || !carreraSel || !caballo?.nroejem) return 0;
+    return ticket
+      .filter((l) => l.idhip === hip && l.carrera === carreraSel.carrera && l.nro === caballo.nroejem)
+      .reduce((sum, l) => sum + l.monto, 0);
+  }, [ticket, hip, carreraSel, caballo?.nroejem]);
+
+  const totalCarreraConNuevo = miMontoWinCarrera + ticketLocalCarrera + montoNum;
+  const totalCaballoConNuevo = miMontoWinCaballo + ticketLocalCaballo + montoNum;
+
+  const excederiaLimiteCarrera = totalCarreraConNuevo > limiteWinCarrera;
+  const excederiaLimiteCaballo = totalCaballoConNuevo > limiteWinCaballo;
 
   function agregar() {
     if (!caballo?.nroejem || !carreraSel || !hipSel || caballo.ret_ok || caballo.bloquea_ok) { 
@@ -307,6 +310,16 @@ function ApuestasHipicasPage() {
     const resto = Number((montoNum % cosBol).toFixed(2));
     if (resto !== 0 && Math.abs(resto - cosBol) > 0.01) {
       toast.error(`El monto de la jugada debe ser múltiplo de ${fmt.format(cosBol)} (Costo de boleto)`);
+      return;
+    }
+
+    if (excederiaLimiteCarrera) {
+      toast.error(`Superas tu límite personal de Ganadores por carrera (Máx: Bs. ${fmt.format(limiteWinCarrera)})`);
+      return;
+    }
+
+    if (excederiaLimiteCaballo) {
+      toast.error(`Superas tu límite personal para este ejemplar en Ganadores (Máx: Bs. ${fmt.format(limiteWinCaballo)})`);
       return;
     }
 
@@ -490,6 +503,36 @@ function ApuestasHipicasPage() {
             Selección directa de ejemplares ganadores y confirmación de tickets con descuento automático.
           </p>
         </div>
+
+        {/* PANEL INFORMATIVO DE LÍMITES PERSONALES EN GANADORES */}
+        {!isBanquero && userId && (
+          <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] p-4 text-xs space-y-2 font-mono shadow-[0_0_15px_rgba(0,255,102,0.06)]">
+            <div className="flex items-center gap-2 text-[#00ff66] font-bold border-b border-[#00ff66]/20 pb-1.5">
+              <ShieldCheck className="h-4 w-4 text-[#00ff66]" />
+              <span>Tus Límites de Apuesta (Ganadores / Win)</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <span className="text-slate-400 block">Tope máximo por carrera:</span>
+                <span className="font-bold text-white text-sm">Bs. {fmt.format(limiteWinCarrera)}</span>
+                {carreraSel && (
+                  <span className="block text-[11px] text-slate-400 mt-0.5">
+                    (Acumulado actual: Bs. {fmt.format(miMontoWinCarrera + ticketLocalCarrera)})
+                  </span>
+                )}
+              </div>
+              <div>
+                <span className="text-slate-400 block">Tope máximo por ejemplar:</span>
+                <span className="font-bold text-white text-sm">Bs. {fmt.format(limiteWinCaballo)}</span>
+                {caballo && (
+                  <span className="block text-[11px] text-slate-400 mt-0.5">
+                    (Acumulado en este caballo: Bs. {fmt.format(miMontoWinCaballo + ticketLocalCaballo)})
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* RESUMEN BANQUERO */}
         {isBanquero && (
@@ -804,11 +847,23 @@ function ApuestasHipicasPage() {
                 />
               </div>
 
+              {/* ADVERTENCIAS DE LÍMITES */}
+              {excederiaLimiteCarrera && (
+                <p className="text-xs font-bold text-rose-400">
+                  ⚠️ Superas tu límite personal de Ganadores por carrera (Máx: Bs. {fmt.format(limiteWinCarrera)})
+                </p>
+              )}
+              {excederiaLimiteCaballo && (
+                <p className="text-xs font-bold text-rose-400">
+                  ⚠️ Superas tu límite personal para este ejemplar en Ganadores (Máx: Bs. {fmt.format(limiteWinCaballo)})
+                </p>
+              )}
+
               <Button
                 size="lg"
                 className="w-full h-11 bg-[#00ff66]/20 hover:bg-[#00ff66]/30 text-[#00ff66] border border-[#00ff66]/60 font-bold tracking-wider transition-all disabled:opacity-40"
                 onClick={agregar}
-                disabled={!caballo || !Number.isFinite(montoNum) || montoNum <= 0}
+                disabled={!caballo || !Number.isFinite(montoNum) || montoNum <= 0 || excederiaLimiteCarrera || excederiaLimiteCaballo}
               >
                 <Plus className="mr-1.5 h-4 w-4" /> AGREGAR AL TICKET
               </Button>
