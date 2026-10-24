@@ -132,40 +132,39 @@ function ApuestasHipicasPage() {
     enabled: !!userId,
     queryKey: ["mis-apuestas-win-user-or-banquero", userId, isBanquero, fecha],
     queryFn: async () => {
-      let dataQuery = supabase
-        .from("apuestas_win")
-        .select("nroticket, fecha, carrera, nroejem, monto, status, monto_pagar, created_at, idhip, user_id")
-        .eq("fecha", fecha)
-        .order("created_at", { ascending: false });
+      let targetUserIds = [userId];
+      const profilesMap = new Map();
 
       if (isBanquero) {
-        // Consultar jugadores del banquero y también incluir al propio banquero si tuviera jugadas
-        const { data: jugadores } = await supabase
+        // Buscar explícitamente todos los perfiles que tengan este banquero asignado
+        const { data: jugadores, error: errJug } = await supabase
           .from("profiles")
           .select("id, nombre, email")
           .eq("banquero_id", userId);
 
-        const targetIds = [userId, ...(jugadores ?? []).map((j) => j.id)];
-        dataQuery = dataQuery.in("user_id", targetIds);
-      } else {
-        dataQuery = dataQuery.eq("user_id", userId);
+        if (!errJug && jugadores) {
+          jugadores.forEach((j) => {
+            profilesMap.set(j.id, j.nombre || j.email || "Jugador");
+          });
+          targetUserIds = [...targetUserIds, ...jugadores.map((j) => j.id)];
+        }
       }
 
-      const { data, error } = await dataQuery;
+      // Obtener nombre del propio usuario si aplica
+      const { data: selfProf } = await supabase.from("profiles").select("id, nombre, email").eq("id", userId).maybeSingle();
+      if (selfProf) {
+        profilesMap.set(selfProf.id, selfProf.nombre || selfProf.email || "Usuario");
+      }
+
+      // Consultar apuestas win de la fecha para los usuarios determinados
+      const { data, error } = await supabase
+        .from("apuestas_win")
+        .select("nroticket, fecha, carrera, nroejem, monto, status, monto_pagar, created_at, idhip, user_id")
+        .eq("fecha", fecha)
+        .in("user_id", targetUserIds)
+        .order("created_at", { ascending: false });
+
       if (error) throw error;
-
-      // Mapear nombres de jugadores
-      const userIdsList = Array.from(new Set((data ?? []).map((r) => r.user_id)));
-      const profilesMap = new Map();
-      if (userIdsList.length > 0) {
-        const { data: profsData } = await supabase
-          .from("profiles")
-          .select("id, nombre, email")
-          .in("id", userIdsList);
-        (profsData ?? []).forEach((p) => {
-          profilesMap.set(p.id, p.nombre || p.email || "Jugador");
-        });
-      }
 
       const { data: hipsData } = await supabase.from("hipodromos").select("idhip, nomhip");
       const hipsMap = new Map((hipsData ?? []).map((h) => [String(h.idhip).trim(), h.nomhip.trim()]));
@@ -179,7 +178,7 @@ function ApuestasHipicasPage() {
         const hipNombre = hipsMap.get(String(row.idhip).trim()) || "HÍPICO";
         const ejKey = `${String(row.idhip).trim()}_${row.fecha}_${row.carrera}_${row.nroejem}`;
         const caballoNombre = detMap.get(ejKey) || `Ejemplar #${row.nroejem}`;
-        const nombreJugador = profilesMap.get(row.user_id) || "Desconocido";
+        const nombreJugador = profilesMap.get(row.user_id) || "Jugador Asignado";
 
         if (!agrupadosMap.has(key)) {
           agrupadosMap.set(key, {
@@ -1181,7 +1180,7 @@ function ApuestasHipicasPage() {
             <div className="rounded-xl border border-dashed border-slate-400 bg-slate-50 p-4 space-y-3 text-xs">
               <div className="flex justify-between font-bold text-sm">
                 <span>TICKET:</span>
-                <span>{ticketModalData.nroticket}</span>
+                <span>{ticketModalData.nroTicket}</span>
               </div>
               <div className="flex justify-between text-[11px] text-slate-600 border-b pb-2">
                 <span>FECHA: {ticketModalData.fecha}</span>
