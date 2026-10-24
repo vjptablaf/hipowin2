@@ -38,13 +38,6 @@ function todayISO() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-function nowTimeVET() {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date());
-  const hour = parts.find((p) => p.type === "hour")?.value ?? "00";
-  const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
-  return `${hour}:${minute}`;
-}
-
 type Ejemplar = { nroejem: string | null; nombreeje: string | null; ret_ok: boolean | null; bloquea_ok: boolean | null; div_fijo: number | null };
 type Linea = { id: string; idprog: number; idhip: string; hip: string; carrera: number; nro: string; nombre: string; monto: number };
 
@@ -218,15 +211,8 @@ function ApuestasHipicasPage() {
 
       if (error) throw error;
 
-      const horaActual = nowTimeVET();
-
-      return (data ?? []).filter((c) => {
-        if (!c.hora) return true;
-        if (fecha === todayISO()) {
-          return c.hora > horaActual;
-        }
-        return fecha > todayISO();
-      });
+      // Se eliminó el filtro restrictivo de hora para permitir visualizar carreras reabiertas o reprogramadas
+      return data ?? [];
     },
   });
 
@@ -252,6 +238,54 @@ function ApuestasHipicasPage() {
   const esTipo1 = hipSel?.tipo === 1 || !hipSel?.tipo;
   const montosFijos = esTipo1 ? [100, 500, 1000, 2000] : [cosBol, cosBol * 2, cosBol * 5, cosBol * 10];
   const montosSumar = esTipo1 ? [100, 500, 1000] : [cosBol, cosBol * 2, cosBol * 5];
+
+  // CÁLCULOS Y FUNCIONES AUXILIARES PARA EL ROL DE BANQUERO
+  const resumenBanquero = useMemo(() => {
+    let ventas = 0;
+    let pagado = 0;
+    misTickets.forEach((t) => {
+      ventas += Number(t.total ?? 0);
+      pagado += Number(t.pagadoTotal ?? 0);
+    });
+    return { ventas, pagado };
+  }, [misTickets]);
+
+  const saldoNetoBanquero = resumenBanquero.ventas - resumenBanquero.pagado;
+
+  const resumenPorCarrera = useMemo(() => {
+    const mapa = new Map();
+    misTickets.forEach((t) => {
+      t.lineas.forEach((l) => {
+        const key = l.carrera;
+        if (!mapa.has(key)) {
+          mapa.set(key, { carrera: key, ventas: 0, pagado: 0 });
+        }
+        const item = mapa.get(key);
+        item.ventas += Number(l.monto ?? 0);
+      });
+    });
+    return Array.from(mapa.values()).sort((a, b) => a.carrera - b.carrera);
+  }, [misTickets]);
+
+  const enviarResumenWhatsApp = () => {
+    let texto = `*📊 RESUMEN DE VENTAS (WIN)*\n`;
+    texto += `Ventas Totales: Bs. ${fmt.format(resumenBanquero.ventas)}\n`;
+    texto += `Total Pagado: Bs. ${fmt.format(resumenBanquero.pagado)}\n`;
+    texto += `Balance Neto: Bs. ${fmt.format(saldoNetoBanquero)}\n`;
+    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
+    window.open(url, "_blank");
+  };
+
+  const enviarTicketWhatsApp = (ticketData: any) => {
+    let texto = `*TICKET HÍPICO WIN #${ticketData.nroTicket}*\n`;
+    texto += `Fecha: ${ticketData.fecha} - ${ticketData.hora}\n\n`;
+    ticketData.lineas.forEach((l: any) => {
+      texto += `📌 ${l.hip} (${l.carrera}ª) -> #${l.nro} ${l.nombre}: Bs. ${fmt.format(l.monto)}\n`;
+    });
+    texto += `\n*TOTAL: Bs. ${fmt.format(ticketData.total)}*`;
+    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
+    window.open(url, "_blank");
+  };
 
   // ACUMULADOS ACTUALES DEL JUGADOR EN GANADORES (WIN)
   const miMontoWinCarrera = useMemo(() => {
