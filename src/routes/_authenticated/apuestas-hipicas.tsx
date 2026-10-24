@@ -210,8 +210,6 @@ function ApuestasHipicasPage() {
         .order("carrera");
 
       if (error) throw error;
-
-      // Se eliminó el filtro restrictivo de hora para permitir visualizar carreras reabiertas o reprogramadas
       return data ?? [];
     },
   });
@@ -239,7 +237,7 @@ function ApuestasHipicasPage() {
   const montosFijos = esTipo1 ? [100, 500, 1000, 2000] : [cosBol, cosBol * 2, cosBol * 5, cosBol * 10];
   const montosSumar = esTipo1 ? [100, 500, 1000] : [cosBol, cosBol * 2, cosBol * 5];
 
-  // CÁLCULOS Y FUNCIONES AUXILIARES PARA EL ROL DE BANQUERO
+  // RESUMEN FINANCIERO Y DE OPERACIONES PARA EL BANQUERO (ESTILO PANEL)
   const resumenBanquero = useMemo(() => {
     let ventas = 0;
     let pagado = 0;
@@ -268,10 +266,10 @@ function ApuestasHipicasPage() {
   }, [misTickets]);
 
   const enviarResumenWhatsApp = () => {
-    let texto = `*📊 RESUMEN DE VENTAS (WIN)*\n`;
+    let texto = `*📊 RESUMEN DE VENTAS Y OPERACIONES (WIN)*\n`;
     texto += `Ventas Totales: Bs. ${fmt.format(resumenBanquero.ventas)}\n`;
     texto += `Total Pagado: Bs. ${fmt.format(resumenBanquero.pagado)}\n`;
-    texto += `Balance Neto: Bs. ${fmt.format(saldoNetoBanquero)}\n`;
+    texto += `Saldo / Balance Neto: Bs. ${fmt.format(saldoNetoBanquero)}\n`;
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
     window.open(url, "_blank");
   };
@@ -568,7 +566,7 @@ function ApuestasHipicasPage() {
           </div>
         )}
 
-        {/* RESUMEN BANQUERO */}
+        {/* RESUMEN BANQUERO ESTILO PANEL HÍPICO */}
         {isBanquero && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
