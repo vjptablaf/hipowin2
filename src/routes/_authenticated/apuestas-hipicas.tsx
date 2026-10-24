@@ -53,6 +53,7 @@ function ApuestasHipicasPage() {
   const [monto, setMonto] = useState("");
   const [ticket, setTicket] = useState<Linea[]>([]);
   const [ticketModalData, setTicketModalData] = useState<{ nroTicket: string; fecha: string; hora: string; lineas: Linea[]; total: number } | null>(null);
+  const [detalleHipodromoModal, setDetalleHipodromoModal] = useState<{ idhip: string; nomhip: string } | null>(null);
 
   const rawRole = 
     session?.role || 
@@ -132,16 +133,26 @@ function ApuestasHipicasPage() {
     queryKey: ["mis-apuestas-win-user-or-banquero", userId, isBanquero],
     queryFn: async () => {
       let targetUserIds = [userId];
+      const profilesMap = new Map();
 
       if (isBanquero) {
         const { data: jugadores, error: errJug } = await supabase
           .from("profiles")
-          .select("id")
+          .select("id, nombre, email")
           .eq("banquero_id", userId);
 
         if (!errJug && jugadores && jugadores.length > 0) {
+          jugadores.forEach((j) => {
+            profilesMap.set(j.id, j.nombre || j.email || "Jugador");
+          });
           targetUserIds = [...targetUserIds, ...jugadores.map((j) => j.id)];
         }
+      }
+
+      // Consultar el perfil propio también si es necesario
+      const { data: selfProf } = await supabase.from("profiles").select("id, nombre, email").eq("id", userId).maybeSingle();
+      if (selfProf) {
+        profilesMap.set(selfProf.id, selfProf.nombre || selfProf.email || "Mi Usuario");
       }
 
       const { data, error } = await supabase
@@ -164,6 +175,7 @@ function ApuestasHipicasPage() {
         const hipNombre = hipsMap.get(String(row.idhip).trim()) || "HÍPICO";
         const ejKey = `${String(row.idhip).trim()}_${row.fecha}_${row.carrera}_${row.nroejem}`;
         const caballoNombre = detMap.get(ejKey) || `Ejemplar #${row.nroejem}`;
+        const nombreJugador = profilesMap.get(row.user_id) || "Desconocido";
 
         if (!agrupadosMap.has(key)) {
           agrupadosMap.set(key, {
@@ -175,6 +187,7 @@ function ApuestasHipicasPage() {
             total: 0,
             pagadoTotal: 0,
             status: row.status ?? "pendiente",
+            jugadorNombre: nombreJugador,
             lineas: [],
           });
         }
@@ -288,6 +301,32 @@ function ApuestasHipicasPage() {
     });
     return { jugado, pagado, saldo: jugado - pagado };
   }, [resumenPorHipodromo]);
+
+  // DESGLOSE POR CARRERA PARA EL MODAL DE DETALLE DEL HIPÓDROMO
+  const detalleCarrerasHipodromo = useMemo(() => {
+    if (!detalleHipodromoModal) return [];
+    const mapa = new Map();
+
+    misTickets
+      .filter((t) => String(t.idhip).trim() === String(detalleHipodromoModal.idhip).trim())
+      .forEach((t) => {
+        t.lineas.forEach((l) => {
+          const carreraNum = l.carrera;
+          if (!mapa.has(carreraNum)) {
+            mapa.set(carreraNum, { carrera: carreraNum, jugado: 0, pagado: 0 });
+          }
+          const item = mapa.get(carreraNum);
+          item.jugado += Number(l.monto ?? 0);
+          if (t.status === "ganador") {
+            item.pagado += Number(t.pagadoTotal ?? 0) / t.lineas.length; // proporcional
+          }
+        });
+      });
+
+    return Array.from(mapa.values())
+      .map((i) => ({ ...i, saldo: i.jugado - i.pagado }))
+      .sort((a, b) => a.carrera - b.carrera);
+  }, [misTickets, detalleHipodromoModal]);
 
   const enviarResumenGeneralWhatsApp = () => {
     let texto = `*📊 RESUMEN GENERAL POR HIPÓDROMOS — ${fecha}*\n\n`;
@@ -623,10 +662,7 @@ function ApuestasHipicasPage() {
                                 size="sm"
                                 variant="outline"
                                 className="h-8 px-3 text-xs font-bold bg-black/60 text-[#00ff66] border border-[#00ff66]/50 hover:bg-[#00ff66] hover:text-black"
-                                onClick={() => {
-                                  setHip(item.idhip);
-                                  toast.success(`Hipódromo ${item.nomhip} seleccionado`);
-                                }}
+                                onClick={() => setDetalleHipodromoModal({ idhip: item.idhip, nomhip: item.nomhip })}
                               >
                                 Ver Detalle
                               </Button>
@@ -654,7 +690,6 @@ function ApuestasHipicasPage() {
         ) : (
           /* SI ES JUGADOR: MANTIENE TODO EL FORMULARIO DE APUESTAS Y TICKET NORMAL */
           <>
-            {/* PANEL INFORMATIVO DE LÍMITES PERSONALES EN GANADORES */}
             {userId && (
               <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] p-4 text-xs space-y-2 font-mono shadow-[0_0_15px_rgba(0,255,102,0.06)]">
                 <div className="flex items-center gap-2 text-[#00ff66] font-bold border-b border-[#00ff66]/20 pb-1.5">
@@ -995,7 +1030,7 @@ function ApuestasHipicasPage() {
           </>
         )}
 
-        {/* LISTADO DE TICKETS JUGADOS (VISIBLE TAMBIÉN PARA EL BANQUERO PARA CONSULTAR LOS TICKETS DE SUS JUGADORES) */}
+        {/* LISTADO DE TICKETS JUGADOS (CON NOMBRE DEL JUGADOR PARA EL BANQUERO) */}
         <Card className="bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl mt-8">
           <CardHeader className="border-b border-[#00ff66]/20 pb-3">
             <CardTitle className="text-base font-bold text-[#00ff66]">
@@ -1013,6 +1048,7 @@ function ApuestasHipicasPage() {
                   <thead>
                     <tr className="border-b border-[#00ff66]/30 text-left text-xs uppercase tracking-wider text-[#00ff66]/80">
                       <th className="py-2.5 px-3">Ticket #</th>
+                      {isBanquero && <th className="py-2.5 px-3">Jugador</th>}
                       <th className="py-2.5 px-3">Fecha</th>
                       <th className="py-2.5 px-3">Hora</th>
                       <th className="py-2.5 px-3">Jugadas</th>
@@ -1022,12 +1058,13 @@ function ApuestasHipicasPage() {
                   </thead>
                   <tbody className="divide-y divide-[#00ff66]/15">
                     {misTickets.map((t) => (
-                      <tr key={t.nroticket} className="hover:bg-[#00ff66]/5 transition-colors">
-                        <td className="py-3 px-3 font-mono font-bold text-[#00ff66]">{t.nroticket}</td>
-                        <td className="py-3 px-3 font-mono text-slate-300">{t.fecha}</td>
-                        <td className="py-3 px-3 font-mono text-slate-300">{t.hora}</td>
+                      <tr key={t.nroticket} className="hover:bg-[#00ff66]/5 transition-colors font-mono">
+                        <td className="py-3 px-3 font-bold text-[#00ff66]">{t.nroticket}</td>
+                        {isBanquero && <td className="py-3 px-3 text-white font-sans font-semibold">{t.jugadorNombre}</td>}
+                        <td className="py-3 px-3 text-slate-300">{t.fecha}</td>
+                        <td className="py-3 px-3 text-slate-300">{t.hora}</td>
                         <td className="py-3 px-3 text-slate-200">{t.lineas.length} jugada(s)</td>
-                        <td className="py-3 px-3 text-right font-mono font-bold text-white">{fmt.format(t.total)}</td>
+                        <td className="py-3 px-3 text-right font-bold text-white">{fmt.format(t.total)}</td>
                         <td className="py-3 px-3 text-center">
                           <Button
                             size="icon"
@@ -1055,6 +1092,66 @@ function ApuestasHipicasPage() {
         </Card>
 
       </div>
+
+      {/* MODAL DE DETALLE POR HIPÓDROMO */}
+      {detalleHipodromoModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-[#060a08] border border-[#00ff66]/40 text-slate-100 p-6 shadow-2xl space-y-4 font-mono">
+            <div className="flex items-center justify-between border-b border-[#00ff66]/30 pb-3">
+              <div className="flex items-center gap-2 text-[#00ff66] font-bold text-base uppercase">
+                <ShieldCheck className="h-5 w-5" />
+                <span>Detalle por Carreras — {detalleHipodromoModal.nomhip}</span>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-slate-400 hover:text-white hover:bg-[#00ff66]/20 rounded-full"
+                onClick={() => setDetalleHipodromoModal(null)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div className="max-h-80 overflow-y-auto">
+              {detalleCarrerasHipodromo.length === 0 ? (
+                <p className="py-6 text-center text-sm text-slate-400">No hay apuestas registradas para este hipódromo.</p>
+              ) : (
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-[#00ff66]/30 text-left text-xs uppercase text-[#00ff66]/80">
+                      <th className="py-2.5 px-2">Carrera</th>
+                      <th className="py-2.5 px-2 text-right">Jugado</th>
+                      <th className="py-2.5 px-2 text-right">Pagado</th>
+                      <th className="py-2.5 px-2 text-right">Saldo</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#00ff66]/15">
+                    {detalleCarrerasHipodromo.map((c) => (
+                      <tr key={c.carrera} className="hover:bg-[#00ff66]/5">
+                        <td className="py-2.5 px-2 font-bold text-[#00ff66]">{c.carrera}ª Carrera</td>
+                        <td className="py-2.5 px-2 text-right text-slate-200">Bs.S {fmt.format(c.jugado)}</td>
+                        <td className="py-2.5 px-2 text-right text-red-400">Bs.S {fmt.format(c.pagado)}</td>
+                        <td className={`py-2.5 px-2 text-right font-bold ${c.saldo >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
+                          Bs.S {fmt.format(c.saldo)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <Button
+                className="bg-[#00ff66] hover:bg-[#00e65c] text-black font-bold uppercase py-2 px-6 rounded-xl"
+                onClick={() => setDetalleHipodromoModal(null)}
+              >
+                Cerrar
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL DE COMPROBANTE TÉRMICO */}
       {ticketModalData && (
