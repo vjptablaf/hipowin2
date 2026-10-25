@@ -32,6 +32,10 @@ function mensajeSaldo(error: unknown): string {
   return "No se pudo consultar tu saldo. Intenta actualizarlo antes de confirmar el ticket.";
 }
 
+function horaActualCaracas() {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+}
+
 function todayISO() {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
@@ -204,16 +208,20 @@ function ApuestasHipicasPage() {
       if (!hip) return [];
       const { data, error } = await supabase
         .from("programa")
-        .select("idprog, carrera, hora, status, cerrada, bloquea_ok")
+        .select("idprog, carrera, hora, bloquea_ok")
         .eq("idhip", hip)
         .eq("fecha", fecha)
         .order("carrera");
 
       if (error) throw error;
 
-      // El estatus de cierre se basa estrictamente en la base de datos (eliminando el bloqueo automático por hora del sistema)
+      // Cerrada si está bloqueada o si ya pasó su hora de cierre (hora de Caracas).
+      // Si el admin la reabre (bloquea_ok = false y hora en el futuro), vuelve a verse.
+      const ahora = horaActualCaracas();
       return (data ?? []).map((c) => {
-        const cerrada = Boolean(c.cerrada) || c.status === "cerrada" || c.status === "finalizada" || Boolean(c.bloquea_ok);
+        const horaCierre = String(c.hora ?? "").slice(0, 5);
+        const vencida = horaCierre.length === 5 && horaCierre <= ahora;
+        const cerrada = Boolean(c.bloquea_ok) || vencida;
         return { ...c, cerrada };
       });
     },
@@ -352,13 +360,16 @@ function ApuestasHipicasPage() {
       const progIdsInTicket = Array.from(new Set(ticket.map((l) => l.idprog)));
       const { data: progCheck, error: progErr } = await supabase
         .from("programa")
-        .select("idprog, carrera, status, cerrada, bloquea_ok")
+        .select("idprog, carrera, hora, bloquea_ok")
         .in("idprog", progIdsInTicket);
 
       if (progErr) throw new Error("Error al verificar el estatus de las carreras.");
 
+      const ahora = horaActualCaracas();
       for (const p of progCheck ?? []) {
-        const estaCerrada = Boolean(p.cerrada) || p.status === "cerrada" || p.status === "finalizada" || Boolean(p.bloquea_ok);
+        const horaCierre = String(p.hora ?? "").slice(0, 5);
+        const vencida = horaCierre.length === 5 && horaCierre <= ahora;
+        const estaCerrada = Boolean(p.bloquea_ok) || vencida;
         if (estaCerrada) {
           throw new Error(`La ${p.carrera}ª carrera está cerrada o bloqueada. Por favor elimínala del ticket.`);
         }
