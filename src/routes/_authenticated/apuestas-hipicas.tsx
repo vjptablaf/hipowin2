@@ -38,25 +38,6 @@ function todayISO() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-function parseHoraAFecha(horaStr: string, fechaISO: string): Date | null {
-  if (!horaStr) return null;
-  try {
-    const cleanHora = horaStr.trim().toUpperCase();
-    const match = cleanHora.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/);
-    if (!match) return null;
-    let [_, hh, mm, ss, ampm] = match;
-    let hours = parseInt(hh, 10);
-    const minutes = parseInt(mm, 10);
-    if (ampm === "PM" && hours < 12) hours += 12;
-    if (ampm === "AM" && hours === 12) hours = 0;
-
-    const [year, month, day] = fechaISO.split("-").map(Number);
-    return new Date(year, month - 1, day, hours, minutes, ss ? parseInt(ss, 10) : 0);
-  } catch {
-    return null;
-  }
-}
-
 type Ejemplar = { nroejem: string | null; nombreeje: string | null; ret_ok: boolean | null; bloquea_ok: boolean | null; div_fijo: number | null };
 type Linea = { id: string; idprog: number; idhip: string; hip: string; carrera: number; nro: string; nombre: string; monto: number };
 
@@ -230,16 +211,9 @@ function ApuestasHipicasPage() {
 
       if (error) throw error;
 
-      const ahora = new Date();
-
+      // El estatus de cierre se basa estrictamente en la base de datos (eliminando el bloqueo automático por hora del sistema)
       return (data ?? []).map((c) => {
-        let cerrada = Boolean(c.cerrada) || c.status === "cerrada" || c.status === "finalizada" || Boolean(c.bloquea_ok);
-        if (!cerrada && c.hora) {
-          const horaCarrera = parseHoraAFecha(c.hora, fecha);
-          if (horaCarrera && ahora >= horaCarrera) {
-            cerrada = true;
-          }
-        }
+        const cerrada = Boolean(c.cerrada) || c.status === "cerrada" || c.status === "finalizada" || Boolean(c.bloquea_ok);
         return { ...c, cerrada };
       });
     },
@@ -327,7 +301,7 @@ function ApuestasHipicasPage() {
 
   function agregar() {
     if (carreraEstaCerrada) {
-      toast.error("Esta carrera ya se encuentra cerrada / bloqueada para apuestas");
+      toast.error("Esta carrera se encuentra cerrada / bloqueada para apuestas");
       return;
     }
     if (!caballo?.nroejem || !carreraSel || !hipSel || caballo.ret_ok || caballo.bloquea_ok) { 
@@ -375,24 +349,18 @@ function ApuestasHipicasPage() {
       if (!saldoVerificado) throw new Error(saldoError ? mensajeSaldo(saldoError) : "Actualiza el saldo antes de confirmar.");
       if (ticket.length === 0) throw new Error("El ticket está vacío.");
 
-      // Verificar que ninguna de las carreras en el ticket esté cerrada o bloqueada (bloquea_ok)
       const progIdsInTicket = Array.from(new Set(ticket.map((l) => l.idprog)));
       const { data: progCheck, error: progErr } = await supabase
         .from("programa")
-        .select("idprog, carrera, hora, status, cerrada, bloquea_ok")
+        .select("idprog, carrera, status, cerrada, bloquea_ok")
         .in("idprog", progIdsInTicket);
 
       if (progErr) throw new Error("Error al verificar el estatus de las carreras.");
 
-      const ahora = new Date();
       for (const p of progCheck ?? []) {
-        let estaCerrada = Boolean(p.cerrada) || p.status === "cerrada" || p.status === "finalizada" || Boolean(p.bloquea_ok);
-        if (!estaCerrada && p.hora) {
-          const horaC = parseHoraAFecha(p.hora, fecha);
-          if (horaC && ahora >= horaC) estaCerrada = true;
-        }
+        const estaCerrada = Boolean(p.cerrada) || p.status === "cerrada" || p.status === "finalizada" || Boolean(p.bloquea_ok);
         if (estaCerrada) {
-          throw new Error(`La ${p.carrera}ª carrera ya cerró o está bloqueada. Por favor elimínala del ticket.`);
+          throw new Error(`La ${p.carrera}ª carrera está cerrada o bloqueada. Por favor elimínala del ticket.`);
         }
       }
 
@@ -625,7 +593,7 @@ function ApuestasHipicasPage() {
               </option>
               {carreras.map((c) => (
                 <option key={c.idprog} value={c.idprog} className="bg-[#060a08] text-white">
-                  {c.carrera}ª Carrera {c.hora ? `· ${c.hora}` : ""} {c.cerrada ? "(CERRADA / BLOQUEADA)" : ""}
+                  {c.carrera}ª Carrera {c.hora ? `· ${c.hora}` : ""} {c.cerrada ? "(CERRADA)" : ""}
                 </option>
               ))}
             </select>
@@ -641,7 +609,7 @@ function ApuestasHipicasPage() {
                 {carreraSel && (
                   <span className={`text-xs font-mono font-bold ${carreraEstaCerrada ? "text-red-400 flex items-center gap-1" : "text-slate-300"}`}>
                     {carreraEstaCerrada && <Lock className="h-3.5 w-3.5" />}
-                    Carrera #{carreraSel.carrera} {carreraEstaCerrada ? "(BLOQUEADA)" : ""}
+                    Carrera #{carreraSel.carrera} {carreraEstaCerrada ? "(CERRADA)" : ""}
                   </span>
                 )}
               </CardTitle>
@@ -664,7 +632,7 @@ function ApuestasHipicasPage() {
                   {carreraEstaCerrada && (
                     <div className="mb-3 rounded-lg border border-red-500/40 bg-red-950/40 p-2.5 text-center text-xs font-bold text-red-400 flex items-center justify-center gap-1.5">
                       <Lock className="h-4 w-4" />
-                      Esta carrera está cerrada o bloqueada (bloquea_ok = true). No se permiten apuestas.
+                      Esta carrera está cerrada.
                     </div>
                   )}
                   <table className="w-full table-fixed text-sm">
@@ -703,7 +671,7 @@ function ApuestasHipicasPage() {
                             <td className="py-2.5 px-2 text-right">
                               {carreraEstaCerrada ? (
                                 <span className="inline-block px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-red-950/80 text-red-400 border border-red-500/40">
-                                  BLOQUEADA
+                                  CERRADA
                                 </span>
                               ) : e.ret_ok || e.bloquea_ok ? (
                                 <span className="inline-block px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-red-950/80 text-red-400 border border-red-500/40">
