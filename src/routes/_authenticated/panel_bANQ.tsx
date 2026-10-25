@@ -220,27 +220,6 @@ function PanelPage() {
     },
   });
 
-  // Mutación Bloquear/Desbloquear Caballo
-  const toggleBloqueoCaballo = useMutation({
-    mutationFn: async ({ nro, bloqueadoActual }: { nro: number | string; bloqueadoActual: boolean }) => {
-      const nCarrera = Number(selectedCarrera);
-      const { error } = await supabase
-        .from("detprog")
-        .update({ bloquea_ok: !bloqueadoActual })
-        .eq("idhip", selectedHip.trim())
-        .eq("fecha", fecha)
-        .eq("carrera", nCarrera)
-        .eq("nroejem", nro);
-
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Estatus del ejemplar actualizado.");
-      refetchCaballos();
-    },
-    onError: (err: any) => toast.error(err.message || "Error al actualizar bloqueo"),
-  });
-
   const nomHipodromo = hipodromos.find((h) => h.idhip === selectedHip)?.nomhip?.trim() || selectedHip;
 
   // Acción Enviar por WhatsApp (Resumen por Hipódromos o por Hipódromo seleccionado)
@@ -644,12 +623,8 @@ function PanelPage() {
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => toggleBloqueoCaballo.mutate({ nro: cab.nro, bloqueadoActual: cab.bloqueado })}
-                              className={`h-8 px-2.5 text-xs font-bold border-[#00ff66]/40 bg-black/60 ${
-                                cab.bloqueado
-                                  ? "text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
-                                  : "text-amber-400 hover:bg-amber-950/50 hover:border-amber-500"
-                              }`}
+                              disabled={true}
+                              className="h-8 px-2.5 text-xs font-bold border-[#00ff66]/40 bg-black/40 text-slate-500 cursor-not-allowed opacity-50"
                             >
                               {cab.bloqueado ? <Unlock className="w-3.5 h-3.5 mr-1" /> : <Lock className="w-3.5 h-3.5 mr-1" />}
                               {cab.bloqueado ? "Abrir" : "Bloquear"}
