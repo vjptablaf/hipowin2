@@ -36,6 +36,43 @@ function horaActualCaracas() {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
 }
 
+const ETIQUETA_ESTADO: Record<string, string> = {
+  pendiente: "Pendiente",
+  ganador: "Ganador",
+  perdedor: "Perdedor",
+  cancelado: "Cancelado",
+  en_curso: "En curso",
+  parcial: "Parcial",
+  mixto: "Mixto",
+};
+
+const ESTILO_ESTADO: Record<string, string> = {
+  pendiente: "bg-amber-500/15 text-amber-300 border-amber-400/40",
+  ganador: "bg-[#00ff66]/15 text-[#00ff66] border-[#00ff66]/40",
+  perdedor: "bg-red-500/15 text-red-300 border-red-400/40",
+  cancelado: "bg-slate-500/15 text-slate-300 border-slate-400/40",
+  en_curso: "bg-sky-500/15 text-sky-300 border-sky-400/40",
+  parcial: "bg-sky-500/15 text-sky-300 border-sky-400/40",
+  mixto: "bg-slate-500/15 text-slate-300 border-slate-400/40",
+};
+
+function estadoTicket(estados: unknown[]): string {
+  const vals = (estados ?? []).map((e) => String(e ?? "pendiente").trim().toLowerCase());
+  if (vals.length === 0) return "pendiente";
+  const pendientes = ["pendiente", "pending", "activo", "open", ""];
+  const ganadores = ["ganador", "ganada", "won"];
+  const perdedores = ["perdedor", "perdida", "lost"];
+  const cancelados = ["cancelado", "cancelled", "reembolsado"];
+  if (vals.every((v) => pendientes.includes(v))) return "pendiente";
+  if (vals.every((v) => cancelados.includes(v))) return "cancelado";
+  if (vals.every((v) => ganadores.includes(v))) return "ganador";
+  if (vals.every((v) => perdedores.includes(v))) return "perdedor";
+  if (vals.some((v) => pendientes.includes(v))) return "en_curso";
+  if (vals.some((v) => ganadores.includes(v))) return "parcial";
+  return "mixto";
+}
+
+
 function todayISO() {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
@@ -179,10 +216,13 @@ function ApuestasHipicasPage() {
             total: 0,
             pagadoTotal: 0,
             status: row.status ?? "pendiente",
+            estados: [],
             lineas: [],
           });
         }
         const t = agrupadosMap.get(key);
+        t.estados.push(row.status ?? "pendiente");
+
         const montoLinea = Number(row.monto ?? 0);
         const pagoLinea = row.status === "ganador" ? Number(row.monto_pagar ?? 0) : 0;
         
@@ -197,7 +237,11 @@ function ApuestasHipicasPage() {
         });
       });
 
-      return Array.from(agrupadosMap.values());
+      return Array.from(agrupadosMap.values()).map((t) => ({
+        ...t,
+        status: estadoTicket(t.estados),
+      }));
+
     },
   });
 
@@ -908,6 +952,7 @@ function ApuestasHipicasPage() {
                       <th className="py-2.5 px-3">Fecha</th>
                       <th className="py-2.5 px-3">Hora</th>
                       <th className="py-2.5 px-3">Jugadas</th>
+                      <th className="py-2.5 px-3 text-center">Estado</th>
                       <th className="py-2.5 px-3 text-right">Total (Bs.)</th>
                       <th className="py-2.5 px-3 text-center">Ver</th>
                     </tr>
@@ -919,6 +964,16 @@ function ApuestasHipicasPage() {
                         <td className="py-3 px-3 font-mono text-slate-300">{t.fecha}</td>
                         <td className="py-3 px-3 font-mono text-slate-300">{t.hora}</td>
                         <td className="py-3 px-3 text-slate-200">{t.lineas.length} jugada(s)</td>
+                        <td className="py-3 px-3 text-center">
+                          <span
+                            className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
+                              ESTILO_ESTADO[t.status] ?? ESTILO_ESTADO.pendiente
+                            }`}
+                          >
+                            {ETIQUETA_ESTADO[t.status] ?? t.status}
+                          </span>
+                        </td>
+
                         <td className="py-3 px-3 text-right font-mono font-bold text-white">{fmt.format(t.total)}</td>
                         <td className="py-3 px-3 text-center">
                           <Button
