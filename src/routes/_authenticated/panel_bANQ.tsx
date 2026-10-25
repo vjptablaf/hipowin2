@@ -220,26 +220,6 @@ function PanelPage() {
     },
   });
 
-  // Mutación para actualizar div_fijo
-  const updateDivFijo = useMutation({
-    mutationFn: async ({ nro, nuevoDiv }: { nro: number | string; nuevoDiv: number }) => {
-      const nCarrera = Number(selectedCarrera);
-      const { error } = await supabase
-        .from("detprog")
-        .update({ div_fijo: nuevoDiv })
-        .eq("idhip", selectedHip.trim())
-        .eq("fecha", fecha)
-        .eq("carrera", nCarrera)
-        .eq("nroejem", nro);
-
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Div. Fijo actualizado.");
-    },
-    onError: (err: any) => toast.error(err.message || "Error al actualizar Div. Fijo"),
-  });
-
   // Mutación Bloquear/Desbloquear Caballo
   const toggleBloqueoCaballo = useMutation({
     mutationFn: async ({ nro, bloqueadoActual }: { nro: number | string; bloqueadoActual: boolean }) => {
@@ -257,26 +237,6 @@ function PanelPage() {
     onSuccess: () => {
       toast.success("Estatus del ejemplar actualizado.");
       refetchCaballos();
-    },
-    onError: (err: any) => toast.error(err.message || "Error al actualizar bloqueo"),
-  });
-
-  // Mutación Bloquear/Abrir Carrera
-  const toggleBloqueoCarrera = useMutation({
-    mutationFn: async (nuevoEstado: boolean) => {
-      const nCarrera = Number(selectedCarrera);
-      const { error } = await supabase
-        .from("programa")
-        .update({ bloquea_ok: nuevoEstado })
-        .eq("idhip", selectedHip.trim())
-        .eq("fecha", fecha)
-        .eq("carrera", nCarrera);
-
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Estatus de bloqueo de carrera actualizado.");
-      qc.invalidateQueries({ queryKey: ["admin-carreras-panel", selectedHip, fecha] });
     },
     onError: (err: any) => toast.error(err.message || "Error al actualizar bloqueo"),
   });
@@ -671,19 +631,8 @@ function PanelPage() {
                           {cab.retirado && <span className="ml-2 text-xs text-red-400 font-bold uppercase">[RETIRADO]</span>}
                           {cab.bloqueado && <span className="ml-2 text-xs text-amber-400 font-bold uppercase">[BLOQUEADO]</span>}
                         </TableCell>
-                        <TableCell className="text-center">
-                          <Input
-                            type="number"
-                            step="0.01"
-                            defaultValue={cab.divFijo}
-                            onBlur={(e) => {
-                              const val = parseFloat(e.target.value);
-                              if (!isNaN(val) && val !== cab.divFijo) {
-                                updateDivFijo.mutate({ nro: cab.nro, nuevoDiv: val });
-                              }
-                            }}
-                            className="h-8 w-24 mx-auto text-center font-mono text-xs bg-black border-[#00ff66]/40 text-[#00ff66] focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
-                          />
+                        <TableCell className="text-center font-mono text-sm text-[#00ff66] font-bold">
+                          {cab.divFijo}
                         </TableCell>
                         <TableCell className="text-right font-mono text-slate-200">{formatBs(cab.jugado)}</TableCell>
                         <TableCell className="text-right font-mono text-slate-200">{formatBs(cab.pagado)}</TableCell>
