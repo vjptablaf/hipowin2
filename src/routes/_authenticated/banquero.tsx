@@ -393,7 +393,7 @@ function BanqueroPage() {
             size="sm"
             className="h-9 px-3 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider text-xs shadow-[0_0_15px_rgba(0,255,102,0.4)] gap-1.5 transition-all"
           >
-            <Link to="/panel">
+            <Link to="/panel_bANQ">
               <Trophy className="h-4 w-4 text-black" />
               <span>GANADORES</span>
             </Link>
