@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Upload, Download, Eye, FileText, Calendar, Trash2, RefreshCw, X } from "lucide-react";
+import { Upload, Download, Eye, FileText, Calendar, Trash2, RefreshCw, X, Lock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/_authenticated/retrospectos")({
       { title: "Retrospecto Hípico — Tabla Fija" },
       {
         name: "description",
-        content: "Consulta, descarga y administra los retrospectos hípicos oficiales.",
+        content: "Consulta y administra los retrospectos hípicos oficiales.",
       },
       { property: "og:title", content: "Retrospecto Hípico — Tabla Fija" },
       { property: "og:description", content: "Retrospectos y programas hípicos organizados por fecha e hipódromo." },
@@ -54,7 +54,6 @@ function RetrospectosPage() {
 
   const isAdmin = session?.role === "admin";
 
-  // Consulta de hipódromos idéntica a dividendos.tsx
   const { data: hipodromos = [] } = useQuery({
     queryKey: ["dividendos-hipodromos"],
     queryFn: async () => {
@@ -111,8 +110,6 @@ function RetrospectosPage() {
         throw new Error("Error al subir archivo al storage: " + uploadError.message);
       }
 
-
-      // Buscar el nombre completo del hipódromo seleccionado o usar su ID
       const hipActual = hipodromos.find((h) => h.idhip === selectedHip);
       const nombreHipodromo = hipActual ? hipActual.nomhip.trim() : selectedHip;
 
@@ -120,7 +117,6 @@ function RetrospectosPage() {
         track: nombreHipodromo,
         race_date: raceDate,
         file_name: file.name,
-        // Bucket privado: guardar la ruta del objeto, nunca una URL pública.
         file_url: filePath,
         owner_id: session?.userId,
       });
@@ -139,7 +135,6 @@ function RetrospectosPage() {
 
   function getStoragePath(item: RetrospectoItem): string {
     const value = item.file_url || "";
-    // Compatibilidad con filas antiguas que guardaban una URL de Storage.
     if (/^https?:\/\//i.test(value)) {
       const parsed = new URL(value);
       const match = parsed.pathname.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/retrospectos\/(.+)$/);
@@ -149,13 +144,15 @@ function RetrospectosPage() {
     return value.replace(/^\/+/, "");
   }
 
-  async function createFileUrl(item: RetrospectoItem, download = false): Promise<string> {
+  async function createFileUrl(item: RetrospectoItem): Promise<string> {
     const path = getStoragePath(item);
     if (!path) throw new Error("El registro no contiene la ruta del archivo.");
-    const options = download ? { download: item.file_name } : { download: false };
+    
+    // Generar la URL solo para visualización
     const { data, error } = await supabase.storage
       .from("retrospectos")
-      .createSignedUrl(path, 60 * 60, options);
+      .createSignedUrl(path, 60 * 60, { download: false });
+      
     if (error) throw new Error(`No se pudo abrir el archivo privado: ${error.message}`);
     return data.signedUrl;
   }
@@ -172,13 +169,9 @@ function RetrospectosPage() {
     }
   }
 
+  // DESCARGA COMPLETAMENTE BLOQUEADA
   async function handleDownload(item: RetrospectoItem) {
-    try {
-      const url = await createFileUrl(item, true);
-      window.open(url, "_blank", "noopener,noreferrer");
-    } catch (err: any) {
-      toast.error(err.message || "No se pudo descargar el retrospecto.");
-    }
+    toast.error("La descarga de retrospectos está deshabilitada.");
   }
 
   async function handleDelete(id: string) {
@@ -196,7 +189,7 @@ function RetrospectosPage() {
   }
 
   return (
-    <div className="min-h-screen bg-black text-white font-mono">
+    <div className="min-h-screen bg-black text-white font-mono select-none">
       <main className="mx-auto w-full max-w-xl px-4 pb-24 pt-2">
         <AppNav title="Retrospecto Hípico" />
 
@@ -331,14 +324,13 @@ function RetrospectosPage() {
                   </Button>
 
                   <Button
-                    asChild
                     variant="outline"
                     size="sm"
-                    className="h-10 px-3 border-zinc-700 bg-black text-zinc-200 hover:border-[#00ff66]/50"
+                    disabled={true}
+                    className="h-10 px-3 border-zinc-800 bg-black/40 text-zinc-500 cursor-not-allowed opacity-50"
+                    onClick={() => handleDownload(item)}
                   >
-                    <button type="button" onClick={() => handleDownload(item)}>
-                      <Download className="h-4 w-4 mr-1.5" /> Descargar
-                    </button>
+                    <Download className="h-4 w-4 mr-1.5" /> Descargar
                   </Button>
 
                   {isAdmin && (
@@ -365,12 +357,14 @@ function RetrospectosPage() {
         </section>
       </main>
 
+      {/* MODAL DE VISTA PREVIA (SOLO LECTURA, SIN BOTONES DE ABRIR PESTAÑA NI BARRAS DE DESCARGA) */}
       {preview && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-2 sm:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 p-2 sm:p-6"
           role="dialog"
           aria-modal="true"
-          aria-label={`Vista previa de ${preview.item.file_name}`}
+          aria-label={`Solo lectura de ${preview.item.file_name}`}
+          onContextMenu={(e) => e.preventDefault()}
           onClick={(event) => {
             if (event.target === event.currentTarget) setPreview(null);
           }}
@@ -382,24 +376,31 @@ function RetrospectosPage() {
                 <p className="truncate text-xs text-zinc-400">{preview.item.file_name}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <Button asChild variant="outline" size="sm" className="border-[#00ff66]/40 text-[#00ff66]">
-                  <a href={preview.url} target="_blank" rel="noopener noreferrer">Abrir pestaña</a>
-                </Button>
+                <span className="flex items-center gap-1 text-xs font-bold text-amber-400 bg-amber-950/60 border border-amber-500/40 px-2.5 py-1 rounded-md">
+                  <Lock className="h-3.5 w-3.5" /> Modo Lectura
+                </span>
                 <Button type="button" variant="ghost" size="icon" aria-label="Cerrar vista previa" onClick={() => setPreview(null)}>
-                  <X className="h-5 w-5" />
+                  <X className="h-5 w-5 text-white hover:text-[#00ff66]" />
                 </Button>
               </div>
             </div>
-            <div className="min-h-0 flex-1 bg-zinc-900">
+            
+            <div className="min-h-0 flex-1 bg-zinc-900 relative">
               {preview.item.file_name.toLowerCase().endsWith(".pdf") || preview.url.toLowerCase().includes(".pdf") ? (
                 <iframe
-                  title={`Vista previa de ${preview.item.file_name}`}
-                  src={preview.url}
+                  title={`Vista previa solo lectura de ${preview.item.file_name}`}
+                  // #toolbar=0&navpanes=0&scrollbar=1 oculta la barra superior del navegador con el botón de descarga y guardar
+                  src={`${preview.url}#toolbar=0&navpanes=0&scrollbar=1`}
                   className="h-full w-full border-0 bg-white"
                 />
               ) : (
                 <div className="flex h-full items-center justify-center overflow-auto p-2">
-                  <img src={preview.url} alt={preview.item.file_name} className="max-h-full max-w-full object-contain" />
+                  <img
+                    src={preview.url}
+                    alt={preview.item.file_name}
+                    className="max-h-full max-w-full object-contain select-none pointer-events-none"
+                    onContextMenu={(e) => e.preventDefault()}
+                  />
                 </div>
               )}
             </div>
