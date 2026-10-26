@@ -195,7 +195,7 @@ function PizarraPage() {
   const valorPagoTabla = Number.parseFloat(String(unitAmount).replace(",", ".")) || 0;
   const montoTotal = numTablas * valorPagoTabla;
 
-  // CÁLCULO DE ACUMULADOS ACTUALES DEL JUGADOR
+  // CÁLCULO DE ACUMULADOS ACTUALES DEL JUGADOR EN CANTIDAD DE TABLAS
   const misTablasCaballo = useMemo(
     () =>
       tickets
@@ -204,25 +204,25 @@ function PizarraPage() {
     [tickets, race?.id, horse?.id],
   );
 
-  const miMontoAcumuladoCarrera = useMemo(
+  const miCantidadAcumuladaCarrera = useMemo(
     () =>
       tickets
         .filter((t) => t.race_id === race?.id && t.status !== "cancelled")
-        .reduce((acc, t) => acc + Number(t.amount || 0), 0),
+        .reduce((acc, t) => acc + Number(t.multiplier || 0), 0),
     [tickets, race?.id],
   );
 
-  const miMontoAcumuladoCaballo = useMemo(
+  const miCantidadAcumuladaCaballo = useMemo(
     () =>
       tickets
         .filter((t) => t.race_id === race?.id && t.horse_id === horse?.id && t.status !== "cancelled")
-        .reduce((acc, t) => acc + Number(t.amount || 0), 0),
+        .reduce((acc, t) => acc + Number(t.multiplier || 0), 0),
     [tickets, race?.id, horse?.id],
   );
 
   const excederiaLimiteTablasCount = misTablasCaballo + numTablas > maxTablasPermitidas;
-  const excederiaLimiteMontoCarrera = miMontoAcumuladoCarrera + montoTotal > limitePersonalCarrera;
-  const excederiaLimiteMontoCaballo = miMontoAcumuladoCaballo + montoTotal > limitePersonalCaballo;
+  const excederiaLimiteCantidadCarrera = miCantidadAcumuladaCarrera + numTablas > limitePersonalCarrera;
+  const excederiaLimiteCantidadCaballo = miCantidadAcumuladaCaballo + numTablas > limitePersonalCaballo;
 
   const isHorseInvalid = !horse || !!horse.retired || !!horse.blocked;
   const sinSaldo = montoTotal > saldo;
@@ -252,15 +252,15 @@ function PizarraPage() {
       );
       return;
     }
-    if (excederiaLimiteMontoCarrera) {
+    if (excederiaLimiteCantidadCarrera) {
       toast.error(
-        `Límite de cantidad excedido por carrera: Tu límite personal es ${limitePersonalCarrera}. Acumulas ${miMontoAcumuladoCarrera}.`,
+        `Límite de cantidad excedido por carrera: Tu límite personal es ${limitePersonalCarrera} Cantidad. Acumulas ${miCantidadAcumuladaCarrera} Cantidad.`,
       );
       return;
     }
-    if (excederiaLimiteMontoCaballo) {
+    if (excederiaLimiteCantidadCaballo) {
       toast.error(
-        `Límite de cantidad excedido para este caballo: Tu límite personal es ${limitePersonalCaballo}. Acumulas ${miMontoAcumuladoCaballo}.`,
+        `Límite de cantidad excedido para este caballo: Tu límite personal es ${limitePersonalCaballo} Cantidad. Acumulas ${miCantidadAcumuladaCaballo} Cantidad.`,
       );
       return;
     }
@@ -308,8 +308,8 @@ function PizarraPage() {
     isHorseInvalid ||
     horses.length === 0 ||
     excederiaLimiteTablasCount ||
-    excederiaLimiteMontoCarrera ||
-    excederiaLimiteMontoCaballo ||
+    excederiaLimiteCantidadCarrera ||
+    excederiaLimiteCantidadCaballo ||
     cerrada;
 
   return (
@@ -484,7 +484,7 @@ function PizarraPage() {
                     1. Selección de Carrera y Fecha
                   </h4>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Usa el filtro de fechas para ubicar la programación del hipódromo. Selecciona la carrera activa de tu interés para ver la lista de ejemplares disponibles y el precio por cada tabla.
+                    Usa el filtro de fechas para ubicar la programación del hipódromo. Selecciona la carrera activa de tu interés para ver la lista de ejemplares disponibles y la cantidad por cada tabla.
                   </p>
                 </div>
 
@@ -493,7 +493,7 @@ function PizarraPage() {
                     2. Registro de Jugadas (Tablas)
                   </h4>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Haz clic sobre el caballo de tu preferencia en la lista o elígelo en el selector del formulario. Ingresa la cantidad de tablas que deseas jugar. El sistema calcula automáticamente el monto total en base al precio de la tabla.
+                    Haz clic sobre el caballo de tu preferencia en la lista o elígelo en el selector del formulario. Ingresa la cantidad de tablas que deseas jugar. El sistema calcula automáticamente el total de tablas en base a la cantidad.
                   </p>
                 </div>
 
@@ -619,14 +619,14 @@ function PizarraPage() {
                     <span className="text-slate-400 block">Límite / Carrera:</span>
                     <span className="font-bold text-white">{limitePersonalCarrera} Cantidad</span>
                     <span className="block text-[10px] text-slate-400 mt-0.5">
-                      (Jugado: {miMontoAcumuladoCarrera} Cantidad)
+                      (Jugado: {miCantidadAcumuladaCarrera} Cantidad)
                     </span>
                   </div>
                   <div>
                     <span className="text-slate-400 block">Límite / Ejemplar:</span>
                     <span className="font-bold text-white">{limitePersonalCaballo} Cantidad</span>
                     <span className="block text-[10px] text-slate-400 mt-0.5">
-                      (Jugado: {miMontoAcumuladoCaballo} Cantidad)
+                      (Jugado: {miCantidadAcumuladaCaballo} Cantidad)
                     </span>
                   </div>
                 </div>
@@ -809,15 +809,15 @@ function PizarraPage() {
                     </p>
                   )}
 
-                  {excederiaLimiteMontoCarrera && (
+                  {excederiaLimiteCantidadCarrera && (
                     <p className="pt-1 font-bold text-rose-400">
-                      ⚠️ Supera tu límite personal de cantidad por carrera (Acumulado: {miMontoAcumuladoCarrera + montoTotal} / Máx: {limitePersonalCarrera} Cantidad)
+                      ⚠️ Supera tu límite personal de cantidad por carrera (Acumulado: {miCantidadAcumuladaCarrera + numTablas} / Máx: {limitePersonalCarrera} Cantidad)
                     </p>
                   )}
 
-                  {excederiaLimiteMontoCaballo && (
+                  {excederiaLimiteCantidadCaballo && (
                     <p className="pt-1 font-bold text-rose-400">
-                      ⚠️ Supera tu límite personal de cantidad para este ejemplar (Acumulado: {miMontoAcumuladoCaballo + montoTotal} / Máx: {limitePersonalCaballo} Cantidad)
+                      ⚠️ Supera tu límite personal de cantidad para este ejemplar (Acumulado: {miCantidadAcumuladaCaballo + numTablas} / Máx: {limitePersonalCaballo} Cantidad)
                     </p>
                   )}
 
@@ -834,9 +834,9 @@ function PizarraPage() {
                     ? "CARRERA CERRADA"
                     : excederiaLimiteTablasCount
                     ? "SUPERA LÍMITE DE TABLAS"
-                    : excederiaLimiteMontoCarrera
+                    : excederiaLimiteCantidadCarrera
                     ? "EXCEDE LÍMITE CARRERA"
-                    : excederiaLimiteMontoCaballo
+                    : excederiaLimiteCantidadCaballo
                     ? "EXCEDE LÍMITE EJEMPLAR"
                     : saving
                     ? "REGISTRANDO JUGADA…"
