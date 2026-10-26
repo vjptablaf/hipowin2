@@ -123,9 +123,10 @@ function PizarraPage() {
     },
   });
 
+  // Consulta de tickets filtrada estrictamente por usuario y carrera actual para mostrar la data real
   const ticketsQ = useQuery({
-    queryKey: ["my-tickets", session?.userId],
-    enabled: !!session?.userId,
+    queryKey: ["my-tickets", session?.userId, race?.id],
+    enabled: !!session?.userId && !!race?.id,
     refetchInterval: 20_000,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -141,6 +142,7 @@ function PizarraPage() {
           )
         `)
         .eq("player_id", session!.userId)
+        .eq("race_id", race!.id)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return (data ?? []) as TicketWithHorse[];
@@ -195,29 +197,29 @@ function PizarraPage() {
   const valorPagoTabla = Number.parseFloat(String(unitAmount).replace(",", ".")) || 0;
   const montoTotal = numTablas * valorPagoTabla;
 
-  // CÁLCULO DE ACUMULADOS ACTUALES DEL JUGADOR EN CANTIDAD DE TABLAS
+  // CÁLCULO DE ACUMULADOS ACTUALES DEL JUGADOR EN CANTIDAD DE TABLAS (PARA LA CARRERA ACTUAL)
   const misTablasCaballo = useMemo(
     () =>
       tickets
-        .filter((t) => t.race_id === race?.id && t.horse_id === horse?.id && t.status !== "cancelled")
+        .filter((t) => t.horse_id === horse?.id && t.status !== "cancelled")
         .reduce((acc, t) => acc + Number(t.multiplier || 0), 0),
-    [tickets, race?.id, horse?.id],
+    [tickets, horse?.id],
   );
 
   const miCantidadAcumuladaCarrera = useMemo(
     () =>
       tickets
-        .filter((t) => t.race_id === race?.id && t.status !== "cancelled")
+        .filter((t) => t.status !== "cancelled")
         .reduce((acc, t) => acc + Number(t.multiplier || 0), 0),
-    [tickets, race?.id],
+    [tickets],
   );
 
   const miCantidadAcumuladaCaballo = useMemo(
     () =>
       tickets
-        .filter((t) => t.race_id === race?.id && t.horse_id === horse?.id && t.status !== "cancelled")
+        .filter((t) => t.horse_id === horse?.id && t.status !== "cancelled")
         .reduce((acc, t) => acc + Number(t.multiplier || 0), 0),
-    [tickets, race?.id, horse?.id],
+    [tickets, horse?.id],
   );
 
   const excederiaLimiteTablasCount = misTablasCaballo + numTablas > maxTablasPermitidas;
