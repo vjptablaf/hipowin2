@@ -259,8 +259,6 @@ function ApuestasHipicasPage() {
 
       if (error) throw error;
 
-      // Cerrada si está bloqueada o si ya pasó su hora de cierre (hora de Caracas).
-      // Si el admin la reabre (bloquea_ok = false y hora en el futuro), vuelve a verse.
       const ahora = horaActualCaracas();
       return (data ?? []).map((c) => {
         const horaCierre = String(c.hora ?? "").slice(0, 5);
@@ -307,7 +305,6 @@ function ApuestasHipicasPage() {
     window.open(url, "_blank");
   };
 
-  // ACUMULADOS ACTUALES DEL JUGADOR EN GANADORES (WIN)
   const miMontoWinCarrera = useMemo(() => {
     if (!hip || !carreraSel) return 0;
     return misTickets
@@ -330,7 +327,6 @@ function ApuestasHipicasPage() {
     return suma;
   }, [misTickets, hip, carreraSel, caballo?.nroejem]);
 
-  // ACUMULADOS EN EL TICKET LOCAL ACTUAL
   const ticketLocalCarrera = useMemo(() => {
     if (!hip || !carreraSel) return 0;
     return ticket
@@ -690,13 +686,13 @@ function ApuestasHipicasPage() {
                       Esta carrera está cerrada.
                     </div>
                   )}
-                  <table className="w-full table-fixed text-sm">
+                  <table className="w-full min-w-[280px] text-sm">
                     <thead>
-                      <tr className="border-b border-[#00ff66]/30 text-left text-xs uppercase tracking-wider text-[#00ff66]/80">
-                        <th className="w-12 py-2.5 px-2">#</th>
-                        <th className="py-2.5 px-2">Ejemplar / Caballo</th>
-                        <th className="w-24 py-2.5 px-2 text-center">Div Fijo</th>
-                        <th className="w-28 py-2.5 px-2 text-right">Acción</th>
+                      <tr className="border-b border-[#00ff66]/30 text-left text-[11px] sm:text-xs uppercase tracking-wider text-[#00ff66]/80">
+                        <th className="w-10 py-2 px-1 text-center">#</th>
+                        <th className="py-2 px-2">Ejemplar / Caballo</th>
+                        <th className="w-20 py-2 px-1 text-center">Div Fijo</th>
+                        <th className="w-24 py-2 px-1 text-right">Acción</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -714,28 +710,28 @@ function ApuestasHipicasPage() {
                                 : "hover:bg-[#00ff66]/5"
                             }`}
                           >
-                            <td className="py-2.5 px-2 font-mono font-bold text-base text-[#00ff66]">
+                            <td className="py-2.5 px-1 text-center font-mono font-bold text-sm sm:text-base text-[#00ff66]">
                               {e.nroejem}
                             </td>
-                            <td className={`break-words py-2.5 px-2 ${e.ret_ok ? "text-slate-500 line-through" : "text-slate-100 font-medium"}`}>
-                              {e.nombreeje || "Sin nombre"}
+                            <td className={`py-2.5 px-2 text-xs sm:text-sm leading-tight ${e.ret_ok ? "text-slate-500 line-through" : "text-slate-100 font-medium"}`}>
+                              <div className="break-words">{e.nombreeje || "Sin nombre"}</div>
                             </td>
-                            <td className="py-2.5 px-2 text-center font-mono text-xs font-bold text-[#00ff66]">
+                            <td className="py-2.5 px-1 text-center font-mono text-xs font-bold text-[#00ff66]">
                               {tieneDivFijo ? fmt.format(divFijoNum) : ""}
                             </td>
-                            <td className="py-2.5 px-2 text-right">
+                            <td className="py-2.5 px-1 text-right">
                               {carreraEstaCerrada ? (
-                                <span className="inline-block px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-red-950/80 text-red-400 border border-red-500/40">
+                                <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-red-950/80 text-red-400 border border-red-500/40">
                                   CERRADA
                                 </span>
                               ) : e.ret_ok || e.bloquea_ok ? (
-                                <span className="inline-block px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-red-950/80 text-red-400 border border-red-500/40">
-                                  {e.ret_ok ? "RETIRADO" : "BLOQUEADO"}
+                                <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-red-950/80 text-red-400 border border-red-500/40">
+                                  {e.ret_ok ? "RET." : "BLOQ."}
                                 </span>
                               ) : (
                                 <Button
                                   size="sm"
-                                  className={`h-9 px-3 text-xs font-bold uppercase tracking-wider transition-all ${
+                                  className={`h-8 px-2.5 text-[11px] font-bold uppercase tracking-wider transition-all ${
                                     isSelected
                                       ? "bg-[#00ff66] text-black shadow-[0_0_12px_rgba(0,255,102,0.4)]"
                                       : "bg-[#00ff66]/20 text-[#00ff66] border border-[#00ff66]/50 hover:bg-[#00ff66] hover:text-black"
