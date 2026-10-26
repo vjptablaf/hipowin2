@@ -123,7 +123,6 @@ function PizarraPage() {
     },
   });
 
-  // Consulta de tickets filtrada estrictamente por usuario y carrera actual para mostrar la data real
   const ticketsQ = useQuery({
     queryKey: ["my-tickets", session?.userId, race?.id],
     enabled: !!session?.userId && !!race?.id,
@@ -156,19 +155,19 @@ function PizarraPage() {
   const puedeJugar = session?.role === "jugador" && !!session.profile?.banquero_id;
   const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
 
-  // LÍMITES PERSONALIZADOS DEL JUGADOR
+  // LÍMITES REALES CONFIGURADOS EN EL PERFIL DEL JUGADOR
   const isInternacional = race?.track_type === 1 || race?.is_international === true;
   
   const limitePersonalCarrera = Number(
     isInternacional
-      ? session?.profile?.limite_tabla_int_carrera ?? 1500
-      : session?.profile?.limite_tabla_nac_carrera ?? 3000
+      ? session?.profile?.limite_tabla_int_carrera ?? session?.profile?.limite_int_carrera ?? 100
+      : session?.profile?.limite_tabla_nac_carrera ?? session?.profile?.limite_nac_carrera ?? 100
   );
 
   const limitePersonalCaballo = Number(
     isInternacional
-      ? session?.profile?.limite_tabla_int_caballo ?? 800
-      : session?.profile?.limite_tabla_nac_caballo ?? 1500
+      ? session?.profile?.limite_tabla_int_caballo ?? session?.profile?.limite_int_caballo ?? 30
+      : session?.profile?.limite_tabla_nac_caballo ?? session?.profile?.limite_nac_caballo ?? 30
   );
 
   const primerDisponible = horses.find((h) => !h.retired && !h.blocked);
