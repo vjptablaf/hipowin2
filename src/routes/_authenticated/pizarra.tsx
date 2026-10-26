@@ -254,13 +254,13 @@ function PizarraPage() {
     }
     if (excederiaLimiteMontoCarrera) {
       toast.error(
-        `Límite de monto excedido por carrera: Tu límite personal es Bs. ${bs(limitePersonalCarrera)}. Acumulas Bs. ${bs(miMontoAcumuladoCarrera)}.`,
+        `Límite de cantidad excedido por carrera: Tu límite personal es ${limitePersonalCarrera}. Acumulas ${miMontoAcumuladoCarrera}.`,
       );
       return;
     }
     if (excederiaLimiteMontoCaballo) {
       toast.error(
-        `Límite de monto excedido para este caballo: Tu límite personal es Bs. ${bs(limitePersonalCaballo)}. Acumulas Bs. ${bs(miMontoAcumuladoCaballo)}.`,
+        `Límite de cantidad excedido para este caballo: Tu límite personal es ${limitePersonalCaballo}. Acumulas ${miMontoAcumuladoCaballo}.`,
       );
       return;
     }
@@ -617,16 +617,16 @@ function PizarraPage() {
                 <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
                   <div>
                     <span className="text-slate-400 block">Límite / Carrera:</span>
-                    <span className="font-bold text-white">Bs. {bs(limitePersonalCarrera)}</span>
+                    <span className="font-bold text-white">{limitePersonalCarrera} Cantidad</span>
                     <span className="block text-[10px] text-slate-400 mt-0.5">
-                      (Jugado: Bs. {bs(miMontoAcumuladoCarrera)})
+                      (Jugado: {miMontoAcumuladoCarrera} Cantidad)
                     </span>
                   </div>
                   <div>
                     <span className="text-slate-400 block">Límite / Ejemplar:</span>
-                    <span className="font-bold text-white">Bs. {bs(limitePersonalCaballo)}</span>
+                    <span className="font-bold text-white">{limitePersonalCaballo} Cantidad</span>
                     <span className="block text-[10px] text-slate-400 mt-0.5">
-                      (Jugado: Bs. {bs(miMontoAcumuladoCaballo)})
+                      (Jugado: {miMontoAcumuladoCaballo} Cantidad)
                     </span>
                   </div>
                 </div>
@@ -811,13 +811,13 @@ function PizarraPage() {
 
                   {excederiaLimiteMontoCarrera && (
                     <p className="pt-1 font-bold text-rose-400">
-                      ⚠️ Supera tu límite personal de monto por carrera (Acumulado: Bs. {bs(miMontoAcumuladoCarrera + montoTotal)} / Máx: Bs. {bs(limitePersonalCarrera)})
+                      ⚠️ Supera tu límite personal de cantidad por carrera (Acumulado: {miMontoAcumuladoCarrera + montoTotal} / Máx: {limitePersonalCarrera} Cantidad)
                     </p>
                   )}
 
                   {excederiaLimiteMontoCaballo && (
                     <p className="pt-1 font-bold text-rose-400">
-                      ⚠️ Supera tu límite personal de monto para este ejemplar (Acumulado: Bs. {bs(miMontoAcumuladoCaballo + montoTotal)} / Máx: Bs. {bs(limitePersonalCaballo)})
+                      ⚠️ Supera tu límite personal de cantidad para este ejemplar (Acumulado: {miMontoAcumuladoCaballo + montoTotal} / Máx: {limitePersonalCaballo} Cantidad)
                     </p>
                   )}
 
