@@ -361,11 +361,11 @@ function EditLimitsModal({
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-[10px] uppercase text-slate-400">Nac. / Carrera (Bs.)</Label>
+                <Label className="text-[10px] uppercase text-slate-400">Nac. / Carrera (Cantidad)</Label>
                 <Input
                   type="number"
                   min="0"
-                  step="0.01"
+                  step="1"
                   value={tablaNacCarrera}
                   onChange={(e) => setTablaNacCarrera(e.target.value)}
                   className="h-9 bg-black border-[#00ff66]/40 text-[#00ff66] font-bold"
@@ -373,11 +373,11 @@ function EditLimitsModal({
               </div>
 
               <div className="space-y-1">
-                <Label className="text-[10px] uppercase text-slate-400">Nac. / Ejemplar (Bs.)</Label>
+                <Label className="text-[10px] uppercase text-slate-400">Nac. / Ejemplar (Cantidad)</Label>
                 <Input
                   type="number"
                   min="0"
-                  step="0.01"
+                  step="1"
                   value={tablaNacCaballo}
                   onChange={(e) => setTablaNacCaballo(e.target.value)}
                   className="h-9 bg-black border-[#00ff66]/40 text-[#00ff66] font-bold"
@@ -385,11 +385,11 @@ function EditLimitsModal({
               </div>
 
               <div className="space-y-1">
-                <Label className="text-[10px] uppercase text-slate-400">Int. / Carrera (Bs.)</Label>
+                <Label className="text-[10px] uppercase text-slate-400">Int. / Carrera (Cantidad)</Label>
                 <Input
                   type="number"
                   min="0"
-                  step="0.01"
+                  step="1"
                   value={tablaIntCarrera}
                   onChange={(e) => setTablaIntCarrera(e.target.value)}
                   className="h-9 bg-black border-[#00ff66]/40 text-[#00ff66] font-bold"
@@ -397,11 +397,11 @@ function EditLimitsModal({
               </div>
 
               <div className="space-y-1">
-                <Label className="text-[10px] uppercase text-slate-400">Int. / Ejemplar (Bs.)</Label>
+                <Label className="text-[10px] uppercase text-slate-400">Int. / Ejemplar (Cantidad)</Label>
                 <Input
                   type="number"
                   min="0"
-                  step="0.01"
+                  step="1"
                   value={tablaIntCaballo}
                   onChange={(e) => setTablaIntCaballo(e.target.value)}
                   className="h-9 bg-black border-[#00ff66]/40 text-[#00ff66] font-bold"
