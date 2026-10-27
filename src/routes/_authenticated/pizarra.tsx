@@ -196,7 +196,7 @@ function PizarraPage() {
   const valorPagoTabla = Number.parseFloat(String(unitAmount).replace(",", ".")) || 0;
   const montoTotal = numTablas * valorPagoTabla;
 
-  // CÁLCULO DE ACUMULADOS ACTUALES DEL JUGADOR EN CANTIDAD DE TABLAS (PARA LA CARRERA ACTUAL)
+  // CÁLCULO DE ACUMULADOS ACTUALES DEL JUGADOR EN CANTIDAD DE TABLAS
   const misTablasCaballo = useMemo(
     () =>
       tickets
@@ -213,6 +213,7 @@ function PizarraPage() {
     [tickets],
   );
 
+  // Sumatoria estricta del ejemplar seleccionado (comienza en cero si se cambia de caballo)
   const miCantidadAcumuladaCaballo = useMemo(
     () =>
       tickets
