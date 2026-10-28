@@ -16,12 +16,12 @@ export const Route = createFileRoute("/auth")({
       { title: "Entrar — Tabla Fija" },
       {
         name: "description",
-        content: "Entra con tu cuenta para ver la pizarra de tu banquero o manejar tu banca.",
+        content: "Entra con tu cuenta para ver la Tabla Fija de tu banquero o manejar tu banca.",
       },
       { property: "og:title", content: "Entrar — Tabla Fija" },
       {
         property: "og:description",
-        content: "Entra con tu cuenta para ver la pizarra de tu banquero o manejar tu banca.",
+        content: "Entra con tu cuenta para ver la Tabla Fija de tu banquero o manejar tu banca.",
       },
     ],
   }),
@@ -86,11 +86,11 @@ function AuthPage() {
       } else if (roles.includes("banquero")) {
         navigate({ to: "/banquero" as any });
       } else {
-        navigate({ to: "/pizarra" as any });
+        navigate({ to: "/apuestas-hipicas" as any });
       }
     } catch (err) {
       console.error("Error al determinar rol:", err);
-      navigate({ to: "/pizarra" as any });
+      navigate({ to: "/apuestas-hipicas" as any });
     }
   }
 
@@ -105,7 +105,7 @@ function AuthPage() {
         if (data.user) {
           await handleRoleRedirect(data.user.id);
         } else {
-          navigate({ to: "/pizarra" as any });
+          navigate({ to: "/apuestas-hipicasapuestas-hipicas" as any });
         }
       } else if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({
@@ -148,7 +148,7 @@ function AuthPage() {
     if (user) {
       await handleRoleRedirect(user.id);
     } else {
-      navigate({ to: "/pizarra" as any });
+      navigate({ to: "/apuestas-hipicas" as any });
     }
   }
 
