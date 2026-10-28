@@ -238,7 +238,7 @@ function PizarraPage() {
       race ? horsesQ.refetch() : Promise.resolve(),
       ticketsQ.refetch(),
     ]);
-    toast.success("Pizarra actualizada");
+    toast.success("Tabla Fija actualizada");
   }
 
   async function registrarJugada() {
@@ -356,7 +356,7 @@ function PizarraPage() {
       `}</style>
 
       <div className="mx-auto w-full max-w-xl px-3 sm:px-4 pt-2">
-        <AppNav title="Pizarra" />
+        <AppNav title="Tabla Fija" />
 
         {/* BARRA DE ACCESOS RÁPIDOS MÓVIL EN FONDO NEGRO Y VERDE NEÓN */}
         <div className="my-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -473,7 +473,7 @@ function PizarraPage() {
               <DialogHeader>
                 <DialogTitle className="text-xl flex items-center gap-2 text-white">
                   <HelpCircle className="h-5 w-5 text-[#00ff66]" />
-                  Guía de la Pizarra en Vivo
+                  Guía de la Tabla Fija en Vivo
                 </DialogTitle>
                 <DialogDescription className="text-xs text-slate-400">
                   Conoce cómo funciona el sistema de apuestas y cómo realizar tus jugadas de forma correcta.
