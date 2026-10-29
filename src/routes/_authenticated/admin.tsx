@@ -47,7 +47,6 @@ function AdminPage() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [assigning, setAssigning] = useState<string | null>(null);
 
-  const [forcedBanqueros, setForcedBanqueros] = useState<Record<string, boolean>>({});
   const [enablePasswordChange, setEnablePasswordChange] = useState(false);
 
   const usersQ = useQuery({
@@ -92,7 +91,7 @@ function AdminPage() {
     return !isSuperRole && !isSuperEmail;
   });
 
-  const banquerosDisponibles = users.filter((u) => u.roles?.some((r) => r.includes("banquero")) || forcedBanqueros[u.id]);
+  const banquerosDisponibles = users.filter((u) => u.roles?.some((r) => r.includes("banquero")));
 
   async function handleAssignBanquero(jugadorId: string, banqueroId: string) {
     setAssigning(jugadorId);
@@ -115,8 +114,6 @@ function AdminPage() {
   }
 
   async function toggleBanquero(userId: string, enable: boolean) {
-    setForcedBanqueros((prev) => ({ ...prev, [userId]: enable }));
-
     const { error } = await supabase.rpc("admin_set_banquero", {
       _user_id: String(userId).trim(),
       _enable: enable,
@@ -124,7 +121,6 @@ function AdminPage() {
 
     if (error) {
       toast.error(error.message);
-      setForcedBanqueros((prev) => ({ ...prev, [userId]: !enable }));
       return;
     }
 
@@ -246,7 +242,7 @@ function AdminPage() {
           
           <ul className="mt-4 divide-y divide-[#00ff66]/20 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
             {users.map((u) => {
-              const isBanquero = forcedBanqueros[u.id] !== undefined ? forcedBanqueros[u.id] : (u.roles?.some((r) => r.includes("banquero")) || false);
+              const isBanquero = u.roles?.some((r) => r.includes("banquero")) || false;
               const isJugador = !isBanquero;
               
               const currentVal = limites[u.id] !== undefined ? limites[u.id] : String(u.max_tablas ?? 10);
