@@ -57,12 +57,12 @@ type TicketWithHorse = Ticket & {
 export const Route = createFileRoute("/_authenticated/pizarra")({
   head: () => ({
     meta: [
-      { title: "Pizarra en vivo — Tabla Fija" },
+      { title: "Tabla Fija en vivo" },
       {
         name: "description",
         content: "Mira la tabla fija de tu banquero, calcula cuánto paga cada caballo y revisa tus tickets.",
       },
-      { property: "og:title", content: "Pizarra en vivo — Tabla Fija" },
+      { property: "og:title", content: "Tabla Fija en vivo" },
       { property: "og:description", content: "Multiplicadores fijos, calculadora de pago y el estado de tus tickets." },
     ],
   }),
@@ -504,7 +504,7 @@ function PizarraPage() {
                     3. Restricciones y Saldo
                   </h4>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Verifica contar con saldo suficiente en tu billetera. Ten en cuenta que existe un límite máximo de tablas permitidas por caballo y que las carreras cerradas, bloqueadas o con ejemplares retirados no admiten nuevas jugadas.
+                    Verifica contar con saldo suficiente en tu billetera. Ten in cuenta que existe un límite máximo de tablas permitidas por caballo y que las carreras cerradas, bloqueadas o con ejemplares retirados no admiten nuevas jugadas.
                   </p>
                 </div>
 
@@ -649,6 +649,7 @@ function PizarraPage() {
                     onClick={() => {
                       if (isInactivo) return;
                       setSelectedHorseId(h.id);
+                      setQuantity("1");
                     }}
                     className={`flex cursor-pointer flex-col justify-between gap-3 px-3.5 py-3.5 sm:flex-row sm:items-center transition-all ${
                       ganador ? "bg-emerald-950/60 border-l-4 border-l-[#00ff66]" : ""
@@ -738,7 +739,10 @@ function PizarraPage() {
                   <select
                     id="cab"
                     value={horseId}
-                    onChange={(e) => setSelectedHorseId(e.target.value)}
+                    onChange={(e) => {
+                      setSelectedHorseId(e.target.value);
+                      setQuantity("1");
+                    }}
                     className="neon-input h-11 w-full rounded-md px-3 text-sm font-semibold"
                   >
                     {horses.map((h) => {
