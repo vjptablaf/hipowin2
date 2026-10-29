@@ -63,7 +63,7 @@ export const Route = createFileRoute("/_authenticated/pizarra")({
         content: "Mira la tabla fija de tu banquero, calcula cuánto paga cada caballo y revisa tus tickets.",
       },
       { property: "og:title", content: "Tabla Fija en vivo" },
-      { property: "og:description", content: "Multiplicadores fijos, calculadora de pago y el estado de tus tickets." },
+      { property: "og:description", content: "Multiplicadores fijos, calculadora de pago y el estado di tus tickets." },
     ],
   }),
   component: PizarraPage,
@@ -155,7 +155,7 @@ function PizarraPage() {
   const puedeJugar = session?.role === "jugador" && !!session.profile?.banquero_id;
   const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
 
-  // LÍMITES REALES CONFIGURADOS EN EL PERFIL DEL JUGADOR (SOPORTE EXACTO NACIONAL / INTERNACIONAL)
+  // LÍMITES REALES CONFIGURADOS EN EL PERFIL DEL JUGADOR
   const isInternacional = 
     race?.track_type === 1 || 
     race?.track_type === "1" || 
@@ -199,13 +199,13 @@ function PizarraPage() {
   const valorPagoTabla = Number.parseFloat(String(unitAmount).replace(",", ".")) || 0;
   const montoTotal = numTablas * valorPagoTabla;
 
-  // CÁLCULO DE ACUMULADOS ACTUALES DEL JUGADOR EN CANTIDAD DE TABLAS
+  // CÁLCULO DE ACUMULADOS ACTUALES DEL JUGADOR EN CANTIDAD DE TABLAS (ESTRICTO POR EJEMPLAR)
   const misTablasCaballo = useMemo(
     () =>
       tickets
         .filter((t) => t.horse_id === horse?.id && t.status !== "cancelled")
-        .reduce((acc, t) => acc + Number(t.multiplier || 0), 0),
-    [tickets, horse?.id],
+        .reduce((acc, t) => acc + Number(t.multiplier || t.amount / (valorDe(horse, race) || 1) || 0), 0),
+    [tickets, horse?.id, race],
   );
 
   const miCantidadAcumuladaCarrera = useMemo(
@@ -216,14 +216,8 @@ function PizarraPage() {
     [tickets],
   );
 
-  // Sumatoria estricta del ejemplar seleccionado (comienza en cero si se cambia de caballo)
-  const miCantidadAcumuladaCaballo = useMemo(
-    () =>
-      tickets
-        .filter((t) => t.horse_id === horse?.id && t.status !== "cancelled")
-        .reduce((acc, t) => acc + Number(t.multiplier || 0), 0),
-    [tickets, horse?.id],
-  );
+  // Sumatoria limpia para el ejemplar seleccionado actual
+  const miCantidadAcumuladaCaballo = misTablasCaballo;
 
   const excederiaLimiteTablasCount = misTablasCaballo + numTablas > maxTablasPermitidas;
   const excederiaLimiteCantidadCarrera = miCantidadAcumuladaCarrera + numTablas > limitePersonalCarrera;
@@ -826,7 +820,7 @@ function PizarraPage() {
 
                   {excederiaLimiteCantidadCaballo && (
                     <p className="pt-1 font-bold text-rose-400">
-                      ⚠️ Supera tu límite personal de cantidad para este ejemplar (Acumulado: {miCantidadAcumuladaCaballo + numTablas} / Máx: {limitePersonalCaballo} Cantidad)
+                      ⚠️ Supera tu límite personal en Tablas Fijas para el ejemplar #{horse?.number} (Máx permitido: {limitePersonalCaballo} Cantidad). Tu acumulado en este caballo es: {miCantidadAcumuladaCaballo} Cantidad
                     </p>
                   )}
 
