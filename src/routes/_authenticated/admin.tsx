@@ -46,27 +46,39 @@ function AdminPage() {
   const [passwords, setPasswords] = useState<Record<string, string>>({});
   const [helpOpen, setHelpOpen] = useState(false);
   const [assigning, setAssigning] = useState<string | null>(null);
+
+  const [forcedBanqueros, setForcedBanqueros] = useState<Record<string, boolean>>({});
   const [enablePasswordChange, setEnablePasswordChange] = useState(false);
 
   const usersQ = useQuery({
-    queryKey: ["admin-users"],
+    queryKey: ["admin-users-network"],
     queryFn: async () => {
-      const [{ data: profiles, error }, { data: roles, error: rErr }] = await Promise.all([
-        supabase
-          .from("profiles")
-          .select("id, email, display_name, invite_code, banquero_id, max_tablas")
-          .order("created_at", { ascending: false }),
-        supabase.from("user_roles").select("user_id, role"),
-      ]);
+      const { data: profiles, error } = await supabase
+        .from("profiles")
+        .select("id, email, display_name, invite_code, banquero_id, max_tablas")
+        .order("created_at", { ascending: false });
+
       if (error) throw error;
+
+      const { data: roles, error: rErr } = await supabase.from("user_roles").select("user_id, role");
       if (rErr) throw rErr;
-      
+
       const byUser = new Map<string, string[]>();
       for (const r of roles ?? []) {
+        const cleanUserId = String(r.user_id ?? "").trim();
         const cleanRole = String(r.role ?? "").trim().toLowerCase();
-        byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), cleanRole]);
+        if (cleanUserId && cleanRole) {
+          byUser.set(cleanUserId, [...(byUser.get(cleanUserId) ?? []), cleanRole]);
+        }
       }
-      return (profiles as Row[]).map((p) => ({ ...p, roles: byUser.get(p.id) ?? [] }));
+
+      return (profiles as Row[]).map((p) => {
+        const cleanId = String(p.id ?? "").trim();
+        return {
+          ...p,
+          roles: byUser.get(cleanId) ?? [],
+        };
+      });
     },
     staleTime: 0,
     refetchOnWindowFocus: true,
@@ -74,14 +86,13 @@ function AdminPage() {
 
   const rawUsers = usersQ.data ?? [];
 
-  // Filtrar superadmins si es necesario o mantener la lista limpia
   const users = rawUsers.filter((u) => {
     const isSuperRole = u.roles?.includes("admin") || u.roles?.includes("superadmin");
     const isSuperEmail = u.email?.toLowerCase().includes("superadmin") || u.email?.toLowerCase() === "superadmin@gmail.com";
     return !isSuperRole && !isSuperEmail;
   });
 
-  const banquerosDisponibles = users.filter((u) => u.roles?.includes("banquero"));
+  const banquerosDisponibles = users.filter((u) => u.roles?.some((r) => r.includes("banquero")) || forcedBanqueros[u.id]);
 
   async function handleAssignBanquero(jugadorId: string, banqueroId: string) {
     setAssigning(jugadorId);
@@ -94,7 +105,8 @@ function AdminPage() {
       if (error) throw error;
 
       toast.success("Banquero asignado al jugador correctamente.");
-      qc.invalidateQueries({ queryKey: ["admin-users"] });
+      await qc.invalidateQueries({ queryKey: ["admin-users-network"] });
+      await qc.refetchQueries({ queryKey: ["admin-users-network"] });
     } catch (err: any) {
       toast.error(err.message || "Error al asociar banquero.");
     } finally {
@@ -103,16 +115,23 @@ function AdminPage() {
   }
 
   async function toggleBanquero(userId: string, enable: boolean) {
+    setForcedBanqueros((prev) => ({ ...prev, [userId]: enable }));
+
     const { error } = await supabase.rpc("admin_set_banquero", {
-      _user_id: userId,
+      _user_id: String(userId).trim(),
       _enable: enable,
     });
+
     if (error) {
       toast.error(error.message);
+      setForcedBanqueros((prev) => ({ ...prev, [userId]: !enable }));
       return;
     }
+
     toast.success(enable ? "Ahora es banquero" : "Rol de banquero retirado");
-    qc.invalidateQueries({ queryKey: ["admin-users"] });
+    
+    await qc.invalidateQueries({ queryKey: ["admin-users-network"] });
+    await qc.refetchQueries({ queryKey: ["admin-users-network"] });
   }
 
   async function actualizarLimite(userId: string, currentMax: number | null) {
@@ -125,7 +144,7 @@ function AdminPage() {
     }
 
     const { error } = await supabase.rpc("admin_set_max_tablas", {
-      _user_id: userId,
+      _user_id: String(userId).trim(),
       _max_tablas: parsed,
     });
 
@@ -135,7 +154,8 @@ function AdminPage() {
     }
 
     toast.success("Límite de tablas actualizado exitosamente");
-    qc.invalidateQueries({ queryKey: ["admin-users"] });
+    await qc.invalidateQueries({ queryKey: ["admin-users-network"] });
+    await qc.refetchQueries({ queryKey: ["admin-users-network"] });
   }
 
   async function actualizarClave(email: string | null) {
@@ -204,7 +224,7 @@ function AdminPage() {
               </div>
               <div className="space-y-3 text-xs text-slate-300">
                 <p>
-                  Desde este panel puedes aprobar banqueros, definir sus límites de tablas, cambiar contraseñas y asociar cada jugador a su respectivo banquero.
+                  Desde este panel puedes aprobar banqueros, retirar el rol de banquero, definir sus límites de tablas, cambiar contraseñas y asociar cada jugador a su respectivo banquero.
                 </p>
               </div>
               <div className="mt-6 flex justify-end">
@@ -221,14 +241,13 @@ function AdminPage() {
 
         <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
           <h2 className="text-lg font-bold text-[#00ff66] flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5" /> Usuarios registrados ({users.length})
+            <ShieldAlert className="h-5 w-5" /> Gestión de Red de Usuarios ({users.length})
           </h2>
           
           <ul className="mt-4 divide-y divide-[#00ff66]/20 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
             {users.map((u) => {
-              const isBanquero = u.roles.includes("banquero");
-              const isAdmin = u.roles.includes("admin");
-              const isJugador = !isBanquero && !isAdmin;
+              const isBanquero = forcedBanqueros[u.id] !== undefined ? forcedBanqueros[u.id] : (u.roles?.some((r) => r.includes("banquero")) || false);
+              const isJugador = !isBanquero;
               
               const currentVal = limites[u.id] !== undefined ? limites[u.id] : String(u.max_tablas ?? 10);
               const userPassInput = u.email ? (passwords[u.email] !== undefined ? passwords[u.email] : "") : "";
@@ -240,28 +259,24 @@ function AdminPage() {
                       <p className="truncate font-bold text-slate-100 text-sm">{u.display_name ?? "Sin nombre"}</p>
                       <p className="truncate text-xs text-slate-400 font-mono">{u.email}</p>
                       <p className="mt-1 text-[10px] uppercase font-bold tracking-wider text-[#00ff66]">
-                        {isAdmin ? "Admin · " : ""}
                         {isBanquero ? "Banquero" : "Jugador"}
-                        {u.invite_code ? ` · ${u.invite_code}` : ""}
+                        {u.invite_code ? ` · Código: ${u.invite_code}` : ""}
                       </p>
                     </div>
-                    {!isAdmin && (
-                      <Button
-                        size="sm"
-                        variant={isBanquero ? "outline" : "default"}
-                        className={`h-9 px-4 text-xs font-bold uppercase tracking-wider transition-all ${
-                          isBanquero
-                            ? "bg-red-950/60 border-red-500/50 text-red-400 hover:bg-red-600 hover:text-white"
-                            : "bg-[#00ff66] text-black hover:bg-[#00e65c]"
-                        }`}
-                        onClick={() => toggleBanquero(u.id, !isBanquero)}
-                      >
-                        {isBanquero ? "Quitar" : "Aprobar"}
-                      </Button>
-                    )}
+                    <Button
+                      size="sm"
+                      variant={isBanquero ? "outline" : "default"}
+                      className={`h-9 px-4 text-xs font-bold uppercase tracking-wider transition-all ${
+                        isBanquero
+                          ? "bg-red-950/60 border-red-500/50 text-red-400 hover:bg-red-600 hover:text-white shadow-[0_0_10px_rgba(239,68,68,0.2)]"
+                          : "bg-[#00ff66] text-black hover:bg-[#00e65c] shadow-[0_0_10px_rgba(0,255,102,0.3)]"
+                      }`}
+                      onClick={() => toggleBanquero(u.id, !isBanquero)}
+                    >
+                      {isBanquero ? "Quitar Banquero" : "Hacer Banquero"}
+                    </Button>
                   </div>
 
-                  {/* SELECTOR PARA ASOCIAR JUGADOR A UN BANQUERO */}
                   {isJugador && (
                     <div className="pt-2 border-t border-[#00ff66]/15 space-y-1.5">
                       <Label htmlFor={`assoc-${u.id}`} className="text-[11px] uppercase font-bold text-slate-300 flex items-center gap-1">
@@ -284,7 +299,7 @@ function AdminPage() {
                     </div>
                   )}
 
-                  {isBanquero && !isAdmin && (
+                  {isBanquero && (
                     <div className="flex items-end gap-2 pt-2 border-t border-[#00ff66]/15">
                       <div className="flex-1 space-y-1">
                         <Label htmlFor={`limite-${u.id}`} className="text-[11px] uppercase font-bold text-slate-300">
@@ -294,7 +309,7 @@ function AdminPage() {
                           id={`limite-${u.id}`}
                           type="number"
                           min="0"
-                          className="h-9 bg-black border-[#00ff66]/40 text-white font-mono text-sm focus:border-[#00ff66]"
+                          className="h-9 bg-black border-[#00ff66]/40 text-white font-mono text-sm focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
                           value={currentVal}
                           onChange={(e) =>
                             setLimites((prev) => ({ ...prev, [u.id]: e.target.value }))
@@ -321,7 +336,7 @@ function AdminPage() {
                         <Input
                           id={`pass-${u.id}`}
                           type="text"
-                          className="h-9 bg-black border-[#00ff66]/40 text-white font-mono text-sm focus:border-[#00ff66]"
+                          className="h-9 bg-black border-[#00ff66]/40 text-white font-mono text-sm focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
                           placeholder="87186233"
                           value={userPassInput}
                           onChange={(e) =>
@@ -332,7 +347,7 @@ function AdminPage() {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/50 bg-black/60 text-[#00ff66] hover:bg-[#00ff66] hover:text-black transition-all"
+                        className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/50 bg-black/60 text-[#00ff66] hover:bg-[#00ff66] hover:text-black transition-all shadow-[0_0_8px_rgba(0,255,102,0.15)]"
                         onClick={() => actualizarClave(u.email)}
                       >
                         Cambiar clave
