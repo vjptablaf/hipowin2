@@ -285,7 +285,8 @@ function CargarProgramaPage() {
             .from("races")
             .update({ 
               close_at: closeAt,
-              premio_tabla: 0 // PRECIO POR DEFECTO SETEADO A 0
+              premio_tabla: 1000, // PREMIO POR DEFECTO SETEADO A 1000 BS
+              valor_ticket: 0     // VALOR / PRECIO DE CADA TABLA POR DEFECTO EN 0
             })
             .eq("id", raceId);
           if (uErr) throw uErr;
@@ -302,7 +303,8 @@ function CargarProgramaPage() {
               race_date: fechac,
               status: "open",
               close_at: closeAt,
-              premio_tabla: 0, // PRECIO POR DEFECTO SETEADO A 0
+              premio_tabla: 1000, // PREMIO POR DEFECTO SETEADO A 1000 BS
+              valor_ticket: 0,    // VALOR / PRECIO DE CADA TABLA POR DEFECTO EN 0
             })
             .select("id")
             .single();
