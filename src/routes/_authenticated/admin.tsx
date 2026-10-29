@@ -37,6 +37,7 @@ type Row = {
   invite_code: string | null;
   banquero_id: string | null;
   max_tablas: number | null;
+  roles?: string[];
 };
 
 function AdminPage() {
@@ -80,13 +81,13 @@ function AdminPage() {
 
   // FILTRAR PARA OCULTAR SUPERADMIN Y ADMINISTRADORES (POR ROL Y POR CORREO)
   const users = rawUsers.filter((u) => {
-    const isSuperRole = u.roles.includes("admin") || u.roles.includes("superadmin");
+    const isSuperRole = u.roles?.includes("admin") || u.roles?.includes("superadmin");
     const isSuperEmail = u.email?.toLowerCase().includes("superadmin") || u.email?.toLowerCase() === "superadmin@gmail.com";
     return !isSuperRole && !isSuperEmail;
   });
 
   // Lista de banqueros disponibles para la asignación de jugadores
-  const banquerosDisponibles = users.filter((u) => u.roles.includes("banquero"));
+  const banquerosDisponibles = users.filter((u) => u.roles?.includes("banquero"));
 
   // Asignar o cambiar de banquero a un jugador
   async function handleAssignBanquero(jugadorId: string, banqueroId: string) {
@@ -234,7 +235,7 @@ function AdminPage() {
           
           <ul className="mt-4 divide-y divide-[#00ff66]/20 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
             {users.map((u) => {
-              const isBanquero = u.roles.includes("banquero");
+              const isBanquero = u.roles?.includes("banquero") || false;
               const isJugador = !isBanquero;
               
               const currentVal = limites[u.id] !== undefined ? limites[u.id] : String(u.max_tablas ?? 10);
@@ -256,7 +257,7 @@ function AdminPage() {
                       variant={isBanquero ? "outline" : "default"}
                       className={`h-9 px-4 text-xs font-bold uppercase tracking-wider transition-all ${
                         isBanquero
-                          ? "bg-red-950/60 border-red-500/50 text-red-400 hover:bg-red-600 hover:text-white"
+                          ? "bg-red-950/60 border-red-500/50 text-red-400 hover:bg-red-600 hover:text-white shadow-[0_0_10px_rgba(239,68,68,0.2)]"
                           : "bg-[#00ff66] text-black hover:bg-[#00e65c] shadow-[0_0_10px_rgba(0,255,102,0.3)]"
                       }`}
                       onClick={() => toggleBanquero(u.id, !isBanquero)}
