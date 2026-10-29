@@ -285,8 +285,7 @@ function CargarProgramaPage() {
             .from("races")
             .update({ 
               close_at: closeAt,
-              premio_tabla: 1000, // PREMIO POR DEFECTO SETEADO A 1000 BS
-              valor_ticket: 0     // VALOR / PRECIO DE CADA TABLA POR DEFECTO EN 0
+              premio_tabla: 1000 // PREMIO POR DEFECTO SETEADO A 1.000 BS
             })
             .eq("id", raceId);
           if (uErr) throw uErr;
@@ -303,8 +302,7 @@ function CargarProgramaPage() {
               race_date: fechac,
               status: "open",
               close_at: closeAt,
-              premio_tabla: 1000, // PREMIO POR DEFECTO SETEADO A 1000 BS
-              valor_ticket: 0,    // VALOR / PRECIO DE CADA TABLA POR DEFECTO EN 0
+              premio_tabla: 1000, // PREMIO POR DEFECTO SETEADO A 1.000 BS
             })
             .select("id")
             .single();
@@ -316,6 +314,7 @@ function CargarProgramaPage() {
           race_id: raceId,
           number: parseInt(e.nroejem, 10) || 0,
           name: e.nombreeje,
+          amount: 0, // PRECIO POR DEFECTO DE CADA TABLA EN 0 BS
           retired: e.retirado,
         }));
         const { error: hErr } = await supabase.from("horses").insert(horseRows);
