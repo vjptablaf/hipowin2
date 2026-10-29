@@ -47,28 +47,12 @@ function AdminPage() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [assigning, setAssigning] = useState<string | null>(null);
 
-  // Estado para forzar localmente vista de banquero si la BD tarda en sincronizar roles
   const [forcedBanqueros, setForcedBanqueros] = useState<Record<string, boolean>>({});
-
-  // Estado para controlar la visibilidad del cambio de clave (desactivado por defecto)
   const [enablePasswordChange, setEnablePasswordChange] = useState(false);
 
   const usersQ = useQuery({
     queryKey: ["admin-users-network"],
     queryFn: async () => {
-      // 1. Obtener roles de los usuarios normalizados
-      const { data: roles, error: rErr } = await supabase.from("user_roles").select("user_id, role");
-      if (rErr) throw rErr;
-
-      const byUser = new Map<string, string[]>();
-      for (const r of roles ?? []) {
-        const cleanRole = String(r.role ?? "").trim().toLowerCase();
-        if (cleanRole) {
-          byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), cleanRole]);
-        }
-      }
-
-      // 2. Obtener perfiles completos
       const { data: profiles, error } = await supabase
         .from("profiles")
         .select("id, email, display_name, invite_code, banquero_id, max_tablas")
@@ -76,10 +60,25 @@ function AdminPage() {
 
       if (error) throw error;
 
-      return (profiles as Row[]).map((p) => ({
-        ...p,
-        roles: byUser.get(p.id) ?? [],
-      }));
+      const { data: roles, error: rErr } = await supabase.from("user_roles").select("user_id, role");
+      if (rErr) throw rErr;
+
+      const byUser = new Map<string, string[]>();
+      for (const r of roles ?? []) {
+        const cleanUserId = String(r.user_id ?? "").trim();
+        const cleanRole = String(r.role ?? "").trim().toLowerCase();
+        if (cleanUserId && cleanRole) {
+          byUser.set(cleanUserId, [...(byUser.get(cleanUserId) ?? []), cleanRole]);
+        }
+      }
+
+      return (profiles as Row[]).map((p) => {
+        const cleanId = String(p.id ?? "").trim();
+        return {
+          ...p,
+          roles: byUser.get(cleanId) ?? [],
+        };
+      });
     },
     staleTime: 0,
     refetchOnWindowFocus: true,
@@ -87,17 +86,14 @@ function AdminPage() {
 
   const rawUsers = usersQ.data ?? [];
 
-  // FILTRAR PARA OCULTAR SUPERADMIN Y ADMINISTRADORES (POR ROL Y POR CORREO)
   const users = rawUsers.filter((u) => {
     const isSuperRole = u.roles?.includes("admin") || u.roles?.includes("superadmin");
     const isSuperEmail = u.email?.toLowerCase().includes("superadmin") || u.email?.toLowerCase() === "superadmin@gmail.com";
     return !isSuperRole && !isSuperEmail;
   });
 
-  // Lista de banqueros disponibles para la asignación de jugadores (evaluando rol y estado forzado)
   const banquerosDisponibles = users.filter((u) => u.roles?.some((r) => r.includes("banquero")) || forcedBanqueros[u.id]);
 
-  // Asignar o cambiar de banquero a un jugador
   async function handleAssignBanquero(jugadorId: string, banqueroId: string) {
     setAssigning(jugadorId);
     try {
@@ -119,21 +115,21 @@ function AdminPage() {
   }
 
   async function toggleBanquero(userId: string, enable: boolean) {
-    // Actualización optimista local inmediata para una respuesta visual instantánea
     setForcedBanqueros((prev) => ({ ...prev, [userId]: enable }));
 
     const { error } = await supabase.rpc("admin_set_banquero", {
-      _user_id: userId,
+      _user_id: String(userId).trim(),
       _enable: enable,
     });
+
     if (error) {
       toast.error(error.message);
-      setForcedBanqueros((prev) => ({ ...prev, [userId]: !enable })); // Revertir si hay error
+      setForcedBanqueros((prev) => ({ ...prev, [userId]: !enable }));
       return;
     }
+
     toast.success(enable ? "Ahora es banquero" : "Rol de banquero retirado");
     
-    // Invalidar y recargar datos frescos desde Supabase
     await qc.invalidateQueries({ queryKey: ["admin-users-network"] });
     await qc.refetchQueries({ queryKey: ["admin-users-network"] });
   }
@@ -148,7 +144,7 @@ function AdminPage() {
     }
 
     const { error } = await supabase.rpc("admin_set_max_tablas", {
-      _user_id: userId,
+      _user_id: String(userId).trim(),
       _max_tablas: parsed,
     });
 
@@ -190,7 +186,6 @@ function AdminPage() {
 
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20 relative">
-      {/* CHECKBOX DISCRETO SIN TÍTULO EN LA PARTE SUPERIOR IZQUIERDA */}
       <div className="absolute top-2 left-2 z-20">
         <input
           type="checkbox"
@@ -215,7 +210,6 @@ function AdminPage() {
           </Button>
         </div>
 
-        {/* Modal de Ayuda */}
         {helpOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
             <div className="w-full max-w-lg rounded-2xl border border-[#00ff66]/40 bg-[#060a08] p-6 shadow-[0_0_25px_rgba(0,255,102,0.15)] max-h-[90vh] overflow-y-auto">
@@ -283,7 +277,6 @@ function AdminPage() {
                     </Button>
                   </div>
 
-                  {/* SELECTOR PARA ASOCIAR JUGADOR A UN BANQUERO */}
                   {isJugador && (
                     <div className="pt-2 border-t border-[#00ff66]/15 space-y-1.5">
                       <Label htmlFor={`assoc-${u.id}`} className="text-[11px] uppercase font-bold text-slate-300 flex items-center gap-1">
@@ -306,7 +299,6 @@ function AdminPage() {
                     </div>
                   )}
 
-                  {/* CONFIGURACIÓN DE LÍMITE DE TABLAS (PARA BANQUEROS) */}
                   {isBanquero && (
                     <div className="flex items-end gap-2 pt-2 border-t border-[#00ff66]/15">
                       <div className="flex-1 space-y-1">
@@ -335,7 +327,6 @@ function AdminPage() {
                     </div>
                   )}
 
-                  {/* CAMBIO DE CLAVE DIRECTO (SOLO SI EL CHECKBOX ESTÁ MARCADO) */}
                   {enablePasswordChange && u.email && (
                     <div className="flex items-end gap-2 pt-2 border-t border-[#00ff66]/15 bg-black/40 p-3 rounded-lg">
                       <div className="flex-1 space-y-1">
