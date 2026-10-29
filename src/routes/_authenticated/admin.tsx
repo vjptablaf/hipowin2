@@ -47,7 +47,6 @@ function AdminPage() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [assigning, setAssigning] = useState<string | null>(null);
 
-  const [forcedBanqueros, setForcedBanqueros] = useState<Record<string, boolean>>({});
   const [enablePasswordChange, setEnablePasswordChange] = useState(false);
 
   const usersQ = useQuery({
@@ -92,7 +91,7 @@ function AdminPage() {
     return !isSuperRole && !isSuperEmail;
   });
 
-  const banquerosDisponibles = users.filter((u) => u.roles?.some((r) => r.includes("banquero")) || forcedBanqueros[u.id]);
+  const banquerosDisponibles = users.filter((u) => u.roles?.some((r) => r.includes("banquero")));
 
   async function handleAssignBanquero(jugadorId: string, banqueroId: string) {
     setAssigning(jugadorId);
@@ -115,16 +114,13 @@ function AdminPage() {
   }
 
   async function toggleBanquero(userId: string, enable: boolean) {
-    setForcedBanqueros((prev) => ({ ...prev, [userId]: enable }));
-
     const { error } = await supabase.rpc("admin_set_banquero", {
-      _user_id: String(userId).trim(),
+      _user_id: userId,
       _enable: enable,
     });
 
     if (error) {
       toast.error(error.message);
-      setForcedBanqueros((prev) => ({ ...prev, [userId]: !enable }));
       return;
     }
 
@@ -144,7 +140,7 @@ function AdminPage() {
     }
 
     const { error } = await supabase.rpc("admin_set_max_tablas", {
-      _user_id: String(userId).trim(),
+      _user_id: userId,
       _max_tablas: parsed,
     });
 
@@ -246,7 +242,7 @@ function AdminPage() {
           
           <ul className="mt-4 divide-y divide-[#00ff66]/20 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
             {users.map((u) => {
-              const isBanquero = forcedBanqueros[u.id] !== undefined ? forcedBanqueros[u.id] : (u.roles?.some((r) => r.includes("banquero")) || false);
+              const isBanquero = u.roles?.some((r) => r.includes("banquero")) || false;
               const isJugador = !isBanquero;
               
               const currentVal = limites[u.id] !== undefined ? limites[u.id] : String(u.max_tablas ?? 10);
@@ -263,20 +259,35 @@ function AdminPage() {
                         {u.invite_code ? ` · Código: ${u.invite_code}` : ""}
                       </p>
                     </div>
-                    <Button
-                      size="sm"
-                      variant={isBanquero ? "outline" : "default"}
-                      className={`h-9 px-4 text-xs font-bold uppercase tracking-wider transition-all ${
-                        isBanquero
-                          ? "bg-red-950/60 border-red-500/50 text-red-400 hover:bg-red-600 hover:text-white shadow-[0_0_10px_rgba(239,68,68,0.2)]"
-                          : "bg-[#00ff66] text-black hover:bg-[#00e65c] shadow-[0_0_10px_rgba(0,255,102,0.3)]"
-                      }`}
-                      onClick={() => toggleBanquero(u.id, !isBanquero)}
-                    >
-                      {isBanquero ? "Quitar Banquero" : "Hacer Banquero"}
-                    </Button>
+
+                    {/* DOS BOTONES SEPARADOS: BOTÓN HACER BANQUERO / BOTÓN QUITAR BANQUERO */}
+                    <div className="flex items-center gap-2">
+                      {/* BOTÓN 1: HACER BANQUERO (Visible solo si NO es banquero) */}
+                      {isJugador && (
+                        <Button
+                          size="sm"
+                          className="h-9 px-4 text-xs font-bold uppercase tracking-wider bg-[#00ff66] text-black hover:bg-[#00e65c] shadow-[0_0_10px_rgba(0,255,102,0.3)] transition-all"
+                          onClick={() => toggleBanquero(u.id, true)}
+                        >
+                          Hacer Banquero
+                        </Button>
+                      )}
+
+                      {/* BOTÓN 2: QUITAR BANQUERO (Visible solo si SÍ es banquero) */}
+                      {isBanquero && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-9 px-4 text-xs font-bold uppercase tracking-wider bg-red-950/60 border-red-500/50 text-red-400 hover:bg-red-600 hover:text-white shadow-[0_0_10px_rgba(239,68,68,0.2)] transition-all"
+                          onClick={() => toggleBanquero(u.id, false)}
+                        >
+                          Quitar Banquero
+                        </Button>
+                      )}
+                    </div>
                   </div>
 
+                  {/* SELECTOR PARA ASOCIAR JUGADOR A UN BANQUERO */}
                   {isJugador && (
                     <div className="pt-2 border-t border-[#00ff66]/15 space-y-1.5">
                       <Label htmlFor={`assoc-${u.id}`} className="text-[11px] uppercase font-bold text-slate-300 flex items-center gap-1">
@@ -299,6 +310,7 @@ function AdminPage() {
                     </div>
                   )}
 
+                  {/* CONFIGURACIÓN DE LÍMITE DE TABLAS (PARA BANQUEROS) */}
                   {isBanquero && (
                     <div className="flex items-end gap-2 pt-2 border-t border-[#00ff66]/15">
                       <div className="flex-1 space-y-1">
@@ -327,6 +339,7 @@ function AdminPage() {
                     </div>
                   )}
 
+                  {/* CAMBIO DE CLAVE DIRECTO (SOLO SI EL CHECKBOX ESTÁ MARCADO) */}
                   {enablePasswordChange && u.email && (
                     <div className="flex items-end gap-2 pt-2 border-t border-[#00ff66]/15 bg-black/40 p-3 rounded-lg">
                       <div className="flex-1 space-y-1">
