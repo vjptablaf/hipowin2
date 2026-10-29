@@ -314,7 +314,6 @@ function CargarProgramaPage() {
           race_id: raceId,
           number: parseInt(e.nroejem, 10) || 0,
           name: e.nombreeje,
-          amount: 0, // PRECIO POR DEFECTO DE CADA TABLA EN 0 BS
           retired: e.retirado,
         }));
         const { error: hErr } = await supabase.from("horses").insert(horseRows);
