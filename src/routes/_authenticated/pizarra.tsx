@@ -155,19 +155,22 @@ function PizarraPage() {
   const puedeJugar = session?.role === "jugador" && !!session.profile?.banquero_id;
   const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
 
-  // LÍMITES REALES CONFIGURADOS EN EL PERFIL DEL JUGADOR
-  const isInternacional = race?.track_type === 1 || race?.is_international === true;
+  // LÍMITES REALES CONFIGURADOS EN EL PERFIL DEL JUGADOR (SOPORTE EXACTO NACIONAL / INTERNACIONAL)
+  const isInternacional = 
+    race?.track_type === 1 || 
+    race?.track_type === "1" || 
+    race?.is_international === true;
   
   const limitePersonalCarrera = Number(
     isInternacional
       ? session?.profile?.limite_tabla_int_carrera ?? session?.profile?.limite_int_carrera ?? 100
-      : session?.profile?.limite_tabla_nac_carrera ?? session?.profile?.limite_nac_carrera ?? 100
+      : session?.profile?.limite_tabla_nac_carrera ?? session?.profile?.limite_nac_carrera ?? 120
   );
 
   const limitePersonalCaballo = Number(
     isInternacional
       ? session?.profile?.limite_tabla_int_caballo ?? session?.profile?.limite_int_caballo ?? 30
-      : session?.profile?.limite_tabla_nac_caballo ?? session?.profile?.limite_nac_caballo ?? 30
+      : session?.profile?.limite_tabla_nac_caballo ?? session?.profile?.limite_nac_caballo ?? 40
   );
 
   const primerDisponible = horses.find((h) => !h.retired && !h.blocked);
@@ -504,7 +507,7 @@ function PizarraPage() {
                     3. Restricciones y Saldo
                   </h4>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Verifica contar con saldo suficiente en tu billetera. Ten in cuenta que existe un límite máximo de tablas permitidas por caballo y que las carreras cerradas, bloqueadas o con ejemplares retirados no admiten nuevas jugadas.
+                    Verifica contar con saldo suficiente en tu billetera. Ten en cuenta que existe un límite máximo de tablas permitidas por caballo y que las carreras cerradas, bloqueadas o con ejemplares retirados no admiten nuevas jugadas.
                   </p>
                 </div>
 
