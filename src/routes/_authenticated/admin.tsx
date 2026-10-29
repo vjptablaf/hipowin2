@@ -212,7 +212,7 @@ function AdminPage() {
               </div>
               <div className="space-y-3 text-xs text-slate-300">
                 <p>
-                  Desde este panel puedes aprobar banqueros, definir sus límites de tablas, cambiar contraseñas y asociar cada jugador a su respectivo banquero.
+                  Desde este panel puedes aprobar banqueros, retirar el rol de banquero, definir sus límites de tablas, cambiar contraseñas y asociar cada jugador a su respectivo banquero.
                 </p>
               </div>
               <div className="mt-6 flex justify-end">
