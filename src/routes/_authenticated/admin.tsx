@@ -47,19 +47,25 @@ function AdminPage() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [assigning, setAssigning] = useState<string | null>(null);
 
+  // Estado para forzar localmente vista de banquero si la BD tarda en sincronizar roles
+  const [forcedBanqueros, setForcedBanqueros] = useState<Record<string, boolean>>({});
+
   // Estado para controlar la visibilidad del cambio de clave (desactivado por defecto)
   const [enablePasswordChange, setEnablePasswordChange] = useState(false);
 
   const usersQ = useQuery({
     queryKey: ["admin-users-network"],
     queryFn: async () => {
-      // 1. Obtener roles de los usuarios desde la BD
+      // 1. Obtener roles de los usuarios normalizados
       const { data: roles, error: rErr } = await supabase.from("user_roles").select("user_id, role");
       if (rErr) throw rErr;
 
       const byUser = new Map<string, string[]>();
       for (const r of roles ?? []) {
-        byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), String(r.role).toLowerCase()]);
+        const cleanRole = String(r.role ?? "").trim().toLowerCase();
+        if (cleanRole) {
+          byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), cleanRole]);
+        }
       }
 
       // 2. Obtener perfiles completos
@@ -75,7 +81,7 @@ function AdminPage() {
         roles: byUser.get(p.id) ?? [],
       }));
     },
-    staleTime: 0, // Evita datos cacheados obsoletos
+    staleTime: 0,
     refetchOnWindowFocus: true,
   });
 
@@ -88,8 +94,8 @@ function AdminPage() {
     return !isSuperRole && !isSuperEmail;
   });
 
-  // Lista de banqueros disponibles para la asignación de jugadores
-  const banquerosDisponibles = users.filter((u) => u.roles?.includes("banquero"));
+  // Lista de banqueros disponibles para la asignación de jugadores (evaluando rol y estado forzado)
+  const banquerosDisponibles = users.filter((u) => u.roles?.some((r) => r.includes("banquero")) || forcedBanqueros[u.id]);
 
   // Asignar o cambiar de banquero a un jugador
   async function handleAssignBanquero(jugadorId: string, banqueroId: string) {
@@ -113,17 +119,21 @@ function AdminPage() {
   }
 
   async function toggleBanquero(userId: string, enable: boolean) {
+    // Actualización optimista local inmediata para una respuesta visual instantánea
+    setForcedBanqueros((prev) => ({ ...prev, [userId]: enable }));
+
     const { error } = await supabase.rpc("admin_set_banquero", {
       _user_id: userId,
       _enable: enable,
     });
     if (error) {
       toast.error(error.message);
+      setForcedBanqueros((prev) => ({ ...prev, [userId]: !enable })); // Revertir si hay error
       return;
     }
     toast.success(enable ? "Ahora es banquero" : "Rol de banquero retirado");
     
-    // Forzar recarga inmediata de la red de usuarios desde Supabase
+    // Invalidar y recargar datos frescos desde Supabase
     await qc.invalidateQueries({ queryKey: ["admin-users-network"] });
     await qc.refetchQueries({ queryKey: ["admin-users-network"] });
   }
@@ -242,7 +252,7 @@ function AdminPage() {
           
           <ul className="mt-4 divide-y divide-[#00ff66]/20 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
             {users.map((u) => {
-              const isBanquero = u.roles?.includes("banquero") || false;
+              const isBanquero = forcedBanqueros[u.id] !== undefined ? forcedBanqueros[u.id] : (u.roles?.some((r) => r.includes("banquero")) || false);
               const isJugador = !isBanquero;
               
               const currentVal = limites[u.id] !== undefined ? limites[u.id] : String(u.max_tablas ?? 10);
