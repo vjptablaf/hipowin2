@@ -148,7 +148,8 @@ function CargarProgramaPage() {
   const [carrera, setCarrera] = useState<string>("1");
   const [horac, setHorac] = useState<string>("12:00");
   const [validaPolla, setValidaPolla] = useState(false);
-  const [validaTablaFija, setValidaTablaFija] = useState(false);
+  // Configurado en true por defecto para Tabla Fija
+  const [validaTablaFija, setValidaTablaFija] = useState(true);
   const [validaNro, setValidaNro] = useState<string>("1");
   const [texto, setTexto] = useState<string>("");
 
