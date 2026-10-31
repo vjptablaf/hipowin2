@@ -89,6 +89,13 @@ function PizarraPage() {
   const ticketsSectionRef = useRef<HTMLDivElement>(null);
   const qc = useQueryClient();
 
+  // Limpiar caché de tickets al detectar cambio de usuario autenticado
+  useEffect(() => {
+    if (session?.userId) {
+      qc.invalidateQueries({ queryKey: ["my-tickets"] });
+    }
+  }, [session?.userId, qc]);
+
   const racesQ = useQuery({
     queryKey: ["races"],
     refetchInterval: false,
@@ -126,7 +133,7 @@ function PizarraPage() {
   const ticketsQ = useQuery({
     queryKey: ["my-tickets", session?.userId, race?.id],
     enabled: !!session?.userId && !!race?.id,
-    refetchInterval: 20_000,
+    refetchInterval: 10_000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tickets")
@@ -154,7 +161,7 @@ function PizarraPage() {
   const saldo = Number(session?.profile?.balance ?? 0);
   const puedeJugar = session?.role === "jugador" && !!session.profile?.banquero_id;
 
-  // LÍMITES REALES CONFIGURADOS EN EL PERFIL DEL JUGADOR
+  // LÍMITES REALES CONFIGURADOS EN EL PERFIL DEL JUGADOR ACTUAL
   const isInternacional = 
     race?.track_type === 1 || 
     race?.track_type === "1" || 
@@ -285,7 +292,7 @@ function PizarraPage() {
     toast.success(`Jugada ${code} registrada: ${numTablas} tablas por Bs ${bs(montoTotal)}`);
     setQuantity("1");
     setUnitAmount(String(valorDe(horse, race)));
-    qc.invalidateQueries({ queryKey: ["my-tickets"] });
+    qc.invalidateQueries({ queryKey: ["my-tickets", session?.userId] });
     qc.invalidateQueries({ queryKey: ["session"] });
     quantityInputRef.current?.focus();
     quantityInputRef.current?.select();
@@ -345,7 +352,6 @@ function PizarraPage() {
       <div className="mx-auto w-full max-w-xl px-3 sm:px-4 pt-2">
         <AppNav title="Tabla Fija" />
 
-        {/* BARRA DE ACCESOS RÁPIDOS MÓVIL EN FONDO NEGRO Y VERDE NEÓN */}
         <div className="my-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
           <Button
             variant="outline"
