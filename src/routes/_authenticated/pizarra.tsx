@@ -153,7 +153,6 @@ function PizarraPage() {
   const sinBanquero = session?.role === "jugador" && !session.profile?.banquero_id;
   const saldo = Number(session?.profile?.balance ?? 0);
   const puedeJugar = session?.role === "jugador" && !!session.profile?.banquero_id;
-  const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
 
   // LÍMITES REALES CONFIGURADOS EN EL PERFIL DEL JUGADOR
   const isInternacional = 
@@ -163,14 +162,14 @@ function PizarraPage() {
   
   const limitePersonalCarrera = Number(
     isInternacional
-      ? session?.profile?.limite_tabla_int_carrera ?? session?.profile?.limite_int_carrera ?? 100
-      : session?.profile?.limite_tabla_nac_carrera ?? session?.profile?.limite_nac_carrera ?? 120
+      ? session?.profile?.limite_tabla_int_carrera ?? session?.profile?.limite_int_carrera ?? 15
+      : session?.profile?.limite_tabla_nac_carrera ?? session?.profile?.limite_nac_carrera ?? 100
   );
 
   const limitePersonalCaballo = Number(
     isInternacional
-      ? session?.profile?.limite_tabla_int_caballo ?? session?.profile?.limite_int_caballo ?? 30
-      : session?.profile?.limite_tabla_nac_caballo ?? session?.profile?.limite_nac_caballo ?? 40
+      ? session?.profile?.limite_tabla_int_caballo ?? session?.profile?.limite_int_caballo ?? 15
+      : session?.profile?.limite_tabla_nac_caballo ?? session?.profile?.limite_nac_caballo ?? 70
   );
 
   const primerDisponible = horses.find((h) => !h.retired && !h.blocked);
@@ -199,13 +198,13 @@ function PizarraPage() {
   const valorPagoTabla = Number.parseFloat(String(unitAmount).replace(",", ".")) || 0;
   const montoTotal = numTablas * valorPagoTabla;
 
-  // CÁLCULO DE ACUMULADOS ACTUALES DEL JUGADOR EN CANTIDAD DE TABLAS (ESTRICTO POR EJEMPLAR)
+  // CÁLCULO DE ACUMULADOS ACTUALES DEL JUGADOR EN CANTIDAD DE TABLAS (ESTRICTO POR EJEMPLAR Y CARRERA)
   const misTablasCaballo = useMemo(
     () =>
       tickets
         .filter((t) => t.horse_id === horse?.id && t.status !== "cancelled")
-        .reduce((acc, t) => acc + Number(t.multiplier || t.amount / (valorDe(horse, race) || 1) || 0), 0),
-    [tickets, horse?.id, race],
+        .reduce((acc, t) => acc + Number(t.multiplier || 0), 0),
+    [tickets, horse?.id],
   );
 
   const miCantidadAcumuladaCarrera = useMemo(
@@ -216,10 +215,8 @@ function PizarraPage() {
     [tickets],
   );
 
-  // Sumatoria limpia para el ejemplar seleccionado actual
   const miCantidadAcumuladaCaballo = misTablasCaballo;
 
-  const excederiaLimiteTablasCount = misTablasCaballo + numTablas > maxTablasPermitidas;
   const excederiaLimiteCantidadCarrera = miCantidadAcumuladaCarrera + numTablas > limitePersonalCarrera;
   const excederiaLimiteCantidadCaballo = miCantidadAcumuladaCaballo + numTablas > limitePersonalCaballo;
 
@@ -243,12 +240,6 @@ function PizarraPage() {
 
     if (horse.retired || horse.blocked) {
       toast.error("Acción denegada: este caballo está retirado o bloqueado y no permite jugadas.");
-      return;
-    }
-    if (excederiaLimiteTablasCount) {
-      toast.error(
-        `Límite excedido: ya tienes ${misTablasCaballo} tablas en este caballo. Con ${numTablas} más superarías el límite de ${maxTablasPermitidas} tablas.`,
-      );
       return;
     }
     if (excederiaLimiteCantidadCarrera) {
@@ -306,7 +297,6 @@ function PizarraPage() {
     montoTotal <= 0 ||
     isHorseInvalid ||
     horses.length === 0 ||
-    excederiaLimiteTablasCount ||
     excederiaLimiteCantidadCarrera ||
     excederiaLimiteCantidadCaballo ||
     cerrada;
@@ -357,7 +347,6 @@ function PizarraPage() {
 
         {/* BARRA DE ACCESOS RÁPIDOS MÓVIL EN FONDO NEGRO Y VERDE NEÓN */}
         <div className="my-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {/* Botón Apostar Ganadores en la botonera */}
           <Button
             variant="outline"
             size="sm"
@@ -416,7 +405,6 @@ function PizarraPage() {
             <span>Jugadas</span>
           </Button>
 
-          {/* Botón Calculadora */}
           <Button
             variant="outline"
             size="sm"
@@ -429,7 +417,6 @@ function PizarraPage() {
             </Link>
           </Button>
 
-          {/* Botón Retrospectos */}
           <Button
             variant="outline"
             size="sm"
@@ -454,7 +441,6 @@ function PizarraPage() {
             </div>
           </Button>
 
-          {/* BOTÓN DE AYUDA DETALLADA */}
           <Dialog>
             <DialogTrigger asChild>
               <Button
@@ -518,7 +504,6 @@ function PizarraPage() {
           </Dialog>
         </div>
 
-        {/* BOTÓN ACTUALIZAR */}
         <div className="mb-4 flex justify-end">
           <Button
             variant="outline"
@@ -532,7 +517,6 @@ function PizarraPage() {
           </Button>
         </div>
 
-        {/* SALDO DEL JUGADOR */}
         {session?.role === "jugador" && !sinBanquero && (
           <section className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-emerald-500/30 bg-neon-card p-4">
             <div className="min-w-0">
@@ -547,7 +531,6 @@ function PizarraPage() {
           </section>
         )}
 
-        {/* SIN BANQUERO */}
         {sinBanquero && (
           <section className="rounded-2xl border border-emerald-500/40 bg-neon-card p-4">
             <p className="text-sm text-slate-300">
@@ -584,7 +567,6 @@ function PizarraPage() {
           </label>
         )}
 
-        {/* PIZARRA DE LA CARRERA */}
         {race ? (
           <section className="rounded-2xl border border-emerald-500/30 bg-neon-card p-4">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
@@ -596,7 +578,6 @@ function PizarraPage() {
               </span>
             </div>
             
-            {/* Premio por cada tabla definido en la carrera (premio_tabla) */}
             <div className="mt-3 rounded-xl bg-black border-2 border-emerald-500/50 p-3.5 flex items-center justify-between shadow-[0_0_15px_rgba(0,255,102,0.12)]">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                 <Trophy className="w-4 h-4 text-[#00ff66]" /> Premio por cada tabla:
@@ -606,7 +587,6 @@ function PizarraPage() {
               </span>
             </div>
 
-            {/* PANEL INFORMATIVO DE LÍMITES PERSONALES DEL JUGADOR EN TABLAS FIJAS */}
             {puedeJugar && (
               <div className="mt-3 rounded-xl border border-[#00ff66]/30 bg-black/80 p-3 text-xs space-y-1.5 font-mono shadow-[0_0_10px_rgba(0,255,102,0.05)]">
                 <div className="flex items-center gap-1.5 text-[#00ff66] font-bold border-b border-[#00ff66]/20 pb-1">
@@ -632,7 +612,6 @@ function PizarraPage() {
               </div>
             )}
 
-            {/* LISTA DE CABALLOS */}
             <ul className="mt-4 divide-y divide-zinc-800 overflow-hidden rounded-xl border border-zinc-800 bg-black/60">
               {horses.map((h) => {
                 const ganador = race.winner_horse_id === h.id;
@@ -710,7 +689,6 @@ function PizarraPage() {
               )}
             </ul>
 
-            {/* FORMULARIO DE REGISTRO DE JUGADA */}
             {puedeJugar && horses.length > 0 && (
               <form
                 ref={formRef}
@@ -798,19 +776,12 @@ function PizarraPage() {
                   </div>
                 </div>
 
-                {/* RESUMEN DE LA JUGADA Y ADVERTENCIAS DE LÍMITES */}
                 <div className="space-y-1 rounded-xl bg-black border border-emerald-500/30 p-3 text-xs text-slate-300 font-mono">
                   <p>
                     Resumen: <strong className="text-white">{numTablas} tablas</strong> x{" "}
                     <strong className="text-white">Bs {bs(valorPagoTabla)}</strong> ={" "}
                     <strong className="font-black text-base text-[#00ff66] ml-1">Bs {bs(montoTotal)}</strong>
                   </p>
-
-                  {excederiaLimiteTablasCount && (
-                    <p className="pt-1 font-bold text-rose-400">
-                      ⚠️ Supera el límite de tablas permitido por este caballo ({misTablasCaballo + numTablas}/{maxTablasPermitidas} tablas)
-                    </p>
-                  )}
 
                   {excederiaLimiteCantidadCarrera && (
                     <p className="pt-1 font-bold text-rose-400">
@@ -827,7 +798,6 @@ function PizarraPage() {
                   {sinSaldo && <p className="font-bold text-rose-400">⚠️ No te alcanza el saldo en cuenta</p>}
                 </div>
 
-                {/* BOTÓN SUBMIT DE JUGADA */}
                 <Button
                   type="submit"
                   className="w-full font-black h-13 text-base uppercase tracking-wider neon-glow-btn mt-2"
@@ -835,8 +805,6 @@ function PizarraPage() {
                 >
                   {cerrada
                     ? "CARRERA CERRADA"
-                    : excederiaLimiteTablasCount
-                    ? "SUPERA LÍMITE DE TABLAS"
                     : excederiaLimiteCantidadCarrera
                     ? "EXCEDE LÍMITE CARRERA"
                     : excederiaLimiteCantidadCaballo
@@ -856,7 +824,6 @@ function PizarraPage() {
           )
         )}
 
-        {/* SECCIÓN MIS TICKETS */}
         <div ref={ticketsSectionRef} />
         <section className="mt-5 rounded-2xl border border-emerald-500/30 bg-neon-card p-4">
           <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
