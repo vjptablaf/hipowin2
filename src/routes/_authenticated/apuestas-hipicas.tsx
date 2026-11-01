@@ -485,6 +485,14 @@ function ApuestasHipicasPage() {
   const procesarTicketMutation = useMutation({
     mutationFn: async () => {
       if (!userId) throw new Error("Usuario no autenticado.");
+      
+      // REFRESCAR SALDO Y DATOS DE CARRERAS ANTES DE VALIDAR Y REGISTRAR LA JUGADA
+      await Promise.all([
+        refetchSaldo(),
+        carrerasQuery.refetch(),
+        refetchMisTickets(),
+      ]);
+
       if (!saldoVerificado) throw new Error(saldoError ? mensajeSaldo(saldoError) : "Actualiza el saldo antes de confirmar.");
       if (ticket.length === 0) throw new Error("El ticket está vacío.");
 
@@ -969,7 +977,6 @@ function ApuestasHipicasPage() {
                 />
               </div>
 
-              {/* SELECTOR DE MÉTODO DE PAGO (BLOQUEADO SI ES JUGADOR A SALDO) */}
               <div className="space-y-1.5 pt-1 border-t border-[#00ff66]/20">
                 <Label htmlFor="metodo-pago" className="text-xs uppercase font-bold tracking-wider text-[#00ff66] flex items-center gap-1.5">
                   <CreditCard className="h-3.5 w-3.5" /> Método de Pago:
