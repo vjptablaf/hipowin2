@@ -164,7 +164,7 @@ function MantenimientoPage() {
     }
   }
 
-  // EXPORTAR LA TABLA SELECCIONADA A UN ARCHIVO COMPATIBLE .DBF / .CSV
+  // EXPORTAR TABLA PARA VISUAL FOXPRO (CSV FORMATO COMPATIBLE)
   async function handleExportDBF() {
     setExportingDBF(true);
     try {
@@ -179,11 +179,11 @@ function MantenimientoPage() {
         return;
       }
 
-      // 1. Obtener los nombres de las columnas
+      // 1. Obtener encabezados de la tabla
       const headers = Object.keys(data[0]);
-      let csvContent = headers.join(",") + "\n";
+      let csvContent = headers.join(",") + "\r\n";
 
-      // 2. Construir las filas con formato adecuado
+      // 2. Construir filas con escapado estándar CSV
       data.forEach((row) => {
         const line = headers.map((header) => {
           let val = row[header];
@@ -196,20 +196,20 @@ function MantenimientoPage() {
           const str = String(val).replace(/"/g, '""');
           return `"${str}"`;
         }).join(",");
-        csvContent += line + "\n";
+        csvContent += line + "\r\n";
       });
 
-      // 3. Crear el Blob de descarga con el nombre de la tabla y extensión .dbf / .csv
+      // 3. Generar descarga como .CSV (Formato nativo que entiende FoxPro)
       const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `${selectedTable}_export.dbf`);
+      link.setAttribute("download", `${selectedTable}_export.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
 
-      toast.success(`¡Tabla ${selectedTable} exportada a ${selectedTable}_export.dbf con éxito!`);
+      toast.success(`¡Tabla ${selectedTable} exportada a CSV para FoxPro!`);
     } catch (err: any) {
       toast.error(err.message || "Error al exportar la tabla.");
     } finally {
@@ -237,7 +237,7 @@ function MantenimientoPage() {
               Mantenimiento de Base de Datos
             </h1>
             <p className="text-xs text-slate-400 mt-1">
-              Control total del sistema: restablecimiento de claves, exportación .DBF, selección de tablas y gestión de usuarios.
+              Control total del sistema: restablecimiento de claves, exportación a Visual FoxPro, tablas y gestión de usuarios.
             </p>
           </div>
 
@@ -300,11 +300,11 @@ function MantenimientoPage() {
           </CardContent>
         </Card>
 
-        {/* TARJETA 2: SELECCIÓN, MANTENIMIENTO Y EXPORTACIÓN A .DBF */}
+        {/* TARJETA 2: SELECCIÓN, MANTENIMIENTO Y EXPORTACIÓN */}
         <Card className="bg-[#060a08] border border-[#00ff66]/40 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
           <CardHeader className="border-b border-[#00ff66]/20 pb-3">
             <CardTitle className="text-base font-bold text-[#00ff66] flex items-center gap-2">
-              <Database className="h-5 w-5 text-[#00ff66]" /> Seleccionar Tabla de BD para Mantenimiento / Exportación
+              <Database className="h-5 w-5 text-[#00ff66]" /> Seleccionar Tabla de BD para Mantenimiento / Exportación VFP
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4 space-y-4">
@@ -332,7 +332,7 @@ function MantenimientoPage() {
                 disabled={exportingDBF}
                 onClick={handleExportDBF}
               >
-                <Download className="h-4 w-4 mr-2" /> {exportingDBF ? "Exportando..." : "Exportar a .DBF"}
+                <Download className="h-4 w-4 mr-2" /> {exportingDBF ? "Exportando..." : "Exportar a CSV / VFP"}
               </Button>
 
               <Button
@@ -352,6 +352,23 @@ function MantenimientoPage() {
               >
                 <RefreshCw className="h-4 w-4 mr-2" /> Optimizar (Vacuum)
               </Button>
+            </div>
+
+            {/* NOTA CON EL COMANDO EXACTO PARA USAR EN VISUAL FOXPRO */}
+            <div className="rounded-lg border border-[#00ff66]/30 bg-black/60 p-3 text-xs text-slate-300 space-y-1">
+              <span className="text-[#00ff66] font-bold block">💡 ¿Cómo abrir el archivo descargado en Visual FoxPro?</span>
+              <p className="font-mono text-[11px] text-slate-400">
+                1. Abre la ventana de comandos en Visual FoxPro y abre la tabla destino vacía:
+              </p>
+              <code className="block bg-black p-1.5 rounded border border-[#00ff66]/20 text-[#00ff66] font-mono text-[11px]">
+                USE tu_tabla.dbf EXCLUSIVE
+              </code>
+              <p className="font-mono text-[11px] text-slate-400">
+                2. Importa la data desde el archivo CSV descargado:
+              </p>
+              <code className="block bg-black p-1.5 rounded border border-[#00ff66]/20 text-[#00ff66] font-mono text-[11px]">
+                APPEND FROM "{selectedTable}_export.csv" TYPE CSV
+              </code>
             </div>
           </CardContent>
         </Card>
