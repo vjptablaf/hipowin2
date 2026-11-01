@@ -148,6 +148,24 @@ function PizarraPage() {
     },
   });
 
+  // LÍMITES DEL JUGADOR LEÍDOS DIRECTAMENTE DE SU PERFIL (tabla profiles)
+  const limitesQ = useQuery({
+    queryKey: ["my-limites", session?.userId],
+    enabled: !!session?.userId,
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select(
+          "limite_tabla_nac_carrera, limite_tabla_nac_caballo, limite_tabla_int_carrera, limite_tabla_int_caballo",
+        )
+        .eq("id", session!.userId)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+
   const horses = horsesQ.data ?? [];
   const tickets = ticketsQ.data ?? [];
   const sinBanquero = session?.role === "jugador" && !session.profile?.banquero_id;
@@ -155,22 +173,24 @@ function PizarraPage() {
   const puedeJugar = session?.role === "jugador" && !!session.profile?.banquero_id;
   const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
 
-  // LÍMITES REALES CONFIGURADOS EN EL PERFIL DEL JUGADOR
+  // LÍMITES REALES CONFIGURADOS EN EL PERFIL DEL JUGADOR (tabla profiles)
   const isInternacional = 
     race?.track_type === 1 || 
     race?.track_type === "1" || 
     race?.is_international === true;
-  
+
+  const limitesPerfil = limitesQ.data;
+
   const limitePersonalCarrera = Number(
     isInternacional
-      ? session?.profile?.limite_tabla_int_carrera ?? session?.profile?.limite_int_carrera ?? 100
-      : session?.profile?.limite_tabla_nac_carrera ?? session?.profile?.limite_nac_carrera ?? 120
+      ? limitesPerfil?.limite_tabla_int_carrera ?? session?.profile?.limite_tabla_int_carrera ?? session?.profile?.limite_int_carrera ?? 100
+      : limitesPerfil?.limite_tabla_nac_carrera ?? session?.profile?.limite_tabla_nac_carrera ?? session?.profile?.limite_nac_carrera ?? 120
   );
 
   const limitePersonalCaballo = Number(
     isInternacional
-      ? session?.profile?.limite_tabla_int_caballo ?? session?.profile?.limite_int_caballo ?? 30
-      : session?.profile?.limite_tabla_nac_caballo ?? session?.profile?.limite_nac_caballo ?? 40
+      ? limitesPerfil?.limite_tabla_int_caballo ?? session?.profile?.limite_tabla_int_caballo ?? session?.profile?.limite_int_caballo ?? 30
+      : limitesPerfil?.limite_tabla_nac_caballo ?? session?.profile?.limite_tabla_nac_caballo ?? session?.profile?.limite_nac_caballo ?? 40
   );
 
   const primerDisponible = horses.find((h) => !h.retired && !h.blocked);
