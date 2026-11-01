@@ -261,38 +261,52 @@ function PizarraPage() {
   async function registrarJugada() {
     if (!session?.userId || !session.profile?.banquero_id || !race || !horse) return;
 
+    setSaving(true);
+
+    // Refrescar datos antes de validar y registrar para asegurar saldo y límites al día
+    await Promise.all([
+      ticketsQ.refetch(),
+      racesQ.refetch(),
+      race ? horsesQ.refetch() : Promise.resolve(),
+    ]);
+
     if (horse.retired || horse.blocked) {
+      setSaving(false);
       toast.error("Acción denegada: este caballo está retirado o bloqueado y no permite jugadas.");
       return;
     }
     if (excederiaLimiteTablasCount) {
+      setSaving(false);
       toast.error(
         `Límite excedido: ya tienes ${misTablasCaballo} tablas en este caballo. Con ${numTablas} más superarías el límite de ${maxTablasPermitidas} tablas.`,
       );
       return;
     }
     if (excederiaLimiteCantidadCarrera) {
+      setSaving(false);
       toast.error(
         `Límite de cantidad excedido por carrera: Tu límite personal es ${limitePersonalCarrera} Cantidad. Acumulas ${miCantidadAcumuladaCarrera} Cantidad.`,
       );
       return;
     }
     if (excederiaLimiteCantidadCaballo) {
+      setSaving(false);
       toast.error(
         `Límite de cantidad excedido para este caballo: Tu límite personal es ${limitePersonalCaballo} Cantidad. Acumulas ${miCantidadAcumuladaCaballo} Cantidad.`,
       );
       return;
     }
     if (montoTotal <= 0) {
+      setSaving(false);
       toast.error("Escribe cuántas tablas vas a jugar");
       return;
     }
     if (sinSaldo) {
+      setSaving(false);
       toast.error("No tienes saldo suficiente");
       return;
     }
 
-    setSaving(true);
     const code = newTicketCode();
     const { error } = await supabase.from("tickets").insert({
       race_id: race.id,
