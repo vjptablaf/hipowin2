@@ -2,7 +2,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
-import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, CheckCircle2, Clock, Ban } from "lucide-react";
+import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, CheckCircle2, Ticket as TicketIcon, Trophy } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -352,6 +352,17 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
   const movimientos = movsQ.data ?? [];
 
+  // RESUMEN EXTREMO DE AUDITORÍA: JUGADO, GANADO Y SALDO
+  const totalJugado = movimientos
+    .filter((m) => ["JUGADA", "TICKET TABLA FIJA", "APUESTA WIN (GANADOR)"].includes(m.tipo) && m.estado !== "cancelado")
+    .reduce((acc, m) => acc + m.monto, 0);
+
+  const totalGanado = movimientos
+    .filter((m) => m.estado === "ganador" || m.estado === "won" || m.tipo === "PREMIO" || m.tipo === "REEMBOLSO")
+    .reduce((acc, m) => acc + m.monto, 0);
+
+  const saldoActualJugador = Number(player.balance ?? 0);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5 font-mono">
       <div className="w-full max-w-2xl rounded-2xl border border-cyan-500/50 bg-[#060a08] p-5 shadow-[0_0_40px_rgba(6,182,212,0.2)] text-slate-100 space-y-4 max-h-[92vh] flex flex-col">
@@ -364,7 +375,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
               Auditoría Extrema — {player.display_name || player.email || "Jugador"}
             </h3>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Historial completo y unificado de depósitos, retiros, tickets de tabla fija y apuestas win.
+              Historial completo y unificado de transacciones y resumen financiero.
             </p>
           </div>
           <Button
@@ -375,6 +386,28 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           >
             <X className="h-4 w-4" />
           </Button>
+        </div>
+
+        {/* RESUMEN: JUGADO, GANADO, SALDO */}
+        <div className="grid grid-cols-3 gap-2 rounded-xl border border-cyan-500/30 bg-black/80 p-3 text-center shrink-0">
+          <div>
+            <span className="text-[10px] uppercase tracking-wider text-slate-400 block font-bold">Total Jugado</span>
+            <span className="font-mono text-sm sm:text-base font-black text-rose-400">
+              Bs. {bs(totalJugado)}
+            </span>
+          </div>
+          <div className="border-x border-cyan-500/20 px-1">
+            <span className="text-[10px] uppercase tracking-wider text-slate-400 block font-bold">Total Ganado</span>
+            <span className="font-mono text-sm sm:text-base font-black text-[#00ff66]">
+              Bs. {bs(totalGanado)}
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] uppercase tracking-wider text-slate-400 block font-bold">Saldo Actual</span>
+            <span className="font-mono text-sm sm:text-base font-black text-cyan-300">
+              Bs. {bs(saldoActualJugador)}
+            </span>
+          </div>
         </div>
 
         {/* LISTADO DE MOVIMIENTOS */}
@@ -465,7 +498,9 @@ function MovementDetailModal({
   playerName: string;
   onClose: () => void;
 }) {
+  const [showTicketView, setShowTicketView] = useState(false);
   const extra = movement.detallesExtra || {};
+  const esTicketOApuesta = ["TICKET TABLA FIJA", "APUESTA WIN (GANADOR)", "JUGADA"].includes(movement.tipo) || extra.origen === "tickets_tabla_fija" || extra.origen === "apuestas_win";
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-md p-3 sm:p-5 font-mono">
@@ -523,10 +558,19 @@ function MovementDetailModal({
             </div>
           </div>
 
-          {/* METADATOS TÉCNICOS ESPECÍFICOS SEGÚN EL ORIGEN */}
+          {/* METADATOS TÉCNICOS ESPECÍFICOS */}
           <div className="rounded-xl border border-emerald-500/30 bg-black/80 p-3.5 space-y-2">
-            <div className="font-bold text-emerald-400 uppercase text-[11px] tracking-wider border-b border-emerald-500/20 pb-1">
-              🔍 Metadatos y Datos Crudos de Base de Datos
+            <div className="font-bold text-emerald-400 uppercase text-[11px] tracking-wider border-b border-emerald-500/20 pb-1 flex items-center justify-between">
+              <span>🔍 Metadatos y Datos Crudos</span>
+              {esTicketOApuesta && (
+                <Button
+                  size="sm"
+                  className="h-7 px-2.5 text-[10px] font-bold uppercase bg-emerald-600 hover:bg-emerald-500 text-white shadow-md"
+                  onClick={() => setShowTicketView(true)}
+                >
+                  <TicketIcon className="h-3 w-3 mr-1" /> Ver el Ticket como tal
+                </Button>
+              )}
             </div>
 
             <div className="space-y-1.5 text-[11px] font-mono text-slate-300">
@@ -568,6 +612,69 @@ function MovementDetailModal({
           </Button>
         </div>
       </div>
+
+      {/* MODAL DE VISTA DE TICKET COMO TAL */}
+      {showTicketView && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/95 backdrop-blur-md p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white text-black p-5 shadow-2xl space-y-3 font-mono">
+            <div className="flex items-center justify-between border-b pb-2">
+              <span className="font-bold text-xs uppercase text-emerald-800 flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Comprobante Oficial de Ticket
+              </span>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 text-black hover:bg-slate-200 rounded-full"
+                onClick={() => setShowTicketView(false)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div className="mx-auto w-[54mm] rounded-xl border border-dashed border-slate-400 bg-slate-50 p-3 space-y-2 text-[11px] font-mono leading-tight">
+              <div className="text-center font-bold text-slate-900 tracking-wider text-xs">
+                SISTEMA TABLA FIJA<br />
+                COMPROBANTE DE AUDITORÍA
+              </div>
+              <div className="border-t border-b border-dashed border-slate-300 py-1.5 space-y-1">
+                <div className="flex justify-between">
+                  <span>JUGADOR:</span>
+                  <span className="font-bold">{playerName}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>TIPO:</span>
+                  <span className="font-bold">{movement.tipo}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>ESTADO:</span>
+                  <span className="font-bold uppercase text-emerald-700">{movement.estado}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>FECHA:</span>
+                  <span>{new Date(movement.created_at).toLocaleDateString()}</span>
+                </div>
+              </div>
+
+              <div className="bg-slate-200 p-2 rounded text-slate-900 font-sans text-xs">
+                <p className="font-bold font-mono text-[10px] text-slate-600">DESCRIPCIÓN:</p>
+                <p>{movement.descripcion}</p>
+              </div>
+
+              <div className="flex justify-between font-bold text-xs border-t border-slate-300 pt-1 text-black">
+                <span>TOTAL MONTO:</span>
+                <span>Bs. {bs(movement.monto)}</span>
+              </div>
+            </div>
+
+            <Button
+              className="w-full bg-slate-900 hover:bg-black text-white font-bold uppercase py-2.5 rounded-xl text-xs"
+              onClick={() => setShowTicketView(false)}
+            >
+              Volver al Detalle
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
