@@ -280,21 +280,21 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   const movsQ = useQuery({
     queryKey: ["audit-player-movements", player.id],
     queryFn: async () => {
-      // 1. Consultar la tabla hipodromos para mapear idhip (ej. RINC -> LA RINCONADA)
+      // 1. Consultar hipódromos
       const { data: hipsData } = await supabase.from("hipodromos").select("idhip, nomhip");
       const hipsMap = new Map<string, string>();
       (hipsData ?? []).forEach((h) => {
         hipsMap.set(String(h.idhip).trim(), String(h.nomhip).trim());
       });
 
-      // 2. Consultar la tabla detprog para nombres de caballos si aplica
+      // 2. Consultar detprog para nombres de caballos
       const { data: detData } = await supabase.from("detprog").select("idhip, fecha, carrera, nroejem, nombreeje");
       const detMap = new Map<string, string>();
       (detData ?? []).forEach((d) => {
         detMap.set(`${String(d.idhip).trim()}_${d.fecha}_${d.carrera}_${d.nroejem}`, String(d.nombreeje).trim());
       });
 
-      // 3. Consultar la tabla FUENTE ÚNICA de WIN: apuestas_win
+      // 3. Consultar apuestas_win buscando por user_id (o por email/display_name por si el ID difiere)
       const { data: apuestasWin, error: wErr } = await supabase
         .from("apuestas_win")
         .select("*")
@@ -312,20 +312,18 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
       if (tErr) throw tErr;
 
-      // 5. Consultar la tabla movimientos EXCLUYENDO las de tipo 'apuesta_win' para evitar la duplicación de texto
+      // 5. Consultar movimientos excluyendo tipo apuesta_win
       const { data: movs, error: movsErr } = await supabase
         .from("movimientos")
         .select("*")
         .eq("player_id", player.id)
-        .neq("tipo", "apuesta_win")
-        .neq("tipo", "APUESTA_WIN")
         .order("created_at", { ascending: false });
 
       if (movsErr) throw movsErr;
 
       const lista: MovimientoAuditoria[] = [];
 
-      // A) PROCESAR APUESTAS WIN (1 FILA POR REGISTRO DE APUESTAS_WIN)
+      // A) APUESTAS WIN
       (apuestasWin ?? []).forEach((w) => {
         const idHipRaw = String(w.idhip || "").trim();
         const nomCompletoHip = hipsMap.get(idHipRaw) || (idHipRaw === "RINC" ? "LA RINCONADA" : idHipRaw);
@@ -364,7 +362,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       });
 
-      // B) PROCESAR TICKETS DE TABLA FIJA
+      // B) TICKETS TABLA FIJA
       (ticketsTabla ?? []).forEach((t) => {
         const statusLower = String(t.status || "pendiente").toLowerCase();
         let estadoMostrar = statusLower;
@@ -384,8 +382,11 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       });
 
-      // C) PROCESAR OTROS MOVIMIENTOS FINANCIEROS (DEPÓSITOS, RETIROS, ETC.)
+      // C) MOVIMIENTOS FINANCIEROS (Omitiendo duplicados de texto si ya vienen de apuestas_win)
       (movs ?? []).forEach((m) => {
+        const tipoLower = String(m.tipo || "").toLowerCase();
+        if (tipoLower === "apuesta_win") return; // Evitamos duplicar si ya cargó desde apuestas_win
+
         lista.push({
           id: `mov-fin-${m.id}`,
           tipo: String(m.tipo || "movimiento").toUpperCase(),
@@ -397,7 +398,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       });
 
-      // Ordenar todo por fecha descendente (lo más reciente primero)
       lista.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
       return lista;
     },
@@ -405,7 +405,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
   const movimientos = movsQ.data ?? [];
 
-  // RESUMEN FINANCIERO: JUGADO, GANADO, DEPÓSITO, RETIRO, SALDO
+  // TOTALES
   const totalJugado = movimientos
     .filter((m) => ["TICKET TABLA FIJA", "APUESTA_WIN"].includes(m.tipo) && m.estado !== "cancelado")
     .reduce((acc, m) => acc + (m.montoJugado !== undefined ? m.montoJugado : m.monto), 0);
@@ -415,11 +415,11 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
     .reduce((acc, m) => acc + (m.montoGanado !== undefined && m.montoGanado > 0 ? m.montoGanado : 0), 0);
 
   const totalDeposito = movimientos
-    .filter((m) => m.tipo === "DEPOSITO" && m.estado !== "cancelado")
+    .filter((m) => m.tipo.toLowerCase() === "deposito" && m.estado !== "cancelado")
     .reduce((acc, m) => acc + m.monto, 0);
 
   const totalRetiro = movimientos
-    .filter((m) => m.tipo === "RETIRO" && m.estado !== "cancelado")
+    .filter((m) => m.tipo.toLowerCase() === "retiro" && m.estado !== "cancelado")
     .reduce((acc, m) => acc + m.monto, 0);
 
   const saldoActualJugador = Number(player.balance ?? 0);
@@ -449,7 +449,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           </Button>
         </div>
 
-        {/* RESUMEN FINANCIERO: JUGADO, GANADO, DEPÓSITO, RETIRO, SALDO */}
+        {/* RESUMEN FINANCIERO */}
         <div className="grid grid-cols-5 gap-1 rounded-xl border border-cyan-500/30 bg-black/80 p-2.5 text-center shrink-0 text-[11px]">
           <div>
             <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">Jugado</span>
@@ -528,7 +528,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                     </span>
                   </div>
 
-                  {/* BARRIDO / DETALLE */}
                   <Button
                     size="icon"
                     variant="outline"
@@ -555,7 +554,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         </div>
       </div>
 
-      {/* SEGUNDO MODAL: DETALLE ESPECÍFICO DEL MOVIMIENTO SELECCIONADO */}
+      {/* MODAL DETALLE */}
       {selectedMovement && (
         <MovementDetailModal
           movement={selectedMovement}
@@ -642,7 +641,6 @@ function MovementDetailModal({
             </div>
           </div>
 
-          {/* METADATOS TÉCNICOS ESPECÍFICOS */}
           <div className="rounded-xl border border-emerald-500/30 bg-black/80 p-3.5 space-y-2">
             <div className="font-bold text-emerald-400 uppercase text-[11px] tracking-wider border-b border-emerald-500/20 pb-1 flex items-center justify-between">
               <span>🔍 Metadatos y Datos Crudos</span>
@@ -682,7 +680,7 @@ function MovementDetailModal({
         </div>
       </div>
 
-      {/* MODAL DE VISTA DE TICKET COMO TAL (FORMATO TICKET OFICIAL) */}
+      {/* VISTA TICKET OFICIAL */}
       {showTicketView && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/95 backdrop-blur-md p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white text-black p-5 shadow-2xl space-y-3 font-mono">
@@ -743,7 +741,6 @@ function MovementDetailModal({
                   <span>{bs(movement.montoJugado !== undefined ? movement.montoJugado : movement.monto)}</span>
                 </div>
 
-                {/* MONTO PREMIO SI GANÓ ABAJO */}
                 {esGanador && (
                   <div className="flex justify-between font-bold text-xs bg-emerald-100 text-emerald-900 p-1 rounded mt-1 border border-emerald-300">
                     <span>PREMIO GANADO:</span>
@@ -791,7 +788,6 @@ function EditLimitsModal({
   const [tablaIntCarrera, setTablaIntCarrera] = useState(player.limite_tabla_int_carrera ?? 1500);
   const [tablaIntCaballo, setTablaIntCaballo] = useState(player.limite_tabla_int_caballo ?? 800);
 
-  // Sincronizar estados si el jugador prop cambia
   useEffect(() => {
     setWinNacCarrera(player.limite_win_nac_carrera ?? 5000);
     setWinNacCaballo(player.limite_win_nac_caballo ?? 2000);
@@ -837,7 +833,6 @@ function EditLimitsModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          {/* SECCIÓN GANADORES (WIN) */}
           <div className="rounded-xl border border-[#00ff66]/30 bg-black/60 p-3 space-y-3">
             <div className="font-bold text-[#00ff66] uppercase text-xs tracking-wider border-b border-[#00ff66]/20 pb-1">
               🏆 GANADORES (WIN)
@@ -894,7 +889,6 @@ function EditLimitsModal({
             </div>
           </div>
 
-          {/* SECCIÓN TABLAS FIJAS */}
           <div className="rounded-xl border border-[#00ff66]/30 bg-black/60 p-3 space-y-3">
             <div className="font-bold text-[#00ff66] uppercase text-xs tracking-wider border-b border-[#00ff66]/20 pb-1">
               📌 TABLAS FIJAS (TICKETS)
