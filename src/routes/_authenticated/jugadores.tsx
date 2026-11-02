@@ -296,7 +296,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
       if (tErr) throw tErr;
 
-      // 3. Consultar apuestas de ganadores (Win)
+      // 3. Consultar apuestas de ganadores (Win) individuales
       const { data: apuestasWin, error: wErr } = await supabase
         .from("apuestas_win")
         .select("*")
@@ -314,51 +314,31 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
       const lista: MovimientoAuditoria[] = [];
 
-      // Mapear tickets Win agrupados estrictamente por nroticket para evitar duplicados
-      const winMap = new Map();
+      // Mapear cada apuesta Win individual exactamente como se guarda en la BD
       (apuestasWin ?? []).forEach((w) => {
-        const key = String(w.nroticket);
-        if (!winMap.has(key)) {
-          winMap.set(key, {
-            id: `win-ticket-${key}`,
-            tipo: "TICKET WIN (GANADOR)",
-            monto: 0,
-            monto_pagar_total: 0,
-            descripcion: `Ticket Win #${key}`,
-            estado: w.status || "pendiente",
-            created_at: w.created_at,
-            lineas: [],
-            detallesExtra: { origen: "apuestas_win_ticket", items: [] }
-          });
-        }
-        const item = winMap.get(key);
-        const montoLinea = Number(w.monto || 0);
-        const pagoLinea = w.status === "ganador" || w.status === "won" ? Number(w.monto_pagar || 0) : 0;
-        
-        item.monto += montoLinea;
-        item.monto_pagar_total += pagoLinea;
-        
-        const hipNombre = hipsMap.get(String(w.idhip).trim()) || "HÍPICO";
+        const hipNombre = hipsMap.get(String(w.idhip).trim()) || "RINC";
         const ejKey = `${String(w.idhip).trim()}_${w.fecha}_${w.carrera}_${w.nroejem}`;
         const caballoNombre = detMap.get(ejKey) || `Ejemplar #${w.nroejem}`;
 
-        const lineaEnriquecida = { ...w, hipNombre, caballoNombre };
-        item.lineas.push(lineaEnriquecida);
-        item.detallesExtra.items.push(lineaEnriquecida);
-      });
+        const statusLower = String(w.status || "pendiente").toLowerCase();
+        let estadoMostrar = statusLower;
+        if (statusLower === "ganador" || statusLower === "won") estadoMostrar = "WON";
+        else if (statusLower === "perdedor" || statusLower === "lost") estadoMostrar = "LOST";
 
-      winMap.forEach((ticketWin) => {
-        const estados = ticketWin.lineas.map((l: any) => String(l.status || "pendiente").toLowerCase());
-        let estadoFinal = "pendiente";
-        if (estados.every((e: string) => e === "ganador" || e === "won")) estadoFinal = "ganador";
-        else if (estados.every((e: string) => e === "perdedor" || e === "lost")) estadoFinal = "perdedor";
-        else if (estados.some((e: string) => e === "ganador" || e === "won")) estadoFinal = "parcial";
-        else if (estados.every((e: string) => e === "cancelado" || e === "cancelled")) estadoFinal = "cancelado";
-
-        ticketWin.estado = estadoFinal;
-        const primeraLinea = ticketWin.lineas[0];
-        ticketWin.descripcion = `Ticket Win #${primeraLinea.nroticket} — ${ticketWin.lineas.length} jugada(s)`;
-        lista.push(ticketWin);
+        lista.push({
+          id: `win-${w.nroticket}-${w.carrera}-${w.nroejem}`,
+          tipo: "APUESTA_WIN",
+          monto: Number(w.monto || 0),
+          descripcion: `Apuesta WIN ${w.nroticket} - ${hipNombre} C${w.carrera} #${w.nroejem}`,
+          estado: estadoMostrar,
+          created_at: w.created_at,
+          detallesExtra: {
+            origen: "apuestas_win",
+            ...w,
+            hipNombre,
+            caballoNombre,
+          },
+        });
       });
 
       // Mapear tickets de Tabla Fija
@@ -367,7 +347,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           id: `ticket-${t.id}`,
           tipo: "TICKET TABLA FIJA",
           monto: Number(t.amount || 0),
-          monto_pagar_total: t.status === "ganador" || t.status === "won" ? Number(t.payout || t.monto_pagar || 0) : 0,
           descripcion: `Ticket Tabla Fija #${t.code} - ${t.multiplier || 1} tablas`,
           estado: t.status || "pendiente",
           created_at: t.created_at,
@@ -383,7 +362,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             id: `mov-${m.id}`,
             tipo: String(m.tipo || "movimiento").toUpperCase(),
             monto: Number(m.monto || 0),
-            monto_pagar_total: 0,
             descripcion: m.descripcion || `Movimiento financiero de tipo ${m.tipo}`,
             estado: m.estado || "completado",
             created_at: m.created_at,
@@ -402,12 +380,12 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
   // RESUMEN FINANCIERO: JUGADO, GANADO, DEPÓSITO, RETIRO, SALDO
   const totalJugado = movimientos
-    .filter((m) => ["TICKET TABLA FIJA", "TICKET WIN (GANADOR)"].includes(m.tipo) && m.estado !== "cancelado")
+    .filter((m) => ["TICKET TABLA FIJA", "APUESTA_WIN"].includes(m.tipo) && m.estado !== "cancelado")
     .reduce((acc, m) => acc + m.monto, 0);
 
   const totalGanado = movimientos
-    .filter((m) => m.estado === "ganador" || m.estado === "won" || m.tipo === "PREMIO" || m.tipo === "REEMBOLSO")
-    .reduce((acc, m) => acc + (Number(m.monto_pagar_total) > 0 ? Number(m.monto_pagar_total) : Number(m.monto)), 0);
+    .filter((m) => m.estado === "ganador" || m.estado === "won" || m.estado === "WON" || m.tipo === "PREMIO" || m.tipo === "REEMBOLSO")
+    .reduce((acc, m) => acc + (Number(m.detallesExtra?.monto_pagar || 0) > 0 ? Number(m.detallesExtra.monto_pagar) : m.monto), 0);
 
   const totalDeposito = movimientos
     .filter((m) => m.tipo === "DEPOSITO" && m.estado !== "cancelado")
@@ -513,7 +491,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                     <p className="font-mono font-bold text-cyan-400 text-sm">
                       Bs. {bs(m.monto)}
                     </p>
-                    <span className={`text-[10px] uppercase font-bold block ${m.estado === 'ganador' || m.estado === 'won' ? 'text-[#00ff66]' : m.estado === 'perdedor' || m.estado === 'lost' ? 'text-rose-400' : 'text-amber-400'}`}>
+                    <span className={`text-[10px] uppercase font-bold block ${m.estado === 'ganador' || m.estado === 'won' || m.estado === 'WON' ? 'text-[#00ff66]' : m.estado === 'perdedor' || m.estado === 'lost' || m.estado === 'LOST' ? 'text-rose-400' : 'text-amber-400'}`}>
                       {m.estado}
                     </span>
                   </div>
@@ -568,7 +546,7 @@ function MovementDetailModal({
 }) {
   const [showTicketView, setShowTicketView] = useState(false);
   const extra = movement.detallesExtra || {};
-  const esTicketOApuesta = ["TICKET TABLA FIJA", "TICKET WIN (GANADOR)"].includes(movement.tipo) || extra.origen === "tickets_tabla_fija" || extra.origen === "apuestas_win_ticket";
+  const esTicketOApuesta = ["TICKET TABLA FIJA", "APUESTA_WIN"].includes(movement.tipo) || extra.origen === "tickets_tabla_fija" || extra.origen === "apuestas_win";
 
   const estadoUpper = String(movement.estado || "").toUpperCase();
   const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON";
@@ -659,10 +637,12 @@ function MovementDetailModal({
                 </>
               )}
 
-              {extra.origen === "apuestas_win_ticket" && (
+              {extra.origen === "apuestas_win" && (
                 <>
-                  <p><strong>Ticket Win #:</strong> {extra.lineas?.[0]?.nroticket}</p>
-                  <p><strong>Total Jugadas en Ticket:</strong> {extra.lineas?.length}</p>
+                  <p><strong>Ticket Win #:</strong> {extra.nroticket}</p>
+                  <p><strong>Carrera:</strong> {extra.carrera}</p>
+                  <p><strong>Ejemplar Nro:</strong> {extra.nroejem}</p>
+                  <p><strong>Monto a Pagar:</strong> Bs. {bs(Number(extra.monto_pagar || 0))}</p>
                 </>
               )}
             </div>
@@ -679,7 +659,7 @@ function MovementDetailModal({
         </div>
       </div>
 
-      {/* MODAL DE VISTA DE TICKET COMO TAL (FORMATO TICKET COMPACTO CON MONTO SI GANO ABAJO) */}
+      {/* MODAL DE VISTA DE TICKET COMO TAL (FORMATO TICKET OFICIAL CON MONTO SI GANO ABAJO) */}
       {showTicketView && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/95 backdrop-blur-md p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white text-black p-5 shadow-2xl space-y-3 font-mono">
@@ -700,7 +680,7 @@ function MovementDetailModal({
             <div className="mx-auto w-[54mm] rounded-xl border border-dashed border-slate-400 bg-slate-50 p-3 space-y-2 text-[11px] font-mono leading-tight">
               <div className="flex justify-between font-bold text-xs">
                 <span>TICKET:</span>
-                <span>{extra.lineas?.[0]?.nroticket || extra.code || "N/D"}</span>
+                <span>{extra.nroticket || extra.code || "N/D"}</span>
               </div>
               <div className="flex justify-between text-[10px] text-slate-600 border-b pb-1.5">
                 <span>FECHA: {new Date(movement.created_at).toLocaleDateString()}</span>
@@ -717,18 +697,16 @@ function MovementDetailModal({
               </div>
 
               <div className="border-t border-b border-dashed border-slate-300 py-1.5 space-y-1.5">
-                {extra.origen === "apuestas_win_ticket" && extra.lineas ? (
-                  extra.lineas.map((l: any, idx: number) => (
-                    <div key={idx} className="space-y-0.5 border-b border-slate-200 pb-1 last:border-b-0 last:pb-0">
-                      <div className="font-bold text-emerald-900 uppercase">
-                        📌 {l.hipNombre || "HÍPICO"} — {l.carrera}ª C.
-                      </div>
-                      <div className="flex justify-between items-start text-slate-900 gap-1">
-                        <span className="break-words">• #{l.nroejem} {l.caballoNombre}</span>
-                        <span className="font-bold text-black shrink-0">{bs(Number(l.monto))}</span>
-                      </div>
+                {extra.origen === "apuestas_win" ? (
+                  <div className="space-y-0.5">
+                    <div className="font-bold text-emerald-900 uppercase">
+                      📌 {extra.hipNombre || "LA RINCONADA"} — {extra.carrera}ª C.
                     </div>
-                  ))
+                    <div className="flex justify-between items-start text-slate-900 gap-1">
+                      <span className="break-words">• #{extra.nroejem} {extra.caballoNombre}</span>
+                      <span className="font-bold text-black shrink-0">{bs(Number(extra.monto))}</span>
+                    </div>
+                  </div>
                 ) : (
                   <div className="text-slate-900 text-xs">
                     <p>{movement.descripcion}</p>
@@ -746,7 +724,7 @@ function MovementDetailModal({
                 {esGanador && (
                   <div className="flex justify-between font-bold text-xs bg-emerald-100 text-emerald-900 p-1 rounded mt-1 border border-emerald-300">
                     <span>PREMIO GANADO:</span>
-                    <span>Bs. {bs(Number(movement.detallesExtra?.monto_pagar_total || extra.payout || 0))}</span>
+                    <span>Bs. {bs(Number(extra.monto_pagar || 0))}</span>
                   </div>
                 )}
               </div>
