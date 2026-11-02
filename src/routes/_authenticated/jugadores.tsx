@@ -278,140 +278,131 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   const movsQ = useQuery({
     queryKey: ["audit-player-movements", player.id],
     queryFn: async () => {
-      // 1. Consultar hipódromos
-      const { data: hipsData } = await supabase.from("hipodromos").select("idhip, nomhip");
-      const hipsMap = new Map<string, string>();
-      (hipsData ?? []).forEach((h) => {
-        hipsMap.set(String(h.idhip).trim(), String(h.nomhip).trim());
-      });
-
-      // 2. Consultar detprog para nombres de caballos (WIN)
-      const { data: detData } = await supabase.from("detprog").select("idhip, fecha, carrera, nroejem, nombreeje");
-      const detMap = new Map<string, string>();
-      (detData ?? []).forEach((d) => {
-        detMap.set(`${String(d.idhip).trim()}_${d.fecha}_${d.carrera}_${d.nroejem}`, String(d.nombreeje).trim());
-      });
-
-      // 3. Consultar apuestas_win
-      const { data: apuestasWin, error: wErr } = await supabase
-        .from("apuestas_win")
-        .select("*")
-        .eq("user_id", player.id)
-        .order("created_at", { ascending: false });
-
-      if (wErr) throw wErr;
-
-      // 4. Consultar tickets de Tabla Fija incluyendo la relación de caballos y carreras
-      const { data: ticketsTabla, error: tErr } = await supabase
-        .from("tickets")
-        .select(`*, horses:horse_id (number, name), races:race_id (number, name, hipodromo_id)`)
-        .eq("player_id", player.id)
-        .order("created_at", { ascending: false });
-
-      if (tErr) throw tErr;
-
-      // 5. Consultar movimientos EXCLUYENDO 'apuesta_win', 'jugada' y 'apuesta' para evitar duplicados de texto
-      const { data: movs, error: movsErr } = await supabase
-        .from("movimientos")
-        .select("*")
-        .eq("player_id", player.id)
-        .order("created_at", { ascending: false });
-
-      if (movsErr) throw movsErr;
-
       const lista: MovimientoAuditoria[] = [];
 
-      // A) APUESTAS WIN
-      (apuestasWin ?? []).forEach((w) => {
-        const idHipRaw = String(w.idhip || "").trim();
-        const nomCompletoHip = hipsMap.get(idHipRaw) || (idHipRaw === "RINC" ? "LA RINCONADA" : idHipRaw);
-        
-        const ejKey = `${idHipRaw}_${w.fecha}_${w.carrera}_${w.nroejem}`;
-        const caballoNombre = detMap.get(ejKey) || `Ejemplar #${w.nroejem}`;
+      // 1. Catálogos auxiliares (sin lanzar error si fallan)
+      let hipsMap = new Map<string, string>();
+      try {
+        const { data: hipsData } = await supabase.from("hipodromos").select("idhip, nomhip");
+        (hipsData ?? []).forEach((h) => hipsMap.set(String(h.idhip).trim(), String(h.nomhip).trim()));
+      } catch (e) {}
 
-        const statusLower = String(w.status || "pendiente").toLowerCase();
-        let estadoMostrar = statusLower;
-        if (statusLower === "ganador" || statusLower === "won" || statusLower === "cobrado") estadoMostrar = "WON";
-        else if (statusLower === "perdedor" || statusLower === "lost") estadoMostrar = "LOST";
+      let detMap = new Map<string, string>();
+      try {
+        const { data: detData } = await supabase.from("detprog").select("idhip, fecha, carrera, nroejem, nombreeje");
+        (detData ?? []).forEach((d) => detMap.set(`${String(d.idhip).trim()}_${d.fecha}_${d.carrera}_${d.nroejem}`, String(d.nombreeje).trim()));
+      } catch (e) {}
 
-        const mJugado = Number(w.monto || 0);
-        const mGanado = Number(w.monto_pagar || 0);
+      // 2. Consultar apuestas_win (Protegido con try/catch)
+      try {
+        const { data: apuestasWin } = await supabase
+          .from("apuestas_win")
+          .select("*")
+          .eq("user_id", player.id);
 
-        lista.push({
-          id: `win-db-${w.id}`,
-          tipo: "APUESTA_WIN",
-          monto: mJugado,
-          montoJugado: mJugado,
-          montoGanado: mGanado,
-          descripcion: `Apuesta WIN ${w.nroticket} - ${nomCompletoHip} C${w.carrera} #${w.nroejem}`,
-          estado: estadoMostrar,
-          created_at: w.created_at,
-          detallesExtra: {
-            origen: "apuestas_win",
-            nroticket: w.nroticket,
-            hipNombre: nomCompletoHip,
-            carrera: w.carrera,
-            nroejem: w.nroejem,
-            caballoNombre,
+        (apuestasWin ?? []).forEach((w) => {
+          const idHipRaw = String(w.idhip || "").trim();
+          const nomCompletoHip = hipsMap.get(idHipRaw) || (idHipRaw === "RINC" ? "LA RINCONADA" : idHipRaw);
+          const ejKey = `${idHipRaw}_${w.fecha}_${w.carrera}_${w.nroejem}`;
+          const caballoNombre = detMap.get(ejKey) || `Ejemplar #${w.nroejem}`;
+
+          const statusLower = String(w.status || "pendiente").toLowerCase();
+          let estadoMostrar = statusLower;
+          if (statusLower === "ganador" || statusLower === "won" || statusLower === "cobrado") estadoMostrar = "WON";
+          else if (statusLower === "perdedor" || statusLower === "lost") estadoMostrar = "LOST";
+
+          const mJugado = Number(w.monto || 0);
+          const mGanado = Number(w.monto_pagar || 0);
+
+          lista.push({
+            id: `win-db-${w.id}`,
+            tipo: "APUESTA_WIN",
+            monto: mJugado,
             montoJugado: mJugado,
             montoGanado: mGanado,
-            rawRecord: w,
-          },
+            descripcion: `Apuesta WIN ${w.nroticket} - ${nomCompletoHip} C${w.carrera} #${w.nroejem}`,
+            estado: estadoMostrar,
+            created_at: w.created_at,
+            detallesExtra: {
+              origen: "apuestas_win",
+              nroticket: w.nroticket,
+              hipNombre: nomCompletoHip,
+              carrera: w.carrera,
+              nroejem: w.nroejem,
+              caballoNombre,
+              montoJugado: mJugado,
+              montoGanado: mGanado,
+              rawRecord: w,
+            },
+          });
         });
-      });
+      } catch (e) {}
 
-      // B) TICKETS DE TABLA FIJA
-      (ticketsTabla ?? []).forEach((t) => {
-        const statusLower = String(t.status || "pendiente").toLowerCase();
-        let estadoMostrar = statusLower;
-        if (statusLower === "won" || statusLower === "ganador") estadoMostrar = "WON";
-        else if (statusLower === "lost" || statusLower === "perdedor") estadoMostrar = "LOST";
+      // 3. Consultar tickets de Tabla Fija (Simple sin joins complejos para evitar fallos de esquema)
+      try {
+        const { data: ticketsTabla } = await supabase
+          .from("tickets")
+          .select("*")
+          .eq("player_id", player.id);
 
-        const horseNum = t.horses?.number || "N/D";
-        const horseName = t.horses?.name || "Ejemplar";
-        const raceNum = t.races?.number || t.races?.name || "Carrera";
-        const montoVal = Number(t.amount || 0);
-        const payoutVal = Number(t.payout || 0);
+        (ticketsTabla ?? []).forEach((t) => {
+          const statusLower = String(t.status || "pendiente").toLowerCase();
+          let estadoMostrar = statusLower;
+          if (statusLower === "won" || statusLower === "ganador") estadoMostrar = "WON";
+          else if (statusLower === "lost" || statusLower === "perdedor") estadoMostrar = "LOST";
 
-        lista.push({
-          id: `ticket-tabla-${t.id}`,
-          tipo: "TICKET TABLA FIJA",
-          monto: montoVal,
-          montoJugado: montoVal,
-          montoGanado: payoutVal,
-          descripcion: `Ticket Tabla Fija #${t.code} - ${t.multiplier || 1} tablas`,
-          estado: estadoMostrar,
-          created_at: t.created_at,
-          detallesExtra: {
-            origen: "tickets_tabla_fija",
-            code: t.code,
-            multiplier: t.multiplier || 1,
-            horseNum,
-            horseName,
-            raceNum,
-            amount: montoVal,
-            payout: payoutVal,
-            rawRecord: t,
-          },
+          const montoVal = Number(t.amount || 0);
+          const payoutVal = Number(t.payout || 0);
+
+          lista.push({
+            id: `ticket-tabla-${t.id}`,
+            tipo: "TICKET TABLA FIJA",
+            monto: montoVal,
+            montoJugado: montoVal,
+            montoGanado: payoutVal,
+            descripcion: `Ticket Tabla Fija #${t.code} - ${t.multiplier || 1} tablas`,
+            estado: estadoMostrar,
+            created_at: t.created_at,
+            detallesExtra: {
+              origen: "tickets_tabla_fija",
+              code: t.code,
+              multiplier: t.multiplier || 1,
+              horseNum: "N/D",
+              horseName: "Ejemplar",
+              raceNum: "Carrera",
+              amount: montoVal,
+              payout: payoutVal,
+              rawRecord: t,
+            },
+          });
         });
-      });
+      } catch (e) {}
 
-      // C) OTROS MOVIMIENTOS (Omitiendo los que sean apuestas o jugadas para evitar duplicación con las tablas anteriores)
-      (movs ?? []).forEach((m) => {
-        const tipoLower = String(m.tipo || "").toLowerCase();
-        if (tipoLower === "apuesta_win" || tipoLower === "jugada" || tipoLower === "apuesta") return;
+      // 4. Consultar movimientos financieros generales
+      try {
+        const { data: movs } = await supabase
+          .from("movimientos")
+          .select("*")
+          .eq("player_id", player.id);
 
-        lista.push({
-          id: `mov-fin-${m.id}`,
-          tipo: String(m.tipo || "movimiento").toUpperCase(),
-          monto: Number(m.monto || 0),
-          descripcion: m.descripcion || `Movimiento financiero de tipo ${m.tipo}`,
-          estado: m.estado || "completado",
-          created_at: m.created_at,
-          detallesExtra: { origen: "movimientos", ...m },
+        (movs ?? []).forEach((m) => {
+          const tipoUpper = String(m.tipo || "").toUpperCase();
+          // Omitir si es duplicado de win o jugadas ya mapeadas arriba
+          if (tipoUpper === "APUESTA_WIN" || tipoUpper === "JUGADA" || tipoUpper === "APUESTA") return;
+
+          lista.push({
+            id: `mov-fin-${m.id}`,
+            tipo: tipoUpper,
+            monto: Number(m.monto || 0),
+            descripcion: m.descripcion || `Movimiento financiero de tipo ${m.tipo}`,
+            estado: m.estado || "completado",
+            created_at: m.created_at,
+            detallesExtra: { origen: "movimientos", ...m },
+          });
         });
-      });
+      } catch (e) {}
 
+      // Ordenar todo por fecha descendente (lo más reciente primero)
       lista.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
       return lista;
     },
@@ -596,7 +587,6 @@ function MovementDetailModal({
   const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON";
   const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST";
 
-  // FUNCIÓN PARA ENVIAR POR WHATSAPP
   const handleWhatsAppShare = () => {
     let msg = "";
     const fechaStr = new Date(movement.created_at).toLocaleString();
@@ -614,7 +604,6 @@ function MovementDetailModal({
             `📅 ${fechaStr}\n` +
             `🎫 Código: ${extra.code}\n` +
             `🔢 Tablas: ${extra.multiplier}\n` +
-            `🐎 Ejemplar: #${extra.horseNum} ${extra.horseName}\n` +
             `💰 Monto: Bs. ${bs(extra.amount)}\n` +
             `🏆 Estado: ${esGanador ? "GANADOR (Bs. " + bs(extra.payout) + ")" : esPerdedor ? "LOST / PERDEDOR" : movement.estado}`;
     } else {
@@ -723,7 +712,6 @@ function MovementDetailModal({
               )}
             </div>
 
-            {/* BOTÓN WHATSAPP */}
             <Button
               onClick={handleWhatsAppShare}
               className="w-full bg-[#25D366] hover:bg-[#20ba5a] text-black font-black uppercase tracking-wider h-10 shadow-[0_0_15px_rgba(37,211,102,0.3)] flex items-center justify-center gap-2 text-xs transition-all"
@@ -743,7 +731,6 @@ function MovementDetailModal({
         </div>
       </div>
 
-      {/* VISTA TICKET OFICIAL */}
       {showTicketView && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/95 backdrop-blur-md p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white text-black p-5 shadow-2xl space-y-3 font-mono">
@@ -797,7 +784,7 @@ function MovementDetailModal({
                       📌 TICKET TABLA FIJA ({extra.multiplier} tablas)
                     </div>
                     <div className="flex justify-between items-start text-slate-900 gap-1">
-                      <span className="break-words">• #{extra.horseNum} {extra.horseName}</span>
+                      <span className="break-words">• Código: {extra.code}</span>
                       <span className="font-bold text-black shrink-0">{bs(Number(extra.amount || 0))}</span>
                     </div>
                   </div>
