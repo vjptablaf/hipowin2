@@ -4,7 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Users } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -62,11 +62,9 @@ function PanelPage() {
   const [selectedHip, setSelectedHip] = useState<string>("");
   const [selectedCarrera, setSelectedCarrera] = useState<string>("");
   
-  // Estados para Auditoría Banquero-Jugador
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>("");
   const [auditingPlayer, setAuditingPlayer] = useState<PlayerRow | null>(null);
 
-  // 1. Query: Hipódromos activos en la fecha seleccionada
   const { data: hipodromos = [], isLoading: loadingHip } = useQuery({
     queryKey: ["admin-hipodromos-panel", fecha],
     queryFn: async () => {
@@ -90,7 +88,6 @@ function PanelPage() {
     },
   });
 
-  // Query: Todos los jugadores del sistema para el filtro de auditoría Banquero-Jugador
   const { data: allPlayers = [] } = useQuery({
     queryKey: ["admin-all-players-audit"],
     queryFn: async () => {
@@ -108,7 +105,6 @@ function PanelPage() {
     setSelectedCarrera("");
   }, [fecha]);
 
-  // Si selecciona un jugador en el desplegable, abrimos automáticamente su auditoría
   useEffect(() => {
     if (selectedPlayerId) {
       const found = allPlayers.find((p) => p.id === selectedPlayerId);
@@ -118,7 +114,6 @@ function PanelPage() {
     }
   }, [selectedPlayerId, allPlayers]);
 
-  // 2. Query: Resumen General por Hipódromos para la Fecha Seleccionada
   const { data: resumenHipodromos = [], isLoading: loadingResumenHips } = useQuery({
     enabled: !!fecha && hipodromos.length > 0,
     queryKey: ["admin-resumen-general-hipodromos", fecha, hipodromos],
@@ -154,7 +149,6 @@ function PanelPage() {
   const totalGlobalPagado = resumenHipodromos.reduce((sum, r) => sum + r.pagado, 0);
   const totalGlobalSaldo = totalGlobalJugado - totalGlobalPagado;
 
-  // 3. Query: Carreras asociadas al hipódromo y fecha
   const { data: carreras = [], isLoading: loadingCarreras } = useQuery({
     enabled: !!selectedHip,
     queryKey: ["admin-carreras-panel", selectedHip, fecha],
@@ -211,95 +205,6 @@ function PanelPage() {
   const totalJugado = resumenCarreras.reduce((sum, r) => sum + r.jugado, 0);
   const totalPagado = resumenCarreras.reduce((sum, r) => sum + r.pagado, 0);
   const totalSaldo = totalJugado - totalPagado;
-
-  const { data: caballos = [], refetch: refetchCaballos, isLoading: loadingCaballos } = useQuery({
-    enabled: !!selectedHip && !!selectedCarrera && !!fecha,
-    queryKey: ["admin-carraballos-panel", selectedHip, fecha, selectedCarrera],
-    queryFn: async () => {
-      const nCarrera = Number(selectedCarrera);
-      const strHip = selectedHip.trim();
-
-      const { data: inscritos, error: errIns } = await supabase
-        .from("detprog")
-        .select("nroejem, nombreeje, ret_ok, bloquea_ok, carrera, div_fijo")
-        .eq("idhip", strHip)
-        .eq("fecha", fecha)
-        .eq("carrera", nCarrera);
-
-      if (errIns) throw errIns;
-
-      const { data: apuestas, error: errApu } = await supabase
-        .from("apuestas_win")
-        .select("nroejem, monto, monto_pagar, status")
-        .eq("idhip", strHip)
-        .eq("fecha", fecha)
-        .eq("carrera", nCarrera);
-
-      if (errApu) {
-        console.error("Error al obtener apuestas:", errApu);
-      }
-
-      const lista = (inscritos ?? []).map((ins) => {
-        const nroClean = String(ins.nroejem).trim();
-        const ejApuestas = (apuestas ?? []).filter((a) => String(a.nroejem).trim() === nroClean);
-        const jugado = ejApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
-        const pagado = ejApuestas.filter((a) => a.status === "ganador").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
-        const saldo = jugado - pagado;
-
-        return {
-          nro: ins.nroejem,
-          ejemplar: ins.nombreeje,
-          retirado: ins.ret_ok,
-          bloqueado: ins.bloquea_ok ?? false,
-          divFijo: ins.div_fijo ?? 0,
-          jugado,
-          pagado,
-          saldo,
-        };
-      });
-
-      return lista.sort((a, b) => Number(a.nro) - Number(b.nro));
-    },
-  });
-
-  const updateDivFijo = useMutation({
-    mutationFn: async ({ nro, nuevoDiv }: { nro: number | string; nuevoDiv: number }) => {
-      const nCarrera = Number(selectedCarrera);
-      const { error } = await supabase
-        .from("detprog")
-        .update({ div_fijo: nuevoDiv })
-        .eq("idhip", selectedHip.trim())
-        .eq("fecha", fecha)
-        .eq("carrera", nCarrera)
-        .eq("nroejem", nro);
-
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Div. Fijo actualizado.");
-    },
-    onError: (err: any) => toast.error(err.message || "Error al actualizar Div. Fijo"),
-  });
-
-  const toggleBloqueoCaballo = useMutation({
-    mutationFn: async ({ nro, bloqueadoActual }: { nro: number | string; bloqueadoActual: boolean }) => {
-      const nCarrera = Number(selectedCarrera);
-      const { error } = await supabase
-        .from("detprog")
-        .update({ bloquea_ok: !bloqueadoActual })
-        .eq("idhip", selectedHip.trim())
-        .eq("fecha", fecha)
-        .eq("carrera", nCarrera)
-        .eq("nroejem", nro);
-
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Estatus del ejemplar actualizado.");
-      refetchCaballos();
-    },
-    onError: (err: any) => toast.error(err.message || "Error al actualizar bloqueo"),
-  });
 
   const nomHipodromo = hipodromos.find((h) => h.idhip === selectedHip)?.nomhip?.trim() || selectedHip;
 
@@ -360,7 +265,6 @@ function PanelPage() {
         </p>
       </div>
 
-      {/* BOTÓN ÚNICO DE NAVEGACIÓN */}
       <div className="mx-auto max-w-6xl mb-6 print:hidden">
         <div className="flex items-center justify-between">
           <Link
@@ -373,7 +277,6 @@ function PanelPage() {
         </div>
       </div>
 
-      {/* BLOQUE DE SELECCIÓN DE FECHA, HIPÓDROMO Y FILTRO AUDITORÍA BANQUERO-JUGADOR */}
       <div className="mx-auto max-w-5xl space-y-5">
         <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] p-4 sm:p-6 shadow-[0_0_20px_rgba(0,255,102,0.08)] print:hidden">
           <h2 className="text-base font-bold text-[#00ff66] mb-4 flex items-center gap-2">
@@ -432,7 +335,6 @@ function PanelPage() {
               </select>
             </div>
 
-            {/* FILTRO: AUDITORÍA BANQUERO-JUGADOR */}
             <div className="space-y-1.5">
               <Label className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
                 <Users className="w-4 h-4" /> Auditoría Jugador
@@ -455,7 +357,6 @@ function PanelPage() {
           </div>
         </div>
 
-        {/* TABLA DE RESUMEN GENERAL POR HIPÓDROMOS */}
         {!selectedHip && (
           <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] overflow-hidden shadow-[0_0_20px_rgba(0,255,102,0.08)]">
             <div className="bg-[#00ff66]/10 border-b border-[#00ff66]/30 px-4 py-3 font-bold text-sm text-[#00ff66] flex flex-wrap justify-between items-center gap-2">
@@ -558,7 +459,6 @@ function PanelPage() {
           </div>
         )}
 
-        {/* MODAL DE AUDITORÍA EXTREMA (BANQUERO-JUGADOR) */}
         {auditingPlayer && (
           <AuditPlayerModal
             player={auditingPlayer}
@@ -573,7 +473,6 @@ function PanelPage() {
   );
 }
 
-// COMPONENTE MODAL DE AUDITORÍA EXTREMA
 function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () => void }) {
   const [selectedMovement, setSelectedMovement] = useState<MovimientoAuditoria | null>(null);
 
@@ -594,7 +493,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         (detData ?? []).forEach((d) => detMap.set(`${String(d.idhip).trim()}_${d.fecha}_${d.carrera}_${d.nroejem}`, String(d.nombreeje).trim()));
       } catch (e) {}
 
-      // 1. Apuestas WIN
       try {
         const { data: apuestasWin } = await supabase
           .from("apuestas_win")
@@ -639,7 +537,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       } catch (e) {}
 
-      // 2. Tickets Tabla Fija
       try {
         const { data: ticketsTabla } = await supabase
           .from("tickets")
@@ -679,7 +576,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       } catch (e) {}
 
-      // 3. Movimientos financieros generales (Depósitos, Retiros, etc.)
       try {
         const { data: movs } = await supabase
           .from("movimientos")
@@ -775,7 +671,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           </Button>
         </div>
 
-        {/* RESUMEN FINANCIERO */}
         <div className="grid grid-cols-5 gap-1 rounded-xl border border-cyan-500/30 bg-black/80 p-2.5 text-center shrink-0 text-[11px]">
           <div>
             <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">Jugado</span>
