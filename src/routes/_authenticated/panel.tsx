@@ -1,6 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -432,7 +432,7 @@ function PanelPage() {
               </select>
             </div>
 
-            {/* NUEVO FILTRO: AUDITORÍA BANQUERO-JUGADOR */}
+            {/* FILTRO: AUDITORÍA BANQUERO-JUGADOR */}
             <div className="space-y-1.5">
               <Label className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
                 <Users className="w-4 h-4" /> Auditoría Jugador
@@ -573,7 +573,7 @@ function PanelPage() {
   );
 }
 
-// COMPONENTE MODAL DE AUDITORÍA EXTREMA (REPLICADO Y ADAPTADO PARA EL ADMIN)
+// COMPONENTE MODAL DE AUDITORÍA EXTREMA
 function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () => void }) {
   const [selectedMovement, setSelectedMovement] = useState<MovimientoAuditoria | null>(null);
 
