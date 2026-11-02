@@ -210,7 +210,7 @@ function JugadoresPage() {
         />
       )}
 
-      {/* MODAL DE AUDITORÍA EXTREMA (MOVIMIENTOS DELJUGADOR) */}
+      {/* MODAL DE AUDITORÍA EXTREMA (MOVIMIENTOS DEL JUGADOR) */}
       {auditingPlayer && (
         <AuditPlayerModal
           player={auditingPlayer}
@@ -314,13 +314,17 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
       const lista: MovimientoAuditoria[] = [];
 
-      // UNIFICAR APUESTAS WIN POR NROTICKET PARA EVITAR DUPLICADOS (JUGADA + PREMIO EN 1 SOLA LÍNEA)
+      // UNIFICAR APUESTAS WIN ESTRICTAMENTE POR NROTICKET, CARRERA Y EJEMPLAR PARA EVITAR DUPLICADOS (CON NOMBRE COMPLETO)
       const winMap = new Map();
       (apuestasWin ?? []).forEach((w) => {
-        const key = String(w.nroticket);
-        if (!winMap.has(key)) {
-          winMap.set(key, {
-            id: `win-ticket-${key}`,
+        const ticketKey = String(w.nroticket);
+        const carreraKey = String(w.carrera);
+        const ejemKey = String(w.nroejem);
+        const uniqueKey = `${ticketKey}_${carreraKey}_${ejemKey}`;
+
+        if (!winMap.has(uniqueKey)) {
+          winMap.set(uniqueKey, {
+            id: `win-unif-${uniqueKey}`,
             tipo: "APUESTA_WIN",
             montoJugado: 0,
             montoGanado: 0,
@@ -329,29 +333,24 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             items: [],
           });
         }
-        const grupo = winMap.get(key);
+        const grupo = winMap.get(uniqueKey);
         const montoVal = Number(w.monto || 0);
         const pagoVal = Number(w.monto_pagar || 0);
 
-        // Determinamos si es la línea de jugada o la línea de premio basándonos en los montos o tipo
-        if (pagoVal > 0 && montoVal === 0) {
-          grupo.montoGanado += pagoVal;
-        } else if (montoVal > 0 && pagoVal > 0) {
-          grupo.montoJugado += montoVal;
-          grupo.montoGanado += pagoVal;
-        } else {
-          grupo.montoJugado += montoVal;
-          if (pagoVal > 0) grupo.montoGanado += pagoVal;
-        }
+        if (montoVal > 0) grupo.montoJugado += montoVal;
+        if (pagoVal > 0) grupo.montoGanado += pagoVal;
 
-        const hipNombre = hipsMap.get(String(w.idhip).trim()) || "LA RINCONADA";
+        // Forzar siempre el nombre completo del hipódromo (evitando abreviaturas o duplicados cortos)
+        const rawHip = hipsMap.get(String(w.idhip).trim()) || "LA RINCONADA";
+        const hipNombre = rawHip.toUpperCase().includes("RINCONADA") ? "LA RINCONADA" : rawHip;
+
         const ejKey = `${String(w.idhip).trim()}_${w.fecha}_${w.carrera}_${w.nroejem}`;
         const caballoNombre = detMap.get(ejKey) || `Ejemplar #${w.nroejem}`;
 
         grupo.items.push({ ...w, hipNombre, caballoNombre });
       });
 
-      winMap.forEach((grupo, nroTicket) => {
+      winMap.forEach((grupo, uniqueKey) => {
         const primera = grupo.items[0];
         const statusLower = String(primera.status || grupo.estado || "pendiente").toLowerCase();
         let estadoMostrar = statusLower;
@@ -361,9 +360,10 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         const hip = primera.hipNombre;
         const car = primera.carrera;
         const ej = primera.nroejem;
+        const nroTicket = primera.nroticket;
 
         lista.push({
-          id: `win-unificado-${nroTicket}`,
+          id: `win-linea-${uniqueKey}`,
           tipo: "APUESTA_WIN",
           monto: grupo.montoJugado > 0 ? grupo.montoJugado : (grupo.montoGanado > 0 ? grupo.montoGanado : 0),
           montoJugado: grupo.montoJugado,
