@@ -4,7 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Users, X } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Users, X, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -61,6 +61,7 @@ function PanelPage() {
   const [fecha, setFecha] = useState(() => todayISO());
   const [selectedHip, setSelectedHip] = useState<string>("");
   const [selectedCarrera, setSelectedCarrera] = useState<string>("");
+  const [tipoModalidad, setTipoModalidad] = useState<string>("TODOS"); // "TODOS" | "TABLAS" | "WIN"
   
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>("");
   const [auditingPlayer, setAuditingPlayer] = useState<PlayerRow | null>(null);
@@ -114,34 +115,78 @@ function PanelPage() {
     }
   }, [selectedPlayerId, allPlayers]);
 
+  // Resumen General combinando Tablas Fijas y Apuestas WIN
   const { data: resumenHipodromos = [], isLoading: loadingResumenHips } = useQuery({
-    enabled: !!fecha && hipodromos.length > 0,
-    queryKey: ["admin-resumen-general-hipodromos", fecha, hipodromos],
+    enabled: !!fecha,
+    queryKey: ["admin-resumen-general-combinado", fecha, tipoModalidad],
     queryFn: async () => {
-      const { data: apuestas, error: errApu } = await supabase
-        .from("apuestas_win")
-        .select("idhip, monto, monto_pagar, status")
-        .eq("fecha", fecha);
+      let totalTablasMap = new Map<string, { jugado: number; pagado: number }>();
+      let totalWinMap = new Map<string, { jugado: number; pagado: number }>();
 
-      if (errApu) throw errApu;
+      if (tipoModalidad === "TODOS" || tipoModalidad === "TABLAS") {
+        const { data: tickets } = await supabase
+          .from("tickets")
+          .select("id, amount, payout, status, created_at")
+          .gte("created_at", `${fecha}T00:00:00`)
+          .lte("created_at", `${fecha}T23:59:59`);
 
-      const resumen = hipodromos.map((h) => {
-        const idH = String(h.idhip).trim();
-        const apus = (apuestas ?? []).filter((a) => String(a.idhip).trim() === idH);
-        const jugado = apus.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
-        const pagado = apus.filter((a) => a.status === "ganador").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
-        const saldo = jugado - pagado;
+        (tickets ?? []).forEach((t) => {
+          const jugado = Number(t.amount || 0);
+          const pagado = String(t.status || "").toLowerCase() === "won" || String(t.status || "").toLowerCase() === "ganador" ? Number(t.payout || 0) : 0;
+          // Agrupamos bajo un genérico o hipódromo principal si aplica
+          const curr = totalTablasMap.get("GENERAL") || { jugado: 0, pagado: 0 };
+          totalTablasMap.set("GENERAL", { jugado: curr.jugado + jugado, pagado: curr.pagado + pagado });
+        });
+      }
 
-        return {
-          idhip: idH,
-          nomhip: h.nomhip.trim(),
-          jugado,
-          pagado,
-          saldo,
-        };
-      });
+      if (tipoModalidad === "TODOS" || tipoModalidad === "WIN") {
+        const { data: apusWin } = await supabase
+          .from("apuestas_win")
+          .select("idhip, monto, monto_pagar, status")
+          .eq("fecha", fecha);
 
-      return resumen.sort((a, b) => a.nomhip.localeCompare(b.nomhip));
+        (apusWin ?? []).forEach((w) => {
+          const idH = String(w.idhip || "RINC").trim();
+          const jugado = Number(w.monto || 0);
+          const pagado = String(w.status || "").toLowerCase() === "ganador" ? Number(w.monto_pagar || 0) : 0;
+          const curr = totalWinMap.get(idH) || { jugado: 0, pagado: 0 };
+          totalWinMap.set(idH, { jugado: curr.jugado + jugado, pagado: curr.pagado + pagado });
+        });
+      }
+
+      // Consolidar lista de hipódromos / modalidades
+      const listaFinal: any[] = [];
+
+      if (tipoModalidad === "TODOS" || tipoModalidad === "WIN") {
+        hipodromos.forEach((h) => {
+          const idH = String(h.idhip).trim();
+          const dataWin = totalWinMap.get(idH) || { jugado: 0, pagado: 0 };
+          if (dataWin.jugado > 0 || tipoModalidad === "WIN") {
+            listaFinal.push({
+              idhip: idH,
+              nomhip: `${h.nomhip.trim()} (WIN)`,
+              jugado: dataWin.jugado,
+              pagado: dataWin.pagado,
+              saldo: dataWin.jugado - dataWin.pagado,
+            });
+          }
+        });
+      }
+
+      if (tipoModalidad === "TODOS" || tipoModalidad === "TABLAS") {
+        const dataTablas = totalTablasMap.get("GENERAL") || { jugado: 0, pagado: 0 };
+        if (dataTablas.jugado > 0 || tipoModalidad === "TABLAS") {
+          listaFinal.push({
+            idhip: "TABLAS_FIJAS",
+            nomhip: "TAQUILLA TABLAS FIJAS",
+            jugado: dataTablas.jugado,
+            pagado: dataTablas.pagado,
+            saldo: dataTablas.jugado - dataTablas.pagado,
+          });
+        }
+      }
+
+      return listaFinal;
     },
   });
 
@@ -149,105 +194,24 @@ function PanelPage() {
   const totalGlobalPagado = resumenHipodromos.reduce((sum, r) => sum + r.pagado, 0);
   const totalGlobalSaldo = totalGlobalJugado - totalGlobalPagado;
 
-  const { data: carreras = [], isLoading: loadingCarreras } = useQuery({
-    enabled: !!selectedHip,
-    queryKey: ["admin-carreras-panel", selectedHip, fecha],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("programa")
-        .select("idprog, carrera, hora, conf_ok, bloquea_ok")
-        .eq("idhip", selectedHip.trim())
-        .eq("fecha", fecha);
-
-      if (error) throw error;
-      return (data ?? []).sort((a, b) => Number(a.carrera) - Number(b.carrera));
-    },
-  });
-
-  useEffect(() => {
-    setSelectedCarrera("");
-  }, [selectedHip]);
-
-  const { data: resumenCarreras = [], isLoading: loadingResumen } = useQuery({
-    enabled: !!selectedHip && !!fecha && carreras.length > 0,
-    queryKey: ["admin-resumen-hipodromo-panel", selectedHip, fecha, carreras],
-    queryFn: async () => {
-      const strHip = selectedHip.trim();
-      const { data: apuestas, error: errApu } = await supabase
-        .from("apuestas_win")
-        .select("carrera, monto, monto_pagar, status")
-        .eq("idhip", strHip)
-        .eq("fecha", fecha);
-
-      if (errApu) throw errApu;
-
-      const resumen = carreras.map((c) => {
-        const numC = Number(c.carrera);
-        const apus = (apuestas ?? []).filter((a) => Number(a.carrera) === numC);
-        const jugado = apus.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
-        const pagado = apus.filter((a) => a.status === "ganador").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
-        const saldo = jugado - pagado;
-
-        return {
-          carrera: numC,
-          hora: c.hora,
-          bloqueada: c.bloquea_ok,
-          jugado,
-          pagado,
-          saldo,
-        };
-      });
-
-      return resumen.sort((a, b) => a.carrera - b.carrera);
-    },
-  });
-
-  const totalJugado = resumenCarreras.reduce((sum, r) => sum + r.jugado, 0);
-  const totalPagado = resumenCarreras.reduce((sum, r) => sum + r.pagado, 0);
-  const totalSaldo = totalJugado - totalPagado;
-
-  const nomHipodromo = hipodromos.find((h) => h.idhip === selectedHip)?.nomhip?.trim() || selectedHip;
-
   const handleShareWhatsApp = () => {
-    if (!selectedHip && resumenHipodromos.length === 0) return;
+    let mensaje = `*RESUMEN GENERAL DE OPERACIONES*\n`;
+    mensaje += `📅 *Fecha:* ${fecha} | 📌 *Filtro:* ${tipoModalidad}\n`;
+    mensaje += `-----------------------------------\n`;
 
-    if (!selectedHip) {
-      let mensaje = `*RESUMEN GENERAL POR HIPÓDROMOS*\n`;
-      mensaje += `📅 *Fecha:* ${fecha}\n`;
-      mensaje += `-----------------------------------\n`;
+    resumenHipodromos.forEach((h) => {
+      mensaje += `🏇 *${h.nomhip}*:\n`;
+      mensaje += `• Jugado: ${formatBs(h.jugado)} | Pagado: ${formatBs(h.pagado)} | *Saldo: ${formatBs(h.saldo)}*\n\n`;
+    });
 
-      resumenHipodromos.forEach((h) => {
-        mensaje += `🏇 *${h.nomhip}*:\n`;
-        mensaje += `• Jugado: ${formatBs(h.jugado)} | Pagado: ${formatBs(h.pagado)} | *Saldo: ${formatBs(h.saldo)}*\n\n`;
-      });
+    mensaje += `-----------------------------------\n`;
+    mensaje += `🏆 *GRAN TOTAL*\n`;
+    mensaje += `🔹 *Jugado:* ${formatBs(totalGlobalJugado)}\n`;
+    mensaje += `🔸 *Pagado:* ${formatBs(totalGlobalPagado)}\n`;
+    mensaje += `💵 *SALDO TOTAL:* *${formatBs(totalGlobalSaldo)}*\n`;
 
-      mensaje += `-----------------------------------\n`;
-      mensaje += `🏆 *GRAN TOTAL JORNADA*\n`;
-      mensaje += `🔹 *Jugado:* ${formatBs(totalGlobalJugado)}\n`;
-      mensaje += `🔸 *Pagado:* ${formatBs(totalGlobalPagado)}\n`;
-      mensaje += `💵 *SALDO TOTAL:* *${formatBs(totalGlobalSaldo)}*\n`;
-
-      const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(mensaje)}`;
-      window.open(url, "_blank");
-    } else {
-      let mensaje = `*RESUMEN DE OPERACIONES*\n`;
-      mensaje += `📌 *Hipódromo:* ${nomHipodromo}\n`;
-      mensaje += `📅 *Fecha:* ${fecha}\n`;
-      mensaje += `-----------------------------------\n`;
-
-      resumenCarreras.forEach((r) => {
-        mensaje += `*C${r.carrera}:* Jugado: ${formatBs(r.jugado)} | Pagado: ${formatBs(r.pagado)} | *Saldo: ${formatBs(r.saldo)}*\n`;
-      });
-
-      mensaje += `-----------------------------------\n`;
-      mensaje += `🏆 *TOTAL GENERAL*\n`;
-      mensaje += `🔹 *Jugado:* ${formatBs(totalJugado)}\n`;
-      mensaje += `🔸 *Pagado:* ${formatBs(totalPagado)}\n`;
-      mensaje += `💵 *SALDO TOTAL:* *${formatBs(totalSaldo)}*\n`;
-
-      const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(mensaje)}`;
-      window.open(url, "_blank");
-    }
+    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(mensaje)}`;
+    window.open(url, "_blank");
   };
 
   const handlePrint = () => {
@@ -281,10 +245,10 @@ function PanelPage() {
         <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] p-4 sm:p-6 shadow-[0_0_20px_rgba(0,255,102,0.08)] print:hidden">
           <h2 className="text-base font-bold text-[#00ff66] mb-4 flex items-center gap-2">
             <Calendar className="h-4 w-4 text-[#00ff66]" />
-            Control y Gestión de Carreras en Vivo & Auditoría Banquero-Jugador
+            Control y Gestión de Operaciones (Tablas & WIN) & Auditoría Jugador
           </h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="space-y-1.5">
               <Label className="text-xs font-bold uppercase tracking-wider text-[#00ff66]">Fecha</Label>
               <div className="relative">
@@ -298,40 +262,17 @@ function PanelPage() {
               </div>
             </div>
 
+            {/* Selector de Modalidad (TODOS, TABLAS, WIN) */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold uppercase tracking-wider text-[#00ff66]">Hipódromo</Label>
+              <Label className="text-xs font-bold uppercase tracking-wider text-[#00ff66]">Filtrar Modalidad</Label>
               <select
-                value={selectedHip}
-                onChange={(e) => setSelectedHip(e.target.value)}
+                value={tipoModalidad}
+                onChange={(e) => setTipoModalidad(e.target.value)}
                 className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-black px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.05)]"
               >
-                <option value="" className="bg-[#060a08] text-slate-300">
-                  {loadingHip ? "Cargando…" : hipodromos.length ? "Todos los Hipódromos (Resumen Día)" : "Sin programa hoy"}
-                </option>
-                {hipodromos.map((h) => (
-                  <option key={h.idhip} value={h.idhip} className="bg-[#060a08] text-white">
-                    {h.nomhip.trim()}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold uppercase tracking-wider text-[#00ff66]">Carrera Detalle</Label>
-              <select
-                value={selectedCarrera}
-                disabled={!selectedHip}
-                onChange={(e) => setSelectedCarrera(e.target.value)}
-                className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-black px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] disabled:opacity-40 shadow-[0_0_10px_rgba(0,255,102,0.05)]"
-              >
-                <option value="" className="bg-[#060a08] text-slate-300">
-                  {loadingCarreras ? "Cargando…" : !carreras.length ? "Sin carreras" : "Ver Ejemplares (Opcional)"}
-                </option>
-                {carreras.map((c) => (
-                  <option key={c.idprog} value={c.carrera} className="bg-[#060a08] text-white">
-                    {c.carrera}ª Carrera {c.hora ? `(${c.hora})` : ""} {c.bloquea_ok ? "🔒 [BLOQUEADA]" : "🟢 [ABIERTA]"}
-                  </option>
-                ))}
+                <option value="TODOS" className="bg-[#060a08] text-white">🔄 Tablas Fijas y WIN (Todos)</option>
+                <option value="TABLAS" className="bg-[#060a08] text-white">📊 Solo Tablas Fijas</option>
+                <option value="WIN" className="bg-[#060a08] text-white">🏇 Solo Apuestas WIN</option>
               </select>
             </div>
 
@@ -357,107 +298,93 @@ function PanelPage() {
           </div>
         </div>
 
-        {!selectedHip && (
-          <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] overflow-hidden shadow-[0_0_20px_rgba(0,255,102,0.08)]">
-            <div className="bg-[#00ff66]/10 border-b border-[#00ff66]/30 px-4 py-3 font-bold text-sm text-[#00ff66] flex flex-wrap justify-between items-center gap-2">
-              <span className="text-white text-base">
-                RESUMEN GENERAL POR HIPÓDROMOS — <span className="text-[#00ff66]">{fecha}</span>
-              </span>
+        <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] overflow-hidden shadow-[0_0_20px_rgba(0,255,102,0.08)]">
+          <div className="bg-[#00ff66]/10 border-b border-[#00ff66]/30 px-4 py-3 font-bold text-sm text-[#00ff66] flex flex-wrap justify-between items-center gap-2">
+            <span className="text-white text-base">
+              RESUMEN GENERAL ({tipoModalidad}) — <span className="text-[#00ff66]">{fecha}</span>
+            </span>
 
-              <div className="flex items-center gap-2 print:hidden">
-                <Button
-                  size="sm"
-                  onClick={handleShareWhatsApp}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold gap-1.5 h-8 px-3"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  WhatsApp
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handlePrint}
-                  className="border-[#00ff66]/50 text-[#00ff66] hover:bg-[#00ff66]/20 text-xs font-bold gap-1.5 h-8 px-3 bg-black"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  Imprimir
-                </Button>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <Table className="w-full text-sm">
-                <TableHeader className="bg-black/60 border-b border-[#00ff66]/30">
-                  <TableRow className="border-[#00ff66]/20 hover:bg-transparent">
-                    <TableHead className="text-[#00ff66] font-bold">Hipódromo</TableHead>
-                    <TableHead className="text-right text-[#00ff66] font-bold">Jugado</TableHead>
-                    <TableHead className="text-right text-[#00ff66] font-bold">Pagado</TableHead>
-                    <TableHead className="text-right text-[#00ff66] font-bold">Saldo</TableHead>
-                    <TableHead className="text-center text-[#00ff66] font-bold w-28">Acción</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody className="divide-y divide-[#00ff66]/15">
-                  {loadingResumenHips && (
-                    <TableRow>
-                      <TableCell colSpan={5} className="text-center py-8 text-[#00ff66] animate-pulse">
-                        Cargando resumen por hipódromos...
-                      </TableCell>
-                    </TableRow>
-                  )}
-                  {!loadingResumenHips && resumenHipodromos.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={5} className="text-center py-8 text-slate-400">
-                        No hay programas ni jugadas registradas para la fecha seleccionada.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                  {!loadingResumenHips &&
-                    resumenHipodromos.map((h) => (
-                      <TableRow key={h.idhip} className="border-[#00ff66]/15 hover:bg-[#00ff66]/5 transition-colors">
-                        <TableCell className="font-mono font-bold text-white text-base">
-                          {h.nomhip}
-                        </TableCell>
-                        <TableCell className="text-right font-mono text-slate-200">{formatBs(h.jugado)}</TableCell>
-                        <TableCell className="text-right font-mono text-slate-200">{formatBs(h.pagado)}</TableCell>
-                        <TableCell className={`text-right font-mono font-bold ${h.saldo >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
-                          {formatBs(h.saldo)}
-                        </TableCell>
-                        <TableCell className="text-center">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setSelectedHip(h.idhip)}
-                            className="h-8 px-3 text-xs font-bold border-[#00ff66]/50 bg-black text-[#00ff66] hover:bg-[#00ff66]/20"
-                          >
-                            Ver Detalle
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                </TableBody>
-                {!loadingResumenHips && resumenHipodromos.length > 0 && (
-                  <tfoot className="bg-black border-t-2 border-[#00ff66]/50">
-                    <TableRow>
-                      <TableCell className="font-mono font-black text-white uppercase text-base">
-                        GRAN TOTAL JORNADA
-                      </TableCell>
-                      <TableCell className="text-right font-mono font-black text-white text-base">
-                        {formatBs(totalGlobalJugado)}
-                      </TableCell>
-                      <TableCell className="text-right font-mono font-black text-white text-base">
-                        {formatBs(totalGlobalPagado)}
-                      </TableCell>
-                      <TableCell className={`text-right font-mono font-black text-base ${totalGlobalSaldo >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
-                        {formatBs(totalGlobalSaldo)}
-                      </TableCell>
-                      <TableCell></TableCell>
-                    </TableRow>
-                  </tfoot>
-                )}
-              </Table>
+            <div className="flex items-center gap-2 print:hidden">
+              <Button
+                size="sm"
+                onClick={handleShareWhatsApp}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold gap-1.5 h-8 px-3"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                WhatsApp
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handlePrint}
+                className="border-[#00ff66]/50 text-[#00ff66] hover:bg-[#00ff66]/20 text-xs font-bold gap-1.5 h-8 px-3 bg-black"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Imprimir
+              </Button>
             </div>
           </div>
-        )}
+
+          <div className="overflow-x-auto">
+            <Table className="w-full text-sm">
+              <TableHeader className="bg-black/60 border-b border-[#00ff66]/30">
+                <TableRow className="border-[#00ff66]/20 hover:bg-transparent">
+                  <TableHead className="text-[#00ff66] font-bold">Concepto / Modalidad</TableHead>
+                  <TableHead className="text-right text-[#00ff66] font-bold">Jugado</TableHead>
+                  <TableHead className="text-right text-[#00ff66] font-bold">Pagado</TableHead>
+                  <TableHead className="text-right text-[#00ff66] font-bold">Saldo</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-[#00ff66]/15">
+                {loadingResumenHips && (
+                  <TableRow>
+                    <TableCell colSpan={4} className="text-center py-8 text-[#00ff66] animate-pulse">
+                      Cargando resumen de operaciones...
+                    </TableCell>
+                  </TableRow>
+                )}
+                {!loadingResumenHips && resumenHipodromos.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={4} className="text-center py-8 text-slate-400">
+                      No hay registros ni jugadas para la fecha y filtro seleccionados.
+                    </TableCell>
+                  </TableRow>
+                )}
+                {!loadingResumenHips &&
+                  resumenHipodromos.map((h, i) => (
+                    <TableRow key={i} className="border-[#00ff66]/15 hover:bg-[#00ff66]/5 transition-colors">
+                      <TableCell className="font-mono font-bold text-white text-base">
+                        {h.nomhip}
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-slate-200">{formatBs(h.jugado)}</TableCell>
+                      <TableCell className="text-right font-mono text-slate-200">{formatBs(h.pagado)}</TableCell>
+                      <TableCell className={`text-right font-mono font-bold ${h.saldo >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
+                        {formatBs(h.saldo)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+              </TableBody>
+              {!loadingResumenHips && resumenHipodromos.length > 0 && (
+                <tfoot className="bg-black border-t-2 border-[#00ff66]/50">
+                  <TableRow>
+                    <TableCell className="font-mono font-black text-white uppercase text-base">
+                      GRAN TOTAL JORNADA
+                    </TableCell>
+                    <TableCell className="text-right font-mono font-black text-white text-base">
+                      {formatBs(totalGlobalJugado)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono font-black text-white text-base">
+                      {formatBs(totalGlobalPagado)}
+                    </TableCell>
+                    <TableCell className={`text-right font-mono font-black text-base ${totalGlobalSaldo >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
+                      {formatBs(totalGlobalSaldo)}
+                    </TableCell>
+                  </TableRow>
+                </tfoot>
+              )}
+            </Table>
+          </div>
+        </div>
 
         {auditingPlayer && (
           <AuditPlayerModal
@@ -475,6 +402,7 @@ function PanelPage() {
 
 function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () => void }) {
   const [selectedMovement, setSelectedMovement] = useState<MovimientoAuditoria | null>(null);
+  const [searchQuery, setSearchQuery] = useState(""); // Nuevo estado para búsqueda en auditoría
 
   const movsQ = useQuery({
     queryKey: ["admin-audit-player-movements", player.id],
@@ -519,7 +447,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             monto: mJugado,
             montoJugado: mJugado,
             montoGanado: mGanado,
-            descripcion: `Apuesta WIN ${w.nroticket} - ${nomCompletoHip} C${w.carrera} #${w.nroejem}`,
+            descripcion: `Apuesta WIN ${w.nroticket} - ${nomCompletoHip} C${w.carrera} #${w.nroejem} (${caballoNombre})`,
             estado: estadoMostrar,
             created_at: w.created_at,
             detallesExtra: {
@@ -603,21 +531,33 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
     },
   });
 
-  const movimientos = movsQ.data ?? [];
+  const movimientosRaw = movsQ.data ?? [];
 
-  const totalJugado = movimientos
+  // Filtrado por buscador
+  const movimientos = movimientosRaw.filter((m) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      m.descripcion.toLowerCase().includes(q) ||
+      m.tipo.toLowerCase().includes(q) ||
+      m.estado.toLowerCase().includes(q) ||
+      String(m.monto).includes(q)
+    );
+  });
+
+  const totalJugado = movimientosRaw
     .filter((m) => ["TICKET TABLA FIJA", "APUESTA_WIN"].includes(m.tipo) && m.estado !== "cancelado")
     .reduce((acc, m) => acc + (m.montoJugado !== undefined ? m.montoJugado : m.monto), 0);
 
-  const totalGanado = movimientos
+  const totalGanado = movimientosRaw
     .filter((m) => ["ganador", "won", "WON"].includes(String(m.estado)) || m.tipo === "PREMIO" || m.tipo === "REEMBOLSO")
     .reduce((acc, m) => acc + (m.montoGanado !== undefined && m.montoGanado > 0 ? m.montoGanado : 0), 0);
 
-  const totalDeposito = movimientos
+  const totalDeposito = movimientosRaw
     .filter((m) => m.tipo.toLowerCase() === "deposito" && m.estado !== "cancelado")
     .reduce((acc, m) => acc + m.monto, 0);
 
-  const totalRetiro = movimientos
+  const totalRetiro = movimientosRaw
     .filter((m) => m.tipo.toLowerCase() === "retiro" && m.estado !== "cancelado")
     .reduce((acc, m) => acc + m.monto, 0);
 
@@ -671,6 +611,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           </Button>
         </div>
 
+        {/* RESUMEN FINANCIERO */}
         <div className="grid grid-cols-5 gap-1 rounded-xl border border-cyan-500/30 bg-black/80 p-2.5 text-center shrink-0 text-[11px]">
           <div>
             <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">Jugado</span>
@@ -702,6 +643,18 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
               Bs. {bs(saldoActualJugador)}
             </span>
           </div>
+        </div>
+
+        {/* BARRA DE BÚSQUEDA DE MOVIMIENTOS */}
+        <div className="relative shrink-0">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-cyan-400 pointer-events-none" />
+          <Input
+            type="text"
+            placeholder="Buscar por ticket, ejemplar, tipo o monto..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="h-10 text-xs bg-black border-cyan-500/40 text-white pl-9 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400"
+          />
         </div>
 
         <Button
