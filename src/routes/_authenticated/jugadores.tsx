@@ -272,7 +272,7 @@ function PlayerCard({
   );
 }
 
-// Función auxiliar para compartir por WhatsApp
+// Función auxiliar para compartir un movimiento individual por WhatsApp
 function shareMovementWhatsApp(movement: MovimientoAuditoria) {
   const extra = movement.detallesExtra || {};
   const estadoUpper = String(movement.estado || "").toUpperCase();
@@ -458,6 +458,35 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
     .reduce((acc, m) => acc + m.monto, 0);
 
   const saldoActualJugador = Number(player.balance ?? 0);
+  const playerName = player.display_name || player.email || "Jugador";
+
+  // FUNCIÓN PARA ENVIAR TODO EL HISTORIAL COMPLETO POR WHATSAPP
+  const handleShareAllWhatsApp = () => {
+    let msg = `📋 *ESTADO DE CUENTA Y AUDITORÍA - SOLUTORRES*\n` +
+              `👤 Jugador: ${playerName}\n` +
+              `💰 *RESUMEN FINANCIERO*\n` +
+              `• Total Jugado: Bs. ${bs(totalJugado)}\n` +
+              `• Total Ganado: Bs. ${bs(totalGanado)}\n` +
+              `• Depósitos: Bs. ${bs(totalDeposito)}\n` +
+              `• Retiros: Bs. ${bs(totalRetiro)}\n` +
+              `• *Saldo Actual: Bs. ${bs(saldoActualJugador)}*\n\n` +
+              `📜 *ÚLTIMOS MOVIMIENTOS:* \n`;
+
+    movimientos.slice(0, 15).forEach((m, idx) => {
+      const fecha = new Date(m.created_at).toLocaleDateString();
+      const monto = m.montoJugado !== undefined ? m.montoJugado : m.monto;
+      msg += `\n${idx + 1}. [${m.tipo}] ${fecha}\n` +
+             `   🔹 ${m.descripcion}\n` +
+             `   💵 Monto: Bs. ${bs(monto)} | Estado: ${m.estado}\n`;
+    });
+
+    if (movimientos.length > 15) {
+      msg += `\n_(Mostrando los 15 movimientos más recientes de un total de ${movimientos.length})_`;
+    }
+
+    const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(url, "_blank");
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5 font-mono">
@@ -467,7 +496,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           <div>
             <h3 className="text-base sm:text-lg font-bold text-cyan-400 flex items-center gap-2">
               <Eye className="h-5 w-5 text-cyan-400" />
-              Auditoría Extrema — {player.display_name || player.email || "Jugador"}
+              Auditoría Extrema — {playerName}
             </h3>
             <p className="text-[11px] text-slate-400 mt-0.5">
               Historial completo y unificado de transacciones y resumen financiero.
@@ -483,6 +512,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           </Button>
         </div>
 
+        {/* RESUMEN FINANCIERO */}
         <div className="grid grid-cols-5 gap-1 rounded-xl border border-cyan-500/30 bg-black/80 p-2.5 text-center shrink-0 text-[11px]">
           <div>
             <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">Jugado</span>
@@ -516,6 +546,15 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           </div>
         </div>
 
+        {/* BOTÓN GENERAL: ENVIAR TODO EL HISTORIAL POR WHATSAPP */}
+        <Button
+          onClick={handleShareAllWhatsApp}
+          className="w-full bg-[#25D366] hover:bg-[#20ba5a] text-black font-black uppercase tracking-wider h-10 shadow-[0_0_15px_rgba(37,211,102,0.3)] flex items-center justify-center gap-2 text-xs transition-all shrink-0"
+        >
+          <MessageCircle className="h-4 w-4 fill-black" /> 📱 Enviar Todo el Resumen y Movimientos por WhatsApp
+        </Button>
+
+        {/* LISTADO DE MOVIMIENTOS */}
         <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
           {movsQ.isLoading ? (
             <p className="py-12 text-center text-sm text-cyan-400 animate-pulse">
@@ -560,12 +599,12 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                     </span>
                   </div>
 
-                  {/* BOTÓN WHATSAPP EN LA LISTA */}
+                  {/* BOTÓN WHATSAPP INDIVIDUAL */}
                   <Button
                     size="icon"
                     variant="outline"
                     className="h-8 w-8 border-[#25D366]/50 bg-[#25D366]/10 text-[#25D366] hover:bg-[#25D366] hover:text-black shadow-[0_0_10px_rgba(37,211,102,0.2)]"
-                    title="Enviar por WhatsApp"
+                    title="Enviar este movimiento por WhatsApp"
                     onClick={() => shareMovementWhatsApp(m)}
                   >
                     <MessageCircle className="h-4 w-4 fill-current" />
@@ -601,7 +640,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
       {selectedMovement && (
         <MovementDetailModal
           movement={selectedMovement}
-          playerName={player.display_name || player.email || "Jugador"}
+          playerName={playerName}
           onClose={() => setSelectedMovement(null)}
         />
       )}
