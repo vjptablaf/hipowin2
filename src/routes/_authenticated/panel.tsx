@@ -4,10 +4,11 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Users, X, Search } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Users, X, Search, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBs } from "@/lib/format";
 import { bs } from "@/lib/tabla";
@@ -63,6 +64,8 @@ function PanelPage() {
   const [selectedCarrera, setSelectedCarrera] = useState<string>("");
   const [tipoModalidad, setTipoModalidad] = useState<string>("TODOS"); // "TODOS" | "TABLAS" | "WIN"
   
+  const [caballoTickets, setCaballoTickets] = useState<any>(null);
+
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>("");
   const [auditingPlayer, setAuditingPlayer] = useState<PlayerRow | null>(null);
 
@@ -257,7 +260,7 @@ function PanelPage() {
 
       const { data: inscritos, error: errIns } = await supabase
         .from("detprog")
-        .select("nroejem, nombreeje, ret_ok, bloquea_ok, carrera, div_fijo")
+        .select("id, nroejem, nombreeje, ret_ok, bloquea_ok, carrera, div_fijo")
         .eq("idhip", strHip)
         .eq("fecha", fecha)
         .eq("carrera", nCarrera);
@@ -279,6 +282,7 @@ function PanelPage() {
         const saldo = jugado - pagado;
 
         return {
+          id: ins.id,
           nro: ins.nroejem,
           ejemplar: ins.nombreeje,
           retirado: ins.ret_ok,
@@ -769,6 +773,7 @@ function PanelPage() {
                     <TableHead className="text-right text-[#00ff66] font-bold">Jugado</TableHead>
                     <TableHead className="text-right text-[#00ff66] font-bold">Pagado</TableHead>
                     <TableHead className="text-right text-[#00ff66] font-bold">Saldo</TableHead>
+                    <TableHead className="text-center font-bold">Tickets</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-y divide-[#00ff66]/15">
@@ -778,11 +783,20 @@ function PanelPage() {
                       <TableCell className="font-medium text-slate-200">
                         {cab.ejemplar} {cab.retirado && <span className="text-rose-500 text-xs font-bold">[RETIRADO]</span>}
                       </TableCell>
-                      <TableCell className="text-right font-mono text-cyan-400">{cab.divFijo}</TableCell>
+                      <TableCell className="text-right font-mono text-cyan-400">
+                        <DivFijoEditor key={`${cab.id}-${cab.divFijo}`} caballo={cab} />
+                      </TableCell>
                       <TableCell className="text-right">{formatBs(cab.jugado)}</TableCell>
                       <TableCell className="text-right">{formatBs(cab.pagado)}</TableCell>
                       <TableCell className={`text-right font-bold ${cab.saldo >= 0 ? "text-[#00ff66]" : "text-amber-400"}`}>
                         {formatBs(cab.saldo)}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <Button size="icon" variant="outline" title="Ver tickets de este caballo"
+                          aria-label={`Ver tickets del caballo ${cab.nro}`}
+                          onClick={() => setCaballoTickets({ ...cab, hip: selectedHip.trim(), fecha, carrera: Number(selectedCarrera), hipNombre: nomHipodromo })}>
+                          <TicketIcon className="h-4 w-4" />
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -790,6 +804,10 @@ function PanelPage() {
               </Table>
             </div>
           </div>
+        )}
+
+        {caballoTickets && (
+          <HorseTicketsModal caballo={caballoTickets} players={allPlayers} onClose={() => setCaballoTickets(null)} />
         )}
 
         {auditingPlayer && (
@@ -803,6 +821,103 @@ function PanelPage() {
         )}
       </div>
     </main>
+  );
+}
+
+async function guardarDivFijo(client: any, id: number, valor: string) {
+  if (!valor.trim()) throw new Error("Ingrese el Div. Fijo");
+  const divFijo = Number(valor);
+  if (!Number.isFinite(divFijo)) throw new Error("Div. Fijo inválido");
+  const { data, error } = await client.from("detprog").update({ div_fijo: divFijo }).eq("id", id).select("id, div_fijo").single();
+  if (error) throw error;
+  if (!data || Number(data.div_fijo) !== divFijo) throw new Error("No se pudo confirmar el cambio de Div. Fijo");
+  return data;
+}
+
+async function obtenerTicketsCaballo(client: any, caballo: any) {
+  const registros: any[] = [];
+  const pageSize = 500;
+  for (let desde = 0; ; desde += pageSize) {
+    const { data, error } = await client.from("apuestas_win")
+      .select("id, nroticket, user_id, monto, monto_pagar, status, created_at")
+      .eq("idhip", caballo.hip).eq("fecha", caballo.fecha)
+      .eq("carrera", caballo.carrera).eq("nroejem", caballo.nro)
+      .order("created_at", { ascending: false }).order("id", { ascending: false })
+      .range(desde, desde + pageSize - 1);
+    if (error) throw error;
+    registros.push(...(data ?? []));
+    if (!data || data.length < pageSize) return registros;
+  }
+}
+
+function DivFijoEditor({ caballo }: { caballo: any }) {
+  const qc = useQueryClient();
+  const [valor, setValor] = useState(String(caballo.divFijo));
+  const guardar = useMutation({
+    mutationFn: () => guardarDivFijo(supabase, caballo.id, valor),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin-caballos-panel"] });
+      toast.success("Div. Fijo guardado");
+    },
+    onError: (err: any) => toast.error(`Error: ${err.message}`),
+  });
+  return (
+    <form className="flex items-center justify-end gap-2 min-w-36" onSubmit={(e) => { e.preventDefault(); guardar.mutate(); }}>
+      <Input type="number" step="any" required aria-label={`Div. Fijo del caballo ${caballo.nro}`}
+        className="w-24 h-8 text-right" value={valor} disabled={guardar.isPending}
+        onChange={(e) => setValor(e.target.value)} />
+      <Button type="submit" size="icon" variant="outline" className="h-8 w-8 shrink-0"
+        disabled={guardar.isPending || valor === String(caballo.divFijo)} title="Guardar Div. Fijo" aria-label={`Guardar Div. Fijo del caballo ${caballo.nro}`}>
+        <Save className="h-4 w-4" />
+      </Button>
+    </form>
+  );
+}
+
+function HorseTicketsModal({ caballo, players, onClose }: { caballo: any; players: PlayerRow[]; onClose: () => void }) {
+  const ticketsQ = useQuery({
+    queryKey: ["panel-tickets-caballo", caballo.hip, caballo.fecha, caballo.carrera, caballo.nro],
+    queryFn: () => obtenerTicketsCaballo(supabase, caballo),
+  });
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Tickets WIN — #{caballo.nro} {caballo.ejemplar}</DialogTitle>
+          <p className="text-sm text-muted-foreground">{caballo.hipNombre} · {caballo.fecha} · {caballo.carrera}ª carrera</p>
+        </DialogHeader>
+        {ticketsQ.isLoading ? <p role="status">Cargando tickets…</p> : ticketsQ.isError ? (
+          <div role="alert" className="space-y-2">
+            <p>No se pudieron cargar los tickets: {ticketsQ.error.message}</p>
+            <Button variant="outline" onClick={() => { void ticketsQ.refetch(); }}>Reintentar</Button>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Ticket</TableHead><TableHead>Jugador</TableHead>
+                <TableHead className="text-right">Jugado</TableHead><TableHead className="text-right">Premio</TableHead>
+                <TableHead>Estado</TableHead><TableHead>Fecha / Hora</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {(ticketsQ.data ?? []).length === 0 ? <TableRow><TableCell colSpan={6}>No hay tickets para este caballo.</TableCell></TableRow> :
+                  (ticketsQ.data ?? []).map((ticket) => {
+                    const player = players.find((p) => p.id === ticket.user_id);
+                    return <TableRow key={ticket.id}>
+                      <TableCell>#{ticket.nroticket}</TableCell>
+                      <TableCell>{player?.display_name || player?.email || "Jugador"}</TableCell>
+                      <TableCell className="text-right">{formatBs(Number(ticket.monto || 0))}</TableCell>
+                      <TableCell className="text-right">{formatBs(Number(ticket.monto_pagar || 0))}</TableCell>
+                      <TableCell>{ticket.status || "pendiente"}</TableCell>
+                      <TableCell>{new Date(ticket.created_at).toLocaleString("es-VE", { timeZone: "America/Caracas" })}</TableCell>
+                    </TableRow>;
+                  })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
