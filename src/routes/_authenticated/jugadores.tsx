@@ -314,17 +314,14 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
       const lista: MovimientoAuditoria[] = [];
 
-      // UNIFICAR APUESTAS WIN ESTRICTAMENTE POR NROTICKET, CARRERA Y EJEMPLAR PARA EVITAR DUPLICADOS (CON NOMBRE COMPLETO)
+      // UNIFICAR ESTRICTAMENTE POR NROTICKET PARA EVITAR CUALQUIER DUPLICADO DE "RINC" VS "LA RINCONADA"
       const winMap = new Map();
       (apuestasWin ?? []).forEach((w) => {
         const ticketKey = String(w.nroticket);
-        const carreraKey = String(w.carrera);
-        const ejemKey = String(w.nroejem);
-        const uniqueKey = `${ticketKey}_${carreraKey}_${ejemKey}`;
 
-        if (!winMap.has(uniqueKey)) {
-          winMap.set(uniqueKey, {
-            id: `win-unif-${uniqueKey}`,
+        if (!winMap.has(ticketKey)) {
+          winMap.set(ticketKey, {
+            id: `win-ticket-${ticketKey}`,
             tipo: "APUESTA_WIN",
             montoJugado: 0,
             montoGanado: 0,
@@ -333,37 +330,45 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             items: [],
           });
         }
-        const grupo = winMap.get(uniqueKey);
+        const grupo = winMap.get(ticketKey);
         const montoVal = Number(w.monto || 0);
         const pagoVal = Number(w.monto_pagar || 0);
 
         if (montoVal > 0) grupo.montoJugado += montoVal;
         if (pagoVal > 0) grupo.montoGanado += pagoVal;
 
-        // Forzar siempre el nombre completo del hipódromo (evitando abreviaturas o duplicados cortos)
+        // Actualizar estatus si alguna línea es ganadora
+        if (String(w.status).toLowerCase() === "ganador" || String(w.status).toLowerCase() === "won") {
+          grupo.estado = "ganador";
+        }
+
+        // Forzar siempre el nombre completo del hipódromo
         const rawHip = hipsMap.get(String(w.idhip).trim()) || "LA RINCONADA";
         const hipNombre = rawHip.toUpperCase().includes("RINCONADA") ? "LA RINCONADA" : rawHip;
 
         const ejKey = `${String(w.idhip).trim()}_${w.fecha}_${w.carrera}_${w.nroejem}`;
         const caballoNombre = detMap.get(ejKey) || `Ejemplar #${w.nroejem}`;
 
-        grupo.items.push({ ...w, hipNombre, caballoNombre });
+        // Evitar duplicar el mismo ejemplar/carrera dentro del mismo ticket
+        const existeItem = grupo.items.some((i: any) => i.carrera === w.carrera && i.nroejem === w.nroejem);
+        if (!existeItem) {
+          grupo.items.push({ ...w, hipNombre, caballoNombre });
+        }
       });
 
-      winMap.forEach((grupo, uniqueKey) => {
+      winMap.forEach((grupo, nroTicket) => {
         const primera = grupo.items[0];
         const statusLower = String(primera.status || grupo.estado || "pendiente").toLowerCase();
         let estadoMostrar = statusLower;
         if (statusLower === "ganador" || statusLower === "won") estadoMostrar = "WON";
         else if (statusLower === "perdedor" || statusLower === "lost") estadoMostrar = "LOST";
 
-        const hip = primera.hipNombre;
-        const car = primera.carrera;
-        const ej = primera.nroejem;
-        const nroTicket = primera.nroticket;
+        const hip = primera?.hipNombre || "LA RINCONADA";
+        const car = primera?.carrera || "1";
+        const ej = primera?.nroejem || "1";
 
         lista.push({
-          id: `win-linea-${uniqueKey}`,
+          id: `win-unif-${nroTicket}`,
           tipo: "APUESTA_WIN",
           monto: grupo.montoJugado > 0 ? grupo.montoJugado : (grupo.montoGanado > 0 ? grupo.montoGanado : 0),
           montoJugado: grupo.montoJugado,
