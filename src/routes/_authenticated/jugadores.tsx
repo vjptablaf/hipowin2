@@ -2,7 +2,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
-import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert } from "lucide-react";
+import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, CheckCircle2, Clock, Ban } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -51,10 +51,21 @@ type PlayerRow = {
   limite_tabla_int_caballo: number | null;
 };
 
+type MovimientoAuditoria = {
+  id: string;
+  tipo: string;
+  monto: number;
+  descripcion: string;
+  estado: string;
+  created_at: string;
+  detallesExtra?: any;
+};
+
 function JugadoresPage() {
   const { data: session } = useSession();
   const qc = useQueryClient();
   const [editingPlayer, setEditingPlayer] = useState<PlayerRow | null>(null);
+  const [auditingPlayer, setAuditingPlayer] = useState<PlayerRow | null>(null);
 
   const playersQ = useQuery({
     queryKey: ["my-players", session?.userId],
@@ -172,7 +183,12 @@ function JugadoresPage() {
 
           <ul className="mt-4 space-y-3">
             {players.map((p) => (
-              <PlayerCard key={p.id} player={p} onEditLimits={(player) => setEditingPlayer(player)} />
+              <PlayerCard
+                key={p.id}
+                player={p}
+                onEditLimits={(player) => setEditingPlayer(player)}
+                onAudit={(player) => setAuditingPlayer(player)}
+              />
             ))}
             {players.length === 0 && (
               <li className="rounded-xl border border-dashed border-[#00ff66]/30 bg-black/40 px-4 py-8 text-center text-xs text-slate-400">
@@ -193,11 +209,27 @@ function JugadoresPage() {
           isSaving={updateLimitsMutation.isPending}
         />
       )}
+
+      {/* MODAL DE AUDITORÍA EXTREMA (MOVIMIENTOS DEL JUGADOR) */}
+      {auditingPlayer && (
+        <AuditPlayerModal
+          player={auditingPlayer}
+          onClose={() => setAuditingPlayer(null)}
+        />
+      )}
     </main>
   );
 }
 
-function PlayerCard({ player, onEditLimits }: { player: PlayerRow; onEditLimits: (player: PlayerRow) => void }) {
+function PlayerCard({
+  player,
+  onEditLimits,
+  onAudit,
+}: {
+  player: PlayerRow;
+  onEditLimits: (player: PlayerRow) => void;
+  onAudit: (player: PlayerRow) => void;
+}) {
   return (
     <li className="rounded-xl border border-[#00ff66]/30 bg-black/80 p-3.5 shadow-[0_0_10px_rgba(0,255,102,0.05)] hover:border-[#00ff66]/60 transition-colors">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
@@ -214,18 +246,329 @@ function PlayerCard({ player, onEditLimits }: { player: PlayerRow; onEditLimits:
               Bs. {bs(Number(player.balance))}
             </p>
           </div>
-          <Button
-            size="icon"
-            variant="outline"
-            className="h-8 w-8 border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
-            title="Editar límites de apuesta"
-            onClick={() => onEditLimits(player)}
-          >
-            <SlidersHorizontal className="h-4 w-4" />
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="icon"
+              variant="outline"
+              className="h-8 w-8 border-cyan-500/40 bg-cyan-950/40 text-cyan-400 hover:bg-cyan-500 hover:text-black"
+              title="Auditoría extrema: Ver todos los movimientos"
+              onClick={() => onAudit(player)}
+            >
+              <Eye className="h-4 w-4" />
+            </Button>
+            <Button
+              size="icon"
+              variant="outline"
+              className="h-8 w-8 border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
+              title="Editar límites de apuesta"
+              onClick={() => onEditLimits(player)}
+            >
+              <SlidersHorizontal className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
       </div>
     </li>
+  );
+}
+
+function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () => void }) {
+  const [selectedMovement, setSelectedMovement] = useState<MovimientoAuditoria | null>(null);
+
+  const movsQ = useQuery({
+    queryKey: ["audit-player-movements", player.id],
+    queryFn: async () => {
+      // 1. Consultar tabla financiera de movimientos
+      const { data: movs, error: movsErr } = await supabase
+        .from("movimientos")
+        .select("*")
+        .eq("player_id", player.id)
+        .order("created_at", { ascending: false });
+
+      if (movsErr) throw movsErr;
+
+      // 2. Consultar tickets de tabla fija
+      const { data: ticketsTabla, error: tErr } = await supabase
+        .from("tickets")
+        .select(`*, horses:horse_id (number, name)`)
+        .eq("player_id", player.id)
+        .order("created_at", { ascending: false });
+
+      if (tErr) throw tErr;
+
+      // 3. Consultar apuestas de ganadores (Win)
+      const { data: apuestasWin, error: wErr } = await supabase
+        .from("apuestas_win")
+        .select("*")
+        .eq("user_id", player.id)
+        .order("created_at", { ascending: false });
+
+      if (wErr) throw wErr;
+
+      // Unificar en una lista de auditoría con detalles enriquecidos
+      const lista: MovimientoAuditoria[] = [];
+
+      (movs ?? []).forEach((m) => {
+        lista.push({
+          id: `mov-${m.id}`,
+          tipo: String(m.tipo || "movimiento").toUpperCase(),
+          monto: Number(m.monto || 0),
+          descripcion: m.descripcion || `Movimiento financiero de tipo ${m.tipo}`,
+          estado: m.estado || "completado",
+          created_at: m.created_at,
+          detallesExtra: { origen: "movimientos", ...m },
+        });
+      });
+
+      (ticketsTabla ?? []).forEach((t) => {
+        lista.push({
+          id: `ticket-${t.id}`,
+          tipo: "TICKET TABLA FIJA",
+          monto: Number(t.amount || 0),
+          descripcion: `Ticket #${t.code} - ${t.multiplier || 1} tablas (${t.status || "en juego"})`,
+          estado: t.status || "pendiente",
+          created_at: t.created_at,
+          detallesExtra: { origen: "tickets_tabla_fija", ...t },
+        });
+      });
+
+      (apuestasWin ?? []).forEach((w) => {
+        lista.push({
+          id: `win-${w.nroticket}-${w.carrera}-${w.nroejem}`,
+          tipo: "APUESTA WIN (GANADOR)",
+          monto: Number(w.monto || 0),
+          descripcion: `Ticket Win #${w.nroticket} - Carr. ${w.carrera} (Ejemplar #${w.nroejem})`,
+          estado: w.status || "pendiente",
+          created_at: w.created_at,
+          detallesExtra: { origen: "apuestas_win", ...w },
+        });
+      });
+
+      // Ordenar cronológicamente descendente
+      lista.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      return lista;
+    },
+  });
+
+  const movimientos = movsQ.data ?? [];
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5 font-mono">
+      <div className="w-full max-w-2xl rounded-2xl border border-cyan-500/50 bg-[#060a08] p-5 shadow-[0_0_40px_rgba(6,182,212,0.2)] text-slate-100 space-y-4 max-h-[92vh] flex flex-col">
+        
+        {/* ENCABEZADO */}
+        <div className="flex items-center justify-between border-b border-cyan-500/30 pb-3 shrink-0">
+          <div>
+            <h3 className="text-base sm:text-lg font-bold text-cyan-400 flex items-center gap-2">
+              <Eye className="h-5 w-5 text-cyan-400" />
+              Auditoría Extrema — {player.display_name || player.email || "Jugador"}
+            </h3>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Historial completo y unificado de depósitos, retiros, tickets de tabla fija y apuestas win.
+            </p>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 text-slate-400 hover:text-white hover:bg-black/50 rounded-full shrink-0"
+            onClick={onClose}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        {/* LISTADO DE MOVIMIENTOS */}
+        <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+          {movsQ.isLoading ? (
+            <p className="py-12 text-center text-sm text-cyan-400 animate-pulse">
+              Cargando auditoría de movimientos...
+            </p>
+          ) : movimientos.length === 0 ? (
+            <p className="py-12 text-center text-sm text-slate-400">
+              No se encontraron movimientos registrados para este jugador.
+            </p>
+          ) : (
+            movimientos.map((m) => (
+              <div
+                key={m.id}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-cyan-500/20 bg-black/80 p-3 hover:border-cyan-500/50 transition-colors text-xs"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-cyan-300 bg-cyan-950/60 border border-cyan-500/30 px-2 py-0.5 rounded text-[10px]">
+                      {m.tipo}
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-mono">
+                      {new Date(m.created_at).toLocaleString()}
+                    </span>
+                  </div>
+                  <p className="truncate text-slate-200 font-medium">
+                    {m.descripcion}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3 shrink-0">
+                  <div className="text-right">
+                    <p className="font-mono font-bold text-cyan-400 text-sm">
+                      Bs. {bs(m.monto)}
+                    </p>
+                    <span className="text-[10px] uppercase text-slate-400 block">
+                      Estado: {m.estado}
+                    </span>
+                  </div>
+
+                  {/* OJO DE CADA MOVIMIENTO PARA AUDITORÍA ESPECÍFICA */}
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    className="h-8 w-8 border-cyan-500/40 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-500 hover:text-black shadow-[0_0_10px_rgba(6,182,212,0.2)]"
+                    title="Ver detalle completo de este movimiento"
+                    onClick={() => setSelectedMovement(m)}
+                  >
+                    <Eye className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="border-t border-cyan-500/20 pt-3 flex justify-end shrink-0">
+          <Button
+            variant="outline"
+            onClick={onClose}
+            className="border-cyan-500/40 bg-black text-cyan-400 hover:bg-cyan-500/20 h-10 font-bold px-5"
+          >
+            Cerrar Auditoría
+          </Button>
+        </div>
+      </div>
+
+      {/* SEGUNDO MODAL: DETALLE ESPECÍFICO DEL MOVIMIENTO SELECCIONADO */}
+      {selectedMovement && (
+        <MovementDetailModal
+          movement={selectedMovement}
+          playerName={player.display_name || player.email || "Jugador"}
+          onClose={() => setSelectedMovement(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function MovementDetailModal({
+  movement,
+  playerName,
+  onClose,
+}: {
+  movement: MovimientoAuditoria;
+  playerName: string;
+  onClose: () => void;
+}) {
+  const extra = movement.detallesExtra || {};
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-md p-3 sm:p-5 font-mono">
+      <div className="w-full max-w-lg rounded-2xl border border-emerald-500/50 bg-[#060a08] p-5 shadow-[0_0_40px_rgba(16,185,129,0.2)] text-slate-100 space-y-4 max-h-[90vh] overflow-y-auto">
+        
+        <div className="flex items-center justify-between border-b border-emerald-500/30 pb-3">
+          <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm sm:text-base">
+            <FileText className="h-5 w-5 text-emerald-400" />
+            <span>Detalle de Transacción / Auditoría</span>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 text-slate-400 hover:text-white hover:bg-black/50 rounded-full"
+            onClick={onClose}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <div className="space-y-3 text-xs">
+          <div className="rounded-xl border border-emerald-500/30 bg-black/60 p-3.5 space-y-2">
+            <div className="grid grid-cols-2 gap-2 border-b border-emerald-500/20 pb-2">
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase">Tipo de Operación:</span>
+                <span className="font-bold text-emerald-400 text-sm">{movement.tipo}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase">Monto Total:</span>
+                <span className="font-bold text-white text-sm">Bs. {bs(movement.monto)}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase">Jugador:</span>
+                <span className="font-bold text-slate-200">{playerName}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase">Estado Actual:</span>
+                <span className="font-bold text-amber-400 uppercase">{movement.estado}</span>
+              </div>
+            </div>
+
+            <div>
+              <span className="text-slate-400 block text-[10px] uppercase">Fecha y Hora:</span>
+              <span className="font-mono text-slate-300">{new Date(movement.created_at).toLocaleString()}</span>
+            </div>
+
+            <div>
+              <span className="text-slate-400 block text-[10px] uppercase">Descripción:</span>
+              <p className="text-slate-200 bg-black p-2 rounded border border-emerald-500/20 mt-1 font-sans">
+                {movement.descripcion}
+              </p>
+            </div>
+          </div>
+
+          {/* METADATOS TÉCNICOS ESPECÍFICOS SEGÚN EL ORIGEN */}
+          <div className="rounded-xl border border-emerald-500/30 bg-black/80 p-3.5 space-y-2">
+            <div className="font-bold text-emerald-400 uppercase text-[11px] tracking-wider border-b border-emerald-500/20 pb-1">
+              🔍 Metadatos y Datos Crudos de Base de Datos
+            </div>
+
+            <div className="space-y-1.5 text-[11px] font-mono text-slate-300">
+              <p><strong>ID de Registro:</strong> {extra.id || extra.nroticket || "N/D"}</p>
+              <p><strong>Origen de Tabla:</strong> {extra.origen || "general"}</p>
+
+              {extra.origen === "tickets_tabla_fija" && (
+                <>
+                  <p><strong>Código Ticket:</strong> {extra.code}</p>
+                  <p><strong>Cantidad Tablas:</strong> {extra.multiplier}</p>
+                  <p><strong>ID Carrera:</strong> {extra.race_id}</p>
+                </>
+              )}
+
+              {extra.origen === "apuestas_win" && (
+                <>
+                  <p><strong>Ticket Win #:</strong> {extra.nroticket}</p>
+                  <p><strong>Carrera #:</strong> {extra.carrera}</p>
+                  <p><strong>Ejemplar Nro:</strong> {extra.nroejem}</p>
+                  <p><strong>Monto a Pagar:</strong> Bs. {bs(Number(extra.monto_pagar || 0))}</p>
+                </>
+              )}
+
+              {extra.origen === "movimientos" && (
+                <>
+                  <p><strong>ID Banquero Relacionado:</strong> {extra.banquero_id || "N/D"}</p>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="border-t border-emerald-500/20 pt-3 flex justify-end">
+          <Button
+            onClick={onClose}
+            className="bg-emerald-500 hover:bg-emerald-600 text-black font-black uppercase tracking-wider h-10 px-5 shadow-[0_0_15px_rgba(16,185,129,0.3)] transition-all text-xs"
+          >
+            Cerrar Detalle
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 
