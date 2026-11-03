@@ -47,6 +47,8 @@ export const Route = createFileRoute("/_authenticated/carreras")({
         name: "description",
         content: "Monta carreras, fija la tabla, cierra apuestas, declara quién cruzó la raya y revisa las ventas de tus banqueros.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { property: "og:title", content: "Carreras y balance — Tabla Fija" },
       { property: "og:description", content: "Tabla fija, cierre, cruce de la raya y balance de tus banqueros." },
     ],
@@ -57,6 +59,26 @@ export const Route = createFileRoute("/_authenticated/carreras")({
     </RoleGate>
   ),
 });
+
+function seleccionarCarreraPorCierre<T extends { id: string; status: string; close_at?: string | null }>(
+  carreras: T[],
+  seleccionManual: string | null,
+  ahora = Date.now(),
+): T | null {
+  const manual = carreras.find((r) => r.id === seleccionManual);
+  if (manual) return manual;
+  let cercana: T | null = null;
+  let cierreCercano = Infinity;
+  for (const carrera of carreras) {
+    if (carrera.status !== "open" || !carrera.close_at) continue;
+    const cierre = Date.parse(carrera.close_at);
+    if (Number.isFinite(cierre) && cierre > ahora && cierre < cierreCercano) {
+      cercana = carrera;
+      cierreCercano = cierre;
+    }
+  }
+  return cercana;
+}
 
 function CarrerasPage() {
   const qc = useQueryClient();
@@ -82,7 +104,7 @@ function CarrerasPage() {
 
   const allRaces = racesQ.data ?? [];
   const races = fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces;
-  const race = races.find((r) => r.id === raceId) ?? races[0] ?? null;
+  const race = seleccionarCarreraPorCierre(races, raceId);
 
   const cerrandoRef = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -378,6 +400,7 @@ function CarrerasPage() {
                 onChange={(e) => setRaceId(e.target.value)}
                 className="h-12 w-full rounded-xl border border-zinc-800 bg-black/90 px-3 text-sm normal-case tracking-normal text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
               >
+                {!race && <option value="" disabled>Seleccionar carrera</option>}
                 {races.map((r) => (
                   <option key={r.id} value={r.id} className="bg-black text-white">
                     {r.track} · {r.race_number}ª {r.premio_tabla ? `(Val: ${bs(r.premio_tabla)})` : ""}
