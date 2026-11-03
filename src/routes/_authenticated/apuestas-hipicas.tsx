@@ -36,6 +36,15 @@ function horaActualCaracas() {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
 }
 
+function carreraMasCercana(carreras: { idprog: number; idhip?: string; hora: string | null; bloquea_ok: boolean | null }[], ahora = horaActualCaracas()) {
+  return carreras
+    .filter((c) => c.bloquea_ok === false && /^\d{2}:\d{2}/.test(String(c.hora ?? "")) && String(c.hora).slice(0, 5) > ahora)
+    .reduce<(typeof carreras)[number] | null>((proxima, c) => {
+      if (!proxima || String(c.hora).slice(0, 5) < String(proxima.hora).slice(0, 5)) return c;
+      return proxima;
+    }, null);
+}
+
 const ETIQUETA_ESTADO: Record<string, string> = {
   pendiente: "Pendiente",
   ganador: "Ganador",
@@ -164,6 +173,29 @@ function ApuestasHipicasPage() {
 
   const hipodromos = hipQuery.data ?? [];
   const hipSel = hipodromos.find((h) => h.idhip === hip);
+
+  const carreraInicialQuery = useQuery({
+    enabled: !hip && hipodromos.length > 0,
+    queryKey: ["apuestas-carrera-inicial-win", fecha, hipodromos.map((h) => h.idhip)],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("programa")
+        .select("idprog, idhip, hora, bloquea_ok")
+        .eq("fecha", fecha)
+        .eq("bloquea_ok", false)
+        .in("idhip", hipodromos.map((h) => h.idhip));
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  useEffect(() => {
+    if (hip || !carreraInicialQuery.data) return;
+    const proxima = carreraMasCercana(carreraInicialQuery.data);
+    if (!proxima?.idhip) return;
+    setHip(proxima.idhip);
+    setIdprog(proxima.idprog);
+    setCaballo(null);
+  }, [hip, carreraInicialQuery.data]);
 
   const isInternacional = hipSel?.tipo === 1;
   const limiteWinCarrera = Number(
@@ -298,6 +330,14 @@ function ApuestasHipicasPage() {
   const ejemplares = ejemplaresQuery.data ?? [];
   const carreraSel = carreras.find((c) => c.idprog === idprog);
   const carreraEstaCerrada = Boolean(carreraSel?.cerrada);
+
+  useEffect(() => {
+    if (!hip || idprog !== null || !carrerasQuery.data) return;
+    const proxima = carreraMasCercana(carrerasQuery.data);
+    if (!proxima) return;
+    setIdprog(proxima.idprog);
+    setCaballo(null);
+  }, [hip, idprog, carrerasQuery.data]);
 
   const montoNum = Number(monto);
   const total = ticket.reduce((sum, linea) => sum + linea.monto, 0);
