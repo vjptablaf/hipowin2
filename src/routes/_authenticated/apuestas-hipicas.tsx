@@ -780,8 +780,8 @@ function ApuestasHipicasPage() {
           </div>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:gap-5">
+          <div className="space-y-1.5 lg:w-[280px] lg:shrink-0">
             <Label htmlFor="win-hip" className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">
               Hipódromo
             </Label>
@@ -802,26 +802,41 @@ function ApuestasHipicasPage() {
             </select>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="win-carrera" className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Label className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">
               Carrera
             </Label>
-            <select
-              id="win-carrera"
-              value={idprog ?? ""}
-              disabled={!hip}
-              onChange={(e) => { setIdprog(e.target.value ? Number(e.target.value) : null); setCaballo(null); }}
-              className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] disabled:opacity-40 shadow-[0_0_10px_rgba(0,255,102,0.05)]"
-            >
-              <option value="" className="bg-[#060a08] text-slate-300">
-                {carrerasQuery.isLoading ? "Cargando carreras..." : hip && !carreras.length ? "Sin carreras abiertas" : "Selecciona carrera"}
-              </option>
-              {carreras.map((c) => (
-                <option key={c.idprog} value={c.idprog} className="bg-[#060a08] text-white">
-                  {c.carrera}ª Carrera {c.hora ? `· ${c.hora}` : ""} {c.cerrada ? "(CERRADA)" : ""}
-                </option>
-              ))}
-            </select>
+            <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-9" role="group" aria-label="Carreras del día">
+              {carrerasQuery.isLoading ? (
+                <span className="col-span-full text-sm text-slate-400">Cargando carreras...</span>
+              ) : !hip ? (
+                <span className="col-span-full text-sm text-slate-400">Selecciona hipódromo</span>
+              ) : !carreras.length ? (
+                <span className="col-span-full text-sm text-slate-400">Sin carreras abiertas</span>
+              ) : (
+                carreras.map((c) => {
+                  const activa = c.idprog === idprog;
+                  return (
+                    <button
+                      key={c.idprog}
+                      type="button"
+                      title={`${c.carrera}ª Carrera${c.hora ? ` · ${c.hora}` : ""}${c.cerrada ? " (CERRADA)" : ""}`}
+                      aria-pressed={activa}
+                      onClick={() => { setIdprog(c.idprog); setCaballo(null); }}
+                      className={`h-9 rounded-md border text-xs font-bold transition-colors ${
+                        activa
+                          ? "border-[#fbbf24] bg-[#fbbf24] text-black shadow-[0_0_10px_rgba(251,191,36,0.25)]"
+                          : c.cerrada
+                            ? "border-slate-700 bg-[#060a08] text-slate-500 line-through"
+                            : "border-slate-700 bg-[#060a08] text-slate-300 hover:border-[#fbbf24]/60 hover:text-white"
+                      }`}
+                    >
+                      C{c.carrera}
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>
         </div>
 
