@@ -75,6 +75,23 @@ function valorDe(h: HorseRow | undefined | null, race: Race | null) {
   );
 }
 
+// Selección inicial por el instante real de cierre, independiente de la zona horaria.
+function carreraMasCercanaCierre<T extends { status: string; close_at?: string | null }>(
+  carreras: T[],
+  ahora = Date.now(),
+): T | null {
+  let candidata: T | null = null;
+  let cierreMasCercano = Infinity;
+  for (const carrera of carreras) {
+    if (carrera.status !== "open" || !carrera.close_at) continue;
+    const cierre = Date.parse(carrera.close_at);
+    if (!Number.isFinite(cierre) || cierre <= ahora || cierre >= cierreMasCercano) continue;
+    candidata = carrera;
+    cierreMasCercano = cierre;
+  }
+  return candidata;
+}
+
 function PizarraPage() {
   const { data: session } = useSession();
   const [raceId, setRaceId] = useState<string | null>(null);
@@ -106,7 +123,7 @@ function PizarraPage() {
   const races = (fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces).filter(
     (r) => r.status === "open",
   );
-  const race = races.find((r) => r.id === raceId) ?? races[0] ?? null;
+  const race = races.find((r) => r.id === raceId) ?? carreraMasCercanaCierre(races);
 
   const horsesQ = useQuery({
     queryKey: ["horses", race?.id],
