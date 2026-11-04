@@ -298,7 +298,7 @@ function ApuestasHipicasPage() {
       if (!hip) return [];
       const { data, error } = await supabase
         .from("programa")
-        .select("idprog, carrera, hora, bloquea_ok")
+        .select("idprog, carrera, hora, bloquea_ok, cabgan, div_oficial, divgan")
         .eq("idhip", hip)
         .eq("fecha", fecha)
         .order("carrera");
@@ -873,6 +873,22 @@ function ApuestasHipicasPage() {
                     <div className="mb-3 rounded-lg border border-red-500/40 bg-red-950/40 p-2.5 text-center text-xs font-bold text-red-400 flex items-center justify-center gap-1.5">
                       <Lock className="h-4 w-4" />
                       Esta carrera está cerrada.
+                    </div>
+                  )}
+                  {carreraEstaCerrada && carreraSel?.cabgan && (
+                    <div className="mb-3 grid grid-cols-3 gap-2 rounded-lg border border-[#00ff66]/40 bg-[#00ff66]/5 p-2.5 text-center text-xs font-mono">
+                      <div>
+                        <div className="text-[10px] uppercase text-[#00ff66]/70">Caballo Ganador</div>
+                        <div className="font-bold text-[#00ff66]">#{carreraSel.cabgan}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase text-[#00ff66]/70">Dividendo Oficial</div>
+                        <div className="font-bold text-slate-100">{carreraSel.div_oficial != null ? Number(carreraSel.div_oficial).toFixed(2) : "—"}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase text-[#00ff66]/70">Dividendo Final</div>
+                        <div className="font-bold text-amber-300">{carreraSel.divgan != null ? Number(carreraSel.divgan).toFixed(2) : "—"}</div>
+                      </div>
                     </div>
                   )}
                   <table className="w-full min-w-[280px] text-sm">
