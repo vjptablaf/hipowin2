@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -95,14 +95,6 @@ function ApuestasHipicasPage() {
   const qc = useQueryClient();
   const { data: session, isLoading: sessionLoading } = useSession();
 
-  const [fecha] = useState(todayISO);
-  const [hip, setHip] = useState("");
-  const [idprog, setIdprog] = useState<number | null>(null);
-  const [caballo, setCaballo] = useState<Ejemplar | null>(null);
-  const [monto, setMonto] = useState("");
-  const [ticket, setTicket] = useState<Linea[]>([]);
-  const [ticketModalData, setTicketModalData] = useState<{ nroTicket: string; fecha: string; hora: string; lineas: Linea[]; total: number; metodoPago: string } | null>(null);
-
   const rawRole = 
     session?.role || 
     session?.profile?.role || 
@@ -114,6 +106,14 @@ function ApuestasHipicasPage() {
   const isBanquero = role === "banquero";
   const isAdmin = role === "admin" || role === "superadmin";
   const isJugador = !isBanquero && !isAdmin;
+
+  const [fecha, setFecha] = useState(todayISO);
+  const [hip, setHip] = useState("");
+  const [idprog, setIdprog] = useState<number | null>(null);
+  const [caballo, setCaballo] = useState<Ejemplar | null>(null);
+  const [monto, setMonto] = useState("");
+  const [ticket, setTicket] = useState<Linea[]>([]);
+  const [ticketModalData, setTicketModalData] = useState<{ nroTicket: string; fecha: string; hora: string; lineas: Linea[]; total: number; metodoPago: string } | null>(null);
 
   const [metodoPago, setMetodoPago] = useState<string>(isJugador ? "saldo" : "efectivo");
 
@@ -781,6 +781,30 @@ function ApuestasHipicasPage() {
         )}
 
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:gap-5">
+          
+          {(isAdmin || isBanquero) && (
+            <div className="space-y-1.5 lg:w-[220px] lg:shrink-0">
+              <Label htmlFor="win-fecha" className="text-xs uppercase font-bold tracking-wider text-[#00ff66] flex items-center gap-1.5">
+                <CalendarIcon className="h-3.5 w-3.5" /> Fecha Carrera
+              </Label>
+              <div className="relative">
+                <Input
+                  id="win-fecha"
+                  type="date"
+                  value={fecha}
+                  onChange={(e) => {
+                    setFecha(e.target.value);
+                    setHip("");
+                    setIdprog(null);
+                    setCaballo(null);
+                  }}
+                  className="h-11 bg-[#060a08] border border-[#00ff66]/40 text-white text-sm focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] pr-9 shadow-[0_0_10px_rgba(0,255,102,0.05)]"
+                />
+                <CalendarIcon className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#00ff66] pointer-events-none" />
+              </div>
+            </div>
+          )}
+
           <div className="space-y-1.5 lg:w-[280px] lg:shrink-0">
             <Label htmlFor="win-hip" className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">
               Hipódromo
@@ -792,7 +816,7 @@ function ApuestasHipicasPage() {
               className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.05)]"
             >
               <option value="" className="bg-[#060a08] text-slate-300">
-                {hipQuery.isLoading ? "Cargando hipódromos..." : hipodromos.length ? "Selecciona hipódromo" : "Sin carreras hoy"}
+                {hipQuery.isLoading ? "Cargando hipódromos..." : hipodromos.length ? "Selecciona hipódromo" : "Sin carreras en esta fecha"}
               </option>
               {hipodromos.map((h) => (
                 <option key={h.idhip} value={h.idhip} className="bg-[#060a08] text-white">
