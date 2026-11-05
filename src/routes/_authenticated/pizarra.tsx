@@ -396,6 +396,19 @@ function PizarraPage() {
           border-color: #00ff66 !important;
           box-shadow: 0 0 10px rgba(0, 255, 102, 0.5) !important;
         }
+        @keyframes superNeonPulse {
+          0%, 100% {
+            box-shadow: 0 0 15px rgba(0, 255, 102, 0.6), inset 0 0 10px rgba(0, 255, 102, 0.3);
+            border-color: #00ff66;
+          }
+          50% {
+            box-shadow: 0 0 30px rgba(0, 255, 102, 0.9), inset 0 0 20px rgba(0, 255, 102, 0.5);
+            border-color: #ffffff;
+          }
+        }
+        .super-callout-btn {
+          animation: superNeonPulse 2s infinite ease-in-out;
+        }
         @media (max-width: 640px) {
           .neon-input {
             font-size: 16px !important;
@@ -408,16 +421,16 @@ function PizarraPage() {
 
         {/* BARRA DE ACCESOS RÁPIDOS MÓVIL EN FONDO NEGRO Y VERDE NEÓN */}
         <div className="my-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {/* Botón Apostar Ganadores en la botonera */}
+          {/* Botón Apostar Ganadores súper llamativo */}
           <Button
-            variant="outline"
+            variant="default"
             size="sm"
-            className="gap-1.5 h-10 bg-black border-emerald-500/50 text-[#00ff66] hover:bg-emerald-950/60 font-bold col-span-2 sm:col-span-2 shadow-[0_0_10px_rgba(0,255,102,0.15)]"
+            className="gap-2 h-12 bg-[#00ff66] text-black hover:bg-[#22c55e] font-black uppercase tracking-wider col-span-2 sm:col-span-2 super-callout-btn border-2 border-emerald-400 text-sm sm:text-base"
             asChild
           >
             <Link to="/apuestas-hipicas">
-              <Trophy className="h-4 w-4 text-[#00ff66]" />
-              <span>Apostar Ganadores</span>
+              <Trophy className="h-5 w-5 text-black animate-bounce" />
+              <span>🔥 Apostar Ganadores 🔥</span>
             </Link>
           </Button>
 
