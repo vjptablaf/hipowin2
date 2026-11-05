@@ -126,10 +126,10 @@ function RematesView() {
     }
   }, [raceId, carreras]);
 
-  // 3. Remates de la carrera (SIN refresco automático, solo manual o al guardar)
+  // 3. Remates de la carrera (SOLO se ejecuta si raceId tiene un valor válido para evitar error 400)
   const rematesQ = useQuery({
     queryKey: ["remates-admin", raceId],
-    enabled: !!raceId,
+    enabled: !!raceId && raceId !== "",
     refetchInterval: false,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -372,7 +372,7 @@ function RematesView() {
           </div>
         </div>
 
-        {/* TABLA GRILLA DE REMATES OPTIMIZADA PARA MÓVIL (LAS 4 TABLAS VISIBLES) */}
+        {/* TABLA GRILLA DE REMATES OPTIMIZADA PARA MÓVIL */}
         <section className="space-y-3">
           <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
             <h3 className="text-xs font-black uppercase flex items-center gap-1.5 text-slate-200">
@@ -391,7 +391,7 @@ function RematesView() {
 
           {!rematesQ.isLoading && remates.length === 0 && (
             <div className="rounded-2xl border border-zinc-800 bg-neon-card p-6 text-center text-xs text-slate-400 font-mono">
-              No hay ejemplares de remate cargados para esta carrera.
+              {!raceId ? "Por favor selecciona una carrera." : "No hay ejemplares de remate cargados para esta carrera."}
             </div>
           )}
 
@@ -458,7 +458,7 @@ function RematesView() {
             })}
           </div>
 
-          {/* BOTÓN GUARDAR FIJO / INFERIOR */}
+          {/* BOTÓN GUARDAR */}
           {remates.length > 0 && !carreraCerrada && (
             <div className="pt-3">
               <Button
