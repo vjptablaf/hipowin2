@@ -9,7 +9,7 @@ import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Lock, Save } from "lucide-react";
+import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Lock, Save, Award } from "lucide-react";
 import type { Race } from "@/lib/tabla";
 
 export const Route = createFileRoute("/_authenticated/remates")({
@@ -90,7 +90,7 @@ function RematesView() {
       if (!hip) return [];
       const { data: progData, error: progErr } = await supabase
         .from("programa")
-        .select("idprog, carrera, hora, bloquea_ok")
+        .select("idprog, carrera, hora, bloquea_ok, remate_cerrado, remate_ganador")
         .eq("idhip", hip)
         .eq("fecha", fecha)
         .order("carrera");
@@ -103,6 +103,8 @@ function RematesView() {
         track: hip,
         status: p.bloquea_ok ? "closed" : "open",
         race_date: fecha,
+        remate_cerrado: !!(p as any).remate_cerrado,
+        remate_ganador: (p as any).remate_ganador ?? null,
       })) as Race[];
     },
   });
@@ -111,7 +113,58 @@ function RematesView() {
   const hipSeleccionado = hipodromos.find((h) => h.idhip === hip);
   const porcRetRem = Math.min(100, Math.max(0, Number((hipSeleccionado as any)?.porc_ret_rem) || 0));
   const carreraSeleccionada = carreras.find((c) => String(c.id) === String(raceId));
-  const carreraCerrada = carreraSeleccionada?.status === "closed" || (carreraSeleccionada as any)?.bloquea_ok === true;
+  const remateCerrado = (carreraSeleccionada as any)?.remate_cerrado === true;
+  const remateGanador: string | null = (carreraSeleccionada as any)?.remate_ganador ?? null;
+  const carreraCerrada = carreraSeleccionada?.status === "closed" || (carreraSeleccionada as any)?.bloquea_ok === true || remateCerrado;
+
+  // Rol admin y bloqueo por jugar sin saldo (profiles.remate_sin_saldo)
+  const rolQ = useQuery({
+    enabled: !!userId,
+    queryKey: ["remates-rol", userId],
+    queryFn: async () => {
+      const [{ data: roles }, { data: perfil }] = await Promise.all([
+        supabase.from("user_roles").select("role").eq("user_id", userId),
+        supabase.from("profiles").select("remate_sin_saldo").eq("id", userId).maybeSingle(),
+      ]);
+      return {
+        isAdmin: (roles ?? []).some((x: any) => x.role === "admin" || x.role === "superadmin"),
+        sinSaldo: Number((perfil as any)?.remate_sin_saldo) || 0,
+      };
+    },
+  });
+  const isAdmin = rolQ.data?.isAdmin === true;
+  const bloqueadoSinSaldo = !isAdmin && (rolQ.data?.sinSaldo ?? 0) >= 3;
+
+  const cerrarRemateMutation = useMutation({
+    mutationFn: async () => {
+      if (!window.confirm("¿Cerrar el remate de esta carrera? Se cobrará el saldo a cada jugador.")) return null;
+      const { data, error } = await supabase.rpc("cerrar_remate" as any, { _idprog: Number(raceId) } as any);
+      if (error) throw error;
+      return data as any;
+    },
+    onSuccess: (d) => {
+      if (!d) return;
+      toast.success(`Remate cerrado. Cobrados: ${d.cobrados} · Sin saldo (tablas en 0): ${d.sin_saldo}`);
+      queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const ganadorMutation = useMutation({
+    mutationFn: async (r: RemateRow) => {
+      if (!window.confirm(`¿Declarar ganador #${r.numero} ${r.nombre} y acreditar los premios?`)) return null;
+      const { data, error } = await supabase.rpc("pagar_remate_ganador" as any, { _remate_id: r.id } as any);
+      if (error) throw error;
+      return data as any;
+    },
+    onSuccess: (d) => {
+      if (!d) return;
+      toast.success(`Ganador declarado. Acreditado Bs. ${Number(d.pagado).toLocaleString("es-VE", { minimumFractionDigits: 2 })}`);
+      queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   useEffect(() => {
     if (carrerasQuery.isFetching) return;
@@ -194,6 +247,9 @@ function RematesView() {
     mutationFn: async (r: RemateRow) => {
       if (carreraCerrada) {
         throw new Error("Esta carrera está cerrada. No se admiten cambios.");
+      }
+      if (bloqueadoSinSaldo) {
+        throw new Error("Tu usuario está bloqueado en remates por jugar 3 veces sin saldo.");
       }
 
       const loc = inputsLocales[r.id];
@@ -335,8 +391,22 @@ function RematesView() {
           </div>
           {carreraCerrada && (
             <div className="rounded-lg bg-rose-950/60 border border-rose-500/50 p-2 text-center text-[11px] font-bold text-rose-300 flex items-center justify-center gap-1.5">
-              <Lock className="h-3.5 w-3.5" /> Carrera cerrada por el admin. Solo lectura.
+              <Lock className="h-3.5 w-3.5" /> {remateCerrado ? "Remate cerrado." : "Carrera cerrada por el admin."} Solo lectura.
             </div>
+          )}
+          {bloqueadoSinSaldo && (
+            <div className="rounded-lg bg-rose-950/60 border border-rose-500/50 p-2 text-center text-[11px] font-bold text-rose-300">
+              Bloqueado en remates: jugaste 3 veces sin saldo.
+            </div>
+          )}
+          {isAdmin && raceId && !remateCerrado && (
+            <Button
+              className="w-full h-9 bg-rose-600 hover:bg-rose-500 text-white font-black text-xs gap-1.5"
+              disabled={cerrarRemateMutation.isPending}
+              onClick={() => cerrarRemateMutation.mutate()}
+            >
+              <Lock className="h-3.5 w-3.5" /> {cerrarRemateMutation.isPending ? "CERRANDO..." : "CERRAR REMATE"}
+            </Button>
           )}
         </div>
 
@@ -413,6 +483,20 @@ function RematesView() {
                         {r.numero}
                       </span>
                       <p className="font-bold text-xs uppercase truncate text-white">{r.nombre}</p>
+                      {remateGanador === r.id && (
+                        <Award className="h-4 w-4 shrink-0 text-yellow-400" aria-label="Ganador" />
+                      )}
+                      {isAdmin && remateCerrado && !remateGanador && !r.retirado && (
+                        <button
+                          type="button"
+                          title="Declarar ganador y acreditar"
+                          disabled={ganadorMutation.isPending}
+                          onClick={() => ganadorMutation.mutate(r)}
+                          className="shrink-0 rounded border border-yellow-500/50 p-0.5 text-yellow-400 hover:bg-yellow-950/60"
+                        >
+                          <Award className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       {r.retirado && (
                         <span className="text-[9px] font-bold text-rose-400 bg-rose-950/60 px-1.5 py-0.5 rounded border border-rose-500/40 shrink-0">
                           RETIRADO
