@@ -67,7 +67,7 @@ function RematesView() {
       if (progError) throw progError;
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
       if (!ids.length) return [];
-      const { data, error } = await supabase.from("hipodromos").select("idhip, nomhip, tipo").in("idhip", ids).eq("activo", true).order("nomhip");
+      const { data, error } = await supabase.from("hipodromos").select("idhip, nomhip, tipo, porc_ret_rem").in("idhip", ids).eq("activo", true).order("nomhip");
       if (error) throw error;
       return data ?? [];
     },
@@ -87,16 +87,8 @@ function RematesView() {
     queryKey: ["remates-carreras", hip, fecha],
     queryFn: async () => {
       if (!hip) return [];
-      const { data, error } = await supabase
-        .from("races")
-        .select("*")
-        .eq("race_date", fecha)
-        .order("race_number");
-
-      if (!error && data && data.length > 0) {
-        return data as Race[];
-      }
-
+      // REMATES.carrera_id corresponde a PROGRAMA.idprog: las carreras salen siempre
+      // de PROGRAMA filtradas por el hipódromo y la fecha seleccionados.
       const { data: progData, error: progErr } = await supabase
         .from("programa")
         .select("idprog, carrera, hora, bloquea_ok")
@@ -117,18 +109,25 @@ function RematesView() {
   });
 
   const carreras = carrerasQuery.data ?? [];
+  const hipSeleccionado = hipodromos.find((h) => h.idhip === hip);
+  const porcRetRem = Math.min(100, Math.max(0, Number((hipSeleccionado as any)?.porc_ret_rem) || 0));
   const carreraSeleccionada = carreras.find((c) => String(c.id) === String(raceId));
   const carreraCerrada = carreraSeleccionada?.status === "closed" || (carreraSeleccionada as any)?.bloquea_ok === true;
 
   useEffect(() => {
-    if (!raceId && carreras.length > 0) {
+    if (carrerasQuery.isFetching) return;
+    if (carreras.length === 0) {
+      if (raceId) setRaceId("");
+      return;
+    }
+    if (!raceId || !carreras.some((c) => String(c.id) === String(raceId))) {
       setRaceId(carreras[0].id);
     }
-  }, [raceId, carreras]);
+  }, [raceId, carreras, carrerasQuery.isFetching]);
 
   // 3. Remates de la carrera (SOLO se ejecuta si raceId tiene un valor válido para evitar error 400)
   const rematesQ = useQuery({
-    queryKey: ["remates-admin", raceId],
+    queryKey: ["remates-admin", hip, fecha, raceId],
     enabled: !!raceId && raceId !== "",
     refetchInterval: false,
     queryFn: async () => {
@@ -159,7 +158,7 @@ function RematesView() {
   const isRefreshing = rematesQ.isFetching;
 
   // Cálculo de sumatorias totales por tabla y monto jugado por el usuario logueado en la carrera
-  const { totalTabla1, totalTabla2, totalTabla3, totalTabla4, montoJugadoUsuario } = useMemo(() => {
+  const { totalTabla1, totalTabla2, totalTabla3, totalTabla4, montoJugadoUsuario, brutoTotal } = useMemo(() => {
     let t1 = 0, t2 = 0, t3 = 0, t4 = 0, usuarioTotal = 0;
     const nombreUpper = userName.toUpperCase();
 
@@ -180,14 +179,17 @@ function RematesView() {
       if (String(r.apostador4 || "").toUpperCase() === nombreUpper) usuarioTotal += p4;
     });
 
+    // Retención del hipódromo (hipodromos.porc_ret_rem) aplicada a cada total
+    const neto = (v: number) => Math.round(v * (1 - porcRetRem / 100) * 100) / 100;
     return {
-      totalTabla1: t1,
-      totalTabla2: t2,
-      totalTabla3: t3,
-      totalTabla4: t4,
+      totalTabla1: neto(t1),
+      totalTabla2: neto(t2),
+      totalTabla3: neto(t3),
+      totalTabla4: neto(t4),
       montoJugadoUsuario: usuarioTotal,
+      brutoTotal: t1 + t2 + t3 + t4,
     };
-  }, [remates, userName]);
+  }, [remates, userName, porcRetRem]);
 
   // Mutación para guardar todos los cambios y refrescar la pantalla
   const guardarRematesMutation = useMutation({
@@ -369,6 +371,9 @@ function RematesView() {
               <span className="text-[8px] uppercase font-mono text-slate-400 block">T 4</span>
               <span className="font-display text-xs sm:text-sm font-black text-[#00ff66] truncate block">{totalTabla4.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
             </div>
+          </div>
+          <div className="text-center text-[10px] font-mono text-slate-400">
+            Totales netos · Retención {porcRetRem.toLocaleString("es-VE")}% · Bruto Bs. {brutoTotal.toLocaleString("es-VE", { minimumFractionDigits: 2 })} · Retenido Bs. {(Math.round(brutoTotal * porcRetRem) / 100).toLocaleString("es-VE", { minimumFractionDigits: 2 })}
           </div>
         </div>
 
