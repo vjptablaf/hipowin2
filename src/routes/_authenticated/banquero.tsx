@@ -4,9 +4,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, HelpCircle, Info , Trophy, Award, Ticket as TicketIcon, Layers, Calendar as CalendarIcon } from "lucide-react";
+import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, HelpCircle, Info , Trophy, Award, Ticket as TicketIcon, Layers } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
+import { RaceDateFilter } from "@/components/RaceDateFilter";
 import { useSession } from "@/hooks/useSession";
 import { bs, newTicketCode, statusLabel, type Horse, type Race, type Ticket } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
@@ -96,7 +97,6 @@ function BanqueroPage() {
   const [raceId, setRaceId] = useState<string | null>(null);
   const [fecha, setFecha] = useState(todayISO);
   const [showHelp, setShowHelp] = useState(false);
-  const [selectedHip, setSelectedHip] = useState<string>("");
   
   const [selectedHorseId, setSelectedHorseId] = useState<string>("");
   const quantityInputRef = useRef<HTMLInputElement>(null);
@@ -199,21 +199,13 @@ function BanqueroPage() {
       if (progError) throw progError;
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
       if (!ids.length) return [];
-      const { data, error } = await supabase.from("hipodromos").select("idhip, nomhip, tipo, cos_bol").in("idhip", ids).eq("activo", true).order("nomhip");
+      const { data, error } = await supabase.from("hipodromos").select("idhip, nomhip, tipo").in("idhip", ids).eq("activo", true).order("nomhip");
       if (error) throw error;
       return data ?? [];
     },
   });
 
   const hipodromos = hipQuery.data ?? [];
-
-  useEffect(() => {
-    if (!selectedHip && hipodromos.length > 0) {
-      setSelectedHip(hipodromos[0].idhip);
-    } else if (hipodromos.length > 0 && !hipodromos.some(h => h.idhip === selectedHip)) {
-      setSelectedHip(hipodromos[0].idhip);
-    }
-  }, [hipodromos, selectedHip]);
 
   const racesQ = useQuery({
     queryKey: ["races", fecha],
@@ -230,26 +222,22 @@ function BanqueroPage() {
   });
 
   const allRaces = racesQ.data ?? [];
-  const racesByHip = useMemo(() => {
-    if (!selectedHip) return allRaces;
-    return allRaces.filter((r) => r.track === selectedHip);
-  }, [allRaces, selectedHip]);
 
-  // Seleccionar la próxima carrera a cerrar por defecto al cambiar de fecha o hipódromo
+  // Seleccionar la próxima carrera a cerrar por defecto al cambiar de fecha o al cargar
   useEffect(() => {
-    if (racesByHip.length === 0) {
+    if (allRaces.length === 0) {
       setRaceId(null);
       return;
     }
-    const proxima = carreraMasCercana(racesByHip);
+    const proxima = carreraMasCercana(allRaces);
     if (proxima) {
       setRaceId(proxima.id);
-    } else if (racesByHip[0]) {
-      setRaceId(racesByHip[0].id);
+    } else if (allRaces[0]) {
+      setRaceId(allRaces[0].id);
     }
-  }, [racesByHip, selectedHip, fecha]);
+  }, [allRaces, fecha]);
 
-  const race = allRaces.find((r) => r.id === raceId) ?? racesByHip[0] ?? null;
+  const race = allRaces.find((r) => r.id === raceId) ?? allRaces[0] ?? null;
 
   useEffect(() => {
     setSelectedHorseId("");
@@ -359,6 +347,7 @@ function BanqueroPage() {
     const pagado = vigentes.reduce((s, t) => s + Number(t.payout || 0), 0);
     return { vendido, pagado, neto: vendido - pagado };
   }, [tickets, horses]);
+
 
   const handleSelectHorseFromList = (horseId: string, isInactive: boolean) => {
     if (isInactive) {
@@ -606,94 +595,47 @@ function BanqueroPage() {
         </section>
       )}
 
-      {/* DISEÑO HORIZONTAL ESTILO APUESTAS-HIPICAS (FECHA, HIPÓDROMO Y BOTONES DE CARRERA) */}
-      <div className="space-y-4 mb-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:gap-3">
-          
-          {/* FECHA */}
-          <div className="space-y-1.5 lg:w-[180px] lg:shrink-0">
-            <Label htmlFor="banq-fecha" className="text-xs uppercase font-bold tracking-wider text-[#00ff66] flex items-center gap-1.5">
-              <CalendarIcon className="h-3.5 w-3.5" /> Fecha Carrera
-            </Label>
-            <div className="relative">
-              <Input
-                id="banq-fecha"
-                type="date"
-                value={fecha}
-                onChange={(e) => {
-                  setFecha(e.target.value);
-                  setRaceId(null);
-                }}
-                className="h-11 bg-[#060a08] border border-[#00ff66]/40 text-white text-sm focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] pr-9 shadow-[0_0_10px_rgba(0,255,102,0.05)]"
-              />
-              <CalendarIcon className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#00ff66] pointer-events-none" />
-            </div>
-          </div>
+      {/* FILTRO DE FECHA */}
+      <RaceDateFilter value={fecha} onChange={setFecha} count={allRaces.length} />
 
-          {/* HIPÓDROMO */}
-          <div className="space-y-1.5 lg:w-[240px] lg:shrink-0">
-            <Label htmlFor="banq-hip" className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">
-              Hipódromo
-            </Label>
-            <select
-              id="banq-hip"
-              value={selectedHip}
-              onChange={(e) => {
-                setSelectedHip(e.target.value);
-                setRaceId(null);
-              }}
-              className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.05)]"
-            >
-              <option value="" className="bg-[#060a08] text-slate-300">
-                {hipQuery.isLoading ? "Cargando..." : hipodromos.length ? "Selecciona hipódromo" : "Sin carreras"}
+      {/* SELECTOR DE HIPÓDROMO Y CARRERA (IGUAL QUE EN APUESTAS-HIPICAS) */}
+      <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label className="block space-y-1 text-[11px] uppercase tracking-widest text-[#00ff66] font-bold">
+          Hipódromo
+          <select
+            value={hipQuery.data?.find((h) => allRaces.find((r) => r.track === h.idhip)?.id === raceId)?.idhip ?? ""}
+            onChange={(e) => {
+              const selectedHipId = e.target.value;
+              const primeraCarreraHip = allRaces.find((r) => r.track === selectedHipId);
+              if (primeraCarreraHip) {
+                setRaceId(primeraCarreraHip.id);
+              }
+            }}
+            className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm normal-case tracking-normal text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+          >
+            <option value="" className="bg-black text-slate-400">Selecciona hipódromo</option>
+            {hipQuery.data?.map((h) => (
+              <option key={h.idhip} value={h.idhip}>
+                {h.nomhip.trim()} ({h.idhip})
               </option>
-              {hipodromos.map((h) => (
-                <option key={h.idhip} value={h.idhip} className="bg-[#060a08] text-white">
-                  {h.nomhip.trim()} {h.cos_bol ? `(Boleto: Bs. ${bs(Number(h.cos_bol))})` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
+            ))}
+          </select>
+        </label>
 
-          {/* BOTONES DE CARRERAS HORIZONTALES */}
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <Label className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">
-              Carrera
-            </Label>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Carreras del día">
-              {racesQ.isLoading ? (
-                <span className="text-sm text-slate-400">Cargando carreras...</span>
-              ) : !selectedHip ? (
-                <span className="text-sm text-slate-400">Selecciona hipódromo</span>
-              ) : !racesByHip.length ? (
-                <span className="text-sm text-slate-400">Sin carreras</span>
-              ) : (
-                racesByHip.map((r) => {
-                  const activa = r.id === race?.id;
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      title={`${r.race_number}ª Carrera${r.status ? ` · ${r.status}` : ""}`}
-                      aria-pressed={activa}
-                      onClick={() => setRaceId(r.id)}
-                      className={`h-11 px-3.5 rounded-lg border text-xs font-bold transition-all ${
-                        activa
-                          ? "border-[#fbbf24] bg-[#fbbf24] text-black shadow-[0_0_12px_rgba(251,191,36,0.3)]"
-                          : r.status !== "open"
-                            ? "border-slate-700 bg-[#060a08] text-slate-500 line-through"
-                            : "border-[#00ff66]/40 bg-[#060a08] text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
-                      }`}
-                    >
-                      C{r.race_number}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-        </div>
+        <label className="block space-y-1 text-[11px] uppercase tracking-widest text-[#00ff66] font-bold">
+          Carrera (Próxima a cerrar por defecto)
+          <select
+            value={race?.id ?? ""}
+            onChange={(e) => setRaceId(e.target.value)}
+            className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm normal-case tracking-normal text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+          >
+            {allRaces.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.track} · {r.race_number}ª {r.status === "open" ? "(ABIERTA)" : "(CERRADA)"} {r.valor_ticket ? `(Val: ${bs(r.valor_ticket)})` : ""}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {race ? (
