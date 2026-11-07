@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, HelpCircle, Info , Trophy, Award, Ticket as TicketIcon } from "lucide-react";
+import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, HelpCircle, Info , Trophy, Award, Ticket as TicketIcon, Layers } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -72,11 +72,30 @@ type RequestItem = {
   type: "deposito" | "retiro";
 };
 
+function todayISO() {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function horaActualCaracas() {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+}
+
+function carreraMasCercana(carreras: { id: string; race_number: number; status?: string }[], ahora = horaActualCaracas()) {
+  return carreras
+    .filter((c) => c.status === "open")
+    .reduce<(typeof carreras)[number] | null>((proxima, c) => {
+      if (!proxima || c.race_number < proxima.race_number) return c;
+      return proxima;
+    }, null);
+}
+
 function BanqueroPage() {
   const qc = useQueryClient();
   const { data: session } = useSession();
   const [raceId, setRaceId] = useState<string | null>(null);
-  const [fecha, setFecha] = useState("");
+  const [fecha, setFecha] = useState(todayISO);
   const [showHelp, setShowHelp] = useState(false);
   
   const [selectedHorseId, setSelectedHorseId] = useState<string>("");
@@ -172,22 +191,53 @@ function BanqueroPage() {
     }
   }
 
+  // 1. Consulta de programas e hipódromos por fecha (igual que en apuestas-hipicas)
+  const hipQuery = useQuery({
+    queryKey: ["banquero-hips", fecha],
+    queryFn: async () => {
+      const { data: progs, error: progError } = await supabase.from("programa").select("idhip").eq("fecha", fecha);
+      if (progError) throw progError;
+      const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
+      if (!ids.length) return [];
+      const { data, error } = await supabase.from("hipodromos").select("idhip, nomhip, tipo").in("idhip", ids).eq("activo", true).order("nomhip");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const hipodromos = hipQuery.data ?? [];
+
   const racesQ = useQuery({
-    queryKey: ["races"],
+    queryKey: ["races", fecha],
     refetchInterval: 20_000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("races")
         .select("*")
-        .order("created_at", { ascending: false });
+        .eq("race_date", fecha)
+        .order("race_number", { ascending: true });
       if (error) throw error;
       return data as Race[];
     },
   });
 
   const allRaces = racesQ.data ?? [];
-  const races = fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces;
-  const race = races.find((r) => r.id === raceId) ?? races[0] ?? null;
+
+  // Seleccionar la próxima carrera a cerrar por defecto al cambiar de fecha o al cargar
+  useEffect(() => {
+    if (allRaces.length === 0) {
+      setRaceId(null);
+      return;
+    }
+    const proxima = carreraMasCercana(allRaces);
+    if (proxima) {
+      setRaceId(proxima.id);
+    } else if (allRaces[0]) {
+      setRaceId(allRaces[0].id);
+    }
+  }, [allRaces, fecha]);
+
+  const race = allRaces.find((r) => r.id === raceId) ?? allRaces[0] ?? null;
 
   useEffect(() => {
     setSelectedHorseId("");
@@ -379,9 +429,9 @@ function BanqueroPage() {
     <main className="min-h-screen bg-black text-slate-100 mx-auto w-full max-w-xl px-3 sm:px-4 pb-24">
       <AppNav title="Vender" />
 
-      {/* CABECERA CON BOTÓN DE GANADORES Y AYUDA */}
+      {/* CABECERA CON BOTÓN DE GANADORES, REMATES Y AYUDA */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#00ff66]/30 pb-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <div className="rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 py-1.5 text-xs font-mono font-bold text-[#00ff66] flex items-center gap-1.5 shadow-[0_0_10px_rgba(0,255,102,0.1)]">
             <span className="h-2 w-2 rounded-full bg-[#00ff66] animate-pulse" />
             <span>BANQUERO</span>
@@ -396,6 +446,18 @@ function BanqueroPage() {
             <Link to="/panel_bANQ">
               <Trophy className="h-4 w-4 text-black" />
               <span>GANADORES</span>
+            </Link>
+          </Button>
+
+          {/* BOTÓN REMATES */}
+          <Button
+            asChild
+            size="sm"
+            className="h-9 px-3 bg-emerald-950 hover:bg-emerald-900 text-[#00ff66] border border-[#00ff66]/60 font-black uppercase tracking-wider text-xs shadow-[0_0_15px_rgba(0,255,102,0.2)] gap-1.5 transition-all"
+          >
+            <Link to="/remates">
+              <Layers className="h-4 w-4 text-[#00ff66]" />
+              <span>REMATES</span>
             </Link>
           </Button>
         </div>
@@ -533,24 +595,48 @@ function BanqueroPage() {
         </section>
       )}
 
-      <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />
+      {/* FILTRO DE FECHA */}
+      <RaceDateFilter value={fecha} onChange={setFecha} count={allRaces.length} />
 
-      {races.length > 0 && (
-        <label className="mb-4 block space-y-1 text-[11px] uppercase tracking-widest text-[#00ff66] font-bold">
-          Nombre del hipódromo
+      {/* SELECTOR DE HIPÓDROMO Y CARRERA (IGUAL QUE EN APUESTAS-HIPICAS) */}
+      <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label className="block space-y-1 text-[11px] uppercase tracking-widest text-[#00ff66] font-bold">
+          Hipódromo
+          <select
+            value={hipQuery.data?.find((h) => allRaces.find((r) => r.track === h.idhip)?.id === raceId)?.idhip ?? ""}
+            onChange={(e) => {
+              const selectedHipId = e.target.value;
+              const primeraCarreraHip = allRaces.find((r) => r.track === selectedHipId);
+              if (primeraCarreraHip) {
+                setRaceId(primeraCarreraHip.id);
+              }
+            }}
+            className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm normal-case tracking-normal text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+          >
+            <option value="" className="bg-black text-slate-400">Selecciona hipódromo</option>
+            {hipQuery.data?.map((h) => (
+              <option key={h.idhip} value={h.idhip}>
+                {h.nomhip.trim()} ({h.idhip})
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="block space-y-1 text-[11px] uppercase tracking-widest text-[#00ff66] font-bold">
+          Carrera (Próxima a cerrar por defecto)
           <select
             value={race?.id ?? ""}
             onChange={(e) => setRaceId(e.target.value)}
             className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm normal-case tracking-normal text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
           >
-            {races.map((r) => (
+            {allRaces.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.track} · {r.race_number}ª {r.valor_ticket ? `(Val: ${bs(r.valor_ticket)})` : ""}
+                {r.track} · {r.race_number}ª {r.status === "open" ? "(ABIERTA)" : "(CERRADA)"} {r.valor_ticket ? `(Val: ${bs(r.valor_ticket)})` : ""}
               </option>
             ))}
           </select>
         </label>
-      )}
+      </div>
 
       {race ? (
         <>
