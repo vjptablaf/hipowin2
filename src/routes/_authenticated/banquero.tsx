@@ -4,10 +4,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, HelpCircle, Info , Trophy, Award, Ticket as TicketIcon, Layers } from "lucide-react";
+import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, HelpCircle, Info , Trophy, Award, Ticket as TicketIcon, Layers, Calendar as CalendarIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
-import { RaceDateFilter } from "@/components/RaceDateFilter";
 import { useSession } from "@/hooks/useSession";
 import { bs, newTicketCode, statusLabel, type Horse, type Race, type Ticket } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
@@ -82,11 +81,11 @@ function horaActualCaracas() {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
 }
 
-function carreraMasCercana(carreras: { id: string; race_number: number; status?: string }[], ahora = horaActualCaracas()) {
+function carreraMasCercana(carreras: { idprog: number; carrera: number; hora: string | null; bloquea_ok: boolean | null }[], ahora = horaActualCaracas()) {
   return carreras
-    .filter((c) => c.status === "open")
+    .filter((c) => c.bloquea_ok === false)
     .reduce<(typeof carreras)[number] | null>((proxima, c) => {
-      if (!proxima || c.race_number < proxima.race_number) return c;
+      if (!proxima || c.carrera < proxima.carrera) return c;
       return proxima;
     }, null);
 }
@@ -94,8 +93,9 @@ function carreraMasCercana(carreras: { id: string; race_number: number; status?:
 function BanqueroPage() {
   const qc = useQueryClient();
   const { data: session } = useSession();
-  const [raceId, setRaceId] = useState<string | null>(null);
   const [fecha, setFecha] = useState(todayISO);
+  const [selectedHip, setSelectedHip] = useState<string>("");
+  const [idprog, setIdprog] = useState<number | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   
   const [selectedHorseId, setSelectedHorseId] = useState<string>("");
@@ -191,7 +191,7 @@ function BanqueroPage() {
     }
   }
 
-  // 1. Consulta de programas e hipódromos por fecha (igual que en apuestas-hipicas)
+  // 1. Consulta de hipódromos activos con programa en la fecha seleccionada
   const hipQuery = useQuery({
     queryKey: ["banquero-hips", fecha],
     queryFn: async () => {
@@ -199,63 +199,92 @@ function BanqueroPage() {
       if (progError) throw progError;
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
       if (!ids.length) return [];
-      const { data, error } = await supabase.from("hipodromos").select("idhip, nomhip, tipo").in("idhip", ids).eq("activo", true).order("nomhip");
+      const { data, error } = await supabase.from("hipodromos").select("idhip, nomhip, tipo, cos_bol").in("idhip", ids).eq("activo", true).order("nomhip");
       if (error) throw error;
       return data ?? [];
     },
   });
 
   const hipodromos = hipQuery.data ?? [];
+  const hipSel = hipodromos.find((h) => h.idhip === selectedHip);
 
-  const racesQ = useQuery({
-    queryKey: ["races", fecha],
-    refetchInterval: 20_000,
+  // Seleccionar el primer hipódromo por defecto al cargar o cambiar fecha
+  useEffect(() => {
+    if (hipodromos.length > 0 && (!selectedHip || !hipodromos.some(h => h.idhip === selectedHip))) {
+      setSelectedHip(hipodromos[0].idhip);
+      setIdprog(null);
+    } else if (hipodromos.length === 0) {
+      setSelectedHip("");
+      setIdprog(null);
+    }
+  }, [hipodromos, selectedHip]);
+
+  // 2. Consulta de carreras para el hipódromo seleccionado
+  const carrerasQuery = useQuery({
+    enabled: !!selectedHip,
+    queryKey: ["banquero-carreras", selectedHip, fecha],
     queryFn: async () => {
+      if (!selectedHip) return [];
       const { data, error } = await supabase
-        .from("races")
-        .select("*")
-        .eq("race_date", fecha)
-        .order("race_number", { ascending: true });
+        .from("programa")
+        .select("idprog, carrera, hora, bloquea_ok, cabgan, div_oficial, divgan, valor_ticket")
+        .eq("idhip", selectedHip)
+        .eq("fecha", fecha)
+        .order("carrera");
+
       if (error) throw error;
-      return data as Race[];
+
+      const ahora = horaActualCaracas();
+      return (data ?? []).map((c) => {
+        const horaCierre = String(c.hora ?? "").slice(0, 5);
+        const vencida = horaCierre.length === 5 && horaCierre <= ahora;
+        const cerrada = Boolean(c.bloquea_ok) || vencida;
+        return { ...c, cerrada };
+      });
     },
   });
 
-  const allRaces = racesQ.data ?? [];
+  const carreras = carrerasQuery.data ?? [];
+  const carreraSel = carreras.find((c) => c.idprog === idprog) ?? carreras[0] ?? null;
 
-  // Seleccionar la próxima carrera a cerrar por defecto al cambiar de fecha o al cargar
+  // Seleccionar la próxima carrera por defecto
   useEffect(() => {
-    if (allRaces.length === 0) {
-      setRaceId(null);
+    if (carreras.length === 0) {
+      setIdprog(null);
       return;
     }
-    const proxima = carreraMasCercana(allRaces);
+    const proxima = carreraMasCercana(carreras);
     if (proxima) {
-      setRaceId(proxima.id);
-    } else if (allRaces[0]) {
-      setRaceId(allRaces[0].id);
+      setIdprog(proxima.idprog);
+    } else if (carreras[0]) {
+      setIdprog(carreras[0].idprog);
     }
-  }, [allRaces, fecha]);
+  }, [carreras, selectedHip]);
 
-  const race = allRaces.find((r) => r.id === raceId) ?? allRaces[0] ?? null;
-
-  useEffect(() => {
-    setSelectedHorseId("");
-  }, [race?.id]);
-
-  const horsesQ = useQuery({
-    queryKey: ["horses", race?.id],
-    enabled: !!race,
+  // 3. Consulta de ejemplares para la carrera seleccionada
+  const ejemplaresQuery = useQuery({
+    enabled: idprog !== null,
+    queryKey: ["banquero-ejem", idprog],
     queryFn: async () => {
+      if (idprog === null) return [];
       const { data, error } = await supabase
-        .from("horses")
-        .select("*")
-        .eq("race_id", race!.id)
-        .order("number");
+        .from("detprog")
+        .select("nroejem, nombreeje, ret_ok, bloquea_ok, div_fijo, amount, valor")
+        .eq("idprog", idprog);
       if (error) throw error;
-      return data as (Horse & { retired?: boolean; blocked?: boolean; amount?: number; valor?: number; valor_ticket?: number })[];
+      return (data ?? []).sort((a, b) => Number(a.nroejem) - Number(b.nroejem));
     },
   });
+
+  const horses = (ejemplaresQuery.data ?? []).map((e, i) => ({
+    id: `${idprog}-${e.nroejem || i}`,
+    number: Number(e.nroejem) || (i + 1),
+    name: e.nombreeje || `Ejemplar #${e.nroejem}`,
+    retired: Boolean(e.ret_ok),
+    blocked: Boolean(e.bloquea_ok),
+    amount: e.amount ?? e.div_fijo ?? 300,
+    valor: e.valor ?? 300,
+  })) as (Horse & { retired?: boolean; blocked?: boolean; amount?: number; valor?: number })[];
 
   const allMySalesQ = useQuery({
     queryKey: ["all-my-sales", session?.userId],
@@ -273,14 +302,14 @@ function BanqueroPage() {
   });
 
   const ticketsQ = useQuery({
-    queryKey: ["my-sales", race?.id, session?.userId],
-    enabled: !!race && !!session,
+    queryKey: ["my-sales", idprog, session?.userId],
+    enabled: idprog !== null && !!session,
     refetchInterval: 20_000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tickets")
         .select("*")
-        .eq("race_id", race!.id)
+        .eq("race_id", String(idprog))
         .eq("banquero_id", session!.userId)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -316,20 +345,20 @@ function BanqueroPage() {
     },
   });
 
-  const horses = horsesQ.data ?? [];
   const tickets = ticketsQ.data ?? [];
   const players = playersQ.data ?? [];
   const allMySales = allMySalesQ.data ?? [];
   const adminProfile = adminProfileQ.data ?? null;
 
   const maxTablasPermitidas = Number(session?.profile?.max_tablas ?? 40);
-  const isRefreshing = racesQ.isFetching || horsesQ.isFetching || ticketsQ.isFetching || playersQ.isFetching || requestsQ.isFetching;
+  const isRefreshing = hipQuery.isFetching || carrerasQuery.isFetching || ejemplaresQuery.isFetching || ticketsQ.isFetching || playersQ.isFetching || requestsQ.isFetching;
 
   async function handleRefresh() {
     await Promise.all([
-      racesQ.refetch(),
-      race ? horsesQ.refetch() : Promise.resolve(),
-      race && session ? ticketsQ.refetch() : Promise.resolve(),
+      hipQuery.refetch(),
+      carrerasQuery.refetch(),
+      idprog !== null ? ejemplaresQuery.refetch() : Promise.resolve(),
+      idprog !== null && session ? ticketsQ.refetch() : Promise.resolve(),
       allMySalesQ.refetch(),
       session ? playersQ.refetch() : Promise.resolve(),
       adminProfileQ.refetch(),
@@ -347,7 +376,6 @@ function BanqueroPage() {
     const pagado = vigentes.reduce((s, t) => s + Number(t.payout || 0), 0);
     return { vendido, pagado, neto: vendido - pagado };
   }, [tickets, horses]);
-
 
   const handleSelectHorseFromList = (horseId: string, isInactive: boolean) => {
     if (isInactive) {
@@ -367,11 +395,11 @@ function BanqueroPage() {
   };
 
   const handleSendWhatsApp = () => {
-    if (!race) return;
+    if (!carreraSel) return;
 
     let text = `*REPORTE DE VENTAS DE BANQUERO*\n`;
     text += `*Banquero:* ${session?.profile?.display_name || "Banquero"}\n`;
-    text += `*Carrera:* ${race.track} - ${race.race_number}ª\n`;
+    text += `*Carrera:* ${hipSel?.nomhip || selectedHip} - ${carreraSel.carrera}ª\n`;
     text += `-----------------------------------\n`;
     text += `*RESUMEN*\n`;
     text += `💵 *Vendido:* Bs ${bs(totals.vendido)}\n`;
@@ -595,63 +623,111 @@ function BanqueroPage() {
         </section>
       )}
 
-      {/* FILTRO DE FECHA */}
-      <RaceDateFilter value={fecha} onChange={setFecha} count={allRaces.length} />
+      {/* DISEÑO HORIZONTAL ESTILO APUESTAS-HIPICAS (FECHA, HIPÓDROMO Y BOTONES DE CARRERA) */}
+      <div className="space-y-4 mb-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:gap-3">
+          
+          {/* FECHA */}
+          <div className="space-y-1.5 lg:w-[180px] lg:shrink-0">
+            <Label htmlFor="banq-fecha" className="text-xs uppercase font-bold tracking-wider text-[#00ff66] flex items-center gap-1.5">
+              <CalendarIcon className="h-3.5 w-3.5" /> Fecha Carrera
+            </Label>
+            <div className="relative">
+              <Input
+                id="banq-fecha"
+                type="date"
+                value={fecha}
+                onChange={(e) => {
+                  setFecha(e.target.value);
+                  setSelectedHip("");
+                  setIdprog(null);
+                }}
+                className="h-11 bg-[#060a08] border border-[#00ff66]/40 text-white text-sm focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] pr-9 shadow-[0_0_10px_rgba(0,255,102,0.05)]"
+              />
+              <CalendarIcon className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#00ff66] pointer-events-none" />
+            </div>
+          </div>
 
-      {/* SELECTOR DE HIPÓDROMO Y CARRERA (IGUAL QUE EN APUESTAS-HIPICAS) */}
-      <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <label className="block space-y-1 text-[11px] uppercase tracking-widest text-[#00ff66] font-bold">
-          Hipódromo
-          <select
-            value={hipQuery.data?.find((h) => allRaces.find((r) => r.track === h.idhip)?.id === raceId)?.idhip ?? ""}
-            onChange={(e) => {
-              const selectedHipId = e.target.value;
-              const primeraCarreraHip = allRaces.find((r) => r.track === selectedHipId);
-              if (primeraCarreraHip) {
-                setRaceId(primeraCarreraHip.id);
-              }
-            }}
-            className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm normal-case tracking-normal text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
-          >
-            <option value="" className="bg-black text-slate-400">Selecciona hipódromo</option>
-            {hipQuery.data?.map((h) => (
-              <option key={h.idhip} value={h.idhip}>
-                {h.nomhip.trim()} ({h.idhip})
+          {/* HIPÓDROMO */}
+          <div className="space-y-1.5 lg:w-[240px] lg:shrink-0">
+            <Label htmlFor="banq-hip" className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">
+              Hipódromo
+            </Label>
+            <select
+              id="banq-hip"
+              value={selectedHip}
+              onChange={(e) => {
+                setSelectedHip(e.target.value);
+                setIdprog(null);
+              }}
+              className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.05)]"
+            >
+              <option value="" className="bg-[#060a08] text-slate-300">
+                {hipQuery.isLoading ? "Cargando..." : hipodromos.length ? "Selecciona hipódromo" : "Sin carreras"}
               </option>
-            ))}
-          </select>
-        </label>
+              {hipodromos.map((h) => (
+                <option key={h.idhip} value={h.idhip} className="bg-[#060a08] text-white">
+                  {h.nomhip.trim()} {h.cos_bol ? `(Boleto: Bs. ${bs(Number(h.cos_bol))})` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <label className="block space-y-1 text-[11px] uppercase tracking-widest text-[#00ff66] font-bold">
-          Carrera (Próxima a cerrar por defecto)
-          <select
-            value={race?.id ?? ""}
-            onChange={(e) => setRaceId(e.target.value)}
-            className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm normal-case tracking-normal text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
-          >
-            {allRaces.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.track} · {r.race_number}ª {r.status === "open" ? "(ABIERTA)" : "(CERRADA)"} {r.valor_ticket ? `(Val: ${bs(r.valor_ticket)})` : ""}
-              </option>
-            ))}
-          </select>
-        </label>
+          {/* BOTONES DE CARRERAS HORIZONTALES */}
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Label className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">
+              Carrera (Próxima a cerrar por defecto)
+            </Label>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Carreras del día">
+              {carrerasQuery.isLoading ? (
+                <span className="text-sm text-slate-400">Cargando carreras...</span>
+              ) : !selectedHip ? (
+                <span className="text-sm text-slate-400">Selecciona hipódromo</span>
+              ) : !carreras.length ? (
+                <span className="text-sm text-slate-400">Sin carreras</span>
+              ) : (
+                carreras.map((c) => {
+                  const activa = c.idprog === idprog;
+                  return (
+                    <button
+                      key={c.idprog}
+                      type="button"
+                      title={`${c.carrera}ª Carrera${c.hora ? ` · ${c.hora}` : ""}${c.cerrada ? " (CERRADA)" : ""}`}
+                      aria-pressed={activa}
+                      onClick={() => setIdprog(c.idprog)}
+                      className={`h-11 px-3.5 rounded-lg border text-xs font-bold transition-all ${
+                        activa
+                          ? "border-[#fbbf24] bg-[#fbbf24] text-black shadow-[0_0_12px_rgba(251,191,36,0.3)]"
+                          : c.cerrada
+                            ? "border-slate-700 bg-[#060a08] text-slate-500 line-through"
+                            : "border-[#00ff66]/40 bg-[#060a08] text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
+                      }`}
+                    >
+                      C{c.carrera}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+        </div>
       </div>
 
-      {race ? (
+      {carreraSel ? (
         <>
           <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
               <h2 className="truncate text-2xl font-black text-white">
-                {race.track} — {race.race_number}ª
+                {hipSel?.nomhip || selectedHip} — {carreraSel.carrera}ª
               </h2>
               <span className="shrink-0 rounded-full bg-black border border-[#00ff66]/40 text-[#00ff66] px-2.5 py-1 text-[11px] font-bold uppercase">
-                {statusLabel[race.status]}
+                {carreraSel.cerrada ? "Cerrada" : "Abierta"}
               </span>
             </div>
 
             <p className="mt-1 text-xs text-muted-foreground">
-              {race.valor_ticket ? `Valor predeterminado del ticket: Bs ${bs(race.valor_ticket)}` : ""}
+              {carreraSel.valor_ticket ? `Valor predeterminado del ticket: Bs ${bs(carreraSel.valor_ticket)}` : ""}
               {" · Haz clic en un caballo para seleccionarlo y vender rápido"}
             </p>
 
@@ -659,11 +735,11 @@ function BanqueroPage() {
               {horses.map((h) => {
                 const isInactivo = h.retired || h.blocked;
                 const tablasCaballo = allMySales
-                  .filter((t) => t.race_id === race.id && t.horse_id === h.id)
+                  .filter((t) => t.race_id === String(idprog) && t.horse_id === h.id)
                   .reduce((acc, t) => acc + Number(t.multiplier || 0), 0);
 
                 const caballoLleno = tablasCaballo >= maxTablasPermitidas;
-                const valCaballo = Number(h.amount ?? h.valor ?? h.multiplier ?? 0);
+                const valCaballo = Number(h.amount ?? h.valor ?? 300);
 
                 return (
                   <li
@@ -703,15 +779,16 @@ function BanqueroPage() {
               })}
               {horses.length === 0 && (
                 <li className="px-3 py-5 text-center text-sm text-muted-foreground">
-                  El administrador aún no ha cargado la tabla de esta carrera.
+                  El administrador aún no ha cargado los ejemplares de esta carrera.
                 </li>
               )}
             </ul>
           </section>
 
-          {race.status === "open" && horses.length > 0 && (
+          {!carreraSel.cerrada && horses.length > 0 && (
             <SellForm
-              race={race}
+              idprog={String(idprog)}
+              raceValTicket={carreraSel.valor_ticket}
               horses={horses}
               players={players}
               onSaved={() => {
@@ -719,7 +796,6 @@ function BanqueroPage() {
                 qc.invalidateQueries({ queryKey: ["all-my-sales"] });
                 qc.invalidateQueries({ queryKey: ["my-players"] });
                 qc.invalidateQueries({ queryKey: ["session"] });
-                qc.invalidateQueries({ queryKey: ["horses"] });
               }}
               allMySales={allMySales}
               maxTablasPermitidas={maxTablasPermitidas}
@@ -810,7 +886,7 @@ function BanqueroPage() {
         </>
       ) : (
         <p className="rounded-2xl border bg-card p-5 text-center text-sm text-muted-foreground">
-          Tu administrador todavía no ha montado carreras.
+          Selecciona una carrera disponible para comenzar.
         </p>
       )}
     </main>
@@ -818,7 +894,8 @@ function BanqueroPage() {
 }
 
 function SellForm({
-  race,
+  idprog,
+  raceValTicket,
   horses,
   players,
   onSaved,
@@ -828,8 +905,9 @@ function SellForm({
   setSelectedHorseId,
   quantityInputRef,
 }: {
-  race: Race;
-  horses: (Horse & { retired?: boolean; blocked?: boolean; amount?: number; valor?: number; valor_ticket?: number })[];
+  idprog: string;
+  raceValTicket?: number | null;
+  horses: (Horse & { retired?: boolean; blocked?: boolean; amount?: number; valor?: number })[];
   players: PlayerRow[];
   onSaved: () => void;
   allMySales: { id: string; multiplier: number; race_id: string; horse_id: string }[];
@@ -854,7 +932,7 @@ function SellForm({
   const [quantity, setQuantity] = useState("1");
   const [unitAmount, setUnitAmount] = useState(() => {
     const defaultHorse = effectiveHorse ?? horses[0];
-    return String(defaultHorse?.amount ?? defaultHorse?.valor ?? defaultHorse?.multiplier ?? race.valor_ticket ?? "300");
+    return String(defaultHorse?.amount ?? defaultHorse?.valor ?? raceValTicket ?? "300");
   });
   const [saving, setSaving] = useState(false);
 
@@ -862,10 +940,10 @@ function SellForm({
 
   useEffect(() => {
     if (horse) {
-      const valCaballo = Number(horse.amount ?? horse.valor ?? horse.multiplier ?? race.valor_ticket ?? 300);
+      const valCaballo = Number(horse.amount ?? horse.valor ?? raceValTicket ?? 300);
       setUnitAmount(String(valCaballo));
     }
-  }, [horseId, horse, race.valor_ticket]);
+  }, [horseId, horse, raceValTicket]);
 
   useEffect(() => {
     if (!selectedHorseId) return;
@@ -889,7 +967,7 @@ function SellForm({
   const isHorseInvalid = !horse || horse.retired || horse.blocked;
 
   const tablasActualesCaballo = allMySales
-    .filter((t) => t.race_id === race.id && t.horse_id === horse?.id)
+    .filter((t) => t.race_id === idprog && t.horse_id === horse?.id)
     .reduce((acc, t) => acc + Number(t.multiplier || 0), 0);
 
   const excederiaLimite = tablasActualesCaballo + numTablas > maxTablasPermitidas;
@@ -923,7 +1001,7 @@ function SellForm({
         setSaving(true);
 
         const { error } = await supabase.from("tickets").insert({
-          race_id: race.id,
+          race_id: idprog,
           horse_id: horse.id,
           code: newTicketCode(),
           player_name:
@@ -945,7 +1023,7 @@ function SellForm({
         setStreet("");
         setPlayerId("");
         setQuantity("1");
-        const defaultVal = Number(horse?.amount ?? horse?.valor ?? horse?.multiplier ?? race.valor_ticket ?? 300);
+        const defaultVal = Number(horse?.amount ?? horse?.valor ?? raceValTicket ?? 300);
         setUnitAmount(String(defaultVal));
         onSaved();
       }}
@@ -987,7 +1065,7 @@ function SellForm({
         >
           {horses.map((h) => {
             const desc = h.retired ? " [RETIRADO]" : h.blocked ? " [BLOQUEADO]" : "";
-            const valCab = Number(h.amount ?? h.valor ?? h.multiplier ?? 0);
+            const valCab = Number(h.amount ?? h.valor ?? 300);
             return (
               <option key={h.id} value={h.id} disabled={h.retired || h.blocked}>
                 {h.number} · {h.name} · Val: Bs {bs(valCab)}
