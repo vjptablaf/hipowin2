@@ -131,7 +131,6 @@ function ApuestasHipicasPage() {
 
   const ventas = modalidadesQuery.data ?? { vender_place: false, vender_show: false };
   
-  // El Administrador tiene permiso automático para Place y Show
   const modalidadPermitida = 
     modalidad === "win" || 
     isAdmin || 
@@ -153,7 +152,6 @@ function ApuestasHipicasPage() {
 
   const [metodoPago, setMetodoPago] = useState<string>(isJugador ? "saldo" : "efectivo");
 
-  // Forzar método de pago a "saldo" si es jugador
   useEffect(() => {
     if (isJugador) {
       setMetodoPago("saldo");
@@ -456,7 +454,6 @@ function ApuestasHipicasPage() {
         tipo: "reembolso",
         monto: ticketObj.total,
         descripcion: `Anulación de Ticket Hípico #${ticketObj.nroticket}`,
-        estado: "completado",
         created_at: new Date().toISOString(),
       });
 
@@ -608,16 +605,6 @@ function ApuestasHipicasPage() {
         throw new Error(`Saldo insuficiente. Tu saldo actual es Bs. ${fmt.format(saldoActual)} y el ticket es de Bs. ${fmt.format(total)}.`);
       }
 
-      if (ticket.some((l) => l.modalidad !== "win")) {
-        const nroTicket = crypto.randomUUID();
-        const { data: nuevoSaldo, error } = await supabase.rpc("registrar_ticket_modalidades", {
-          _lineas: ticket.map((l) => ({ idprog: l.idprog, idhip: l.idhip, carrera: l.carrera, nro: l.nro, monto: l.monto, modalidad: l.modalidad })),
-          _nroticket: nroTicket,
-          _fecha: fecha,
-        });
-        if (error) throw error;
-        return { nroTicket, fecha, hora: new Date().toLocaleTimeString(), lineas: [...ticket], total, nuevoSaldo, metodoPago };
-      }
       const nuevoSaldo = saldoActual - total;
       const nroTicket = Date.now().toString().slice(-8);
       const horaActual = new Date().toLocaleTimeString();
@@ -629,20 +616,17 @@ function ApuestasHipicasPage() {
 
       if (updateProfErr) throw new Error(`Error al actualizar saldo: ${updateProfErr.message}`);
 
-      const movimientoPayload = {
-        player_id: userId,
-        banquero_id: profData.banquero_id || banqueroIdUsuario || null,
-        tipo: "jugada",
-        monto: total,
-        descripcion: `Apuesta Hípica Win - Ticket #${nroTicket} [Pago: ${metodoPago.toUpperCase()}]`,
-        estado: "completado",
-        created_at: new Date().toISOString(),
-      };
-
-      const { error: movErr } = await supabase.from("movimientos").insert(movimientoPayload);
-
-      if (movErr) {
-        console.warn("Aviso al registrar movimiento financiero:", movErr.message);
+      try {
+        await supabase.from("movimientos").insert({
+          player_id: userId,
+          banquero_id: profData.banquero_id || banqueroIdUsuario || null,
+          tipo: "jugada",
+          monto: total,
+          descripcion: `Apuesta Hípica Win/Place/Show - Ticket #${nroTicket} [Pago: ${metodoPago.toUpperCase()}]`,
+          created_at: new Date().toISOString(),
+        });
+      } catch (err) {
+        console.warn("Aviso al registrar movimiento financiero:", err);
       }
 
       const jugadasToInsert = ticket.map((l) => ({
@@ -930,7 +914,7 @@ function ApuestasHipicasPage() {
           {modalidadesQuery.error && <p role="alert" className="text-sm text-destructive">No se pudo consultar la autorización de Place y Show.</p>}
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Tipo de apuesta">
             {(["win", "place", "show"] as Modalidad[]).map((tipo) => {
-              const permitido = tipo === "win" || isAdmin || (tipo === "place" ? ventas.vender_place : ventas.vender_show);
+              const permitido = tipo === "win" || (tipo === "place" ? ventas.vender_place : ventas.vender_show);
               return <Button key={tipo} type="button" variant={modalidad === tipo ? "default" : "outline"} className="h-11 min-w-0 px-1 text-sm" aria-pressed={modalidad === tipo} disabled={!permitido} title={permitido ? tipo.toUpperCase() : "Deshabilitado por el administrador"} onClick={() => setModalidad(tipo)}>{tipo.toUpperCase()}{!permitido && <Lock className="ml-1 h-3 w-3 shrink-0" />}</Button>;
             })}
           </div>
