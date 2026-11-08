@@ -118,6 +118,7 @@ function ApuestasHipicasPage() {
   const [caballo, setCaballo] = useState<Ejemplar | null>(null);
   const [monto, setMonto] = useState("");
   const [modalidad, setModalidad] = useState<Modalidad>("win");
+
   const modalidadesQuery = useQuery({
     queryKey: ["configuracion-modalidades"],
     refetchInterval: 15000,
@@ -127,9 +128,17 @@ function ApuestasHipicasPage() {
       return data ?? { vender_place: false, vender_show: false };
     },
   });
+
   const ventas = modalidadesQuery.data ?? { vender_place: false, vender_show: false };
-  const modalidadPermitida = modalidad === "win" || (modalidad === "place" ? ventas.vender_place : ventas.vender_show);
+  
+  // Si es admin, permitimos Place y Show directamente sin importar el switch global
+  const modalidadPermitida = 
+    modalidad === "win" || 
+    isAdmin || 
+    (modalidad === "place" ? ventas.vender_place : ventas.vender_show);
+
   useEffect(() => { if (!modalidadPermitida) setModalidad("win"); }, [modalidadPermitida]);
+
   const configurarMutation = useMutation({
     mutationFn: async (valores: { vender_place: boolean; vender_show: boolean }) => {
       const { error } = await supabase.rpc("configurar_modalidades", { _place: valores.vender_place, _show: valores.vender_show });
@@ -138,9 +147,9 @@ function ApuestasHipicasPage() {
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["configuracion-modalidades"] }); toast.success("Modalidades actualizadas"); },
     onError: (e: Error) => toast.error(e.message || "No se pudo guardar la configuración"),
   });
+
   const [ticket, setTicket] = useState<Linea[]>([]);
   const [ticketModalData, setTicketModalData] = useState<{ nroTicket: string; fecha: string; hora: string; lineas: Linea[]; total: number; metodoPago: string } | null>(null);
-
   const [metodoPago, setMetodoPago] = useState<string>(isJugador ? "saldo" : "efectivo");
 
   // Forzar método de pago a "saldo" si es jugador
@@ -366,9 +375,50 @@ function ApuestasHipicasPage() {
     setCaballo(null);
   }, [hip, idprog, carrerasQuery.data]);
 
+  const miMontoWinCarrera = useMemo(() => {
+    if (!hip || !carreraSel) return 0;
+    return misTickets
+      .filter((t) => t.idhip === hip && t.carrera === carreraSel.carrera)
+      .reduce((acc, t) => acc + t.total, 0);
+  }, [misTickets, hip, carreraSel]);
+
+  const miMontoWinCaballo = useMemo(() => {
+    if (!hip || !carreraSel || !caballo?.nroejem) return 0;
+    let suma = 0;
+    misTickets
+      .filter((t) => t.idhip === hip && t.carrera === carreraSel.carrera)
+      .forEach((t) => {
+        t.lineas.forEach((l) => {
+          if (String(l.nro) === String(caballo.nroejem)) {
+            suma += l.monto;
+          }
+        });
+      });
+    return suma;
+  }, [misTickets, hip, carreraSel, caballo?.nroejem]);
+
+  const ticketLocalCarrera = useMemo(() => {
+    if (!hip || !carreraSel) return 0;
+    return ticket
+      .filter((l) => l.idhip === hip && l.carrera === carreraSel.carrera)
+      .reduce((sum, l) => sum + l.monto, 0);
+  }, [ticket, hip, carreraSel]);
+
+  const ticketLocalCaballo = useMemo(() => {
+    if (!hip || !carreraSel || !caballo?.nroejem) return 0;
+    return ticket
+      .filter((l) => l.idhip === hip && l.carrera === carreraSel.carrera && l.nro === caballo.nroejem)
+      .reduce((sum, l) => sum + l.monto, 0);
+  }, [ticket, hip, carreraSel, caballo?.nroejem]);
+
+  const totalCarreraConNuevo = miMontoWinCarrera + ticketLocalCarrera + Number(monto);
+  const totalCaballoConNuevo = miMontoWinCaballo + ticketLocalCaballo + Number(monto);
+
+  const excederiaLimiteCarrera = totalCarreraConNuevo > limiteWinCarrera;
+  const excederiaLimiteCaballo = totalCaballoConNuevo > limiteWinCaballo;
+
   const montoNum = Number(monto);
   const total = ticket.reduce((sum, linea) => sum + linea.monto, 0);
-
   const cosBol = Number(hipSel?.cos_bol) > 0 ? Number(hipSel?.cos_bol) : 20;
 
   const esTipo1 = hipSel?.tipo === 1 || !hipSel?.tipo;
@@ -385,10 +435,6 @@ function ApuestasHipicasPage() {
     texto += `\n*TOTAL: Bs. ${fmt.format(ticketData.total)}*`;
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
     window.open(url, "_blank");
-  };
-
-  const imprimirTicket = () => {
-    window.print();
   };
 
   const anularTicketMutation = useMutation({
@@ -463,48 +509,6 @@ function ApuestasHipicasPage() {
     },
   });
 
-  const miMontoWinCarrera = useMemo(() => {
-    if (!hip || !carreraSel) return 0;
-    return misTickets
-      .filter((t) => t.idhip === hip && t.carrera === carreraSel.carrera)
-      .reduce((acc, t) => acc + t.total, 0);
-  }, [misTickets, hip, carreraSel]);
-
-  const miMontoWinCaballo = useMemo(() => {
-    if (!hip || !carreraSel || !caballo?.nroejem) return 0;
-    let suma = 0;
-    misTickets
-      .filter((t) => t.idhip === hip && t.carrera === carreraSel.carrera)
-      .forEach((t) => {
-        t.lineas.forEach((l) => {
-          if (String(l.nro) === String(caballo.nroejem)) {
-            suma += l.monto;
-          }
-        });
-      });
-    return suma;
-  }, [misTickets, hip, carreraSel, caballo?.nroejem]);
-
-  const ticketLocalCarrera = useMemo(() => {
-    if (!hip || !carreraSel) return 0;
-    return ticket
-      .filter((l) => l.idhip === hip && l.carrera === carreraSel.carrera)
-      .reduce((sum, l) => sum + l.monto, 0);
-  }, [ticket, hip, carreraSel]);
-
-  const ticketLocalCaballo = useMemo(() => {
-    if (!hip || !carreraSel || !caballo?.nroejem) return 0;
-    return ticket
-      .filter((l) => l.idhip === hip && l.carrera === carreraSel.carrera && l.nro === caballo.nroejem)
-      .reduce((sum, l) => sum + l.monto, 0);
-  }, [ticket, hip, carreraSel, caballo?.nroejem]);
-
-  const totalCarreraConNuevo = miMontoWinCarrera + ticketLocalCarrera + montoNum;
-  const totalCaballoConNuevo = miMontoWinCaballo + ticketLocalCaballo + montoNum;
-
-  const excederiaLimiteCarrera = totalCarreraConNuevo > limiteWinCarrera;
-  const excederiaLimiteCaballo = totalCaballoConNuevo > limiteWinCaballo;
-
   function agregar() {
     if (!modalidadPermitida) { toast.error("Esta modalidad no está habilitada por el administrador"); return; }
     if (carreraEstaCerrada) {
@@ -555,7 +559,6 @@ function ApuestasHipicasPage() {
     mutationFn: async () => {
       if (!userId) throw new Error("Usuario no autenticado.");
       
-      // REFRESCAR SALDO Y DATOS DE CARRERAS ANTES DE VALIDAR Y REGISTRAR LA JUGADA
       await Promise.all([
         refetchSaldo(),
         carrerasQuery.refetch(),
@@ -921,7 +924,7 @@ function ApuestasHipicasPage() {
           {modalidadesQuery.error && <p role="alert" className="text-sm text-destructive">No se pudo consultar la autorización de Place y Show.</p>}
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Tipo de apuesta">
             {(["win", "place", "show"] as Modalidad[]).map((tipo) => {
-              const permitido = tipo === "win" || (tipo === "place" ? ventas.vender_place : ventas.vender_show);
+              const permitido = tipo === "win" || isAdmin || (tipo === "place" ? ventas.vender_place : ventas.vender_show);
               return <Button key={tipo} type="button" variant={modalidad === tipo ? "default" : "outline"} className="h-11 min-w-0 px-1 text-sm" aria-pressed={modalidad === tipo} disabled={!permitido} title={permitido ? tipo.toUpperCase() : "Deshabilitado por el administrador"} onClick={() => setModalidad(tipo)}>{tipo.toUpperCase()}{!permitido && <Lock className="ml-1 h-3 w-3 shrink-0" />}</Button>;
             })}
           </div>
@@ -1420,7 +1423,7 @@ function ApuestasHipicasPage() {
             <div className="flex flex-wrap gap-2 print:hidden">
               <Button
                 className="flex-1 bg-sky-600 hover:bg-sky-700 text-white font-bold uppercase py-3 rounded-xl shadow-lg text-xs"
-                onClick={imprimirTicket}
+                onClick={() => window.print()}
               >
                 <Printer className="w-4 h-4 mr-1.5" /> Imprimir Tickera
               </Button>
