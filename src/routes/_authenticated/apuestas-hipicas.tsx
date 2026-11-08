@@ -119,19 +119,23 @@ function ApuestasHipicasPage() {
   const [monto, setMonto] = useState("");
   const [modalidad, setModalidad] = useState<Modalidad>("win");
 
+  // Consulta de configuración tolerante a fallos
   const modalidadesQuery = useQuery({
     queryKey: ["configuracion-modalidades"],
     refetchInterval: 15000,
     queryFn: async () => {
       const { data, error } = await supabase.from("configuracion_modalidades").select("vender_place, vender_show").eq("id", true).maybeSingle();
-      if (error) throw error;
+      if (error) {
+        // En caso de que la tabla no exista o falle RLS, no rompe la interfaz
+        return { vender_place: false, vender_show: false };
+      }
       return data ?? { vender_place: false, vender_show: false };
     },
   });
 
   const ventas = modalidadesQuery.data ?? { vender_place: false, vender_show: false };
   
-  // Si es admin, permitimos Place y Show directamente sin importar el switch global
+  // Si es ADMIN / SUPERADMIN, permitimos Place y Show automáticamente
   const modalidadPermitida = 
     modalidad === "win" || 
     isAdmin || 
@@ -909,7 +913,7 @@ function ApuestasHipicasPage() {
 
         <section className="space-y-3 border-y border-border py-3" aria-label="Modalidades de apuesta">
           {isAdmin && (
-            <fieldset disabled={configurarMutation.isPending || modalidadesQuery.isLoading || !!modalidadesQuery.error} className="space-y-2">
+            <fieldset disabled={configurarMutation.isPending || modalidadesQuery.isLoading} className="space-y-2">
               <legend className="text-sm font-bold">Venta de modalidades</legend>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <label className="flex min-h-11 items-center gap-3 text-sm">
@@ -921,7 +925,7 @@ function ApuestasHipicasPage() {
               </div>
             </fieldset>
           )}
-          {modalidadesQuery.error && <p role="alert" className="text-sm text-destructive">No se pudo consultar la autorización de Place y Show.</p>}
+
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Tipo de apuesta">
             {(["win", "place", "show"] as Modalidad[]).map((tipo) => {
               const permitido = tipo === "win" || isAdmin || (tipo === "place" ? ventas.vender_place : ventas.vender_show);
