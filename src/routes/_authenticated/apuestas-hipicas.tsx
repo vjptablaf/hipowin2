@@ -131,7 +131,7 @@ function ApuestasHipicasPage() {
 
   const ventas = modalidadesQuery.data ?? { vender_place: false, vender_show: false };
   
-  // Si es admin, permitimos Place y Show directamente sin importar el switch global
+  // El Administrador tiene permiso automático para Place y Show
   const modalidadPermitida = 
     modalidad === "win" || 
     isAdmin || 
