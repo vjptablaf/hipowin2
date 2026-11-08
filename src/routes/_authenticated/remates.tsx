@@ -329,6 +329,22 @@ function RematesView() {
       const p3 = parseFloat(loc.p3) || 0;
       const p4 = parseFloat(loc.p4) || 0;
 
+      // VALIDACIÓN: El monto ingresado no puede ser inferior al registrado actualmente salvo que sea Admin
+      if (!isAdmin) {
+        if (p1 < Number(r.precio1)) {
+          throw new Error(`Tabla 1: El monto no puede ser menor al actual (${r.precio1}). Debe ser superior.`);
+        }
+        if (cantidadTablas >= 2 && p2 < Number(r.precio2)) {
+          throw new Error(`Tabla 2: El monto no puede ser menor al actual (${r.precio2}). Debe ser superior.`);
+        }
+        if (cantidadTablas >= 3 && p3 < Number(r.precio3)) {
+          throw new Error(`Tabla 3: El monto no puede ser menor al actual (${r.precio3}). Debe ser superior.`);
+        }
+        if (cantidadTablas >= 4 && p4 < Number(r.precio4)) {
+          throw new Error(`Tabla 4: El monto no puede ser menor al actual (${r.precio4}). Debe ser superior.`);
+        }
+      }
+
       const payload: Record<string, any> = {};
       if (p1 !== Number(r.precio1)) {
         payload.precio1 = p1;
