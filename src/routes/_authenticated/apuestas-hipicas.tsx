@@ -118,26 +118,18 @@ function ApuestasHipicasPage() {
   const [caballo, setCaballo] = useState<Ejemplar | null>(null);
   const [monto, setMonto] = useState("");
   const [modalidad, setModalidad] = useState<Modalidad>("win");
-
   const modalidadesQuery = useQuery({
     queryKey: ["configuracion-modalidades"],
     refetchInterval: 15000,
     queryFn: async () => {
       const { data, error } = await supabase.from("configuracion_modalidades").select("vender_place, vender_show").eq("id", true).maybeSingle();
-      if (error) return { vender_place: false, vender_show: false };
+      if (error) throw error;
       return data ?? { vender_place: false, vender_show: false };
     },
   });
-
   const ventas = modalidadesQuery.data ?? { vender_place: false, vender_show: false };
-  
-  const modalidadPermitida = 
-    modalidad === "win" || 
-    isAdmin || 
-    (modalidad === "place" ? ventas.vender_place : ventas.vender_show);
-
+  const modalidadPermitida = modalidad === "win" || (modalidad === "place" ? ventas.vender_place : ventas.vender_show);
   useEffect(() => { if (!modalidadPermitida) setModalidad("win"); }, [modalidadPermitida]);
-
   const configurarMutation = useMutation({
     mutationFn: async (valores: { vender_place: boolean; vender_show: boolean }) => {
       const { error } = await supabase.rpc("configurar_modalidades", { _place: valores.vender_place, _show: valores.vender_show });
@@ -146,12 +138,12 @@ function ApuestasHipicasPage() {
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["configuracion-modalidades"] }); toast.success("Modalidades actualizadas"); },
     onError: (e: Error) => toast.error(e.message || "No se pudo guardar la configuración"),
   });
-
   const [ticket, setTicket] = useState<Linea[]>([]);
   const [ticketModalData, setTicketModalData] = useState<{ nroTicket: string; fecha: string; hora: string; lineas: Linea[]; total: number; metodoPago: string } | null>(null);
 
   const [metodoPago, setMetodoPago] = useState<string>(isJugador ? "saldo" : "efectivo");
 
+  // Forzar método de pago a "saldo" si es jugador
   useEffect(() => {
     if (isJugador) {
       setMetodoPago("saldo");
@@ -454,6 +446,7 @@ function ApuestasHipicasPage() {
         tipo: "reembolso",
         monto: ticketObj.total,
         descripcion: `Anulación de Ticket Hípico #${ticketObj.nroticket}`,
+        estado: "completado",
         created_at: new Date().toISOString(),
       });
 
@@ -562,6 +555,7 @@ function ApuestasHipicasPage() {
     mutationFn: async () => {
       if (!userId) throw new Error("Usuario no autenticado.");
       
+      // REFRESCAR SALDO Y DATOS DE CARRERAS ANTES DE VALIDAR Y REGISTRAR LA JUGADA
       await Promise.all([
         refetchSaldo(),
         carrerasQuery.refetch(),
@@ -605,6 +599,16 @@ function ApuestasHipicasPage() {
         throw new Error(`Saldo insuficiente. Tu saldo actual es Bs. ${fmt.format(saldoActual)} y el ticket es de Bs. ${fmt.format(total)}.`);
       }
 
+      if (ticket.some((l) => l.modalidad !== "win")) {
+        const nroTicket = crypto.randomUUID();
+        const { data: nuevoSaldo, error } = await supabase.rpc("registrar_ticket_modalidades", {
+          _lineas: ticket.map((l) => ({ idprog: l.idprog, idhip: l.idhip, carrera: l.carrera, nro: l.nro, monto: l.monto, modalidad: l.modalidad })),
+          _nroticket: nroTicket,
+          _fecha: fecha,
+        });
+        if (error) throw error;
+        return { nroTicket, fecha, hora: new Date().toLocaleTimeString(), lineas: [...ticket], total, nuevoSaldo, metodoPago };
+      }
       const nuevoSaldo = saldoActual - total;
       const nroTicket = Date.now().toString().slice(-8);
       const horaActual = new Date().toLocaleTimeString();
@@ -616,17 +620,20 @@ function ApuestasHipicasPage() {
 
       if (updateProfErr) throw new Error(`Error al actualizar saldo: ${updateProfErr.message}`);
 
-      try {
-        await supabase.from("movimientos").insert({
-          player_id: userId,
-          banquero_id: profData.banquero_id || banqueroIdUsuario || null,
-          tipo: "jugada",
-          monto: total,
-          descripcion: `Apuesta Hípica Win/Place/Show - Ticket #${nroTicket} [Pago: ${metodoPago.toUpperCase()}]`,
-          created_at: new Date().toISOString(),
-        });
-      } catch (err) {
-        console.warn("Aviso al registrar movimiento financiero:", err);
+      const movimientoPayload = {
+        player_id: userId,
+        banquero_id: profData.banquero_id || banqueroIdUsuario || null,
+        tipo: "jugada",
+        monto: total,
+        descripcion: `Apuesta Hípica Win - Ticket #${nroTicket} [Pago: ${metodoPago.toUpperCase()}]`,
+        estado: "completado",
+        created_at: new Date().toISOString(),
+      };
+
+      const { error: movErr } = await supabase.from("movimientos").insert(movimientoPayload);
+
+      if (movErr) {
+        console.warn("Aviso al registrar movimiento financiero:", movErr.message);
       }
 
       const jugadasToInsert = ticket.map((l) => ({
