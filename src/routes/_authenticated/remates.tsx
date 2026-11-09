@@ -397,19 +397,114 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // MUTACIÓN DE RETIRO DE EJEMPLAR (CON REEMBOLSO SI EL REMATE YA ESTABA CERRADO)
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
-      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Sus tablas quedarán en 0 y se reembolsará si la carrera está cerrada.`)) return null;
+      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Sus tablas quedarán en 0 y se reembolsará el dinero a los dueños si el remate ya estaba cerrado.`)) return null;
 
-      const { data, error } = await supabase.rpc("retirar_ejemplar_remate", { _remate_id: r.id });
-      if (error) throw error;
-      return { r, data };
+      // 1. Marcar el ejemplar como retirado y poner sus tablas en 0 / CASA
+      const { error: retErr } = await supabase
+        .from("remates")
+        .update({
+          retirado: true,
+          precio1: 0, apostador1: "CASA",
+          precio2: 0, apostador2: "CASA",
+          precio3: 0, apostador3: "CASA",
+          precio4: 0, apostador4: "CASA",
+        })
+        .eq("id", r.id);
+
+      if (retErr) throw retErr;
+
+      let reembolsosContador = 0;
+
+      // 2. Si el remate ya estaba cerrado, procedemos a reembolsar los montos cobrados a cada apostador
+      if (remateCerrado) {
+        const tablasCompradas = [
+          { key: "p1", precio: Number(r.precio1) || 0, apostador: r.apostador1 },
+          { key: "p2", precio: Number(r.precio2) || 0, apostador: r.apostador2 },
+          { key: "p3", precio: Number(r.precio3) || 0, apostador3: r.apostador3 },
+          { key: "p4", precio: Number(r.precio4) || 0, apostador4: r.apostador4 },
+        ];
+
+        const { data: perfilesList, error: perfErr } = await supabase
+          .from("profiles")
+          .select("id, display_name, email, balance");
+
+        if (perfErr) throw perfErr;
+
+        const perfilMap = new Map();
+        (perfilesList || []).forEach((p: any) => {
+          if (p.id) perfilMap.set(String(p.id).trim(), p);
+          if (p.display_name) perfilMap.set(p.display_name.trim().toUpperCase(), p);
+          if (p.email) {
+            perfilMap.set(p.email.trim().toUpperCase(), p);
+            const prefijo = p.email.split("@")[0].trim().toUpperCase();
+            perfilMap.set(prefijo, p);
+          }
+        });
+
+        for (const t of tablasCompradas) {
+          const apostadorKey = (t.apostador || "").trim().toUpperCase();
+          if (t.precio > 0 && apostadorKey && apostadorKey !== "CASA") {
+            let perfil = perfilMap.get(apostadorKey);
+
+            if (!perfil) {
+              perfil = (perfilesList || []).find((p: any) => {
+                const mail = String(p.email || "").toUpperCase();
+                const dName = String(p.display_name || "").toUpperCase();
+                return mail.includes(apostadorKey) || dName.includes(apostadorKey);
+              });
+            }
+
+            if (perfil) {
+              const saldoActual = Number(perfil.balance) || 0;
+              const targetId = perfil.id;
+              const nuevoBalance = saldoActual + t.precio;
+
+              // Acreditar saldo de vuelta
+              const { error: upBal } = await supabase
+                .from("profiles")
+                .update({ balance: nuevoBalance })
+                .eq("id", targetId);
+
+              if (upBal) throw upBal;
+              perfil.balance = nuevoBalance;
+
+              // Registrar movimiento de reembolso
+              await supabase.from("movimientos").insert({
+                player_id: targetId,
+                tipo: "reembolso",
+                monto: t.precio,
+                descripcion: `Reembolso por retiro de ejemplar #${r.numero} ${r.nombre} (Tabla ${t.key.toUpperCase()})`,
+                created_at: new Date().toISOString(),
+              });
+
+              // Registrar en detalle
+              await supabase.from("det_remate").insert({
+                remate_id: r.id,
+                carrera_id: raceId,
+                player_id: targetId,
+                tabla: t.key,
+                monto: t.precio,
+                apostador: apostadorKey,
+                tipo_action: "reembolso_retiro",
+                created_at: new Date().toISOString(),
+              });
+
+              reembolsosContador++;
+            }
+          }
+        }
+      }
+
+      return { r, reembolsos: reembolsosContador };
     },
-    onSuccess: ({ r, data }) => {
-      const mensaje = data?.carrera_cerrada 
-        ? `Ejemplar #${r.numero} retirado. Se procesaron ${data?.reembolsos ?? 0} reembolsos.` 
-        : `Ejemplar #${r.numero} retirado (Tablas a 0, sin reembolso por estar abierta la carrera).`;
+    onSuccess: ({ r, reembolsos }) => {
+      const mensaje = remateCerrado 
+        ? `Ejemplar #${r.numero} retirado. Tablas a 0 y se acreditaron ${reembolsos} reembolsos a los jugadores.` 
+        : `Ejemplar #${r.numero} retirado. Tablas colocadas en 0.`;
       toast.success(mensaje);
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
       queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
@@ -845,7 +940,7 @@ function RematesView() {
           )}
           {bloqueadoSinSaldo && (
             <div className="rounded-xl bg-rose-950/70 border-2 border-rose-500 p-3 text-center text-sm font-extrabold text-rose-200">
-              Bloqueado en remates: jugaste 3 veces sin saldo.
+              Bloqueado in remates: jugaste 3 veces sin saldo.
             </div>
           )}
           {isAdmin && raceId && (
