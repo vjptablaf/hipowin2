@@ -416,6 +416,41 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       } catch (e) {}
 
+      // CONSULTA A REMATES DE CARRERAS / SUBASTAS HÍPICAS
+      try {
+        const { data: rematesData } = await supabase
+          .from("remates")
+          .select("*")
+          .eq("player_id", player.id);
+
+        (rematesData ?? []).forEach((r) => {
+          const idHipRaw = String(r.idhip || "").trim();
+          const nomCompletoHip = hipsMap.get(idHipRaw) || (idHipRaw === "RINC" ? "LA RINCONADA" : idHipRaw);
+          const statusLower = String(r.estado || r.status || "completado").toLowerCase();
+
+          const montoVal = Number(r.monto || r.monto_remate || 0);
+          const premioVal = Number(r.monto_pagar || r.premio || 0);
+
+          lista.push({
+            id: `remate-${r.id}`,
+            tipo: "REMATE",
+            monto: montoVal,
+            montoJugado: montoVal,
+            montoGanado: premioVal,
+            descripcion: r.descripcion || `Remate de Ejemplar #${r.nroejem || ""} - ${nomCompletoHip} C${r.carrera || ""}`,
+            estado: statusLower,
+            created_at: r.created_at,
+            detallesExtra: {
+              origen: "remates",
+              hipNombre: nomCompletoHip,
+              carrera: r.carrera,
+              nroejem: r.nroejem,
+              rawRecord: r,
+            },
+          });
+        });
+      } catch (e) {}
+
       try {
         const { data: movs } = await supabase
           .from("movimientos")
@@ -455,7 +490,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   });
 
   const totalJugado = movimientos
-    .filter((m) => ["TICKET TABLA FIJA", "APUESTA_WIN"].includes(m.tipo) && m.estado !== "cancelado")
+    .filter((m) => ["TICKET TABLA FIJA", "APUESTA_WIN", "REMATE"].includes(m.tipo) && m.estado !== "cancelado")
     .reduce((acc, m) => acc + (m.montoJugado !== undefined ? m.montoJugado : m.monto), 0);
 
   const totalGanado = movimientos
@@ -710,7 +745,7 @@ function MovementDetailModal({
 }) {
   const [showTicketView, setShowTicketView] = useState(false);
   const extra = movement.detallesExtra || {};
-  const esTicketOApuesta = ["TICKET TABLA FIJA", "APUESTA_WIN"].includes(movement.tipo) || extra.origen === "tickets_tabla_fija" || extra.origen === "apuestas_win";
+  const esTicketOApuesta = ["TICKET TABLA FIJA", "APUESTA_WIN", "REMATE"].includes(movement.tipo) || extra.origen === "tickets_tabla_fija" || extra.origen === "apuestas_win" || extra.origen === "remates";
 
   const estadoUpper = String(movement.estado || "").toUpperCase();
   const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON";
@@ -807,6 +842,15 @@ function MovementDetailModal({
                   <p><strong>Monto Jugado:</strong> Bs. {bs(extra.amount)}</p>
                 </>
               )}
+
+              {extra.origen === "remates" && (
+                <>
+                  <p><strong>Hipódromo:</strong> {extra.hipNombre}</p>
+                  <p><strong>Carrera:</strong> {extra.carrera}ª</p>
+                  <p><strong>Ejemplar:</strong> #{extra.nroejem}</p>
+                  <p><strong>Monto Remate:</strong> Bs. {bs(movement.monto)}</p>
+                </>
+              )}
             </div>
 
             <Button
@@ -857,7 +901,7 @@ function MovementDetailModal({
 
               <div className="text-center font-bold text-slate-900 tracking-wider py-0.5">
                 TABLA FIJA SOLUTORRES<br />
-                {extra.origen === "apuestas_win" ? "APUESTAS HÍPICAS (WIN)" : "TICKETS DE TABLA FIJA"}
+                {extra.origen === "apuestas_win" ? "APUESTAS HÍPICAS (WIN)" : extra.origen === "remates" ? "SUBASTA / REMATE HÍPICO" : "TICKETS DE TABLA FIJA"}
               </div>
 
               <div className="text-[10px] font-bold text-center text-slate-800 bg-slate-200 py-0.5 rounded uppercase">
