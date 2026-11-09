@@ -699,7 +699,7 @@ function RematesView() {
           )}
         </div>
 
-        {/* RESUMEN GENERAL EN TAMAÑO XL */}
+        {/* RESUMEN GENERAL EN TAMAÑO XL CON INCLUSIÓN DEL POTE DE LA CASA */}
         <div className="my-4 rounded-2xl border-2 border-emerald-500 bg-[#040806] p-4 shadow-[0_0_20px_rgba(0,255,102,0.15)] space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-500/30 pb-3">
             <h4 className="text-base font-black uppercase text-[#00ff66] flex items-center gap-2">
@@ -711,7 +711,15 @@ function RematesView() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+            {/* POTE DE LA CASA DESTACADO EN EL RESUMEN */}
+            <div className="rounded-xl bg-black border-2 border-amber-400 p-2.5 shadow-[0_0_12px_rgba(251,191,36,0.3)]">
+              <span className="text-xs uppercase font-mono text-amber-400 font-black block">CASA / POTE</span>
+              <span className="font-display text-lg sm:text-2xl font-black text-amber-300 truncate block drop-shadow-[0_0_8px_rgba(251,191,36,0.5)]">
+                {poteCasaConfirmado.toLocaleString("es-VE", { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+
             {[totalTabla1, totalTabla2, totalTabla3, totalTabla4].slice(0, cantidadTablas).map((total, index) => (
               <div key={index} className="rounded-xl bg-black border-2 border-emerald-500/50 p-2.5 shadow-inner">
                 <span className="text-xs uppercase font-mono text-slate-400 font-bold block">TABLA {index + 1}</span>
