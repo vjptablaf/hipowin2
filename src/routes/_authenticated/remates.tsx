@@ -164,11 +164,12 @@ function RematesView() {
     queryFn: async () => {
       const [{ data: roles }, { data: perfil }] = await Promise.all([
         supabase.from("user_roles").select("role").eq("user_id", userId),
-        supabase.from("profiles").select("remate_sin_saldo").eq("id", userId).maybeSingle(),
+        supabase.from("profiles").select("remate_sin_saldo, saldo").eq("id", userId).maybeSingle(),
       ]);
       return {
         isAdmin: (roles ?? []).some((x: any) => x.role === "admin" || x.role === "superadmin"),
         sinSaldo: Number((perfil as any)?.remate_sin_saldo) || 0,
+        saldoActual: Number((perfil as any)?.saldo) || 0,
       };
     },
   });
@@ -370,33 +371,91 @@ function RematesView() {
     };
   }, [remates, userName, porcRetRem, cantidadTablas, poteCasaConfirmado]);
 
+  // MUTACIÓN DE PUJE CON VALIDACIÓN DE SALDO, DEBITO AUTOMÁTICO, MOVIMIENTOS Y DET_REMATE
   const incrementarProximoPrecioMutation = useMutation({
     mutationFn: async ({ r, tablaKey, nuevoPrecio }: { r: RemateRow; tablaKey: string; nuevoPrecio: number }) => {
       if (carreraCerrada) throw new Error("Esta carrera está cerrada.");
       if (bloqueadoSinSaldo) throw new Error("Tu usuario está bloqueado en remates por jugar 3 veces sin saldo.");
 
-      const payload: Record<string, any> = {};
-      if (tablaKey === "p1") {
-        payload.precio1 = nuevoPrecio;
-        payload.apostador1 = userName.toUpperCase();
-      } else if (tablaKey === "p2") {
-        payload.precio2 = nuevoPrecio;
-        payload.apostador2 = userName.toUpperCase();
-      } else if (tablaKey === "p3") {
-        payload.precio3 = nuevoPrecio;
-        payload.apostador3 = userName.toUpperCase();
-      } else if (tablaKey === "p4") {
-        payload.precio4 = nuevoPrecio;
-        payload.apostador4 = userName.toUpperCase();
+      if (!userId) throw new Error("Usuario no autenticado.");
+
+      // 1. Consultar saldo actual y contador de sin saldo del usuario
+      const { data: perfil, error: perfilErr } = await supabase
+        .from("profiles")
+        .select("saldo, remate_sin_saldo")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (perfilErr) throw perfilErr;
+      const saldoActual = Number(perfil?.saldo) || 0;
+      const intentosSinSaldo = Number(perfil?.remate_sin_saldo) || 0;
+
+      // 2. Validar si tiene saldo suficiente
+      if (saldoActual < nuevoPrecio) {
+        const nuevoContador = intentosSinSaldo + 1;
+        // Actualizar contador de sin saldo
+        await supabase.from("profiles").update({ remate_sin_saldo: nuevoContador }).eq("id", userId);
+
+        // Colocar la tabla a cero (o conservar en 0)
+        const payloadCero: Record<string, any> = {};
+        if (tablaKey === "p1") { payloadCero.precio1 = 0; payloadCero.apostador1 = "CASA"; }
+        else if (tablaKey === "p2") { payloadCero.precio2 = 0; payloadCero.apostador2 = "CASA"; }
+        else if (tablaKey === "p3") { payloadCero.precio3 = 0; payloadCero.apostador3 = "CASA"; }
+        else if (tablaKey === "p4") { payloadCero.precio4 = 0; payloadCero.apostador4 = "CASA"; }
+
+        await supabase.from("remates").update(payloadCero).eq("id", r.id);
+
+        if (nuevoContador >= 3) {
+          throw new Error(`¡Saldo insuficiente! Has intentado jugar sin saldo 3 veces. Has sido SUSPENDIDO para los remates.`);
+        } else {
+          throw new Error(`¡Saldo insuficiente (Tienes Bs. ${saldoActual.toLocaleString("es-VE")})! La tabla se colocó a 0. Advertencia ${nuevoContador}/3 sin saldo.`);
+        }
       }
 
-      const { error } = await supabase.from("remates").update(payload).eq("id", r.id);
-      if (error) throw error;
+      // 3. Debitar saldo del jugador
+      const nuevoSaldo = saldoActual - nuevoPrecio;
+      const { error: updateSaldoErr } = await supabase
+        .from("profiles")
+        .update({ saldo: nuevoSaldo })
+        .eq("id", userId);
+      if (updateSaldoErr) throw updateSaldoErr;
+
+      // 4. Actualizar el remate con el nuevo precio y apostador
+      const payload: Record<string, any> = {};
+      if (tablaKey === "p1") { payload.precio1 = nuevoPrecio; payload.apostador1 = userName.toUpperCase(); }
+      else if (tablaKey === "p2") { payload.precio2 = nuevoPrecio; payload.apostador2 = userName.toUpperCase(); }
+      else if (tablaKey === "p3") { payload.precio3 = nuevoPrecio; payload.apostador3 = userName.toUpperCase(); }
+      else if (tablaKey === "p4") { payload.precio4 = nuevoPrecio; payload.apostador4 = userName.toUpperCase(); }
+
+      const { error: updateRemateErr } = await supabase.from("remates").update(payload).eq("id", r.id);
+      if (updateRemateErr) throw updateRemateErr;
+
+      // 5. Registrar en la tabla movimientos
+      await supabase.from("movimientos").insert({
+        user_id: userId,
+        tipo: "remate",
+        monto: -nuevoPrecio,
+        descripcion: `Puja en remate #${r.numero} ${r.nombre} (${tablaKey.toUpperCase()})`,
+        created_at: new Date().toISOString(),
+      });
+
+      // 6. Registrar en la nueva tabla DET_REMATE
+      await supabase.from("det_remate").insert({
+        remate_id: r.id,
+        carrera_id: raceId,
+        user_id: userId,
+        tabla: tablaKey,
+        monto: nuevoPrecio,
+        apostador: userName.toUpperCase(),
+        created_at: new Date().toISOString(),
+      });
+
       return { r, tablaKey, nuevoPrecio };
     },
     onSuccess: ({ r, nuevoPrecio }) => {
-      toast.success(`¡Oferta actualizada a Bs. ${nuevoPrecio.toLocaleString("es-VE")} en #${r.numero} ${r.nombre}!`);
+      toast.success(`¡Puja exitosa de Bs. ${nuevoPrecio.toLocaleString("es-VE")} en #${r.numero} ${r.nombre}! Saldo debitado.`);
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
