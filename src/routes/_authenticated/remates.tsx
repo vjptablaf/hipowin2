@@ -200,19 +200,117 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // MUTACIÓN DE CIERRE DE REMATE IMPLEMENTADA NATIVA EN TYPESCRIPT (SIN RPC)
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
+      if (!raceId) throw new Error("No hay ninguna carrera seleccionada.");
       if (!window.confirm("¿Cerrar el remate de esta carrera? Se debita saldo de las tablas y el Pote de la Casa.")) return null;
-      const { data, error } = await supabase.rpc("cerrar_remate", {
-        _idprog: Number(raceId),
-        _pote_casa: Number(poteCasaConfirmado || 0),
-      });
-      if (error) throw error;
-      return data as any;
+
+      const numRaceId = Number(raceId);
+
+      // 1. Marcar el programa como cerrado directamente
+      const { error: progErr } = await supabase
+        .from("programa")
+        .update({ remate_cerrado: true, bloquea_ok: true })
+        .eq("idprog", numRaceId);
+
+      if (progErr) throw progErr;
+
+      // 2. Obtener todos los remates activos de esta carrera
+      const { data: rematesList, error: rematesErr } = await supabase
+        .from("remates")
+        .select("*")
+        .eq("carrera_id", numRaceId)
+        .eq("retirado", false);
+
+      if (rematesErr) throw rematesErr;
+
+      let v_cobrados = 0;
+      let v_sin_saldo = 0;
+
+      // 3. Procesar cada ejemplar y tabla mediante código JS
+      for (const r of rematesList || []) {
+        const tablasACobrar = [
+          { key: "p1", precio: Number(r.precio1) || 0, apostador: r.apostador1 },
+          { key: "p2", precio: Number(r.precio2) || 0, apostador: r.apostador2 },
+          { key: "p3", precio: Number(r.precio3) || 0, apostador3: r.apostador3 },
+          { key: "p4", precio: Number(r.precio4) || 0, apostador4: r.apostador4 },
+        ];
+
+        for (const t of tablasACobrar) {
+          if (t.precio > 0 && t.apostador && t.apostador.toUpperCase() !== "CASA") {
+            const { data: perfil } = await supabase
+              .from("profiles")
+              .select("id, balance, remate_sin_saldo")
+              .or(`display_name.ilike.${t.apostador},email.ilike.${t.apostador}`)
+              .maybeSingle();
+
+            if (perfil) {
+              const saldoActual = Number(perfil.balance) || 0;
+
+              if (saldoActual >= t.precio) {
+                await supabase
+                  .from("profiles")
+                  .update({ balance: saldoActual - t.precio })
+                  .eq("id", perfil.id);
+
+                await supabase.from("movimientos").insert({
+                  player_id: perfil.id,
+                  tipo: "remate",
+                  monto: -t.precio,
+                  descripcion: `Cobro cierre de remate Tabla ${t.key.toUpperCase()} - Caballo #${r.numero}`,
+                  created_at: new Date().toISOString(),
+                });
+
+                await supabase.from("det_remate").insert({
+                  remate_id: r.id,
+                  carrera_id: numRaceId,
+                  player_id: perfil.id,
+                  tabla: t.key,
+                  monto: t.precio,
+                  apostador: t.apostador.toUpperCase(),
+                  tipo_action: "cierre_cobro",
+                  created_at: new Date().toISOString(),
+                });
+
+                v_cobrados++;
+              } else {
+                const updateCol: Record<string, any> = {};
+                if (t.key === "p1") { updateCol.precio1 = 0; updateCol.apostador1 = "CASA"; }
+                if (t.key === "p2") { updateCol.precio2 = 0; updateCol.apostador2 = "CASA"; }
+                if (t.key === "p3") { updateCol.precio3 = 0; updateCol.apostador3 = "CASA"; }
+                if (t.key === "p4") { updateCol.precio4 = 0; updateCol.apostador4 = "CASA"; }
+
+                await supabase.from("remates").update(updateCol).eq("id", r.id);
+
+                await supabase
+                  .from("profiles")
+                  .update({ remate_sin_saldo: (Number(perfil.remate_sin_saldo) || 0) + 1 })
+                  .eq("id", perfil.id);
+
+                await supabase.from("det_remate").insert({
+                  remate_id: r.id,
+                  carrera_id: numRaceId,
+                  player_id: perfil.id,
+                  tabla: t.key,
+                  monto: 0,
+                  apostador: t.apostador.toUpperCase(),
+                  tipo_action: "cierre_cero",
+                  created_at: new Date().toISOString(),
+                });
+
+                v_sin_saldo++;
+              }
+            }
+          }
+        }
+      }
+
+      return { cobrados: v_cobrados, sin_saldo: v_sin_saldo };
     },
     onSuccess: (d) => {
       if (!d) return;
-      toast.success(`Remate cerrado. Cobrados: ${d.cobrados} · Sin saldo (tablas en 0): ${d.sin_saldo}`);
+      toast.success(`Remate cerrado con éxito. Cobrados: ${d.cobrados} · Sin saldo (tablas en 0): ${d.sin_saldo}`);
       queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
     },
