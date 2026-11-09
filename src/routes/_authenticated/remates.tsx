@@ -428,9 +428,9 @@ function RematesView() {
       const { error: updateRemateErr } = await supabase.from("remates").update(payload).eq("id", r.id);
       if (updateRemateErr) throw updateRemateErr;
 
-      // 5. Registrar en la tabla movimientos
+      // 5. Registrar en la tabla movimientos usando player_id
       await supabase.from("movimientos").insert({
-        user_id: userId,
+        player_id: userId,
         tipo: "remate",
         monto: -nuevoPrecio,
         descripcion: `Puja en remate #${r.numero} ${r.nombre} (${tablaKey.toUpperCase()})`,
