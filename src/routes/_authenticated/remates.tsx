@@ -726,14 +726,14 @@ function RematesView() {
           </div>
         </div>
 
-        {/* EJEMPLARES TAMAÑO MÓVIL 3ERA EDAD CON MONTOS LLAMATIVOS */}
+        {/* EJEMPLARES TAMAÑO MÓVIL 3ERA EDAD CON NÚMEROS Y BOTONES DE ALTO CONTRASTE */}
         <section className="space-y-4">
           <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
             <h3 className="text-sm font-black uppercase flex items-center gap-2 text-slate-200">
               <Layers className="w-4 h-4 text-[#00ff66]" /> Ejemplares ({remates.length})
             </h3>
             <span className="text-xs text-emerald-400 font-mono font-bold">
-              {isAdmin ? "Edita y guarda montos libremente." : "Pulsa el botón verde grande para ofertar."}
+              {isAdmin ? "Edita y guarda montos libremente." : "Pulsa el botón amarillo para ofertar."}
             </span>
           </div>
 
@@ -821,8 +821,8 @@ function RematesView() {
                       const proximoValor = calcularProximoPrecio(tabla.precioNum);
 
                       return (
-                        <div key={idx} className="rounded-xl bg-zinc-950 border-2 border-emerald-500/40 p-3 flex flex-col items-center justify-between gap-2.5">
-                          <span className="text-xs uppercase text-slate-300 font-mono font-bold tracking-wider">{tabla.label}</span>
+                        <div key={idx} className="rounded-xl bg-zinc-950 border-2 border-amber-500/60 p-3 flex flex-col items-center justify-between gap-2.5 shadow-[0_0_10px_rgba(245,158,11,0.15)]">
+                          <span className="text-xs uppercase text-amber-300 font-mono font-black tracking-wider">{tabla.label}</span>
                           
                           {isAdmin && !carreraCerrada && !r.retirado ? (
                             <Input
@@ -837,11 +837,11 @@ function RematesView() {
                                   [r.id]: { ...loc, [tabla.key]: v },
                                 }));
                               }}
-                              className="h-12 w-full text-center font-mono font-black text-2xl neon-input"
+                              className="h-14 w-full text-center font-mono font-black text-3xl bg-black border-2 border-amber-400 text-amber-300 rounded-xl"
                             />
                           ) : (
-                            <div className="w-full text-center bg-black py-2.5 rounded-xl border-2 border-emerald-500/60 shadow-[inset_0_0_10px_rgba(0,255,102,0.15)]">
-                              <span className="font-mono font-black text-2xl sm:text-3xl text-[#00ff66] tracking-tight">
+                            <div className="w-full text-center bg-black py-3 rounded-xl border-2 border-amber-400 shadow-[inset_0_0_15px_rgba(251,191,36,0.25)]">
+                              <span className="font-mono font-black text-3xl sm:text-4xl text-amber-300 tracking-tight drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">
                                 {Number(tabla.val || 0).toLocaleString("es-VE")}
                               </span>
                             </div>
@@ -858,15 +858,15 @@ function RematesView() {
                                   nuevoPrecio: proximoValor,
                                 });
                               }}
-                              className="w-full py-3 px-2 rounded-xl bg-[#00ff66] hover:bg-[#00e65c] text-black font-mono font-black text-sm flex items-center justify-center gap-1.5 transition-all shadow-[0_0_15px_rgba(0,255,102,0.4)] active:scale-95"
+                              className="w-full py-3.5 px-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-mono font-black text-base flex items-center justify-center gap-2 transition-all shadow-[0_0_20px_rgba(251,191,36,0.5)] active:scale-95"
                               title={`Subir a Bs. ${proximoValor.toLocaleString("es-VE")}`}
                             >
-                              <TrendingUp className="h-5 w-5 shrink-0 stroke-[3]" />
+                              <TrendingUp className="h-6 w-6 shrink-0 stroke-[3]" />
                               <span>+ Bs. {proximoValor.toLocaleString("es-VE")}</span>
                             </button>
                           )}
 
-                          <span className={`text-xs font-black font-mono truncate max-w-full mt-0.5 ${apostadorActual === "CASA" ? "text-slate-400" : "text-[#00ff66]"}`}>
+                          <span className={`text-xs font-black font-mono truncate max-w-full mt-0.5 ${apostadorActual === "CASA" ? "text-slate-400" : "text-amber-400"}`}>
                             {r.retirado ? "RETIRO" : apostadorActual}
                           </span>
                         </div>
