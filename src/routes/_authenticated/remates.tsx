@@ -56,7 +56,6 @@ export function tablasHabilitadas(cantidad: unknown): number[] {
   return Array.from({ length: total }, (_, i) => i + 1);
 }
 
-// LÓGICA DE PUJE POR TRAMOS EXACTA
 function calcularProximoPrecio(precioActual: number): number {
   const actual = Number(precioActual) || 0;
   if (actual < 1000) return actual + 200;
@@ -87,7 +86,6 @@ function RematesView() {
 
   const [showReglasModal, setShowReglasModal] = useState(false);
 
-  // 1. Hipódromos por fecha
   const hipQuery = useQuery({
     queryKey: ["remates-hips", fecha],
     queryFn: async () => {
@@ -109,7 +107,6 @@ function RematesView() {
     }
   }, [hip, hipodromos]);
 
-  // 2. Carreras
   const carrerasQuery = useQuery({
     enabled: !!hip,
     queryKey: ["remates-carreras", hip, fecha],
@@ -157,7 +154,6 @@ function RematesView() {
     }
   }, [carreraSeleccionada]);
 
-  // Rol admin y consulta del balance en profiles
   const rolQ = useQuery({
     enabled: !!userId,
     queryKey: ["remates-rol", userId],
@@ -204,7 +200,6 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // CERRAR REMATE: Debita saldo de las tablas y del Pote de la Casa
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!window.confirm("¿Cerrar el remate de esta carrera? Se debita saldo de las tablas y el Pote de la Casa.")) return null;
@@ -258,36 +253,18 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // MUTACIÓN DE RETIRO DE EJEMPLAR LLAMANDO AL RPC
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
-      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Todas sus tablas quedarán en 0.`)) return null;
+      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Se reembolsarán las jugadas a los apostadores.`)) return null;
 
-      const payload = {
-        retirado: true,
-        precio1: 0,
-        precio2: 0,
-        precio3: 0,
-        precio4: 0,
-        apostador1: "CASA",
-        apostador2: "CASA",
-        apostador3: "CASA",
-        apostador4: "CASA",
-      };
-
-      const { error } = await supabase.from("remates").update(payload).eq("id", r.id);
+      const { data, error } = await supabase.rpc("retirar_ejemplar_remate", { _remate_id: r.id });
       if (error) throw error;
-
-      setInputsLocales((prev) => ({
-        ...prev,
-        [r.id]: { p1: "0", p2: "0", p3: "0", p4: "0" },
-      }));
-
-      return r;
+      return { r, data };
     },
-    onSuccess: (r) => {
-      if (!r) return;
-      toast.success(`Ejemplar #${r.numero} ${r.nombre} marcado como RETIRADO (Tablas = 0)`);
+    onSuccess: ({ r, data }) => {
+      toast.success(`Ejemplar #${r.numero} ${r.nombre} retirado. Reembolsos realizados: ${data?.reembolsos ?? 0}`);
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
     },
     onError: (e: Error) => toast.error(e.message),
@@ -304,7 +281,6 @@ function RematesView() {
     }
   }, [raceId, carreras, carrerasQuery.isFetching]);
 
-  // 3. Remates de la carrera
   const rematesQ = useQuery({
     queryKey: ["remates-admin", hip, fecha, raceId],
     enabled: !!raceId && raceId !== "",
@@ -336,7 +312,6 @@ function RematesView() {
   const remates = rematesQ.data ?? [];
   const isRefreshing = rematesQ.isFetching;
 
-  // Cálculo de sumatorias sumando el Pote de la Casa
   const { totalTabla1, totalTabla2, totalTabla3, totalTabla4, montoJugadoUsuario, brutoTotal } = useMemo(() => {
     let t1 = 0, t2 = 0, t3 = 0, t4 = 0, usuarioTotal = 0;
     const nombreUpper = userName.toUpperCase();
@@ -371,15 +346,12 @@ function RematesView() {
     };
   }, [remates, userName, porcRetRem, cantidadTablas, poteCasaConfirmado]);
 
-  // MUTACIÓN DE PUJE CON VALIDACIÓN DE BALANCE, DEBITO AUTOMÁTICO, MOVIMIENTOS Y DET_REMATE
   const incrementarProximoPrecioMutation = useMutation({
     mutationFn: async ({ r, tablaKey, nuevoPrecio }: { r: RemateRow; tablaKey: string; nuevoPrecio: number }) => {
       if (carreraCerrada) throw new Error("Esta carrera está cerrada.");
       if (bloqueadoSinSaldo) throw new Error("Tu usuario está bloqueado en remates por jugar 3 veces sin saldo.");
-
       if (!userId) throw new Error("Usuario no autenticado.");
 
-      // 1. Consultar balance actual y contador remate_sin_saldo
       const { data: perfil, error: perfilErr } = await supabase
         .from("profiles")
         .select("balance, remate_sin_saldo")
@@ -390,7 +362,6 @@ function RematesView() {
       const saldoActual = Number(perfil?.balance) || 0;
       const intentosSinSaldo = Number(perfil?.remate_sin_saldo) || 0;
 
-      // 2. Validar si el balance alcanza
       if (saldoActual < nuevoPrecio) {
         const nuevoContador = intentosSinSaldo + 1;
         await supabase.from("profiles").update({ remate_sin_saldo: nuevoContador }).eq("id", userId);
@@ -410,7 +381,6 @@ function RematesView() {
         }
       }
 
-      // 3. Debitar balance del jugador
       const nuevoBalance = saldoActual - nuevoPrecio;
       const { error: updateBalanceErr } = await supabase
         .from("profiles")
@@ -418,7 +388,6 @@ function RematesView() {
         .eq("id", userId);
       if (updateBalanceErr) throw updateBalanceErr;
 
-      // 4. Actualizar el remate
       const payload: Record<string, any> = {};
       if (tablaKey === "p1") { payload.precio1 = nuevoPrecio; payload.apostador1 = userName.toUpperCase(); }
       else if (tablaKey === "p2") { payload.precio2 = nuevoPrecio; payload.apostador2 = userName.toUpperCase(); }
@@ -428,7 +397,6 @@ function RematesView() {
       const { error: updateRemateErr } = await supabase.from("remates").update(payload).eq("id", r.id);
       if (updateRemateErr) throw updateRemateErr;
 
-      // 5. Registrar en la tabla movimientos usando player_id
       await supabase.from("movimientos").insert({
         player_id: userId,
         tipo: "remate",
@@ -437,7 +405,6 @@ function RematesView() {
         created_at: new Date().toISOString(),
       });
 
-      // 6. Registrar en la tabla det_remate usando player_id
       await supabase.from("det_remate").insert({
         remate_id: r.id,
         carrera_id: raceId,
@@ -445,6 +412,7 @@ function RematesView() {
         tabla: tablaKey,
         monto: nuevoPrecio,
         apostador: userName.toUpperCase(),
+        tipo_action: "puja",
         created_at: new Date().toISOString(),
       });
 
@@ -769,7 +737,6 @@ function RematesView() {
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
-            {/* POTE DE LA CASA DESTACADO EN EL RESUMEN */}
             <div className="rounded-xl bg-black border-2 border-amber-400 p-2.5 shadow-[0_0_12px_rgba(251,191,36,0.3)]">
               <span className="text-xs uppercase font-mono text-amber-400 font-black block">CASA / POTE</span>
               <span className="font-display text-lg sm:text-2xl font-black text-amber-300 truncate block drop-shadow-[0_0_8px_rgba(251,191,36,0.5)]">
@@ -791,7 +758,7 @@ function RematesView() {
           </div>
         </div>
 
-        {/* EJEMPLARES TAMAÑO MÓVIL 3ERA EDAD CON NÚMEROS Y BOTONES DE ALTO CONTRASTE */}
+        {/* EJEMPLARES */}
         <section className="space-y-4">
           <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
             <h3 className="text-sm font-black uppercase flex items-center gap-2 text-slate-200">
@@ -831,7 +798,7 @@ function RematesView() {
                       {isAdmin && !r.retirado && !carreraCerrada && (
                         <button
                           type="button"
-                          title="Retirar Ejemplar (Poner Tablas a 0)"
+                          title="Retirar Ejemplar (Reembolsar y poner Tablas a 0)"
                           disabled={retirarEjemplarMutation.isPending}
                           onClick={() => retirarEjemplarMutation.mutate(r)}
                           className="shrink-0 rounded-lg border border-rose-500/80 p-2 text-rose-400 hover:bg-rose-950/60 transition-colors ml-1"
@@ -860,19 +827,6 @@ function RematesView() {
                         </span>
                       )}
                     </div>
-
-                    {isAdmin && !carreraCerrada && !r.retirado && (
-                      <Button
-                        size="sm"
-                        className="h-10 px-3 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black text-xs gap-1 shadow-[0_0_10px_rgba(0,255,102,0.3)] shrink-0 ml-2"
-                        disabled={isSavingThis}
-                        onClick={() => guardarUnRemateMutation.mutate(r)}
-                        title="Guardar cambios de este caballo"
-                      >
-                        <Save className={`w-4 h-4 ${isSavingThis ? "animate-spin" : ""}`} />
-                        <span>GUARDAR</span>
-                      </Button>
-                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
@@ -889,28 +843,11 @@ function RematesView() {
                         <div key={idx} className="rounded-xl bg-zinc-950 border-2 border-amber-500/60 p-3 flex flex-col items-center justify-between gap-2.5 shadow-[0_0_10px_rgba(245,158,11,0.15)]">
                           <span className="text-xs uppercase text-amber-300 font-mono font-black tracking-wider">{tabla.label}</span>
                           
-                          {isAdmin && !carreraCerrada && !r.retirado ? (
-                            <Input
-                              type="number"
-                              step="0.01"
-                              inputMode="decimal"
-                              value={r.retirado ? "0" : tabla.val}
-                              onChange={(e) => {
-                                const v = e.target.value;
-                                setInputsLocales((prev) => ({
-                                  ...prev,
-                                  [r.id]: { ...loc, [tabla.key]: v },
-                                }));
-                              }}
-                              className="h-14 w-full text-center font-mono font-black text-3xl bg-black border-2 border-amber-400 text-amber-300 rounded-xl"
-                            />
-                          ) : (
-                            <div className="w-full text-center bg-black py-3 rounded-xl border-2 border-amber-400 shadow-[inset_0_0_15px_rgba(251,191,36,0.25)]">
-                              <span className="font-mono font-black text-3xl sm:text-4xl text-amber-300 tracking-tight drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">
-                                {Number(tabla.val || 0).toLocaleString("es-VE")}
-                              </span>
-                            </div>
-                          )}
+                          <div className="w-full text-center bg-black py-3 rounded-xl border-2 border-amber-400 shadow-[inset_0_0_15px_rgba(251,191,36,0.25)]">
+                            <span className="font-mono font-black text-3xl sm:text-4xl text-amber-300 tracking-tight drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">
+                              {Number(tabla.val || 0).toLocaleString("es-VE")}
+                            </span>
+                          </div>
 
                           {!carreraCerrada && !r.retirado && (
                             <button
