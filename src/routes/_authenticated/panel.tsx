@@ -4,7 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Users, X, Search, Save, Calendar as CalendarIcon, ShieldAlert, SlidersHorizontal } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Users, X, Search, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,14 +41,6 @@ type PlayerRow = {
   email: string | null;
   balance: number;
   created_at: string;
-  limite_win_nac_carrera?: number | null;
-  limite_win_nac_caballo?: number | null;
-  limite_win_int_carrera?: number | null;
-  limite_win_int_caballo?: number | null;
-  limite_tabla_nac_carrera?: number | null;
-  limite_tabla_nac_caballo?: number | null;
-  limite_tabla_int_carrera?: number | null;
-  limite_tabla_int_caballo?: number | null;
 };
 
 type MovimientoAuditoria = {
@@ -76,7 +68,6 @@ function PanelPage() {
 
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>("");
   const [auditingPlayer, setAuditingPlayer] = useState<PlayerRow | null>(null);
-  const [editingPlayer, setEditingPlayer] = useState<PlayerRow | null>(null);
 
   const { data: hipodromos = [], isLoading: loadingHip } = useQuery({
     queryKey: ["admin-hipodromos-panel", fecha],
@@ -106,54 +97,10 @@ function PanelPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select(`
-          id, display_name, email, balance, created_at,
-          limite_win_nac_carrera, limite_win_nac_caballo,
-          limite_win_int_carrera, limite_win_int_caballo,
-          limite_tabla_nac_carrera, limite_tabla_nac_caballo,
-          limite_tabla_int_carrera, limite_tabla_int_caballo
-        `)
+        .select("id, display_name, email, balance, created_at")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data as PlayerRow[];
-    },
-  });
-
-  const updateLimitsMutation = useMutation({
-    mutationFn: async (payload: {
-      id: string;
-      limite_win_nac_carrera: number;
-      limite_win_nac_caballo: number;
-      limite_win_int_carrera: number;
-      limite_win_int_caballo: number;
-      limite_tabla_nac_carrera: number;
-      limite_tabla_nac_caballo: number;
-      limite_tabla_int_carrera: number;
-      limite_tabla_int_caballo: number;
-    }) => {
-      const { error } = await supabase
-        .from("profiles")
-        .update({
-          limite_win_nac_carrera: payload.limite_win_nac_carrera,
-          limite_win_nac_caballo: payload.limite_win_nac_caballo,
-          limite_win_int_carrera: payload.limite_win_int_carrera,
-          limite_win_int_caballo: payload.limite_win_int_caballo,
-          limite_tabla_nac_carrera: payload.limite_tabla_nac_carrera,
-          limite_tabla_nac_caballo: payload.limite_tabla_nac_caballo,
-          limite_tabla_int_carrera: payload.limite_tabla_int_carrera,
-          limite_tabla_int_caballo: payload.limite_tabla_int_caballo,
-        })
-        .eq("id", payload.id);
-
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Límites del jugador actualizados con éxito.");
-      setEditingPlayer(null);
-      qc.invalidateQueries({ queryKey: ["admin-all-players-audit"] });
-    },
-    onError: (err: any) => {
-      toast.error(err?.message || "Error al actualizar los límites.");
     },
   });
 
@@ -303,6 +250,7 @@ function PanelPage() {
     },
   });
 
+  // Ejemplares de la carrera seleccionada
   const { data: caballos = [] } = useQuery({
     enabled: !!selectedHip && selectedHip !== "TABLAS_FIJAS" && !!selectedCarrera && !!fecha,
     queryKey: ["admin-caballos-panel", selectedHip, fecha, selectedCarrera],
@@ -350,6 +298,7 @@ function PanelPage() {
     },
   });
 
+  // Mutación para bloquear / desbloquear carrera
   const toggleBloqueoCarrera = useMutation({
     mutationFn: async ({ carrera, estadoActual }: { carrera: number; estadoActual: boolean }) => {
       const { error } = await supabase
@@ -368,6 +317,7 @@ function PanelPage() {
     onError: (err: any) => toast.error(`Error: ${err.message}`),
   });
 
+  // Tickets de Tablas Fijas
   const { data: ticketsTablaFijaDetalle = [] } = useQuery({
     enabled: selectedHip === "TABLAS_FIJAS" && !!fecha,
     queryKey: ["admin-tickets-tabla-fija-detalle", fecha],
@@ -869,15 +819,6 @@ function PanelPage() {
             }}
           />
         )}
-
-        {editingPlayer && (
-          <EditLimitsModal
-            player={editingPlayer}
-            onClose={() => setEditingPlayer(null)}
-            onSave={(payload) => updateLimitsMutation.mutate(payload)}
-            isSaving={updateLimitsMutation.isPending}
-          />
-        )}
       </div>
     </main>
   );
@@ -978,3 +919,613 @@ function HorseTicketsModal({ caballo, players, onClose }: { caballo: any; player
       </DialogContent>
     </Dialog>
   );
+}
+
+function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () => void }) {
+  const [selectedMovement, setSelectedMovement] = useState<MovimientoAuditoria | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const movsQ = useQuery({
+    queryKey: ["admin-audit-player-movements", player.id],
+    queryFn: async () => {
+      const lista: MovimientoAuditoria[] = [];
+
+      let hipsMap = new Map<string, string>();
+      try {
+        const { data: hipsData } = await supabase.from("hipodromos").select("idhip, nomhip");
+        (hipsData ?? []).forEach((h) => hipsMap.set(String(h.idhip).trim(), String(h.nomhip).trim()));
+      } catch (e) {}
+
+      let detMap = new Map<string, string>();
+      try {
+        const { data: detData } = await supabase.from("detprog").select("idhip, fecha, carrera, nroejem, nombreeje");
+        (detData ?? []).forEach((d) => detMap.set(`${String(d.idhip).trim()}_${d.fecha}_${d.carrera}_${d.nroejem}`, String(d.nombreeje).trim()));
+      } catch (e) {}
+
+      try {
+        const { data: apuestasWin } = await supabase
+          .from("apuestas_win")
+          .select("*")
+          .eq("user_id", player.id);
+
+        (apuestasWin ?? []).forEach((w) => {
+          const idHipRaw = String(w.idhip || "").trim();
+          const nomCompletoHip = hipsMap.get(idHipRaw) || (idHipRaw === "RINC" ? "LA RINCONADA" : idHipRaw);
+          const ejKey = `${idHipRaw}_${w.fecha}_${w.carrera}_${w.nroejem}`;
+          const caballoNombre = detMap.get(ejKey) || `Ejemplar #${w.nroejem}`;
+
+          const statusLower = String(w.status || "pendiente").toLowerCase();
+          let estadoMostrar = statusLower;
+          if (statusLower === "ganador" || statusLower === "won" || statusLower === "cobrado") estadoMostrar = "WON";
+          else if (statusLower === "perdedor" || statusLower === "lost") estadoMostrar = "LOST";
+
+          const mJugado = Number(w.monto || 0);
+          const mGanado = Number(w.monto_pagar || 0);
+
+          lista.push({
+            id: `win-db-${w.id}`,
+            tipo: "APUESTA_WIN",
+            monto: mJugado,
+            montoJugado: mJugado,
+            montoGanado: mGanado,
+            descripcion: `Apuesta WIN ${w.nroticket} - ${nomCompletoHip} C${w.carrera} #${w.nroejem} (${caballoNombre})`,
+            estado: estadoMostrar,
+            created_at: w.created_at,
+            detallesExtra: {
+              origen: "apuestas_win",
+              nroticket: w.nroticket,
+              hipNombre: nomCompletoHip,
+              carrera: w.carrera,
+              nroejem: w.nroejem,
+              caballoNombre,
+              montoJugado: mJugado,
+              montoGanado: mGanado,
+              rawRecord: w,
+            },
+          });
+        });
+      } catch (e) {}
+
+      try {
+        const { data: ticketsTabla } = await supabase
+          .from("tickets")
+          .select("*")
+          .eq("player_id", player.id);
+
+        (ticketsTabla ?? []).forEach((t) => {
+          const statusLower = String(t.status || "pendiente").toLowerCase();
+          let estadoMostrar = statusLower;
+          if (statusLower === "won" || statusLower === "ganador") estadoMostrar = "WON";
+          else if (statusLower === "lost" || statusLower === "perdedor") estadoMostrar = "LOST";
+
+          const montoVal = Number(t.amount || 0);
+          const payoutVal = Number(t.payout || 0);
+
+          lista.push({
+            id: `ticket-tabla-${t.id}`,
+            tipo: "TICKET TABLA FIJA",
+            monto: montoVal,
+            montoJugado: montoVal,
+            montoGanado: payoutVal,
+            descripcion: `Ticket Tabla Fija #${t.code} - ${t.multiplier || 1} tablas`,
+            estado: estadoMostrar,
+            created_at: t.created_at,
+            detallesExtra: {
+              origen: "tickets_tabla_fija",
+              code: t.code,
+              multiplier: t.multiplier || 1,
+              horseNum: "N/D",
+              horseName: "Ejemplar",
+              raceNum: "Carrera",
+              amount: montoVal,
+              payout: payoutVal,
+              rawRecord: t,
+            },
+          });
+        });
+      } catch (e) {}
+
+      try {
+        const { data: movs } = await supabase
+          .from("movimientos")
+          .select("*")
+          .eq("player_id", player.id);
+
+        (movs ?? []).forEach((m) => {
+          const tipoUpper = String(m.tipo || "").toUpperCase();
+          if (tipoUpper === "APUESTA_WIN" || tipoUpper === "JUGADA" || tipoUpper === "APUESTA") return;
+
+          lista.push({
+            id: `mov-fin-${m.id}`,
+            tipo: tipoUpper,
+            monto: Number(m.monto || 0),
+            descripcion: m.descripcion || `Movimiento financiero de tipo ${m.tipo}`,
+            estado: m.estado || "completado",
+            created_at: m.created_at,
+            detallesExtra: { origen: "movimientos", ...m },
+          });
+        });
+      } catch (e) {}
+
+      lista.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      return lista;
+    },
+  });
+
+  const movimientosRaw = movsQ.data ?? [];
+  const movimientos = movimientosRaw.filter((m) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return m.descripcion.toLowerCase().includes(q) || m.tipo.toLowerCase().includes(q) || m.estado.toLowerCase().includes(q);
+  });
+
+  const totalJugado = movimientosRaw
+    .filter((m) => ["TICKET TABLA FIJA", "APUESTA_WIN"].includes(m.tipo) && m.estado !== "cancelado")
+    .reduce((acc, m) => acc + (m.montoJugado !== undefined ? m.montoJugado : m.monto), 0);
+
+  const totalGanado = movimientosRaw
+    .filter((m) => ["ganador", "won", "WON"].includes(String(m.estado)) || m.tipo === "PREMIO" || m.tipo === "REEMBOLSO")
+    .reduce((acc, m) => acc + (m.montoGanado !== undefined && m.montoGanado > 0 ? m.montoGanado : 0), 0);
+
+  const totalDeposito = movimientosRaw
+    .filter((m) => m.tipo.toLowerCase() === "deposito" && m.estado !== "cancelado")
+    .reduce((acc, m) => acc + m.monto, 0);
+
+  const totalRetiro = movimientosRaw
+    .filter((m) => m.tipo.toLowerCase() === "retiro" && m.estado !== "cancelado")
+    .reduce((acc, m) => acc + m.monto, 0);
+
+  const saldoActualJugador = Number(player.balance ?? 0);
+  const playerName = player.display_name || player.email || "Jugador";
+
+  const handleShareAllWhatsApp = () => {
+    let msg = `📋 *AUDITORÍA BANQUERO-JUGADOR - SOLUTORRES*\n` +
+              `👤 Jugador: ${playerName}\n` +
+              `💰 *RESUMEN FINANCIERO*\n` +
+              `• Total Jugado: Bs. ${bs(totalJugado)}\n` +
+              `• Total Ganado: Bs. ${bs(totalGanado)}\n` +
+              `• Depósitos: Bs. ${bs(totalDeposito)}\n` +
+              `• Retiros: Bs. ${bs(totalRetiro)}\n` +
+              `• *Saldo Actual: Bs. ${bs(saldoActualJugador)}*\n\n` +
+              `📜 *ÚLTIMOS MOVIMIENTOS:* \n`;
+
+    movimientos.slice(0, 15).forEach((m, idx) => {
+      const fecha = new Date(m.created_at).toLocaleDateString();
+      const monto = m.montoJugado !== undefined ? m.montoJugado : m.monto;
+      msg += `\n${idx + 1}. [${m.tipo}] ${fecha}\n` +
+             `   🔹 ${m.descripcion}\n` +
+             `   💵 Monto: Bs. ${bs(monto)} | Estado: ${m.estado}\n`;
+    });
+
+    const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(url, "_blank");
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5 font-mono">
+      <div className="w-full max-w-2xl rounded-2xl border border-cyan-500/50 bg-[#060a08] p-5 shadow-[0_0_40px_rgba(6,182,212,0.2)] text-slate-100 space-y-4 max-h-[92vh] flex flex-col">
+        
+        <div className="flex items-center justify-between border-b border-cyan-500/30 pb-3 shrink-0">
+          <div>
+            <h3 className="text-base sm:text-lg font-bold text-cyan-400 flex items-center gap-2">
+              <Eye className="h-5 w-5 text-cyan-400" />
+              Auditoría Banquero-Jugador — {playerName}
+            </h3>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Historial completo y unificado de transacciones y resumen financiero.
+            </p>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 text-slate-400 hover:text-white hover:bg-black/50 rounded-full shrink-0"
+            onClick={onClose}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-5 gap-1 rounded-xl border border-cyan-500/30 bg-black/80 p-2.5 text-center shrink-0 text-[11px]">
+          <div>
+            <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">Jugado</span>
+            <span className="font-mono font-black text-rose-400">
+              Bs. {bs(totalJugado)}
+            </span>
+          </div>
+          <div className="border-x border-cyan-500/20 px-0.5">
+            <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">Ganado</span>
+            <span className="font-mono font-black text-[#00ff66]">
+              Bs. {bs(totalGanado)}
+            </span>
+          </div>
+          <div className="px-0.5">
+            <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">Depósito</span>
+            <span className="font-mono font-black text-cyan-300">
+              Bs. {bs(totalDeposito)}
+            </span>
+          </div>
+          <div className="border-x border-cyan-500/20 px-0.5">
+            <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">Retiro</span>
+            <span className="font-mono font-black text-amber-400">
+              Bs. {bs(totalRetiro)}
+            </span>
+          </div>
+          <div>
+            <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">Saldo</span>
+            <span className="font-mono font-black text-white">
+              Bs. {bs(saldoActualJugador)}
+            </span>
+          </div>
+        </div>
+
+        <div className="relative shrink-0">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-cyan-400" />
+          <Input placeholder="Buscar movimientos..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="h-10 text-xs bg-black border-cyan-500/40 text-white pl-9" />
+        </div>
+
+        <Button
+          onClick={handleShareAllWhatsApp}
+          className="w-full bg-[#25D366] hover:bg-[#20ba5a] text-black font-black uppercase tracking-wider h-10 shadow-[0_0_15px_rgba(37,211,102,0.3)] flex items-center justify-center gap-2 text-xs transition-all shrink-0"
+        >
+          <MessageCircle className="h-4 w-4 fill-black" /> 📱 Enviar Todo el Resumen y Movimientos por WhatsApp
+        </Button>
+
+        <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+          {movsQ.isLoading ? (
+            <p className="py-12 text-center text-sm text-cyan-400 animate-pulse">
+              Cargando auditoría de movimientos...
+            </p>
+          ) : movimientos.length === 0 ? (
+            <p className="py-12 text-center text-sm text-slate-400">
+              No se encontraron movimientos registrados para este jugador.
+            </p>
+          ) : (
+            movimientos.map((m) => (
+              <div
+                key={m.id}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-cyan-500/20 bg-black/80 p-3 hover:border-cyan-500/50 transition-colors text-xs"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-cyan-300 bg-cyan-950/60 border border-cyan-500/30 px-2 py-0.5 rounded text-[10px]">
+                      {m.tipo}
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-mono">
+                      {new Date(m.created_at).toLocaleString()}
+                    </span>
+                  </div>
+                  <p className="truncate text-slate-200 font-medium">
+                    {m.descripcion}
+                  </p>
+                  {m.montoJugado !== undefined && (
+                    <p className="text-[11px] text-slate-300 font-mono">
+                      Jugo Bs. <span className="text-rose-400 font-bold">{bs(m.montoJugado)}</span> | Gano Bs. <span className="text-[#00ff66] font-bold">{bs(m.montoGanado || 0)}</span>
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="text-right">
+                    <p className="font-mono font-bold text-cyan-400 text-sm">
+                      Bs. {bs(m.montoJugado !== undefined ? m.montoJugado : m.monto)}
+                    </p>
+                    <span className={`text-[10px] uppercase font-bold block ${m.estado === 'ganador' || m.estado === 'won' || m.estado === 'WON' ? 'text-[#00ff66]' : m.estado === 'perdedor' || m.estado === 'lost' || m.estado === 'LOST' ? 'text-rose-400' : 'text-amber-400'}`}>
+                      {m.estado}
+                    </span>
+                  </div>
+
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    className="h-8 w-8 border-[#25D366]/50 bg-[#25D366]/10 text-[#25D366] hover:bg-[#25D366] hover:text-black shadow-[0_0_10px_rgba(37,211,102,0.2)]"
+                    title="Enviar este movimiento por WhatsApp"
+                    onClick={() => shareMovementWhatsApp(m)}
+                  >
+                    <MessageCircle className="h-4 w-4 fill-current" />
+                  </Button>
+
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    className="h-8 w-8 border-cyan-500/40 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-500 hover:text-black shadow-[0_0_10px_rgba(6,182,212,0.2)]"
+                    title="Ver detalle completo"
+                    onClick={() => setSelectedMovement(m)}
+                  >
+                    <Eye className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="border-t border-cyan-500/20 pt-3 flex justify-end shrink-0">
+          <Button
+            variant="outline"
+            onClick={onClose}
+            className="border-cyan-500/40 bg-black text-cyan-400 hover:bg-cyan-500/20 h-10 font-bold px-5"
+          >
+            Cerrar Auditoría
+          </Button>
+        </div>
+      </div>
+
+      {selectedMovement && (
+        <MovementDetailModal
+          movement={selectedMovement}
+          playerName={playerName}
+          onClose={() => setSelectedMovement(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function shareMovementWhatsApp(movement: MovimientoAuditoria) {
+  const extra = movement.detallesExtra || {};
+  const estadoUpper = String(movement.estado || "").toUpperCase();
+  const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON";
+  const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST";
+  const fechaStr = new Date(movement.created_at).toLocaleString();
+
+  let msg = "";
+  if (extra.origen === "apuestas_win") {
+    msg = `*TABLA FIJA SOLUTORRES - APUESTA WIN*\n` +
+          `📅 ${fechaStr}\n` +
+          `🎫 Ticket: ${extra.nroticket}\n` +
+          `🏟️ ${extra.hipNombre} - ${extra.carrera}ª Carrera\n` +
+          `🐎 Ejemplar: #${extra.nroejem} ${extra.caballoNombre}\n` +
+          `💰 Jugado: Bs. ${bs(extra.montoJugado)}\n` +
+          `🏆 Estado: ${esGanador ? "GANADOR (Bs. " + bs(extra.montoGanado) + ")" : esPerdedor ? "LOST / PERDEDOR" : movement.estado}`;
+  } else if (extra.origen === "tickets_tabla_fija") {
+    msg = `*TABLA FIJA SOLUTORRES - TICKET*\n` +
+          `📅 ${fechaStr}\n` +
+          `🎫 Código: ${extra.code}\n` +
+          `🔢 Tablas: ${extra.multiplier}\n` +
+          `💰 Monto: Bs. ${bs(extra.amount)}\n` +
+          `🏆 Estado: ${esGanador ? "GANADOR (Bs. " + bs(extra.payout) + ")" : esPerdedor ? "LOST / PERDEDOR" : movement.estado}`;
+  } else {
+    msg = `*TABLA FIJA SOLUTORRES*\n` +
+          `📅 ${fechaStr}\n` +
+          `📌 Operación: ${movement.tipo}\n` +
+          `📝 ${movement.descripcion}\n` +
+          `💰 Monto: Bs. ${bs(movement.montoJugado !== undefined ? movement.montoJugado : movement.monto)}\n` +
+          `🔹 Estado: ${movement.estado}`;
+  }
+
+  const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  window.open(url, "_blank");
+}
+
+function MovementDetailModal({
+  movement,
+  playerName,
+  onClose,
+}: {
+  movement: MovimientoAuditoria;
+  playerName: string;
+  onClose: () => void;
+}) {
+  const [showTicketView, setShowTicketView] = useState(false);
+  const extra = movement.detallesExtra || {};
+  const esTicketOApuesta = ["TICKET TABLA FIJA", "APUESTA_WIN"].includes(movement.tipo) || extra.origen === "tickets_tabla_fija" || extra.origen === "apuestas_win";
+
+  const estadoUpper = String(movement.estado || "").toUpperCase();
+  const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON";
+  const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST";
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-md p-3 sm:p-5 font-mono">
+      <div className="w-full max-w-lg rounded-2xl border border-emerald-500/50 bg-[#060a08] p-5 shadow-[0_0_40px_rgba(16,185,129,0.2)] text-slate-100 space-y-4 max-h-[90vh] overflow-y-auto">
+        
+        <div className="flex items-center justify-between border-b border-emerald-500/30 pb-3">
+          <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm sm:text-base">
+            <FileText className="h-5 w-5 text-emerald-400" />
+            <span>Detalle de Transacción / Auditoría</span>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 text-slate-400 hover:text-white hover:bg-black/50 rounded-full"
+            onClick={onClose}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <div className="space-y-3 text-xs">
+          <div className="rounded-xl border border-emerald-500/30 bg-black/60 p-3.5 space-y-2">
+            <div className="grid grid-cols-2 gap-2 border-b border-emerald-500/20 pb-2">
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase">Tipo de Operación:</span>
+                <span className="font-bold text-emerald-400 text-sm">{movement.tipo}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase">Monto Total:</span>
+                <span className="font-bold text-white text-sm">Bs. {bs(movement.montoJugado !== undefined ? movement.montoJugado : movement.monto)}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase">Jugador:</span>
+                <span className="font-bold text-slate-200">{playerName}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase">Estatus Resultado:</span>
+                <span className={`font-bold uppercase ${esGanador ? 'text-[#00ff66]' : esPerdedor ? 'text-rose-400' : 'text-amber-400'}`}>
+                  {esGanador ? "🏆 GANADOR" : esPerdedor ? "❌ PERDEDOR" : movement.estado}
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <span className="text-slate-400 block text-[10px] uppercase">Fecha y Hora:</span>
+              <span className="font-mono text-slate-300">{new Date(movement.created_at).toLocaleString()}</span>
+            </div>
+
+            <div>
+              <span className="text-slate-400 block text-[10px] uppercase">Descripción:</span>
+              <p className="text-slate-200 bg-black p-2 rounded border border-emerald-500/20 mt-1 font-sans">
+                {movement.descripcion}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-emerald-500/30 bg-black/80 p-3.5 space-y-3">
+            <div className="font-bold text-emerald-400 uppercase text-[11px] tracking-wider border-b border-emerald-500/20 pb-1 flex items-center justify-between">
+              <span>🔍 Metadatos y Datos Crudos</span>
+              {esTicketOApuesta && (
+                <Button
+                  size="sm"
+                  className="h-7 px-2.5 text-[10px] font-bold uppercase bg-emerald-600 hover:bg-emerald-500 text-white shadow-md"
+                  onClick={() => setShowTicketView(true)}
+                >
+                  <TicketIcon className="h-3 w-3 mr-1" /> Ver el Ticket como tal
+                </Button>
+              )}
+            </div>
+
+            <div className="space-y-1.5 text-[11px] font-mono text-slate-300">
+              <p><strong>ID de Registro:</strong> {extra.nroticket || extra.code || extra.id || "N/D"}</p>
+              <p><strong>Origen de Tabla:</strong> {extra.origen || "general"}</p>
+
+              {extra.origen === "apuestas_win" && (
+                <>
+                  <p><strong>Ticket Win #:</strong> {extra.nroticket}</p>
+                  <p><strong>Total Jugado:</strong> Bs. {bs(extra.montoJugado)}</p>
+                  <p><strong>Premio Ganado:</strong> Bs. {bs(extra.montoGanado)}</p>
+                </>
+              )}
+
+              {extra.origen === "tickets_tabla_fija" && (
+                <>
+                  <p><strong>Código Ticket:</strong> {extra.code}</p>
+                  <p><strong>Multiplicador (Tablas):</strong> {extra.multiplier}</p>
+                  <p><strong>Monto Jugado:</strong> Bs. {bs(extra.amount)}</p>
+                </>
+              )}
+            </div>
+
+            <Button
+              onClick={() => shareMovementWhatsApp(movement)}
+              className="w-full bg-[#25D366] hover:bg-[#20ba5a] text-black font-black uppercase tracking-wider h-10 shadow-[0_0_15px_rgba(37,211,102,0.3)] flex items-center justify-center gap-2 text-xs transition-all"
+            >
+              <MessageCircle className="h-4 w-4 fill-black" /> Enviar por WhatsApp al Jugador
+            </Button>
+          </div>
+        </div>
+
+        <div className="border-t border-emerald-500/20 pt-3 flex justify-end">
+          <Button
+            onClick={onClose}
+            className="bg-emerald-500 hover:bg-emerald-600 text-black font-black uppercase tracking-wider h-10 px-5 shadow-[0_0_15px_rgba(16,185,129,0.3)] transition-all text-xs"
+          >
+            Cerrar Detalle
+          </Button>
+        </div>
+      </div>
+
+      {showTicketView && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/95 backdrop-blur-md p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white text-black p-5 shadow-2xl space-y-3 font-mono">
+            <div className="flex items-center justify-between border-b pb-2">
+              <span className="font-bold text-xs uppercase text-emerald-800 flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Comprobante de Ticket
+              </span>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 text-black hover:bg-slate-200 rounded-full"
+                onClick={() => setShowTicketView(false)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div className="mx-auto w-[54mm] rounded-xl border border-dashed border-slate-400 bg-slate-50 p-3 space-y-2 text-[11px] font-mono leading-tight">
+              <div className="flex justify-between font-bold text-xs">
+                <span>TICKET:</span>
+                <span>{extra.nroticket || extra.code || "N/D"}</span>
+              </div>
+              <div className="flex justify-between text-[10px] text-slate-600 border-b pb-1.5">
+                <span>FECHA: {new Date(movement.created_at).toLocaleDateString()}</span>
+                <span>HORA: {new Date(movement.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+              </div>
+
+              <div className="text-center font-bold text-slate-900 tracking-wider py-0.5">
+                TABLA FIJA SOLUTORRES<br />
+                {extra.origen === "apuestas_win" ? "APUESTAS HÍPICAS (WIN)" : "TICKETS DE TABLA FIJA"}
+              </div>
+
+              <div className="text-[10px] font-bold text-center text-slate-800 bg-slate-200 py-0.5 rounded uppercase">
+                ESTADO: {esGanador ? "GANADOR 🏆" : esPerdedor ? "PERDEDOR ❌" : movement.estado}
+              </div>
+
+              <div className="border-t border-b border-dashed border-slate-300 py-1.5 space-y-1.5">
+                {extra.origen === "apuestas_win" ? (
+                  <div className="space-y-0.5">
+                    <div className="font-bold text-emerald-900 uppercase">
+                      📌 {extra.hipNombre || "LA RINCONADA"} — {extra.carrera}ª C.
+                    </div>
+                    <div className="flex justify-between items-start text-slate-900 gap-1">
+                      <span className="break-words">• #{extra.nroejem} {extra.caballoNombre}</span>
+                      <span className="font-bold text-black shrink-0">{bs(Number(extra.montoJugado || 0))}</span>
+                    </div>
+                  </div>
+                ) : extra.origen === "tickets_tabla_fija" ? (
+                  <div className="space-y-0.5">
+                    <div className="font-bold text-emerald-900 uppercase">
+                      📌 TICKET TABLA FIJA ({extra.multiplier} tablas)
+                    </div>
+                    <div className="flex justify-between items-start text-slate-900 gap-1">
+                      <span className="break-words">• Código: {extra.code}</span>
+                      <span className="font-bold text-black shrink-0">{bs(Number(extra.amount || 0))}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-slate-900 text-xs">
+                    <p>{movement.descripcion}</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-0.5 pt-0.5 text-[10px]">
+                <div className="flex justify-between font-bold text-xs border-t border-slate-300 pt-0.5 text-black">
+                  <span>TOTAL BS.:</span>
+                  <span>{bs(movement.montoJugado !== undefined ? movement.montoJugado : movement.monto)}</span>
+                </div>
+
+                {esGanador && (
+                  <div className="flex justify-between font-bold text-xs bg-emerald-100 text-emerald-900 p-1 rounded mt-1 border border-emerald-300">
+                    <span>PREMIO GANADO:</span>
+                    <span>Bs. {bs(extra.montoGanado || extra.payout || 0)}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="text-center text-[9px] text-slate-400 pt-1 font-mono">
+                CONTROL: {Math.random().toString(36).substring(2, 12).toUpperCase()}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Button
+                className="w-full bg-[#25D366] hover:bg-[#20ba5a] text-black font-black uppercase py-2.5 rounded-xl text-xs flex items-center justify-center gap-2"
+                onClick={() => shareMovementWhatsApp(movement)}
+              >
+                <MessageCircle className="h-4 w-4 fill-black" /> Enviar por WhatsApp
+              </Button>
+              <Button
+                className="w-full bg-slate-900 hover:bg-black text-white font-bold uppercase py-2 rounded-xl text-xs"
+                onClick={() => setShowTicketView(false)}
+              >
+                Volver al Detalle
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
