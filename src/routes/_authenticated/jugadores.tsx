@@ -2,7 +2,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
-import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Calendar as CalendarIcon, ArrowDownCircle, ArrowUpCircle, Ticket } from "lucide-react";
+import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Calendar as CalendarIcon, ArrowDownCircle, ArrowUpCircle, Ticket, Database } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -317,10 +317,12 @@ function shareMovementWhatsApp(movement: MovimientoAuditoria) {
 
 function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () => void }) {
   const [selectedMovement, setSelectedMovement] = useState<MovimientoAuditoria | null>(null);
+  const qc = useQueryClient();
   
   // Estados para filtro de fecha Desde / Hasta
   const [fechaDesde, setFechaDesde] = useState("");
   const [fechaHasta, setFechaHasta] = useState("");
+  const [isUpdatingBalance, setIsUpdatingBalance] = useState(false);
 
   const movsQ = useQuery({
     queryKey: ["audit-player-movements", player.id],
@@ -498,6 +500,27 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   const saldoActualJugador = (fechaDesde || fechaHasta) ? saldoFiltroNeto : Number(player.balance ?? 0);
   const playerName = player.display_name || player.email || "Jugador";
 
+  // FUNCIÓN PARA ACTUALIZAR EL SALDO DEL JUGADOR EN LA TABLA profiles.balance
+  const handleUpdatePlayerBalance = async () => {
+    try {
+      setIsUpdatingBalance(true);
+      const { error } = await supabase
+        .from("profiles")
+        .update({ balance: saldoActualJugador })
+        .eq("id", player.id);
+
+      if (error) throw error;
+
+      toast.success(`Saldo actualizado en profiles a Bs. ${bs(saldoActualJugador)} con éxito.`);
+      qc.invalidateQueries({ queryKey: ["my-players"] });
+    } catch (err: any) {
+      console.error("Error al actualizar saldo:", err);
+      toast.error(err?.message || "No se pudo actualizar el saldo del jugador.");
+    } finally {
+      setIsUpdatingBalance(false);
+    }
+  };
+
   // FUNCIÓN PARA ENVIAR TODO EL HISTORIAL COMPLETO POR WHATSAPP
   const handleShareAllWhatsApp = () => {
     let msg = `📋 *ESTADO DE CUENTA Y AUDITORÍA - SOLUTORRES*\n` +
@@ -615,8 +638,16 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             </span>
           </div>
           <div>
-            <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">
+            <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold flex items-center justify-center gap-1">
               {(fechaDesde || fechaHasta) ? "Saldo (Filtro)" : "Saldo"}
+              <button
+                onClick={handleUpdatePlayerBalance}
+                disabled={isUpdatingBalance}
+                className="text-[#00ff66] hover:text-white bg-[#00ff66]/10 hover:bg-[#00ff66]/30 p-0.5 rounded transition-all"
+                title="Actualizar saldo del jugador en la tabla profiles.balance"
+              >
+                <Database className={`h-3 w-3 ${isUpdatingBalance ? "animate-spin" : ""}`} />
+              </button>
             </span>
             <span className="font-mono font-black text-white">
               Bs. {bs(saldoActualJugador)}
