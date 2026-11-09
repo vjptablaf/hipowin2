@@ -253,19 +253,23 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE RETIRO DE EJEMPLAR LLAMANDO AL RPC
+  // MUTACIÓN DE RETIRO DE EJEMPLAR LLAMANDO AL RPC (Permitido incluso si la carrera está cerrada)
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
-      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Se reembolsarán las jugadas a los apostadores.`)) return null;
+      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Sus tablas quedarán en 0 y se reembolsará si la carrera está cerrada.`)) return null;
 
       const { data, error } = await supabase.rpc("retirar_ejemplar_remate", { _remate_id: r.id });
       if (error) throw error;
       return { r, data };
     },
     onSuccess: ({ r, data }) => {
-      toast.success(`Ejemplar #${r.numero} ${r.nombre} retirado. Reembolsos realizados: ${data?.reembolsos ?? 0}`);
+      const mensaje = data?.carrera_cerrada 
+        ? `Ejemplar #${r.numero} retirado. Se procesaron ${data?.reembolsos ?? 0} reembolsos.` 
+        : `Ejemplar #${r.numero} retirado (Tablas a 0, sin reembolso por estar abierta la carrera).`;
+      toast.success(mensaje);
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -795,10 +799,11 @@ function RematesView() {
                       </span>
                       <p className="font-black text-base sm:text-lg uppercase truncate text-white">{r.nombre}</p>
 
-                      {isAdmin && !r.retirado && !carreraCerrada && (
+                      {/* Botón de Retirar Ejemplar visible para el Admin tanto si la carrera está abierta como cerrada */}
+                      {isAdmin && !r.retirado && (
                         <button
                           type="button"
-                          title="Retirar Ejemplar (Reembolsar y poner Tablas a 0)"
+                          title="Retirar Ejemplar (Pone tablas a 0 y reembolsa si la carrera está cerrada)"
                           disabled={retirarEjemplarMutation.isPending}
                           onClick={() => retirarEjemplarMutation.mutate(r)}
                           className="shrink-0 rounded-lg border border-rose-500/80 p-2 text-rose-400 hover:bg-rose-950/60 transition-colors ml-1"
