@@ -200,7 +200,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE CIERRE DE REMATE: CASA TRATADA COMO JUGADOR NORMAL (DEBITA SALDO Y REGISTRA MOVIMIENTO)
+  // MUTACIÓN DE CIERRE DE REMATE: CASA Y JUGADORES TRATADOS NATIVAMENTE CON DÉBITO AL CERRAR
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!raceId) throw new Error("No hay ninguna carrera seleccionada.");
@@ -232,7 +232,7 @@ function RematesView() {
 
       if (perfErr) throw perfErr;
 
-      // Mapear perfiles por ID exacto, correo completo y prefijo (incluyendo CASA, JG1, CHUCHO01)
+      // Mapear perfiles por ID exacto, correo completo y prefijo
       const perfilMap = new Map();
       (perfilesList || []).forEach((p: any) => {
         if (p.id) perfilMap.set(String(p.id).trim(), p);
@@ -249,7 +249,7 @@ function RematesView() {
       let v_cobrados = 0;
       let v_sin_saldo = 0;
 
-      // 4. Recorrer cada ejemplar y sus tablas
+      // 4. Recorrer cada ejemplar y sus tablas para cobrar ÚNICAMENTE AL CERRAR
       for (const r of rematesList || []) {
         const tablasACobrar = [
           { key: "p1", precio: Number(r.precio1) || 0, apostador: r.apostador1 },
@@ -261,7 +261,6 @@ function RematesView() {
         for (const t of tablasACobrar) {
           const apostadorKey = (t.apostador || "").trim().toUpperCase();
 
-          // AHORA CASA SE PROCESA IGUAL QUE CUALQUIER OTRO JUGADOR SI TIENE PRECIO > 0
           if (t.precio > 0 && apostadorKey) {
             let perfil = perfilMap.get(apostadorKey);
 
@@ -278,7 +277,7 @@ function RematesView() {
               const targetId = perfil.id;
 
               if (saldoActual >= t.precio) {
-                // Descontar saldo al perfil (sea CASA o Jugador)
+                // Descontar saldo al cerrar
                 const { error: upBalErr } = await supabase
                   .from("profiles")
                   .update({ balance: saldoActual - t.precio })
@@ -315,7 +314,7 @@ function RematesView() {
 
                 v_cobrados++;
               } else {
-                // Si no tiene saldo suficiente
+                // Si no tiene saldo suficiente al cerrar: tabla pasa a CASA o valor en 0
                 const updateCol: Record<string, any> = {};
                 if (t.key === "p1") { updateCol.precio1 = 0; updateCol.apostador1 = "CASA"; }
                 if (t.key === "p2") { updateCol.precio2 = 0; updateCol.apostador2 = "CASA"; }
@@ -403,7 +402,6 @@ function RematesView() {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
       if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Sus tablas quedarán en 0 y se reembolsará el dinero a los dueños si el remate ya estaba cerrado.`)) return null;
 
-      // 1. Marcar el ejemplar como retirado y poner sus tablas en 0 / CASA
       const { error: retErr } = await supabase
         .from("remates")
         .update({
@@ -419,7 +417,6 @@ function RematesView() {
 
       let reembolsosContador = 0;
 
-      // 2. Si el remate ya estaba cerrado, procedemos a reembolsar los montos cobrados a cada apostador
       if (remateCerrado) {
         const tablasCompradas = [
           { key: "p1", precio: Number(r.precio1) || 0, apostador: r.apostador1 },
@@ -463,7 +460,6 @@ function RematesView() {
               const targetId = perfil.id;
               const nuevoBalance = saldoActual + t.precio;
 
-              // Acreditar saldo de vuelta
               const { error: upBal } = await supabase
                 .from("profiles")
                 .update({ balance: nuevoBalance })
@@ -472,7 +468,6 @@ function RematesView() {
               if (upBal) throw upBal;
               perfil.balance = nuevoBalance;
 
-              // Registrar movimiento de reembolso
               await supabase.from("movimientos").insert({
                 player_id: targetId,
                 tipo: "reembolso",
@@ -481,7 +476,6 @@ function RematesView() {
                 created_at: new Date().toISOString(),
               });
 
-              // Registrar en detalle
               await supabase.from("det_remate").insert({
                 remate_id: r.id,
                 carrera_id: raceId,
@@ -588,47 +582,10 @@ function RematesView() {
     };
   }, [remates, userName, porcRetRem, cantidadTablas, poteCasaConfirmado]);
 
+  // PUJAS: SOLO ACTUALIZAN EL PRECIO Y EL APOSTADOR EN LA TABLA REMATES (SIN DEBITAR SALDO AL PUJAR)
   const incrementarProximoPrecioMutation = useMutation({
     mutationFn: async ({ r, tablaKey, nuevoPrecio }: { r: RemateRow; tablaKey: string; nuevoPrecio: number }) => {
       if (!isAdmin && carreraCerrada) throw new Error("Esta carrera está cerrada.");
-      if (bloqueadoSinSaldo) throw new Error("Tu usuario está bloqueado en remates por jugar 3 veces sin saldo.");
-      if (!userId) throw new Error("Usuario no autenticado.");
-
-      const { data: perfil, error: perfilErr } = await supabase
-        .from("profiles")
-        .select("balance, remate_sin_saldo")
-        .eq("id", userId)
-        .maybeSingle();
-
-      if (perfilErr) throw perfilErr;
-      const saldoActual = Number(perfil?.balance) || 0;
-      const intentosSinSaldo = Number(perfil?.remate_sin_saldo) || 0;
-
-      if (saldoActual < nuevoPrecio) {
-        const nuevoContador = intentosSinSaldo + 1;
-        await supabase.from("profiles").update({ remate_sin_saldo: nuevoContador }).eq("id", userId);
-
-        const payloadCero: Record<string, any> = {};
-        if (tablaKey === "p1") { payloadCero.precio1 = 0; payloadCero.apostador1 = "CASA"; }
-        else if (tablaKey === "p2") { payloadCero.precio2 = 0; payloadCero.apostador2 = "CASA"; }
-        else if (tablaKey === "p3") { payloadCero.precio3 = 0; payloadCero.apostador3 = "CASA"; }
-        else if (tablaKey === "p4") { payloadCero.precio4 = 0; payloadCero.apostador4 = "CASA"; }
-
-        await supabase.from("remates").update(payloadCero).eq("id", r.id);
-
-        if (nuevoContador >= 3) {
-          throw new Error(`¡Saldo insuficiente! Has intentado jugar sin saldo 3 veces. Has sido SUSPENDIDO para los remates.`);
-        } else {
-          throw new Error(`¡Saldo insuficiente (Tienes Bs. ${saldoActual.toLocaleString("es-VE")})! La tabla se colocó a 0. Advertencia ${nuevoContador}/3 sin saldo.`);
-        }
-      }
-
-      const nuevoBalance = saldoActual - nuevoPrecio;
-      const { error: updateBalanceErr } = await supabase
-        .from("profiles")
-        .update({ balance: nuevoBalance })
-        .eq("id", userId);
-      if (updateBalanceErr) throw updateBalanceErr;
 
       const payload: Record<string, any> = {};
       if (tablaKey === "p1") { payload.precio1 = nuevoPrecio; payload.apostador1 = userName.toUpperCase(); }
@@ -639,31 +596,11 @@ function RematesView() {
       const { error: updateRemateErr } = await supabase.from("remates").update(payload).eq("id", r.id);
       if (updateRemateErr) throw updateRemateErr;
 
-      await supabase.from("movimientos").insert({
-        player_id: userId,
-        tipo: "remate",
-        monto: -nuevoPrecio,
-        descripcion: `Puja en remate #${r.numero} ${r.nombre} (${tablaKey.toUpperCase()})`,
-        created_at: new Date().toISOString(),
-      });
-
-      await supabase.from("det_remate").insert({
-        remate_id: r.id,
-        carrera_id: raceId,
-        player_id: userId,
-        tabla: tablaKey,
-        monto: nuevoPrecio,
-        apostador: userName.toUpperCase(),
-        tipo_action: "puja",
-        created_at: new Date().toISOString(),
-      });
-
       return { r, tablaKey, nuevoPrecio };
     },
     onSuccess: ({ r, nuevoPrecio }) => {
-      toast.success(`¡Puja exitosa de Bs. ${nuevoPrecio.toLocaleString("es-VE")} en #${r.numero} ${r.nombre}! Saldo debitado.`);
+      toast.success(`¡Puja exitosa de Bs. ${nuevoPrecio.toLocaleString("es-VE")} en #${r.numero} ${r.nombre}!`);
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
-      queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -940,7 +877,7 @@ function RematesView() {
           )}
           {bloqueadoSinSaldo && (
             <div className="rounded-xl bg-rose-950/70 border-2 border-rose-500 p-3 text-center text-sm font-extrabold text-rose-200">
-              Bloqueado in remates: jugaste 3 veces sin saldo.
+              Bloqueado en remates: jugaste 3 veces sin saldo.
             </div>
           )}
           {isAdmin && raceId && (
