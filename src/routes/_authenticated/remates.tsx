@@ -9,7 +9,7 @@ import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Lock, Unlock, Save, Award, Ban, BookOpen, Share2, X, TrendingUp, Home, PlusCircle } from "lucide-react";
+import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Lock, Unlock, Save, Award, Ban, BookOpen, Share2, X, TrendingUp, Home, PlusCircle, Info } from "lucide-react";
 import type { Race } from "@/lib/tabla";
 
 export const Route = createFileRoute("/_authenticated/remates")({
@@ -56,7 +56,7 @@ export function tablasHabilitadas(cantidad: unknown): number[] {
   return Array.from({ length: total }, (_, i) => i + 1);
 }
 
-// LÓGICA DE PUJE POR TRAMOS
+// LÓGICA DE PUJE POR TRAMOS EXACTA
 function calcularProximoPrecio(precioActual: number): number {
   const actual = Number(precioActual) || 0;
   if (actual < 1000) return actual + 200;
@@ -370,70 +370,6 @@ function RematesView() {
     };
   }, [remates, userName, porcRetRem, cantidadTablas, poteCasaConfirmado]);
 
-  const guardarUnRemateMutation = useMutation({
-    mutationFn: async (r: RemateRow) => {
-      if (carreraCerrada) {
-        throw new Error("Esta carrera está cerrada. No se admiten cambios.");
-      }
-      if (bloqueadoSinSaldo) {
-        throw new Error("Tu usuario está bloqueado en remates por jugar 3 veces sin saldo.");
-      }
-
-      const loc = inputsLocales[r.id];
-      if (!loc) return;
-
-      const p1 = parseFloat(loc.p1) || 0;
-      const p2 = parseFloat(loc.p2) || 0;
-      const p3 = parseFloat(loc.p3) || 0;
-      const p4 = parseFloat(loc.p4) || 0;
-
-      if (!isAdmin) {
-        if (p1 < Number(r.precio1)) {
-          throw new Error(`Tabla 1: El monto no puede ser menor al actual (${r.precio1}). Debe ser superior.`);
-        }
-        if (cantidadTablas >= 2 && p2 < Number(r.precio2)) {
-          throw new Error(`Tabla 2: El monto no puede ser menor al actual (${r.precio2}). Debe ser superior.`);
-        }
-        if (cantidadTablas >= 3 && p3 < Number(r.precio3)) {
-          throw new Error(`Tabla 3: El monto no puede ser menor al actual (${r.precio3}). Debe ser superior.`);
-        }
-        if (cantidadTablas >= 4 && p4 < Number(r.precio4)) {
-          throw new Error(`Tabla 4: El monto no puede ser menor al actual (${r.precio4}). Debe ser superior.`);
-        }
-      }
-
-      const payload: Record<string, any> = {};
-      if (p1 !== Number(r.precio1)) {
-        payload.precio1 = p1;
-        payload.apostador1 = userName.toUpperCase();
-      }
-      if (cantidadTablas >= 2 && p2 !== Number(r.precio2)) {
-        payload.precio2 = p2;
-        payload.apostador2 = userName.toUpperCase();
-      }
-      if (cantidadTablas >= 3 && p3 !== Number(r.precio3)) {
-        payload.precio3 = p3;
-        payload.apostador3 = userName.toUpperCase();
-      }
-      if (cantidadTablas >= 4 && p4 !== Number(r.precio4)) {
-        payload.precio4 = p4;
-        payload.apostador4 = userName.toUpperCase();
-      }
-
-      if (Object.keys(payload).length > 0) {
-        const { error } = await supabase.from("remates").update(payload).eq("id", r.id);
-        if (error) throw error;
-      }
-    },
-    onMutate: (r) => setSavingId(r.id),
-    onSettled: () => setSavingId(null),
-    onSuccess: (_, r) => {
-      toast.success(`Ejemplar #${r.numero} guardado`);
-      queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
   const incrementarProximoPrecioMutation = useMutation({
     mutationFn: async ({ r, tablaKey, nuevoPrecio }: { r: RemateRow; tablaKey: string; nuevoPrecio: number }) => {
       if (carreraCerrada) throw new Error("Esta carrera está cerrada.");
@@ -559,6 +495,17 @@ function RematesView() {
               {isRefreshing ? "..." : "Refrescar"}
             </Button>
           </div>
+        </div>
+
+        {/* LEYENDA SUPERIOR DE REGLA DE PUJES */}
+        <div className="my-3 rounded-xl border-2 border-amber-500 bg-amber-950/30 p-3 text-center shadow-[0_0_15px_rgba(245,158,11,0.2)]">
+          <div className="flex items-center justify-center gap-1.5 text-amber-400 font-black text-xs sm:text-sm uppercase mb-1">
+            <Info className="h-4 w-4 shrink-0" />
+            <span>Regla de Pujas por Tramos</span>
+          </div>
+          <p className="text-[11px] sm:text-xs font-mono font-extrabold text-amber-200 uppercase tracking-tight">
+            Hasta 1.000: <span className="text-[#00ff66]">+200</span> | 1K a 10K: <span className="text-[#00ff66]">+500</span> | 10K a 20K: <span className="text-[#00ff66]">+1.000</span> | 20K a 30K: <span className="text-[#00ff66]">+2.000</span> | 30K+: <span className="text-[#00ff66]">+2.500</span>
+          </p>
         </div>
 
         {/* VISTA ESPECIAL EN GRANDE PARA EL JUGADOR CASA */}
@@ -766,7 +713,7 @@ function RematesView() {
           </div>
         </div>
 
-        {/* EJEMPLARES TAMAÑO MÓVIL 3ERA EDAD */}
+        {/* EJEMPLARES TAMAÑO MÓVIL 3ERA EDAD CON MONTOS LLAMATIVOS */}
         <section className="space-y-4">
           <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
             <h3 className="text-sm font-black uppercase flex items-center gap-2 text-slate-200">
@@ -861,24 +808,31 @@ function RematesView() {
                       const proximoValor = calcularProximoPrecio(tabla.precioNum);
 
                       return (
-                        <div key={idx} className="rounded-xl bg-zinc-950 border-2 border-emerald-500/40 p-2.5 flex flex-col items-center justify-between gap-2">
+                        <div key={idx} className="rounded-xl bg-zinc-950 border-2 border-emerald-500/40 p-3 flex flex-col items-center justify-between gap-2.5">
                           <span className="text-xs uppercase text-slate-300 font-mono font-bold tracking-wider">{tabla.label}</span>
                           
-                          <Input
-                            type="number"
-                            step="0.01"
-                            inputMode="decimal"
-                            disabled={!isAdmin || carreraCerrada || r.retirado}
-                            value={r.retirado ? "0" : tabla.val}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              setInputsLocales((prev) => ({
-                                ...prev,
-                                [r.id]: { ...loc, [tabla.key]: v },
-                              }));
-                            }}
-                            className="h-10 w-full text-center font-mono font-black text-lg neon-input disabled:opacity-80 disabled:cursor-default"
-                          />
+                          {isAdmin && !carreraCerrada && !r.retirado ? (
+                            <Input
+                              type="number"
+                              step="0.01"
+                              inputMode="decimal"
+                              value={r.retirado ? "0" : tabla.val}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                setInputsLocales((prev) => ({
+                                  ...prev,
+                                  [r.id]: { ...loc, [tabla.key]: v },
+                                }));
+                              }}
+                              className="h-12 w-full text-center font-mono font-black text-2xl neon-input"
+                            />
+                          ) : (
+                            <div className="w-full text-center bg-black py-2.5 rounded-xl border-2 border-emerald-500/60 shadow-[inset_0_0_10px_rgba(0,255,102,0.15)]">
+                              <span className="font-mono font-black text-2xl sm:text-3xl text-[#00ff66] tracking-tight">
+                                {Number(tabla.val || 0).toLocaleString("es-VE")}
+                              </span>
+                            </div>
+                          )}
 
                           {!carreraCerrada && !r.retirado && (
                             <button
@@ -891,15 +845,15 @@ function RematesView() {
                                   nuevoPrecio: proximoValor,
                                 });
                               }}
-                              className="w-full mt-1 py-2.5 px-2 rounded-xl bg-[#00ff66] hover:bg-[#00e65c] text-black font-mono font-black text-sm flex items-center justify-center gap-1.5 transition-all shadow-[0_0_12px_rgba(0,255,102,0.3)] active:scale-95"
+                              className="w-full py-3 px-2 rounded-xl bg-[#00ff66] hover:bg-[#00e65c] text-black font-mono font-black text-sm flex items-center justify-center gap-1.5 transition-all shadow-[0_0_15px_rgba(0,255,102,0.4)] active:scale-95"
                               title={`Subir a Bs. ${proximoValor.toLocaleString("es-VE")}`}
                             >
-                              <TrendingUp className="h-4 w-4 shrink-0 stroke-[3]" />
+                              <TrendingUp className="h-5 w-5 shrink-0 stroke-[3]" />
                               <span>+ Bs. {proximoValor.toLocaleString("es-VE")}</span>
                             </button>
                           )}
 
-                          <span className={`text-xs font-black font-mono truncate max-w-full mt-1 ${apostadorActual === "CASA" ? "text-slate-400" : "text-[#00ff66]"}`}>
+                          <span className={`text-xs font-black font-mono truncate max-w-full mt-0.5 ${apostadorActual === "CASA" ? "text-slate-400" : "text-[#00ff66]"}`}>
                             {r.retirado ? "RETIRO" : apostadorActual}
                           </span>
                         </div>
