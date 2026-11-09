@@ -508,7 +508,7 @@ function RematesView() {
           </p>
         </div>
 
-        {/* VISTA POTE DE LA CASA VISIBLE PARA TODOS (SÚPER LLAMATIVA PARA LOS ABUELITOS) */}
+        {/* VISTA POTE DE LA CASA VISIBLE PARA TODOS CON NÚMEROS GIGANTES Y BRILLANTES */}
         <div className="my-4 rounded-2xl border-4 border-amber-400 bg-gradient-to-b from-amber-950/60 via-black to-black p-5 shadow-[0_0_35px_rgba(251,191,36,0.35)] space-y-4">
           <div className="flex items-center justify-between border-b border-amber-500/40 pb-3">
             <h3 className="text-xl sm:text-2xl font-black uppercase text-amber-300 flex items-center gap-2.5 drop-shadow-[0_0_10px_rgba(251,191,36,0.6)]">
@@ -520,18 +520,26 @@ function RematesView() {
           </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-3">
-            <div className="relative w-full sm:flex-1">
-              <Input
-                type="number"
-                step="100"
-                inputMode="decimal"
-                disabled={!isAdmin && !isUsuarioCasa || carreraCerrada}
-                value={montoPoteCasa}
-                onChange={(e) => setMontoPoteCasa(e.target.value)}
-                placeholder="Monto a dar por Casa"
-                className="h-16 text-3xl font-black text-amber-300 bg-black border-2 border-amber-400 text-center rounded-xl shadow-[inset_0_0_15px_rgba(251,191,36,0.2)] focus:border-amber-300 disabled:opacity-15 disabled:cursor-default"
-              />
-            </div>
+            {isAdmin || isUsuarioCasa ? (
+              <div className="relative w-full sm:flex-1">
+                <Input
+                  type="number"
+                  step="100"
+                  inputMode="decimal"
+                  disabled={carreraCerrada}
+                  value={montoPoteCasa}
+                  onChange={(e) => setMontoPoteCasa(e.target.value)}
+                  placeholder="Monto a dar por Casa"
+                  className="h-16 text-3xl font-black text-amber-300 bg-black border-2 border-amber-400 text-center rounded-xl shadow-[inset_0_0_15px_rgba(251,191,36,0.2)] focus:border-amber-300"
+                />
+              </div>
+            ) : (
+              <div className="w-full text-center bg-black py-3 rounded-xl border-2 border-amber-400 shadow-[inset_0_0_15px_rgba(251,191,36,0.2)] sm:flex-1">
+                <span className="font-mono font-black text-3xl sm:text-4xl text-amber-300 tracking-tight drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">
+                  {Number(montoPoteCasa || 0).toLocaleString("es-VE")}
+                </span>
+              </div>
+            )}
 
             {(isAdmin || isUsuarioCasa) && (
               <Button
