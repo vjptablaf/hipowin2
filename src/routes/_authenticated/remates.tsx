@@ -52,7 +52,7 @@ function todayISO() {
 
 export function tablasHabilitadas(cantidad: unknown): number[] {
   const n = Number(cantidad);
-  const total = Number.isInteger(n) && n >= 1 && n <= 4 ? n : 4;
+  const total = Number.isInteger(n) && n >= 1 && n <= 4 ? n : 1;
   return Array.from({ length: total }, (_, i) => i + 1);
 }
 
@@ -89,7 +89,6 @@ function RematesView() {
   // Estados y referencias para Pull-to-Refresh táctil en móviles
   const [touchStartY, setTouchStartY] = useState(0);
   const [pulling, setPulling] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (window.scrollY === 0) {
@@ -229,7 +228,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE CIERRE DE REMATE: CASA Y JUGADORES TRATADOS NATIVAMENTE CON DÉBITO AL CERRAR
+  // MUTACIÓN DE CIERRE DE REMATE: CORREGIDA PARA UBICAR Y DEBITAR CORRECTAMENTE A JG1 Y CUALQUIER JUGADOR
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!raceId) throw new Error("No hay ninguna carrera seleccionada.");
@@ -254,31 +253,17 @@ function RematesView() {
 
       if (rematesErr) throw rematesErr;
 
-      // 3. Traer todos los perfiles de la base de datos (incluyendo a CASA)
+      // 3. Traer todos los perfiles de la base de datos
       const { data: perfilesList, error: perfErr } = await supabase
         .from("profiles")
         .select("id, display_name, email, balance, remate_sin_saldo");
 
       if (perfErr) throw perfErr;
 
-      // Mapear perfiles por ID exacto, correo completo y prefijo
-      const perfilMap = new Map();
-      (perfilesList || []).forEach((p: any) => {
-        if (p.id) perfilMap.set(String(p.id).trim(), p);
-        if (p.email) {
-          perfilMap.set(p.email.trim().toUpperCase(), p);
-          const prefijo = p.email.split("@")[0].trim().toUpperCase();
-          perfilMap.set(prefijo, p);
-        }
-        if (p.display_name) {
-          perfilMap.set(p.display_name.trim().toUpperCase(), p);
-        }
-      });
-
+      // 4. Recorrer cada ejemplar y sus tablas para cobrar ÚNICAMENTE AL CERRAR
       let v_cobrados = 0;
       let v_sin_saldo = 0;
 
-      // 4. Recorrer cada ejemplar y sus tablas para cobrar ÚNICAMENTE AL CERRAR
       for (const r of rematesList || []) {
         const tablasACobrar = [
           { key: "p1", precio: Number(r.precio1) || 0, apostador: r.apostador1 },
@@ -290,16 +275,23 @@ function RematesView() {
         for (const t of tablasACobrar) {
           const apostadorKey = (t.apostador || "").trim().toUpperCase();
 
-          if (t.precio > 0 && apostadorKey) {
-            let perfil = perfilMap.get(apostadorKey);
+          if (t.precio > 0 && apostadorKey && apostadorKey !== "CASA") {
+            // Búsqueda exhaustiva del perfil (por ID, display_name, correo completo o prefijo antes del @ como "JG1")
+            let perfil = (perfilesList || []).find((p: any) => {
+              const pId = String(p.id || "").trim().toUpperCase();
+              const pName = String(p.display_name || "").trim().toUpperCase();
+              const pEmail = String(p.email || "").trim().toUpperCase();
+              const pPrefijo = pEmail.split("@")[0].trim().toUpperCase();
 
-            if (!perfil) {
-              perfil = (perfilesList || []).find((p: any) => {
-                const mail = String(p.email || "").toUpperCase();
-                const dName = String(p.display_name || "").toUpperCase();
-                return mail.includes(apostadorKey) || dName.includes(apostadorKey);
-              });
-            }
+              return (
+                pId === apostadorKey ||
+                pName === apostadorKey ||
+                pEmail === apostadorKey ||
+                pPrefijo === apostadorKey ||
+                pName.includes(apostadorKey) ||
+                pEmail.includes(apostadorKey)
+              );
+            });
 
             if (perfil) {
               const saldoActual = Number(perfil.balance) || 0;
@@ -460,29 +452,16 @@ function RematesView() {
 
         if (perfErr) throw perfErr;
 
-        const perfilMap = new Map();
-        (perfilesList || []).forEach((p: any) => {
-          if (p.id) perfilMap.set(String(p.id).trim(), p);
-          if (p.display_name) perfilMap.set(p.display_name.trim().toUpperCase(), p);
-          if (p.email) {
-            perfilMap.set(p.email.trim().toUpperCase(), p);
-            const prefijo = p.email.split("@")[0].trim().toUpperCase();
-            perfilMap.set(prefijo, p);
-          }
-        });
-
         for (const t of tablasCompradas) {
           const apostadorKey = (t.apostador || "").trim().toUpperCase();
           if (t.precio > 0 && apostadorKey && apostadorKey !== "CASA") {
-            let perfil = perfilMap.get(apostadorKey);
-
-            if (!perfil) {
-              perfil = (perfilesList || []).find((p: any) => {
-                const mail = String(p.email || "").toUpperCase();
-                const dName = String(p.display_name || "").toUpperCase();
-                return mail.includes(apostadorKey) || dName.includes(apostadorKey);
-              });
-            }
+            let perfil = (perfilesList || []).find((p: any) => {
+              const pId = String(p.id || "").trim().toUpperCase();
+              const pName = String(p.display_name || "").trim().toUpperCase();
+              const pEmail = String(p.email || "").trim().toUpperCase();
+              const pPrefijo = pEmail.split("@")[0].trim().toUpperCase();
+              return pId === apostadorKey || pName === apostadorKey || pEmail === apostadorKey || pPrefijo === apostadorKey;
+            });
 
             if (perfil) {
               const saldoActual = Number(perfil.balance) || 0;
