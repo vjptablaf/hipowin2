@@ -9,7 +9,7 @@ import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Lock, Save, Award, Ban, BookOpen, Share2, X, TrendingUp } from "lucide-react";
+import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Lock, Unlock, Save, Award, Ban, BookOpen, Share2, X, TrendingUp } from "lucide-react";
 import type { Race } from "@/lib/tabla";
 
 export const Route = createFileRoute("/_authenticated/remates")({
@@ -177,9 +177,10 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // CERRAR REMATE: Registra movimiento y debita saldo al jugador
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
-      if (!window.confirm("¿Cerrar el remate de esta carrera? Se cobrará el saldo a cada jugador.")) return null;
+      if (!window.confirm("¿Cerrar el remate de esta carrera? Se registrarán los movimientos y se debitará el saldo a cada jugador.")) return null;
       const { data, error } = await supabase.rpc("cerrar_remate" as any, { _idprog: Number(raceId) } as any);
       if (error) throw error;
       return data as any;
@@ -193,9 +194,33 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // ABRIR REMATE: Botón de apertura para el admin
+  const abrirRemateMutation = useMutation({
+    mutationFn: async () => {
+      if (!isAdmin) throw new Error("Solo el administrador puede abrir el remate.");
+      if (!window.confirm("¿Abrir nuevamente el remate para esta carrera?")) return null;
+      
+      const { error } = await supabase
+        .from("programa")
+        .update({ remate_cerrado: false, bloquea_ok: false })
+        .eq("idprog", Number(raceId));
+
+      if (error) throw error;
+      return true;
+    },
+    onSuccess: (res) => {
+      if (!res) return;
+      toast.success("Remate abierto con éxito.");
+      queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  // PREMIAR GANADOR: Acredita saldo al jugador
   const ganadorMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
-      if (!window.confirm(`¿Declarar ganador #${r.numero} ${r.nombre} y acreditar los premios?`)) return null;
+      if (!window.confirm(`¿Declarar ganador #${r.numero} ${r.nombre} y acreditar los premios a los jugadores?`)) return null;
       const { data, error } = await supabase.rpc("pagar_remate_ganador" as any, { _remate_id: r.id } as any);
       if (error) throw error;
       return data as any;
@@ -338,7 +363,6 @@ function RematesView() {
       const p3 = parseFloat(loc.p3) || 0;
       const p4 = parseFloat(loc.p4) || 0;
 
-      // VALIDACIÓN: El monto ingresado no puede ser inferior al registrado actualmente salvo que sea Admin
       if (!isAdmin) {
         if (p1 < Number(r.precio1)) {
           throw new Error(`Tabla 1: El monto no puede ser menor al actual (${r.precio1}). Debe ser superior.`);
@@ -386,7 +410,6 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // Mutación específica para el botón rápido "Próximo Precio" (para jugadores y admins)
   const incrementarProximoPrecioMutation = useMutation({
     mutationFn: async ({ r, tablaKey, nuevoPrecio }: { r: RemateRow; tablaKey: string; nuevoPrecio: number }) => {
       if (carreraCerrada) throw new Error("Esta carrera está cerrada.");
@@ -418,7 +441,6 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // Función para compartir el cuadro por WhatsApp
   const compartirWhatsApp = () => {
     if (!hipSeleccionado || !carreraSeleccionada) {
       toast.error("Selecciona un hipódromo y carrera primero.");
@@ -475,14 +497,12 @@ function RematesView() {
       <div className="mx-auto w-full max-w-4xl px-2 sm:px-4 pt-2">
         <AppNav title="Pizarra de Remates en Vivo" />
 
-        {/* BARRA DE ACCIÓN SUPERIOR CON REGLAS, WHATSAPP Y REFRESCAR */}
         <div className="my-3 flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
           <div className="text-[11px] font-mono text-slate-400 truncate">
             Usuario: <strong className="text-[#00ff66]">{userName}</strong> {isAdmin && <span className="text-amber-400 font-bold ml-1">(ADMIN)</span>}
           </div>
           
           <div className="flex items-center gap-1.5 shrink-0">
-            {/* BOTÓN DE REGLAS */}
             <Button
               variant="outline"
               size="sm"
@@ -493,7 +513,6 @@ function RematesView() {
               Reglas
             </Button>
 
-            {/* BOTÓN ENVIAR POR WHATSAPP */}
             <Button
               variant="outline"
               size="sm"
@@ -504,7 +523,6 @@ function RematesView() {
               WhatsApp
             </Button>
 
-            {/* BOTÓN REFRESCAR */}
             <Button
               variant="outline"
               size="sm"
@@ -518,7 +536,6 @@ function RematesView() {
           </div>
         </div>
 
-        {/* MODAL EMERGENTE DE REGLAS */}
         {showReglasModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
             <div className="w-full max-w-md rounded-2xl border-2 border-amber-500/60 bg-[#0c0802] p-5 shadow-[0_0_30px_rgba(245,158,11,0.2)]">
@@ -550,7 +567,6 @@ function RematesView() {
           </div>
         )}
 
-        {/* SELECTORES DE FECHA, HIPÓDROMO Y CARRERA */}
         <div className="my-3 space-y-2.5 rounded-2xl border border-emerald-500/30 bg-neon-card p-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div className="space-y-1">
@@ -632,18 +648,29 @@ function RematesView() {
               Bloqueado en remates: jugaste 3 veces sin saldo.
             </div>
           )}
-          {isAdmin && raceId && !remateCerrado && (
-            <Button
-              className="w-full h-9 bg-rose-600 hover:bg-rose-500 text-white font-black text-xs gap-1.5"
-              disabled={cerrarRemateMutation.isPending}
-              onClick={() => cerrarRemateMutation.mutate()}
-            >
-              <Lock className="h-3.5 w-3.5" /> {cerrarRemateMutation.isPending ? "CERRANDO..." : "CERRAR REMATE"}
-            </Button>
+          {isAdmin && raceId && (
+            <div className="flex gap-2 pt-1">
+              {!remateCerrado ? (
+                <Button
+                  className="flex-1 h-9 bg-rose-600 hover:bg-rose-500 text-white font-black text-xs gap-1.5 shadow-[0_0_12px_rgba(225,29,72,0.3)]"
+                  disabled={cerrarRemateMutation.isPending}
+                  onClick={() => cerrarRemateMutation.mutate()}
+                >
+                  <Lock className="h-3.5 w-3.5" /> {cerrarRemateMutation.isPending ? "CERRANDO..." : "CERRAR REMATE (DEBITAR SALDO)"}
+                </Button>
+              ) : (
+                <Button
+                  className="flex-1 h-9 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs gap-1.5 shadow-[0_0_12px_rgba(16,185,129,0.3)]"
+                  disabled={abrirRemateMutation.isPending}
+                  onClick={() => abrirRemateMutation.mutate()}
+                >
+                  <Unlock className="h-3.5 w-3.5" /> {abrirRemateMutation.isPending ? "ABRIENDO..." : "ABRIR CARRERA / REMATE"}
+                </Button>
+              )}
+            </div>
           )}
         </div>
 
-        {/* PANEL RESUMEN SUPERIOR */}
         <div className="my-3 rounded-2xl border-2 border-emerald-500/50 bg-[#040806] p-3 shadow-[0_0_20px_rgba(0,255,102,0.15)] space-y-2.5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 border-b border-emerald-500/20 pb-2">
             <h4 className="text-xs font-black uppercase tracking-wider text-[#00ff66] flex items-center gap-1.5">
@@ -668,7 +695,6 @@ function RematesView() {
           </div>
         </div>
 
-        {/* TABLA GRILLA DE REMATES OPTIMIZADA PARA MÓVIL */}
         <section className="space-y-3">
           <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
             <h3 className="text-xs font-black uppercase flex items-center gap-1.5 text-slate-200">
@@ -698,8 +724,6 @@ function RematesView() {
 
               return (
                 <div key={r.id} className="rounded-xl border border-emerald-500/30 bg-black/90 p-2.5 space-y-2">
-                  
-                  {/* Encabezado del Caballo + Botón Guardar / Retirar (Solo Admin) */}
                   <div className="flex items-center justify-between border-b border-zinc-800/80 pb-1.5">
                     <div className="flex items-center gap-1.5 min-w-0 flex-1">
                       <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md font-mono text-xs font-black bg-black text-[#00ff66] border border-emerald-500/50">
@@ -707,7 +731,6 @@ function RematesView() {
                       </span>
                       <p className="font-bold text-xs uppercase truncate text-white">{r.nombre}</p>
 
-                      {/* ICONO RETIRAR SOLO SI ES ADMIN */}
                       {isAdmin && !r.retirado && !carreraCerrada && (
                         <button
                           type="button"
@@ -741,7 +764,6 @@ function RematesView() {
                       )}
                     </div>
 
-                    {/* ICONO DE GUARDAR A LA DERECHA (SOLO PARA ADMIN) */}
                     {isAdmin && !carreraCerrada && !r.retirado && (
                       <Button
                         size="sm"
@@ -756,7 +778,6 @@ function RematesView() {
                     )}
                   </div>
 
-                  {/* Celdas de las 4 Tablas en Grid Móvil Compacto */}
                   <div className={`grid ${columnasTablas} gap-1.5`}>
                     {[
                       { campoPrecio: "precio1", campoApostador: "apostador1", val: loc.p1, key: "p1", label: "TABLA 1", precioNum: Number(r.precio1) || 0 },
@@ -771,7 +792,6 @@ function RematesView() {
                         <div key={idx} className="rounded-md bg-zinc-950 border border-emerald-500/30 p-1.5 flex flex-col items-center justify-between gap-1">
                           <span className="text-[8px] uppercase text-slate-400 font-mono font-semibold">{tabla.label}</span>
                           
-                          {/* INPUT DE PRECIO (Editable solo para Admin, bloqueado para Jugadores) */}
                           <Input
                             type="number"
                             step="0.01"
@@ -788,7 +808,6 @@ function RematesView() {
                             className="h-7 w-full text-center font-mono font-bold text-[11px] neon-input p-0.5 disabled:opacity-80 disabled:cursor-default"
                           />
 
-                          {/* BOTÓN RÁPIDO "PRÓXIMO PRECIO" PARA JUGADORES */}
                           {!carreraCerrada && !r.retirado && (
                             <button
                               type="button"
@@ -815,7 +834,6 @@ function RematesView() {
                       );
                     })}
                   </div>
-
                 </div>
               );
             })}
