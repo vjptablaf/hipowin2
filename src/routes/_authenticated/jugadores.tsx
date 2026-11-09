@@ -296,7 +296,7 @@ function shareMovementWhatsApp(movement: MovimientoAuditoria) {
           `🔢 Tablas: ${extra.multiplier}\n` +
           `💰 Monto: Bs. ${bs(extra.amount)}\n` +
           `🏆 Estado: ${esGanador ? "GANADOR (Bs. " + bs(extra.payout) + ")" : esPerdedor ? "LOST / PERDEDOR" : movement.estado}`;
-  } else if (extra.origen === "remates" || movement.tipo === "REMATE") {
+  } else if (movement.tipo === "REMATE" || extra.origen === "remates") {
     msg = `*TABLA FIJA SOLUTORRES - REMATE*\n` +
           `📅 ${fechaStr}\n` +
           `🏇 ${movement.descripcion}\n` +
@@ -421,54 +421,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       } catch (e) {}
 
-      // 3. REMATES DE CARRERAS (Búsqueda robusta por player_id o por la tabla unificada movimientos)
-      try {
-        const { data: rematesData } = await supabase
-          .from("remates")
-          .select("*")
-          .or(`player_id.eq.${player.id},apostador1.ilike.%${player.display_name || player.email || ""}%`);
-
-        (rematesData ?? []).forEach((r) => {
-          const idHipRaw = String(r.idhip || r.track || "").trim();
-          const nomCompletoHip = hipsMap.get(idHipRaw) || (idHipRaw === "RINC" ? "LA RINCONADA" : idHipRaw);
-          const statusLower = String(r.estado || r.status || "completado").toLowerCase();
-
-          const montoP1 = Number(r.precio1 || r.monto || 0);
-          const montoP2 = Number(r.precio2 || 0);
-          const montoP3 = Number(r.precio3 || 0);
-          const montoP4 = Number(r.precio4 || 0);
-
-          const nombreU = String(player.display_name || player.email || "").toUpperCase();
-          let montoRemateUsuario = 0;
-
-          if (String(r.apostador1 || "").toUpperCase().includes(nombreU)) montoRemateUsuario += montoP1;
-          if (String(r.apostador2 || "").toUpperCase().includes(nombreU)) montoRemateUsuario += montoP2;
-          if (String(r.apostador3 || "").toUpperCase().includes(nombreU)) montoRemateUsuario += montoP3;
-          if (String(r.apostador4 || "").toUpperCase().includes(nombreU)) montoRemateUsuario += montoP4;
-
-          const montoFinal = montoRemateUsuario > 0 ? montoRemateUsuario : Number(r.monto || r.monto_remate || 0);
-
-          if (montoFinal > 0 || r.player_id === player.id) {
-            lista.push({
-              id: `remate-${r.id}`,
-              tipo: "REMATE",
-              monto: montoFinal,
-              montoJugado: montoFinal,
-              montoGanado: Number(r.monto_pagar || r.premio || 0),
-              descripcion: r.descripcion || `Remate Ejemplar #${r.numero || r.nroejem || ""} ${r.nombre || ""} - ${nomCompletoHip}`,
-              estado: statusLower,
-              created_at: r.created_at || new Date().toISOString(),
-              detallesExtra: {
-                origen: "remates",
-                hipNombre: nomCompletoHip,
-                rawRecord: r,
-              },
-            });
-          }
-        });
-      } catch (e) {}
-
-      // 4. MOVIMIENTOS FINANCIEROS (DEPÓSITOS, RETIROS, Y REMATES REGISTRADOS EN MOVIMIENTOS)
+      // 3. MOVIMIENTOS FINANCIEROS Y REMATES REGISTRADOS EN MOVIMIENTOS
       try {
         const { data: movs } = await supabase
           .from("movimientos")
@@ -479,15 +432,15 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           const tipoUpper = String(m.tipo || "").toUpperCase();
           if (tipoUpper === "APUESTA_WIN" || tipoUpper === "JUGADA" || tipoUpper === "APUESTA") return;
 
-          // Si el movimiento es de tipo remate o jugada, lo aseguramos en la lista
-          const esRemate = tipoUpper.includes("REMATE") || String(m.descripcion || "").toLowerCase().includes("remate");
+          const descUpper = String(m.descripcion || "").toUpperCase();
+          const esRemate = tipoUpper.includes("REMATE") || descUpper.includes("REMATE");
 
           lista.push({
             id: `mov-fin-${m.id}`,
             tipo: esRemate ? "REMATE" : tipoUpper,
             monto: Number(m.monto || 0),
-            montoJugado: esRemate ? Number(m.monto || 0) : undefined,
-            descripcion: m.descripcion || `Movimiento financiero de tipo ${m.tipo}`,
+            montoJugado: (esRemate || tipoUpper === "TICKET" || tipoUpper === "JUGADA") ? Number(m.monto || 0) : undefined,
+            descripcion: m.descripcion || `Movimiento de tipo ${m.tipo}`,
             estado: m.estado || "completado",
             created_at: m.created_at,
             detallesExtra: { origen: "movimientos", ...m },
@@ -515,7 +468,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   const totalJugado = movimientos
     .filter((m) => {
       const t = String(m.tipo || "").toUpperCase();
-      return ["TICKET TABLA FIJA", "APUESTA_WIN", "REMATE", "JUGADA", "APUESTA"].includes(t) && m.estado !== "cancelado";
+      return ["TICKET TABLA FIJA", "APUESTA_WIN", "REMATE", "JUGADA", "APUESTA", "TICKET"].includes(t) && m.estado !== "cancelado";
     })
     .reduce((acc, m) => acc + (m.montoJugado !== undefined ? Number(m.montoJugado) : Number(m.monto || 0)), 0);
 
@@ -534,9 +487,9 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
     .filter((m) => String(m.tipo || "").toLowerCase() === "retiro" && m.estado !== "cancelado")
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
-  // CÁLCULO EXACTO DEL SALDO DINÁMICO EN LA CONSULTA (Saldo Actual + Depósitos + Ganados - Retiros - Jugados)
-  const saldoDinamicoFiltro = Number(player.balance ?? 0) + totalDeposito + totalGanado - totalRetiro - totalJugado;
-  const saldoActualJugador = (fechaDesde || fechaHasta) ? saldoDinamicoFiltro : Number(player.balance ?? 0);
+  // CÁLCULO ESTRICTO: SI HAY FILTRO DE FECHAS, SE IGNORA EL SALDO BASE Y SE TOMA ÚNICAMENTE EL NETO DEL PERIODO
+  const saldoFiltroNeto = totalDeposito + totalGanado - totalRetiro - totalJugado;
+  const saldoActualJugador = (fechaDesde || fechaHasta) ? saldoFiltroNeto : Number(player.balance ?? 0);
   const playerName = player.display_name || player.email || "Jugador";
 
   // FUNCIÓN PARA ENVIAR TODO EL HISTORIAL COMPLETO POR WHATSAPP
@@ -629,7 +582,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           </div>
         </div>
 
-        {/* RESUMEN FINANCIERO (ACTUALIZADO DINÁMICAMENTE) */}
+        {/* RESUMEN FINANCIERO */}
         <div className="grid grid-cols-5 gap-1 rounded-xl border border-cyan-500/30 bg-black/80 p-2.5 text-center shrink-0 text-[11px]">
           <div>
             <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">Jugado</span>
@@ -777,10 +730,6 @@ function MovementDetailModal({
   playerName: string;
   onClose: () => void;
 }) {
-  const [showTicketView, setShowTicketView] = useState(false);
-  const extra = movement.detallesExtra || {};
-  const esTicketOApuesta = ["TICKET TABLA FIJA", "APUESTA_WIN", "REMATE"].includes(movement.tipo);
-
   const estadoUpper = String(movement.estado || "").toUpperCase();
   const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON";
   const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST";
