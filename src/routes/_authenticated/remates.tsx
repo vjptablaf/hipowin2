@@ -157,19 +157,19 @@ function RematesView() {
     }
   }, [carreraSeleccionada]);
 
-  // Rol admin y bloqueo por jugar sin saldo
+  // Rol admin y consulta del balance en profiles
   const rolQ = useQuery({
     enabled: !!userId,
     queryKey: ["remates-rol", userId],
     queryFn: async () => {
       const [{ data: roles }, { data: perfil }] = await Promise.all([
         supabase.from("user_roles").select("role").eq("user_id", userId),
-        supabase.from("profiles").select("remate_sin_saldo, saldo").eq("id", userId).maybeSingle(),
+        supabase.from("profiles").select("remate_sin_saldo, balance").eq("id", userId).maybeSingle(),
       ]);
       return {
         isAdmin: (roles ?? []).some((x: any) => x.role === "admin" || x.role === "superadmin"),
         sinSaldo: Number((perfil as any)?.remate_sin_saldo) || 0,
-        saldoActual: Number((perfil as any)?.saldo) || 0,
+        saldoActual: Number((perfil as any)?.balance) || 0,
       };
     },
   });
@@ -371,7 +371,7 @@ function RematesView() {
     };
   }, [remates, userName, porcRetRem, cantidadTablas, poteCasaConfirmado]);
 
-  // MUTACIÓN DE PUJE CON VALIDACIÓN DE SALDO, DEBITO AUTOMÁTICO, MOVIMIENTOS Y DET_REMATE
+  // MUTACIÓN DE PUJE CON VALIDACIÓN DE BALANCE, DEBITO AUTOMÁTICO, MOVIMIENTOS Y DET_REMATE
   const incrementarProximoPrecioMutation = useMutation({
     mutationFn: async ({ r, tablaKey, nuevoPrecio }: { r: RemateRow; tablaKey: string; nuevoPrecio: number }) => {
       if (carreraCerrada) throw new Error("Esta carrera está cerrada.");
@@ -379,24 +379,22 @@ function RematesView() {
 
       if (!userId) throw new Error("Usuario no autenticado.");
 
-      // 1. Consultar saldo actual y contador de sin saldo del usuario
+      // 1. Consultar balance actual y contador remate_sin_saldo
       const { data: perfil, error: perfilErr } = await supabase
         .from("profiles")
-        .select("saldo, remate_sin_saldo")
+        .select("balance, remate_sin_saldo")
         .eq("id", userId)
         .maybeSingle();
 
       if (perfilErr) throw perfilErr;
-      const saldoActual = Number(perfil?.saldo) || 0;
+      const saldoActual = Number(perfil?.balance) || 0;
       const intentosSinSaldo = Number(perfil?.remate_sin_saldo) || 0;
 
-      // 2. Validar si tiene saldo suficiente
+      // 2. Validar si el balance alcanza
       if (saldoActual < nuevoPrecio) {
         const nuevoContador = intentosSinSaldo + 1;
-        // Actualizar contador de sin saldo
         await supabase.from("profiles").update({ remate_sin_saldo: nuevoContador }).eq("id", userId);
 
-        // Colocar la tabla a cero (o conservar en 0)
         const payloadCero: Record<string, any> = {};
         if (tablaKey === "p1") { payloadCero.precio1 = 0; payloadCero.apostador1 = "CASA"; }
         else if (tablaKey === "p2") { payloadCero.precio2 = 0; payloadCero.apostador2 = "CASA"; }
@@ -412,15 +410,15 @@ function RematesView() {
         }
       }
 
-      // 3. Debitar saldo del jugador
-      const nuevoSaldo = saldoActual - nuevoPrecio;
-      const { error: updateSaldoErr } = await supabase
+      // 3. Debitar balance del jugador
+      const nuevoBalance = saldoActual - nuevoPrecio;
+      const { error: updateBalanceErr } = await supabase
         .from("profiles")
-        .update({ saldo: nuevoSaldo })
+        .update({ balance: nuevoBalance })
         .eq("id", userId);
-      if (updateSaldoErr) throw updateSaldoErr;
+      if (updateBalanceErr) throw updateBalanceErr;
 
-      // 4. Actualizar el remate con el nuevo precio y apostador
+      // 4. Actualizar el remate
       const payload: Record<string, any> = {};
       if (tablaKey === "p1") { payload.precio1 = nuevoPrecio; payload.apostador1 = userName.toUpperCase(); }
       else if (tablaKey === "p2") { payload.precio2 = nuevoPrecio; payload.apostador2 = userName.toUpperCase(); }
@@ -439,11 +437,11 @@ function RematesView() {
         created_at: new Date().toISOString(),
       });
 
-      // 6. Registrar en la nueva tabla DET_REMATE
+      // 6. Registrar en la tabla det_remate usando player_id
       await supabase.from("det_remate").insert({
         remate_id: r.id,
         carrera_id: raceId,
-        user_id: userId,
+        player_id: userId,
         tabla: tablaKey,
         monto: nuevoPrecio,
         apostador: userName.toUpperCase(),
