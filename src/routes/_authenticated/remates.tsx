@@ -9,7 +9,7 @@ import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Lock, Unlock, Save, Award, Ban, BookOpen, Share2, X, TrendingUp } from "lucide-react";
+import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Lock, Unlock, Save, Award, Ban, BookOpen, Share2, X, TrendingUp, Home, PlusCircle } from "lucide-react";
 import type { Race } from "@/lib/tabla";
 
 export const Route = createFileRoute("/_authenticated/remates")({
@@ -56,14 +56,14 @@ export function tablasHabilitadas(cantidad: unknown): number[] {
   return Array.from({ length: total }, (_, i) => i + 1);
 }
 
-// Función auxiliar para calcular el próximo precio según la regla solicitada
+// LÓGICA DE PUJE POR TRAMOS
 function calcularProximoPrecio(precioActual: number): number {
   const actual = Number(precioActual) || 0;
-  if (actual < 1000) {
-    return actual + 100;
-  } else {
-    return actual + 1000;
-  }
+  if (actual < 1000) return actual + 200;
+  if (actual < 10000) return actual + 500;
+  if (actual < 20000) return actual + 1000;
+  if (actual < 30000) return actual + 2000;
+  return actual + 2500;
 }
 
 function RematesView() {
@@ -73,14 +73,18 @@ function RematesView() {
   const userId = session?.userId || session?.profile?.id;
   const userName = session?.profile?.display_name || session?.email || "JUGADOR";
 
+  const isUsuarioCasa = userName.trim().toUpperCase() === "CASA" || userName.trim().toUpperCase().includes("CASA");
+
   const [fecha, setFecha] = useState(todayISO);
   const [hip, setHip] = useState("");
   const [raceId, setRaceId] = useState<string>("");
 
+  const [montoPoteCasa, setMontoPoteCasa] = useState<string>("0");
+  const [poteCasaConfirmado, setPoteCasaConfirmado] = useState<number>(0);
+
   const [inputsLocales, setInputsLocales] = useState<Record<string, { p1: string; p2: string; p3: string; p4: string }>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
 
-  // Estado para el modal de reglas
   const [showReglasModal, setShowReglasModal] = useState(false);
 
   // 1. Hipódromos por fecha
@@ -114,7 +118,7 @@ function RematesView() {
       if (!hip) return [];
       const { data: progData, error: progErr } = await supabase
         .from("programa")
-        .select("idprog, carrera, hora, bloquea_ok, remate_cerrado, remate_ganador, remate_tablas")
+        .select("idprog, carrera, hora, bloquea_ok, remate_cerrado, remate_ganador, remate_tablas, pote_casa")
         .eq("idhip", hip)
         .eq("fecha", fecha)
         .order("carrera");
@@ -130,6 +134,7 @@ function RematesView() {
         remate_cerrado: !!(p as any).remate_cerrado,
         remate_ganador: (p as any).remate_ganador ?? null,
         remate_tablas: p.remate_tablas,
+        pote_casa: Number((p as any).pote_casa) || 0,
       })) as Race[];
     },
   });
@@ -140,12 +145,19 @@ function RematesView() {
   const carreraSeleccionada = carreras.find((c) => String(c.id) === String(raceId));
   const tablasVisibles = tablasHabilitadas((carreraSeleccionada as any)?.remate_tablas);
   const cantidadTablas = tablasVisibles.length;
-  const columnasTablas = cantidadTablas === 1 ? "grid-cols-1" : cantidadTablas === 2 ? "grid-cols-2" : cantidadTablas === 3 ? "grid-cols-3" : "grid-cols-4";
   const remateCerrado = (carreraSeleccionada as any)?.remate_cerrado === true;
   const remateGanador: string | null = (carreraSeleccionada as any)?.remate_ganador ?? null;
   const carreraCerrada = carreraSeleccionada?.status === "closed" || (carreraSeleccionada as any)?.bloquea_ok === true || remateCerrado;
 
-  // Rol admin y bloqueo por jugar sin saldo (profiles.remate_sin_saldo)
+  useEffect(() => {
+    if (carreraSeleccionada) {
+      const val = Number((carreraSeleccionada as any).pote_casa) || 0;
+      setPoteCasaConfirmado(val);
+      setMontoPoteCasa(String(val));
+    }
+  }, [carreraSeleccionada]);
+
+  // Rol admin y bloqueo por jugar sin saldo
   const rolQ = useQuery({
     enabled: !!userId,
     queryKey: ["remates-rol", userId],
@@ -177,11 +189,25 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // CERRAR REMATE: Registra movimiento y debita saldo al jugador
+  const guardarPoteCasaMutation = useMutation({
+    mutationFn: async (monto: number) => {
+      const { error } = await supabase.from("programa").update({ pote_casa: monto }).eq("idprog", Number(raceId));
+      if (error) throw error;
+      return monto;
+    },
+    onSuccess: (m) => {
+      setPoteCasaConfirmado(m);
+      toast.success(`Pote de Casa fijado en Bs. ${m.toLocaleString("es-VE")}`);
+      queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  // CERRAR REMATE: Debita saldo de las tablas y del Pote de la Casa
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
-      if (!window.confirm("¿Cerrar el remate de esta carrera? Se registrarán los movimientos y se debitará el saldo a cada jugador.")) return null;
-      const { data, error } = await supabase.rpc("cerrar_remate" as any, { _idprog: Number(raceId) } as any);
+      if (!window.confirm("¿Cerrar el remate de esta carrera? Se debita saldo de las tablas y el Pote de la Casa.")) return null;
+      const { data, error } = await supabase.rpc("cerrar_remate" as any, { _idprog: Number(raceId), _pote_casa: poteCasaConfirmado } as any);
       if (error) throw error;
       return data as any;
     },
@@ -194,7 +220,6 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // ABRIR REMATE: Botón de apertura para el admin
   const abrirRemateMutation = useMutation({
     mutationFn: async () => {
       if (!isAdmin) throw new Error("Solo el administrador puede abrir el remate.");
@@ -217,7 +242,6 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // PREMIAR GANADOR: Acredita saldo al jugador
   const ganadorMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!window.confirm(`¿Declarar ganador #${r.numero} ${r.nombre} y acreditar los premios a los jugadores?`)) return null;
@@ -233,7 +257,6 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // Mutación exclusiva para Admin: Retirar Ejemplar y colocar Tablas a 0
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
@@ -312,7 +335,7 @@ function RematesView() {
   const remates = rematesQ.data ?? [];
   const isRefreshing = rematesQ.isFetching;
 
-  // Cálculo de sumatorias totales por tabla
+  // Cálculo de sumatorias sumando el Pote de la Casa
   const { totalTabla1, totalTabla2, totalTabla3, totalTabla4, montoJugadoUsuario, brutoTotal } = useMemo(() => {
     let t1 = 0, t2 = 0, t3 = 0, t4 = 0, usuarioTotal = 0;
     const nombreUpper = userName.toUpperCase();
@@ -334,18 +357,19 @@ function RematesView() {
       if (String(r.apostador4 || "").toUpperCase() === nombreUpper) usuarioTotal += p4;
     });
 
-    const neto = (v: number) => Math.round(v * (1 - porcRetRem / 100) * 100) / 100;
+    const partePotePorTabla = poteCasaConfirmado / (cantidadTablas || 1);
+
+    const neto = (v: number) => Math.round((v + partePotePorTabla) * (1 - porcRetRem / 100) * 100) / 100;
     return {
       totalTabla1: neto(t1),
       totalTabla2: neto(t2),
       totalTabla3: neto(t3),
       totalTabla4: neto(t4),
       montoJugadoUsuario: usuarioTotal,
-      brutoTotal: t1 + t2 + t3 + t4,
+      brutoTotal: t1 + t2 + t3 + t4 + poteCasaConfirmado,
     };
-  }, [remates, userName, porcRetRem, cantidadTablas]);
+  }, [remates, userName, porcRetRem, cantidadTablas, poteCasaConfirmado]);
 
-  // Mutación para guardar individualmente un solo remate (caballo)
   const guardarUnRemateMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (carreraCerrada) {
@@ -450,8 +474,9 @@ function RematesView() {
     let texto = `🏇 *PIZARRA DE REMATES* 🏇\n`;
     texto += `📌 *Hipódromo:* ${hipSeleccionado.nomhip.trim()}\n`;
     texto += `🏁 *Carrera:* ${carreraSeleccionada.race_number}ª Carrera\n`;
-    texto += `📅 *Fecha:* ${fecha}\n\n`;
-    texto += `💰 *TOTALES NETOS TABLAS:*\n`;
+    texto += `📅 *Fecha:* ${fecha}\n`;
+    if (poteCasaConfirmado > 0) texto += `🏠 *POTE CASA:* Bs. ${poteCasaConfirmado.toLocaleString("es-VE")}\n`;
+    texto += `\n💰 *TOTALES NETOS TABLAS:*\n`;
     texto += `T1: Bs. ${totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })}\n`;
     if (cantidadTablas >= 2) texto += `T2: Bs. ${totalTabla2.toLocaleString("es-VE", { minimumFractionDigits: 2 })}\n`;
     if (cantidadTablas >= 3) texto += `T3: Bs. ${totalTabla3.toLocaleString("es-VE", { minimumFractionDigits: 2 })}\n`;
@@ -489,7 +514,7 @@ function RematesView() {
         }
         .neon-input {
           background: #030504 !important;
-          border: 1px solid var(--neon-border) !important;
+          border: 2px solid var(--neon-border) !important;
           color: #00ff66 !important;
         }
       `}</style>
@@ -497,67 +522,110 @@ function RematesView() {
       <div className="mx-auto w-full max-w-4xl px-2 sm:px-4 pt-2">
         <AppNav title="Pizarra de Remates en Vivo" />
 
-        <div className="my-3 flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
-          <div className="text-[11px] font-mono text-slate-400 truncate">
-            Usuario: <strong className="text-[#00ff66]">{userName}</strong> {isAdmin && <span className="text-amber-400 font-bold ml-1">(ADMIN)</span>}
+        <div className="my-3 flex items-center justify-between gap-2 flex-wrap">
+          <div className="text-base font-mono text-slate-300 truncate">
+            Usuario: <strong className="text-[#00ff66] text-lg">{userName}</strong> {isAdmin && <span className="text-amber-400 font-bold ml-1 text-sm">(ADMIN)</span>}
           </div>
           
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               variant="outline"
               size="sm"
-              className="h-9 gap-1 bg-black border-amber-500/50 text-amber-400 hover:bg-amber-950/60 font-bold text-xs"
+              className="h-11 px-3 bg-black border-amber-500 text-amber-400 hover:bg-amber-950 font-black text-sm"
               onClick={() => setShowReglasModal(true)}
             >
-              <BookOpen className="h-3.5 w-3.5 text-amber-400" />
+              <BookOpen className="h-4 w-4 text-amber-400 mr-1" />
               Reglas
             </Button>
 
             <Button
               variant="outline"
               size="sm"
-              className="h-9 gap-1 bg-black border-emerald-500/50 text-[#00ff66] hover:bg-emerald-950/60 font-bold text-xs"
+              className="h-11 px-3 bg-black border-emerald-500 text-[#00ff66] hover:bg-emerald-950 font-black text-sm"
               onClick={compartirWhatsApp}
             >
-              <Share2 className="h-3.5 w-3.5 text-[#00ff66]" />
+              <Share2 className="h-4 w-4 text-[#00ff66] mr-1" />
               WhatsApp
             </Button>
 
             <Button
               variant="outline"
               size="sm"
-              className="h-9 gap-1.5 bg-black border-emerald-500/50 text-[#00ff66] hover:bg-emerald-950/60 font-bold text-xs shadow-[0_0_10px_rgba(0,255,102,0.15)]"
+              className="h-11 px-3 bg-black border-emerald-500 text-[#00ff66] hover:bg-emerald-950 font-black text-sm"
               disabled={isRefreshing}
               onClick={() => { void rematesQ.refetch(); void carrerasQuery.refetch(); }}
             >
-              <RefreshCw className={`h-3.5 w-3.5 text-[#00ff66] ${isRefreshing ? "animate-spin" : ""}`} />
-              {isRefreshing ? "Refrescando..." : "Refrescar"}
+              <RefreshCw className={`h-4 w-4 text-[#00ff66] mr-1 ${isRefreshing ? "animate-spin" : ""}`} />
+              {isRefreshing ? "..." : "Refrescar"}
             </Button>
           </div>
         </div>
 
+        {/* VISTA ESPECIAL EN GRANDE PARA EL JUGADOR CASA */}
+        {(isUsuarioCasa || isAdmin) && (
+          <div className="my-3 rounded-2xl border-2 border-amber-500 bg-amber-950/20 p-4 shadow-[0_0_25px_rgba(245,158,11,0.25)] space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black uppercase text-amber-400 flex items-center gap-2">
+                <Home className="h-6 w-6 text-amber-400" /> CUADRO POTE DE LA CASA
+              </h3>
+              <span className="text-xs font-mono font-bold bg-amber-500/20 text-amber-300 px-2.5 py-1 rounded-full border border-amber-500/40">
+                APORTACIÓN CASA
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="relative flex-1">
+                <Input
+                  type="number"
+                  step="100"
+                  inputMode="decimal"
+                  disabled={carreraCerrada}
+                  value={montoPoteCasa}
+                  onChange={(e) => setMontoPoteCasa(e.target.value)}
+                  placeholder="Monto a dar por Casa"
+                  className="h-14 text-2xl font-black text-amber-400 bg-black border-2 border-amber-500 text-center rounded-xl"
+                />
+              </div>
+
+              <Button
+                disabled={carreraCerrada || guardarPoteCasaMutation.isPending}
+                onClick={() => guardarPoteCasaMutation.mutate(Number(montoPoteCasa) || 0)}
+                className="h-14 px-6 bg-amber-500 hover:bg-amber-400 text-black font-black text-lg uppercase rounded-xl flex items-center gap-2"
+              >
+                <PlusCircle className="h-6 w-6" /> FIJAR POTE
+              </Button>
+            </div>
+
+            {poteCasaConfirmado > 0 && (
+              <div className="text-center font-black text-amber-300 text-base">
+                Pote Actual Sumado a Tablas: <span className="text-2xl text-amber-400 font-mono">Bs. {poteCasaConfirmado.toLocaleString("es-VE")}</span>
+              </div>
+            )}
+          </div>
+        )}
+
         {showReglasModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-            <div className="w-full max-w-md rounded-2xl border-2 border-amber-500/60 bg-[#0c0802] p-5 shadow-[0_0_30px_rgba(245,158,11,0.2)]">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md rounded-2xl border-2 border-amber-500 bg-[#0c0802] p-6 shadow-[0_0_30px_rgba(245,158,11,0.3)]">
               <div className="flex items-center justify-between border-b border-amber-500/30 pb-3 mb-4">
-                <h3 className="text-sm font-black uppercase text-amber-400 flex items-center gap-2">
-                  <BookOpen className="h-4 w-4" /> Reglamento General del Remate
+                <h3 className="text-base font-black uppercase text-amber-400 flex items-center gap-2">
+                  <BookOpen className="h-5 w-5" /> Reglamento General
                 </h3>
                 <button
                   onClick={() => setShowReglasModal(false)}
                   className="rounded-lg p-1 text-slate-400 hover:bg-zinc-800 hover:text-white"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-6 w-6" />
                 </button>
               </div>
               <div className="rounded-xl border border-amber-500/30 bg-black/80 p-4 text-center">
-                <p className="text-xs sm:text-sm font-extrabold leading-relaxed text-amber-200 uppercase tracking-wide">
+                <p className="text-base font-extrabold leading-relaxed text-amber-200 uppercase tracking-wide">
                   JUGADOR QUE REALIZE JUGADA SIN SALDO A LA 3ERA OPORTUNIDAD SE BLOQUEARA PARA LA JUGADA DEL REMATE.
                 </p>
               </div>
               <div className="mt-5 flex justify-end">
                 <Button
-                  className="w-full h-10 bg-amber-500 hover:bg-amber-400 text-black font-black uppercase text-xs"
+                  className="w-full h-12 bg-amber-500 hover:bg-amber-400 text-black font-black uppercase text-base"
                   onClick={() => setShowReglasModal(false)}
                 >
                   ENTENDIDO
@@ -567,11 +635,11 @@ function RematesView() {
           </div>
         )}
 
-        <div className="my-3 space-y-2.5 rounded-2xl border border-emerald-500/30 bg-neon-card p-3">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className="my-3 space-y-3 rounded-2xl border-2 border-emerald-500/40 bg-neon-card p-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1">
-              <label className="block text-[10px] uppercase tracking-widest text-[#00ff66] font-bold flex items-center gap-1">
-                <CalendarIcon className="h-3 w-3" /> Fecha
+              <label className="block text-xs uppercase tracking-widest text-[#00ff66] font-bold flex items-center gap-1">
+                <CalendarIcon className="h-4 w-4" /> Fecha
               </label>
               <Input
                 type="date"
@@ -581,12 +649,12 @@ function RematesView() {
                   setHip("");
                   setRaceId("");
                 }}
-                className="neon-input h-9 text-xs font-semibold"
+                className="neon-input h-12 text-base font-bold"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[10px] uppercase tracking-widest text-[#00ff66] font-bold">
+              <label className="block text-xs uppercase tracking-widest text-[#00ff66] font-bold">
                 Hipódromo
               </label>
               <select
@@ -595,7 +663,7 @@ function RematesView() {
                   setHip(e.target.value);
                   setRaceId("");
                 }}
-                className="neon-input h-9 w-full rounded-md px-2 text-xs font-semibold focus:outline-none"
+                className="neon-input h-12 w-full rounded-md px-3 text-base font-bold focus:outline-none"
               >
                 <option value="" className="bg-zinc-950 text-slate-300">Selecciona hipódromo</option>
                 {hipodromos.map((h) => (
@@ -607,13 +675,13 @@ function RematesView() {
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[10px] uppercase tracking-widest text-[#00ff66] font-bold">
+              <label className="block text-xs uppercase tracking-widest text-[#00ff66] font-bold">
                 Carrera
               </label>
               <select
                 value={raceId}
                 onChange={(e) => setRaceId(e.target.value)}
-                className="neon-input h-9 w-full rounded-md px-2 text-xs font-semibold focus:outline-none"
+                className="neon-input h-12 w-full rounded-md px-3 text-base font-bold focus:outline-none"
               >
                 <option value="" className="bg-zinc-950 text-slate-300">Selecciona carrera</option>
                 {carreras.map((c) => (
@@ -625,111 +693,115 @@ function RematesView() {
             </div>
           </div>
           {isAdmin && carreraSeleccionada && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
-              <label htmlFor="remate-tablas" className="text-xs font-semibold text-foreground">Cantidad de tablas</label>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+              <label htmlFor="remate-tablas" className="text-sm font-bold text-foreground">Cantidad de tablas</label>
               <select
                 id="remate-tablas"
                 value={cantidadTablas}
                 disabled={remateCerrado || configurarTablasMutation.isPending}
                 onChange={(e) => configurarTablasMutation.mutate({ idprog: raceId, tablas: Number(e.target.value) })}
-                className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground disabled:opacity-50"
+                className="h-11 rounded-md border border-border bg-background px-3 text-base font-bold text-foreground disabled:opacity-50"
               >
                 {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n} {n === 1 ? "tabla" : "tablas"}</option>)}
               </select>
             </div>
           )}
           {carreraCerrada && (
-            <div className="rounded-lg bg-rose-950/60 border border-rose-500/50 p-2 text-center text-[11px] font-bold text-rose-300 flex items-center justify-center gap-1.5">
-              <Lock className="h-3.5 w-3.5" /> {remateCerrado ? "Remate cerrado." : "Carrera cerrada por el admin."} Solo lectura.
+            <div className="rounded-xl bg-rose-950/70 border-2 border-rose-500 p-3 text-center text-sm font-extrabold text-rose-200 flex items-center justify-center gap-2">
+              <Lock className="h-5 w-5" /> {remateCerrado ? "Remate cerrado." : "Carrera cerrada por el admin."} Solo lectura.
             </div>
           )}
           {bloqueadoSinSaldo && (
-            <div className="rounded-lg bg-rose-950/60 border border-rose-500/50 p-2 text-center text-[11px] font-bold text-rose-300">
+            <div className="rounded-xl bg-rose-950/70 border-2 border-rose-500 p-3 text-center text-sm font-extrabold text-rose-200">
               Bloqueado en remates: jugaste 3 veces sin saldo.
             </div>
           )}
           {isAdmin && raceId && (
-            <div className="flex gap-2 pt-1">
+            <div className="flex gap-2 pt-2">
               {!remateCerrado ? (
                 <Button
-                  className="flex-1 h-9 bg-rose-600 hover:bg-rose-500 text-white font-black text-xs gap-1.5 shadow-[0_0_12px_rgba(225,29,72,0.3)]"
+                  className="flex-1 h-12 bg-rose-600 hover:bg-rose-500 text-white font-black text-sm gap-2"
                   disabled={cerrarRemateMutation.isPending}
                   onClick={() => cerrarRemateMutation.mutate()}
                 >
-                  <Lock className="h-3.5 w-3.5" /> {cerrarRemateMutation.isPending ? "CERRANDO..." : "CERRAR REMATE (DEBITAR SALDO)"}
+                  <Lock className="h-5 w-5" /> {cerrarRemateMutation.isPending ? "CERRANDO..." : "CERRAR REMATE (DEBITAR SALDO Y POTE)"}
                 </Button>
               ) : (
                 <Button
-                  className="flex-1 h-9 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs gap-1.5 shadow-[0_0_12px_rgba(16,185,129,0.3)]"
+                  className="flex-1 h-12 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm gap-2"
                   disabled={abrirRemateMutation.isPending}
                   onClick={() => abrirRemateMutation.mutate()}
                 >
-                  <Unlock className="h-3.5 w-3.5" /> {abrirRemateMutation.isPending ? "ABRIENDO..." : "ABRIR CARRERA / REMATE"}
+                  <Unlock className="h-5 w-5" /> {abrirRemateMutation.isPending ? "ABRIENDO..." : "ABRIR CARRERA / REMATE"}
                 </Button>
               )}
             </div>
           )}
         </div>
 
-        <div className="my-3 rounded-2xl border-2 border-emerald-500/50 bg-[#040806] p-3 shadow-[0_0_20px_rgba(0,255,102,0.15)] space-y-2.5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 border-b border-emerald-500/20 pb-2">
-            <h4 className="text-xs font-black uppercase tracking-wider text-[#00ff66] flex items-center gap-1.5">
-              <Trophy className="h-3.5 w-3.5" /> Resumen General
+        {/* RESUMEN GENERAL EN TAMAÑO XL */}
+        <div className="my-4 rounded-2xl border-2 border-emerald-500 bg-[#040806] p-4 shadow-[0_0_20px_rgba(0,255,102,0.15)] space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-500/30 pb-3">
+            <h4 className="text-base font-black uppercase text-[#00ff66] flex items-center gap-2">
+              <Trophy className="h-5 w-5" /> Resumen General
             </h4>
-            <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-300 bg-black/60 px-2.5 py-1 rounded-full border border-emerald-500/30">
-              <Wallet className="h-3.5 w-3.5 text-[#00ff66]" />
-              <span>Tu monto: <strong className="text-[#00ff66] font-bold">Bs. {montoJugadoUsuario.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</strong></span>
+            <div className="flex items-center gap-2 text-sm font-mono text-slate-200 bg-black/80 px-3 py-1.5 rounded-full border border-emerald-500/40">
+              <Wallet className="h-4 w-4 text-[#00ff66]" />
+              <span>Tu monto: <strong className="text-[#00ff66] font-black text-base">Bs. {montoJugadoUsuario.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</strong></span>
             </div>
           </div>
 
-          <div className={`grid ${columnasTablas} gap-1.5 text-center`}>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
             {[totalTabla1, totalTabla2, totalTabla3, totalTabla4].slice(0, cantidadTablas).map((total, index) => (
-              <div key={index} className="rounded-lg bg-black border border-emerald-500/40 p-1.5 shadow-inner">
-                <span className="text-[8px] uppercase font-mono text-slate-400 block">TABLA {index + 1}</span>
-                <span className="font-display text-xs sm:text-sm font-black text-[#00ff66] truncate block">{total.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+              <div key={index} className="rounded-xl bg-black border-2 border-emerald-500/50 p-2.5 shadow-inner">
+                <span className="text-xs uppercase font-mono text-slate-400 font-bold block">TABLA {index + 1}</span>
+                <span className="font-display text-lg sm:text-2xl font-black text-[#00ff66] truncate block">
+                  {total.toLocaleString("es-VE", { minimumFractionDigits: 2 })}
+                </span>
               </div>
             ))}
           </div>
-          <div className="text-center text-[10px] font-mono text-slate-400">
+          <div className="text-center text-xs font-mono text-slate-300">
             Totales netos · Retención {porcRetRem.toLocaleString("es-VE")}% · Bruto Bs. {brutoTotal.toLocaleString("es-VE", { minimumFractionDigits: 2 })} · Retenido Bs. {(Math.round(brutoTotal * porcRetRem) / 100).toLocaleString("es-VE", { minimumFractionDigits: 2 })}
           </div>
         </div>
 
-        <section className="space-y-3">
+        {/* EJEMPLARES TAMAÑO MÓVIL 3ERA EDAD */}
+        <section className="space-y-4">
           <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-            <h3 className="text-xs font-black uppercase flex items-center gap-1.5 text-slate-200">
-              <Layers className="w-3.5 h-3.5 text-[#00ff66]" /> Ejemplares ({remates.length})
+            <h3 className="text-sm font-black uppercase flex items-center gap-2 text-slate-200">
+              <Layers className="w-4 h-4 text-[#00ff66]" /> Ejemplares ({remates.length})
             </h3>
-            <span className="text-[10px] text-emerald-400 font-mono">
-              {isAdmin ? "Edita y guarda los montos libremente." : "Pulsa 'Próximo Precio' para ofertar."}
+            <span className="text-xs text-emerald-400 font-mono font-bold">
+              {isAdmin ? "Edita y guarda montos libremente." : "Pulsa el botón verde grande para ofertar."}
             </span>
           </div>
 
           {rematesQ.isLoading && (
             <div className="flex justify-center py-8">
-              <RefreshCw className="w-6 h-6 text-[#00ff66] animate-spin" />
+              <RefreshCw className="w-8 h-8 text-[#00ff66] animate-spin" />
             </div>
           )}
 
           {!rematesQ.isLoading && remates.length === 0 && (
-            <div className="rounded-2xl border border-zinc-800 bg-neon-card p-6 text-center text-xs text-slate-400 font-mono">
+            <div className="rounded-2xl border border-zinc-800 bg-neon-card p-8 text-center text-sm text-slate-400 font-mono">
               {!raceId ? "Por favor selecciona una carrera." : "No hay ejemplares de remate cargados para esta carrera."}
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-2.5">
+          <div className="grid grid-cols-1 gap-4">
             {remates.map((r) => {
               const loc = inputsLocales[r.id] || { p1: "0", p2: "0", p3: "0", p4: "0" };
               const isSavingThis = savingId === r.id;
 
               return (
-                <div key={r.id} className="rounded-xl border border-emerald-500/30 bg-black/90 p-2.5 space-y-2">
-                  <div className="flex items-center justify-between border-b border-zinc-800/80 pb-1.5">
-                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md font-mono text-xs font-black bg-black text-[#00ff66] border border-emerald-500/50">
+                <div key={r.id} className="rounded-2xl border-2 border-emerald-500/40 bg-black p-3.5 space-y-3">
+                  <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg font-mono text-lg font-black bg-emerald-500 text-black border border-emerald-400">
                         {r.numero}
                       </span>
-                      <p className="font-bold text-xs uppercase truncate text-white">{r.nombre}</p>
+                      <p className="font-black text-base sm:text-lg uppercase truncate text-white">{r.nombre}</p>
 
                       {isAdmin && !r.retirado && !carreraCerrada && (
                         <button
@@ -737,14 +809,14 @@ function RematesView() {
                           title="Retirar Ejemplar (Poner Tablas a 0)"
                           disabled={retirarEjemplarMutation.isPending}
                           onClick={() => retirarEjemplarMutation.mutate(r)}
-                          className="shrink-0 rounded border border-rose-500/60 p-1 text-rose-400 hover:bg-rose-950/60 transition-colors ml-1"
+                          className="shrink-0 rounded-lg border border-rose-500/80 p-2 text-rose-400 hover:bg-rose-950/60 transition-colors ml-1"
                         >
-                          <Ban className="h-3.5 w-3.5" />
+                          <Ban className="h-5 w-5" />
                         </button>
                       )}
 
                       {remateGanador === r.id && (
-                        <Award className="h-4 w-4 shrink-0 text-yellow-400" aria-label="Ganador" />
+                        <Award className="h-6 w-6 shrink-0 text-yellow-400" aria-label="Ganador" />
                       )}
                       {isAdmin && remateCerrado && !remateGanador && !r.retirado && (
                         <button
@@ -752,13 +824,13 @@ function RematesView() {
                           title="Declarar ganador y acreditar"
                           disabled={ganadorMutation.isPending}
                           onClick={() => ganadorMutation.mutate(r)}
-                          className="shrink-0 rounded border border-yellow-500/50 p-0.5 text-yellow-400 hover:bg-yellow-950/60"
+                          className="shrink-0 rounded border border-yellow-500/50 p-1 text-yellow-400 hover:bg-yellow-950/60"
                         >
-                          <Award className="h-3.5 w-3.5" />
+                          <Award className="h-5 w-5" />
                         </button>
                       )}
                       {r.retirado && (
-                        <span className="text-[9px] font-bold text-rose-400 bg-rose-950/60 px-1.5 py-0.5 rounded border border-rose-500/40 shrink-0">
+                        <span className="text-xs font-black text-rose-400 bg-rose-950 px-2 py-1 rounded border border-rose-500 shrink-0">
                           RETIRADO
                         </span>
                       )}
@@ -767,18 +839,18 @@ function RematesView() {
                     {isAdmin && !carreraCerrada && !r.retirado && (
                       <Button
                         size="sm"
-                        className="h-8 px-2.5 bg-[#00ff66] hover:bg-[#00e65c] text-black font-bold text-xs gap-1 shadow-[0_0_10px_rgba(0,255,102,0.3)] shrink-0 ml-2"
+                        className="h-10 px-3 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black text-xs gap-1 shadow-[0_0_10px_rgba(0,255,102,0.3)] shrink-0 ml-2"
                         disabled={isSavingThis}
                         onClick={() => guardarUnRemateMutation.mutate(r)}
                         title="Guardar cambios de este caballo"
                       >
-                        <Save className={`w-3.5 h-3.5 ${isSavingThis ? "animate-spin" : ""}`} />
-                        <span className="text-[10px] font-black">GUARDAR</span>
+                        <Save className={`w-4 h-4 ${isSavingThis ? "animate-spin" : ""}`} />
+                        <span>GUARDAR</span>
                       </Button>
                     )}
                   </div>
 
-                  <div className={`grid ${columnasTablas} gap-1.5`}>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                     {[
                       { campoPrecio: "precio1", campoApostador: "apostador1", val: loc.p1, key: "p1", label: "TABLA 1", precioNum: Number(r.precio1) || 0 },
                       { campoPrecio: "precio2", campoApostador: "apostador2", val: loc.p2, key: "p2", label: "TABLA 2", precioNum: Number(r.precio2) || 0 },
@@ -789,8 +861,8 @@ function RematesView() {
                       const proximoValor = calcularProximoPrecio(tabla.precioNum);
 
                       return (
-                        <div key={idx} className="rounded-md bg-zinc-950 border border-emerald-500/30 p-1.5 flex flex-col items-center justify-between gap-1">
-                          <span className="text-[8px] uppercase text-slate-400 font-mono font-semibold">{tabla.label}</span>
+                        <div key={idx} className="rounded-xl bg-zinc-950 border-2 border-emerald-500/40 p-2.5 flex flex-col items-center justify-between gap-2">
+                          <span className="text-xs uppercase text-slate-300 font-mono font-bold tracking-wider">{tabla.label}</span>
                           
                           <Input
                             type="number"
@@ -805,7 +877,7 @@ function RematesView() {
                                 [r.id]: { ...loc, [tabla.key]: v },
                               }));
                             }}
-                            className="h-7 w-full text-center font-mono font-bold text-[11px] neon-input p-0.5 disabled:opacity-80 disabled:cursor-default"
+                            className="h-10 w-full text-center font-mono font-black text-lg neon-input disabled:opacity-80 disabled:cursor-default"
                           />
 
                           {!carreraCerrada && !r.retirado && (
@@ -819,15 +891,15 @@ function RematesView() {
                                   nuevoPrecio: proximoValor,
                                 });
                               }}
-                              className="w-full mt-0.5 py-1 px-1 rounded bg-[#00ff66]/20 hover:bg-[#00ff66]/30 border border-[#00ff66]/50 text-[#00ff66] font-mono font-bold text-[9px] flex items-center justify-center gap-1 transition-all shadow-[0_0_8px_rgba(0,255,102,0.15)]"
+                              className="w-full mt-1 py-2.5 px-2 rounded-xl bg-[#00ff66] hover:bg-[#00e65c] text-black font-mono font-black text-sm flex items-center justify-center gap-1.5 transition-all shadow-[0_0_12px_rgba(0,255,102,0.3)] active:scale-95"
                               title={`Subir a Bs. ${proximoValor.toLocaleString("es-VE")}`}
                             >
-                              <TrendingUp className="h-3 w-3 shrink-0" />
-                              <span>+{proximoValor.toLocaleString("es-VE")}</span>
+                              <TrendingUp className="h-4 w-4 shrink-0 stroke-[3]" />
+                              <span>+ Bs. {proximoValor.toLocaleString("es-VE")}</span>
                             </button>
                           )}
 
-                          <span className={`text-[8px] font-bold font-mono truncate max-w-full ${apostadorActual === "CASA" ? "text-slate-500" : "text-[#00ff66]"}`}>
+                          <span className={`text-xs font-black font-mono truncate max-w-full mt-1 ${apostadorActual === "CASA" ? "text-slate-400" : "text-[#00ff66]"}`}>
                             {r.retirado ? "RETIRO" : apostadorActual}
                           </span>
                         </div>
