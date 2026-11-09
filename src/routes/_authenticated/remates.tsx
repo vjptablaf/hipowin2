@@ -200,7 +200,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE CIERRE DE REMATE IMPLEMENTADA NATIVA EN TYPESCRIPT (SIN RPC)
+  // MUTACIÓN DE CIERRE DE REMATE ROBUSTA Y NATIVA (SIN RPC, EVITA ERROR 400 Y VINCULA POR ID DE PERFIL)
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!raceId) throw new Error("No hay ninguna carrera seleccionada.");
@@ -208,7 +208,7 @@ function RematesView() {
 
       const numRaceId = Number(raceId);
 
-      // 1. Marcar el programa como cerrado directamente
+      // 1. Marcar el programa como cerrado
       const { error: progErr } = await supabase
         .from("programa")
         .update({ remate_cerrado: true, bloquea_ok: true })
@@ -225,10 +225,23 @@ function RematesView() {
 
       if (rematesErr) throw rematesErr;
 
+      // 3. Traer todos los perfiles de la base de datos para mapearlos con seguridad por ID y nombre
+      const { data: perfilesList, error: perfErr } = await supabase
+        .from("profiles")
+        .select("id, display_name, email, balance, remate_sin_saldo");
+
+      if (perfErr) throw perfErr;
+
+      const perfilMap = new Map();
+      (perfilesList || []).forEach((p: any) => {
+        if (p.display_name) perfilMap.set(p.display_name.trim().toUpperCase(), p);
+        if (p.email) perfilMap.set(p.email.trim().toUpperCase(), p);
+      });
+
       let v_cobrados = 0;
       let v_sin_saldo = 0;
 
-      // 3. Procesar cada ejemplar y tabla mediante código JS
+      // 4. Recorrer cada ejemplar y sus tablas
       for (const r of rematesList || []) {
         const tablasACobrar = [
           { key: "p1", precio: Number(r.precio1) || 0, apostador: r.apostador1 },
@@ -238,23 +251,26 @@ function RematesView() {
         ];
 
         for (const t of tablasACobrar) {
-          if (t.precio > 0 && t.apostador && t.apostador.toUpperCase() !== "CASA") {
-            const { data: perfil } = await supabase
-              .from("profiles")
-              .select("id, balance, remate_sin_saldo")
-              .or(`display_name.ilike.${t.apostador},email.ilike.${t.apostador}`)
-              .maybeSingle();
+          if (t.precio > 0 && t.apostador && t.apostador.trim().toUpperCase() !== "CASA") {
+            const apostadorKey = t.apostador.trim().toUpperCase();
+            const perfil = perfilMap.get(apostadorKey);
 
             if (perfil) {
               const saldoActual = Number(perfil.balance) || 0;
 
               if (saldoActual >= t.precio) {
-                await supabase
+                // Descontar saldo usando el ID exacto del perfil
+                const { error: upBalErr } = await supabase
                   .from("profiles")
                   .update({ balance: saldoActual - t.precio })
                   .eq("id", perfil.id);
 
-                await supabase.from("movimientos").insert({
+                if (upBalErr) throw upBalErr;
+
+                perfil.balance = saldoActual - t.precio;
+
+                // Registrar en la tabla movimientos con el player_id correcto
+                const { error: movErr } = await supabase.from("movimientos").insert({
                   player_id: perfil.id,
                   tipo: "remate",
                   monto: -t.precio,
@@ -262,19 +278,25 @@ function RematesView() {
                   created_at: new Date().toISOString(),
                 });
 
-                await supabase.from("det_remate").insert({
+                if (movErr) throw movErr;
+
+                // Registrar detalle del remate
+                const { error: detErr } = await supabase.from("det_remate").insert({
                   remate_id: r.id,
                   carrera_id: numRaceId,
                   player_id: perfil.id,
                   tabla: t.key,
                   monto: t.precio,
-                  apostador: t.apostador.toUpperCase(),
+                  apostador: apostadorKey,
                   tipo_action: "cierre_cobro",
                   created_at: new Date().toISOString(),
                 });
 
+                if (detErr) throw detErr;
+
                 v_cobrados++;
               } else {
+                // Si no tiene saldo: poner precio en 0 y apostador = CASA
                 const updateCol: Record<string, any> = {};
                 if (t.key === "p1") { updateCol.precio1 = 0; updateCol.apostador1 = "CASA"; }
                 if (t.key === "p2") { updateCol.precio2 = 0; updateCol.apostador2 = "CASA"; }
@@ -294,7 +316,7 @@ function RematesView() {
                   player_id: perfil.id,
                   tabla: t.key,
                   monto: 0,
-                  apostador: t.apostador.toUpperCase(),
+                  apostador: apostadorKey,
                   tipo_action: "cierre_cero",
                   created_at: new Date().toISOString(),
                 });
