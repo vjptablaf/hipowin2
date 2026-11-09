@@ -203,7 +203,10 @@ function RematesView() {
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!window.confirm("¿Cerrar el remate de esta carrera? Se debita saldo de las tablas y el Pote de la Casa.")) return null;
-      const { data, error } = await supabase.rpc("cerrar_remate" as any, { _idprog: Number(raceId), _pote_casa: poteCasaConfirmado } as any);
+      const { data, error } = await supabase.rpc("cerrar_remate", {
+        _idprog: Number(raceId),
+        _pote_casa: Number(poteCasaConfirmado || 0),
+      });
       if (error) throw error;
       return data as any;
     },
@@ -253,7 +256,6 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE RETIRO DE EJEMPLAR LLAMANDO AL RPC (El Admin puede retirar incluso si la carrera está cerrada)
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
@@ -352,7 +354,6 @@ function RematesView() {
 
   const incrementarProximoPrecioMutation = useMutation({
     mutationFn: async ({ r, tablaKey, nuevoPrecio }: { r: RemateRow; tablaKey: string; nuevoPrecio: number }) => {
-      // El Administrador puede pujar u operar libremente; solo validamos cierre para usuarios normales si aplica
       if (!isAdmin && carreraCerrada) throw new Error("Esta carrera está cerrada.");
       if (bloqueadoSinSaldo) throw new Error("Tu usuario está bloqueado en remates por jugar 3 veces sin saldo.");
       if (!userId) throw new Error("Usuario no autenticado.");
@@ -800,7 +801,6 @@ function RematesView() {
                       </span>
                       <p className="font-black text-base sm:text-lg uppercase truncate text-white">{r.nombre}</p>
 
-                      {/* Botón de Retirar Ejemplar visible para el Admin en todo momento */}
                       {isAdmin && !r.retirado && (
                         <button
                           type="button"
