@@ -9,7 +9,7 @@ import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Lock, Unlock, Save, Award, Ban, BookOpen, Share2, X, TrendingUp, Home, PlusCircle, Info } from "lucide-react";
+import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Lock, Unlock, Save, Award, Ban, BookOpen, Share2, X, TrendingUp, Home, PlusCircle, Info, Sparkles } from "lucide-react";
 import type { Race } from "@/lib/tabla";
 
 export const Route = createFileRoute("/_authenticated/remates")({
@@ -508,20 +508,20 @@ function RematesView() {
           </p>
         </div>
 
-        {/* VISTA ESPECIAL EN GRANDE PARA EL JUGADOR CASA */}
+        {/* VISTA ESPECIAL POTE DE LA CASA (SÚPER LLAMATIVA PARA LOS ABUELITOS) */}
         {(isUsuarioCasa || isAdmin) && (
-          <div className="my-3 rounded-2xl border-2 border-amber-500 bg-amber-950/20 p-4 shadow-[0_0_25px_rgba(245,158,11,0.25)] space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-black uppercase text-amber-400 flex items-center gap-2">
-                <Home className="h-6 w-6 text-amber-400" /> CUADRO POTE DE LA CASA
+          <div className="my-4 rounded-2xl border-4 border-amber-400 bg-gradient-to-b from-amber-950/60 via-black to-black p-5 shadow-[0_0_35px_rgba(251,191,36,0.35)] space-y-4">
+            <div className="flex items-center justify-between border-b border-amber-500/40 pb-3">
+              <h3 className="text-xl sm:text-2xl font-black uppercase text-amber-300 flex items-center gap-2.5 drop-shadow-[0_0_10px_rgba(251,191,36,0.6)]">
+                <Sparkles className="h-7 w-7 text-amber-400 animate-pulse" /> CUADRO POTE DE LA CASA
               </h3>
-              <span className="text-xs font-mono font-bold bg-amber-500/20 text-amber-300 px-2.5 py-1 rounded-full border border-amber-500/40">
+              <span className="text-xs font-mono font-black bg-amber-500 text-black px-3 py-1 rounded-full uppercase tracking-wider">
                 APORTACIÓN CASA
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="relative flex-1">
+            <div className="flex flex-col sm:flex-row items-center gap-3">
+              <div className="relative w-full sm:flex-1">
                 <Input
                   type="number"
                   step="100"
@@ -530,22 +530,27 @@ function RematesView() {
                   value={montoPoteCasa}
                   onChange={(e) => setMontoPoteCasa(e.target.value)}
                   placeholder="Monto a dar por Casa"
-                  className="h-14 text-2xl font-black text-amber-400 bg-black border-2 border-amber-500 text-center rounded-xl"
+                  className="h-16 text-3xl font-black text-amber-300 bg-black border-2 border-amber-400 text-center rounded-xl shadow-[inset_0_0_15px_rgba(251,191,36,0.2)] focus:border-amber-300"
                 />
               </div>
 
               <Button
                 disabled={carreraCerrada || guardarPoteCasaMutation.isPending}
                 onClick={() => guardarPoteCasaMutation.mutate(Number(montoPoteCasa) || 0)}
-                className="h-14 px-6 bg-amber-500 hover:bg-amber-400 text-black font-black text-lg uppercase rounded-xl flex items-center gap-2"
+                className="w-full sm:w-auto h-16 px-8 bg-amber-400 hover:bg-amber-300 text-black font-black text-lg uppercase rounded-xl flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(251,191,36,0.4)] active:scale-95"
               >
-                <PlusCircle className="h-6 w-6" /> FIJAR POTE
+                <PlusCircle className="h-7 w-7" /> FIJAR POTE
               </Button>
             </div>
 
             {poteCasaConfirmado > 0 && (
-              <div className="text-center font-black text-amber-300 text-base">
-                Pote Actual Sumado a Tablas: <span className="text-2xl text-amber-400 font-mono">Bs. {poteCasaConfirmado.toLocaleString("es-VE")}</span>
+              <div className="rounded-xl bg-black border-2 border-amber-400/80 p-3 text-center shadow-[inset_0_0_15px_rgba(251,191,36,0.15)]">
+                <span className="text-xs uppercase font-mono text-amber-400 font-bold tracking-widest block mb-0.5">
+                  POTE ACTUAL SUMADO A TABLAS
+                </span>
+                <span className="font-display text-3xl sm:text-4xl font-black text-amber-300 tracking-tight font-mono drop-shadow-[0_0_12px_rgba(251,191,36,0.5)]">
+                  Bs. {poteCasaConfirmado.toLocaleString("es-VE")}
+                </span>
               </div>
             )}
           </div>
