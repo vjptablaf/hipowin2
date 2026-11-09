@@ -263,7 +263,7 @@ function CarrerasPage() {
             >
               <Link to="/panel">
                 <LayoutDashboard className="h-4 w-4 text-[#00ff66]" />
-                DASHBOARD
+                AUDITORIA
               </Link>
             </Button>
             <Button
