@@ -421,31 +421,37 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       } catch (e) {}
 
-      // 3. MOVIMIENTOS FINANCIEROS Y REMATES REGISTRADOS EN MOVIMIENTOS
+      // 3. MOVIMIENTOS Y REMATES DESDE LA TABLA MOVIMIENTOS (Igual que en movimientos.tsx)
       try {
-        const { data: movs } = await supabase
+        const { data: movs, error: movsErr } = await supabase
           .from("movimientos")
           .select("*")
-          .eq("player_id", player.id);
+          .eq("player_id", player.id)
+          .order("created_at", { ascending: true });
 
-        (movs ?? []).forEach((m) => {
-          const tipoUpper = String(m.tipo || "").toUpperCase();
-          if (tipoUpper === "APUESTA_WIN" || tipoUpper === "JUGADA" || tipoUpper === "APUESTA") return;
+        if (!movsErr && movs) {
+          movs.forEach((m) => {
+            const tipoUpper = String(m.tipo || "").toUpperCase();
+            if (tipoUpper === "APUESTA_WIN") return; // Ya se procesó arriba
 
-          const descUpper = String(m.descripcion || "").toUpperCase();
-          const esRemate = tipoUpper.includes("REMATE") || descUpper.includes("REMATE");
+            const descUpper = String(m.descripcion || "").toUpperCase();
+            const esRemate = tipoUpper.includes("REMATE") || descUpper.includes("REMATE") || tipoUpper === "REMATE";
 
-          lista.push({
-            id: `mov-fin-${m.id}`,
-            tipo: esRemate ? "REMATE" : tipoUpper,
-            monto: Number(m.monto || 0),
-            montoJugado: (esRemate || tipoUpper === "TICKET" || tipoUpper === "JUGADA") ? Number(m.monto || 0) : undefined,
-            descripcion: m.descripcion || `Movimiento de tipo ${m.tipo}`,
-            estado: m.estado || "completado",
-            created_at: m.created_at,
-            detallesExtra: { origen: "movimientos", ...m },
+            const tipoNormalizado = esRemate ? "REMATE" : tipoUpper;
+            const montoVal = Number(m.monto || 0);
+
+            lista.push({
+              id: `mov-${m.id}`,
+              tipo: tipoNormalizado,
+              monto: montoVal,
+              montoJugado: (esRemate || tipoNormalizado === "TICKET" || tipoNormalizado === "JUGADA" || tipoNormalizado === "APUESTA") ? montoVal : undefined,
+              descripcion: m.descripcion || `Movimiento de tipo ${m.tipo}`,
+              estado: m.estado || "completado",
+              created_at: m.created_at,
+              detallesExtra: { origen: "movimientos", ...m },
+            });
           });
-        });
+        }
       } catch (e) {}
 
       lista.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -487,7 +493,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
     .filter((m) => String(m.tipo || "").toLowerCase() === "retiro" && m.estado !== "cancelado")
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
-  // CÁLCULO ESTRICTO: SI HAY FILTRO DE FECHAS, SE IGNORA EL SALDO BASE Y SE TOMA ÚNICAMENTE EL NETO DEL PERIODO
+  // SALDO: Si hay filtro de fecha, se calcula estrictamente con el neto del periodo (sin saldo base)
   const saldoFiltroNeto = totalDeposito + totalGanado - totalRetiro - totalJugado;
   const saldoActualJugador = (fechaDesde || fechaHasta) ? saldoFiltroNeto : Number(player.balance ?? 0);
   const playerName = player.display_name || player.email || "Jugador";
