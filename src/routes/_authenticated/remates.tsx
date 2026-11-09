@@ -56,7 +56,6 @@ export function tablasHabilitadas(cantidad: unknown): number[] {
   return Array.from({ length: total }, (_, i) => i + 1);
 }
 
-// REGLA DE PUJE EXACTA SOLICITADA
 function calcularProximoPrecio(precioActual: number): number {
   const actual = Number(precioActual) || 0;
   if (actual < 1000) {
@@ -93,7 +92,6 @@ function RematesView() {
 
   const [showReglasModal, setShowReglasModal] = useState(false);
 
-  // 1. Hipódromos por fecha
   const hipQuery = useQuery({
     queryKey: ["remates-hips", fecha],
     queryFn: async () => {
@@ -115,7 +113,6 @@ function RematesView() {
     }
   }, [hip, hipodromos]);
 
-  // 2. Carreras
   const carrerasQuery = useQuery({
     enabled: !!hip,
     queryKey: ["remates-carreras", hip, fecha],
@@ -163,7 +160,6 @@ function RematesView() {
     }
   }, [carreraSeleccionada]);
 
-  // Rol admin y bloqueo por jugar sin saldo
   const rolQ = useQuery({
     enabled: !!userId,
     queryKey: ["remates-rol", userId],
@@ -209,7 +205,6 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // CERRAR REMATE: Debita saldo de las tablas y del Pote de la Casa
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!window.confirm("¿Cerrar el remate de esta carrera? Se debita saldo de las tablas y el Pote de la Casa.")) return null;
@@ -309,7 +304,6 @@ function RematesView() {
     }
   }, [raceId, carreras, carrerasQuery.isFetching]);
 
-  // 3. Remates de la carrera
   const rematesQ = useQuery({
     queryKey: ["remates-admin", hip, fecha, raceId],
     enabled: !!raceId && raceId !== "",
@@ -341,7 +335,6 @@ function RematesView() {
   const remates = rematesQ.data ?? [];
   const isRefreshing = rematesQ.isFetching;
 
-  // Cálculo de sumatorias sumando el Pote de la Casa
   const { totalTabla1, totalTabla2, totalTabla3, totalTabla4, montoJugadoUsuario, brutoTotal } = useMemo(() => {
     let t1 = 0, t2 = 0, t3 = 0, t4 = 0, usuarioTotal = 0;
     const nombreUpper = userName.toUpperCase();
@@ -503,7 +496,6 @@ function RematesView() {
           </div>
         </div>
 
-        {/* VISTA ESPECIAL EN GRANDE PARA EL JUGADOR CASA */}
         {(isUsuarioCasa || isAdmin) && (
           <div className="my-3 rounded-2xl border-2 border-amber-500 bg-amber-950/20 p-4 shadow-[0_0_25px_rgba(245,158,11,0.25)] space-y-3">
             <div className="flex items-center justify-between">
@@ -681,7 +673,6 @@ function RematesView() {
           )}
         </div>
 
-        {/* RESUMEN GENERAL EN TAMAÑO XL */}
         <div className="my-4 rounded-2xl border-2 border-emerald-500 bg-[#040806] p-4 shadow-[0_0_20px_rgba(0,255,102,0.15)] space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-500/30 pb-3">
             <h4 className="text-base font-black uppercase text-[#00ff66] flex items-center gap-2">
@@ -708,7 +699,6 @@ function RematesView() {
           </div>
         </div>
 
-        {/* EJEMPLARES TAMAÑO MÓVIL 3ERA EDAD */}
         <section className="space-y-4">
           <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
             <h3 className="text-sm font-black uppercase flex items-center gap-2 text-slate-200">
