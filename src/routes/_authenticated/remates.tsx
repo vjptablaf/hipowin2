@@ -508,32 +508,32 @@ function RematesView() {
           </p>
         </div>
 
-        {/* VISTA ESPECIAL POTE DE LA CASA (SÚPER LLAMATIVA PARA LOS ABUELITOS) */}
-        {(isUsuarioCasa || isAdmin) && (
-          <div className="my-4 rounded-2xl border-4 border-amber-400 bg-gradient-to-b from-amber-950/60 via-black to-black p-5 shadow-[0_0_35px_rgba(251,191,36,0.35)] space-y-4">
-            <div className="flex items-center justify-between border-b border-amber-500/40 pb-3">
-              <h3 className="text-xl sm:text-2xl font-black uppercase text-amber-300 flex items-center gap-2.5 drop-shadow-[0_0_10px_rgba(251,191,36,0.6)]">
-                <Sparkles className="h-7 w-7 text-amber-400 animate-pulse" /> CUADRO POTE DE LA CASA
-              </h3>
-              <span className="text-xs font-mono font-black bg-amber-500 text-black px-3 py-1 rounded-full uppercase tracking-wider">
-                APORTACIÓN CASA
-              </span>
+        {/* VISTA POTE DE LA CASA VISIBLE PARA TODOS (SÚPER LLAMATIVA PARA LOS ABUELITOS) */}
+        <div className="my-4 rounded-2xl border-4 border-amber-400 bg-gradient-to-b from-amber-950/60 via-black to-black p-5 shadow-[0_0_35px_rgba(251,191,36,0.35)] space-y-4">
+          <div className="flex items-center justify-between border-b border-amber-500/40 pb-3">
+            <h3 className="text-xl sm:text-2xl font-black uppercase text-amber-300 flex items-center gap-2.5 drop-shadow-[0_0_10px_rgba(251,191,36,0.6)]">
+              <Sparkles className="h-7 w-7 text-amber-400 animate-pulse" /> CUADRO POTE DE LA CASA
+            </h3>
+            <span className="text-xs font-mono font-black bg-amber-500 text-black px-3 py-1 rounded-full uppercase tracking-wider">
+              APORTACIÓN CASA
+            </span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center gap-3">
+            <div className="relative w-full sm:flex-1">
+              <Input
+                type="number"
+                step="100"
+                inputMode="decimal"
+                disabled={!isAdmin && !isUsuarioCasa || carreraCerrada}
+                value={montoPoteCasa}
+                onChange={(e) => setMontoPoteCasa(e.target.value)}
+                placeholder="Monto a dar por Casa"
+                className="h-16 text-3xl font-black text-amber-300 bg-black border-2 border-amber-400 text-center rounded-xl shadow-[inset_0_0_15px_rgba(251,191,36,0.2)] focus:border-amber-300 disabled:opacity-15 disabled:cursor-default"
+              />
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center gap-3">
-              <div className="relative w-full sm:flex-1">
-                <Input
-                  type="number"
-                  step="100"
-                  inputMode="decimal"
-                  disabled={carreraCerrada}
-                  value={montoPoteCasa}
-                  onChange={(e) => setMontoPoteCasa(e.target.value)}
-                  placeholder="Monto a dar por Casa"
-                  className="h-16 text-3xl font-black text-amber-300 bg-black border-2 border-amber-400 text-center rounded-xl shadow-[inset_0_0_15px_rgba(251,191,36,0.2)] focus:border-amber-300"
-                />
-              </div>
-
+            {(isAdmin || isUsuarioCasa) && (
               <Button
                 disabled={carreraCerrada || guardarPoteCasaMutation.isPending}
                 onClick={() => guardarPoteCasaMutation.mutate(Number(montoPoteCasa) || 0)}
@@ -541,20 +541,20 @@ function RematesView() {
               >
                 <PlusCircle className="h-7 w-7" /> FIJAR POTE
               </Button>
-            </div>
-
-            {poteCasaConfirmado > 0 && (
-              <div className="rounded-xl bg-black border-2 border-amber-400/80 p-3 text-center shadow-[inset_0_0_15px_rgba(251,191,36,0.15)]">
-                <span className="text-xs uppercase font-mono text-amber-400 font-bold tracking-widest block mb-0.5">
-                  POTE ACTUAL SUMADO A TABLAS
-                </span>
-                <span className="font-display text-3xl sm:text-4xl font-black text-amber-300 tracking-tight font-mono drop-shadow-[0_0_12px_rgba(251,191,36,0.5)]">
-                  Bs. {poteCasaConfirmado.toLocaleString("es-VE")}
-                </span>
-              </div>
             )}
           </div>
-        )}
+
+          {poteCasaConfirmado > 0 && (
+            <div className="rounded-xl bg-black border-2 border-amber-400/80 p-3 text-center shadow-[inset_0_0_15px_rgba(251,191,36,0.15)]">
+              <span className="text-xs uppercase font-mono text-amber-400 font-bold tracking-widest block mb-0.5">
+                POTE ACTUAL SUMADO A TABLAS
+              </span>
+              <span className="font-display text-3xl sm:text-4xl font-black text-amber-300 tracking-tight font-mono drop-shadow-[0_0_12px_rgba(251,191,36,0.5)]">
+                Bs. {poteCasaConfirmado.toLocaleString("es-VE")}
+              </span>
+            </div>
+          )}
+        </div>
 
         {showReglasModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
