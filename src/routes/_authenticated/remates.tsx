@@ -200,7 +200,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE CIERRE DE REMATE ULTRA ROBUSTA Y DIRECTA POR ID DE PERFIL
+  // MUTACIÓN DE CIERRE DE REMATE: CASA TRATADA COMO JUGADOR NORMAL (DEBITA SALDO Y REGISTRA MOVIMIENTO)
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!raceId) throw new Error("No hay ninguna carrera seleccionada.");
@@ -225,14 +225,14 @@ function RematesView() {
 
       if (rematesErr) throw rematesErr;
 
-      // 3. Traer todos los perfiles con su ID exacto y balance
+      // 3. Traer todos los perfiles de la base de datos (incluyendo a CASA)
       const { data: perfilesList, error: perfErr } = await supabase
         .from("profiles")
         .select("id, display_name, email, balance, remate_sin_saldo");
 
       if (perfErr) throw perfErr;
 
-      // Mapear perfiles por ID exacto, correo completo y prefijo (ej: JG1, CHUCHO01)
+      // Mapear perfiles por ID exacto, correo completo y prefijo (incluyendo CASA, JG1, CHUCHO01)
       const perfilMap = new Map();
       (perfilesList || []).forEach((p: any) => {
         if (p.id) perfilMap.set(String(p.id).trim(), p);
@@ -261,12 +261,11 @@ function RematesView() {
         for (const t of tablasACobrar) {
           const apostadorKey = (t.apostador || "").trim().toUpperCase();
 
-          if (t.precio > 0 && apostadorKey && apostadorKey !== "CASA") {
-            // Buscar perfil en el mapa con alta flexibilidad
+          // AHORA CASA SE PROCESA IGUAL QUE CUALQUIER OTRO JUGADOR SI TIENE PRECIO > 0
+          if (t.precio > 0 && apostadorKey) {
             let perfil = perfilMap.get(apostadorKey);
 
             if (!perfil) {
-              // Buscar por coincidencia parcial si el mapa exacto falla
               perfil = (perfilesList || []).find((p: any) => {
                 const mail = String(p.email || "").toUpperCase();
                 const dName = String(p.display_name || "").toUpperCase();
@@ -279,7 +278,7 @@ function RematesView() {
               const targetId = perfil.id;
 
               if (saldoActual >= t.precio) {
-                // Descontar saldo usando el ID exacto del perfil
+                // Descontar saldo al perfil (sea CASA o Jugador)
                 const { error: upBalErr } = await supabase
                   .from("profiles")
                   .update({ balance: saldoActual - t.precio })
@@ -287,10 +286,9 @@ function RematesView() {
 
                 if (upBalErr) throw upBalErr;
 
-                // Actualizar en memoria para múltiples tablas del mismo usuario
                 perfil.balance = saldoActual - t.precio;
 
-                // Registrar en movimientos usando el player_id exacto
+                // Registrar en la tabla movimientos
                 const { error: movErr } = await supabase.from("movimientos").insert({
                   player_id: targetId,
                   tipo: "remate",
@@ -301,7 +299,7 @@ function RematesView() {
 
                 if (movErr) throw movErr;
 
-                // Registrar detalle del remate usando el player_id exacto
+                // Registrar en det_remate
                 const { error: detErr } = await supabase.from("det_remate").insert({
                   remate_id: r.id,
                   carrera_id: numRaceId,
@@ -317,7 +315,7 @@ function RematesView() {
 
                 v_cobrados++;
               } else {
-                // Si no tiene saldo suficiente: poner precio en 0 y apostador = CASA
+                // Si no tiene saldo suficiente
                 const updateCol: Record<string, any> = {};
                 if (t.key === "p1") { updateCol.precio1 = 0; updateCol.apostador1 = "CASA"; }
                 if (t.key === "p2") { updateCol.precio2 = 0; updateCol.apostador2 = "CASA"; }
@@ -345,7 +343,7 @@ function RematesView() {
                 v_sin_saldo++;
               }
             } else {
-              console.warn(`No se encontró perfil para el apostador: ${apostadorKey}`);
+              console.warn(`No se encontró perfil en la base de datos para el apostador: ${apostadorKey}`);
             }
           }
         }
