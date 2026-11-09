@@ -4,7 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Users, X, Search, Save } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Users, X, Search, Save, Calendar as CalendarIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -250,7 +250,6 @@ function PanelPage() {
     },
   });
 
-  // Ejemplares de la carrera seleccionada
   const { data: caballos = [] } = useQuery({
     enabled: !!selectedHip && selectedHip !== "TABLAS_FIJAS" && !!selectedCarrera && !!fecha,
     queryKey: ["admin-caballos-panel", selectedHip, fecha, selectedCarrera],
@@ -298,7 +297,6 @@ function PanelPage() {
     },
   });
 
-  // Mutación para bloquear / desbloquear carrera
   const toggleBloqueoCarrera = useMutation({
     mutationFn: async ({ carrera, estadoActual }: { carrera: number; estadoActual: boolean }) => {
       const { error } = await supabase
@@ -317,7 +315,6 @@ function PanelPage() {
     onError: (err: any) => toast.error(`Error: ${err.message}`),
   });
 
-  // Tickets de Tablas Fijas
   const { data: ticketsTablaFijaDetalle = [] } = useQuery({
     enabled: selectedHip === "TABLAS_FIJAS" && !!fecha,
     queryKey: ["admin-tickets-tabla-fija-detalle", fecha],
@@ -923,7 +920,10 @@ function HorseTicketsModal({ caballo, players, onClose }: { caballo: any; player
 
 function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () => void }) {
   const [selectedMovement, setSelectedMovement] = useState<MovimientoAuditoria | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
+  
+  // Estados para filtro de fecha Desde / Hasta
+  const [fechaDesde, setFechaDesde] = useState("");
+  const [fechaHasta, setFechaHasta] = useState("");
 
   const movsQ = useQuery({
     queryKey: ["admin-audit-player-movements", player.id],
@@ -1025,6 +1025,41 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       } catch (e) {}
 
+      // CONSULTA A REMATES DE CARRERAS / SUBASTAS HÍPICAS
+      try {
+        const { data: rematesData } = await supabase
+          .from("remates")
+          .select("*")
+          .eq("player_id", player.id);
+
+        (rematesData ?? []).forEach((r) => {
+          const idHipRaw = String(r.idhip || "").trim();
+          const nomCompletoHip = hipsMap.get(idHipRaw) || (idHipRaw === "RINC" ? "LA RINCONADA" : idHipRaw);
+          const statusLower = String(r.estado || r.status || "completado").toLowerCase();
+
+          const montoVal = Number(r.monto || r.monto_remate || 0);
+          const premioVal = Number(r.monto_pagar || r.premio || 0);
+
+          lista.push({
+            id: `remate-${r.id}`,
+            tipo: "REMATE",
+            monto: montoVal,
+            montoJugado: montoVal,
+            montoGanado: premioVal,
+            descripcion: r.descripcion || `Remate de Ejemplar #${r.nroejem || ""} - ${nomCompletoHip} C${r.carrera || ""}`,
+            estado: statusLower,
+            created_at: r.created_at,
+            detallesExtra: {
+              origen: "remates",
+              hipNombre: nomCompletoHip,
+              carrera: r.carrera,
+              nroejem: r.nroejem,
+              rawRecord: r,
+            },
+          });
+        });
+      } catch (e) {}
+
       try {
         const { data: movs } = await supabase
           .from("movimientos")
@@ -1052,26 +1087,30 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
     },
   });
 
-  const movimientosRaw = movsQ.data ?? [];
-  const movimientos = movimientosRaw.filter((m) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return m.descripcion.toLowerCase().includes(q) || m.tipo.toLowerCase().includes(q) || m.estado.toLowerCase().includes(q);
+  const todosMovimientos = movsQ.data ?? [];
+
+  // Filtrado de movimientos por fecha Desde / Hasta
+  const movimientos = todosMovimientos.filter((m) => {
+    if (!fechaDesde && !fechaHasta) return true;
+    const fechaMov = m.created_at.split("T")[0]; // YYYY-MM-DD
+    if (fechaDesde && fechaMov < fechaDesde) return false;
+    if (fechaHasta && fechaMov > fechaHasta) return false;
+    return true;
   });
 
-  const totalJugado = movimientosRaw
-    .filter((m) => ["TICKET TABLA FIJA", "APUESTA_WIN"].includes(m.tipo) && m.estado !== "cancelado")
+  const totalJugado = movimientos
+    .filter((m) => ["TICKET TABLA FIJA", "APUESTA_WIN", "REMATE"].includes(m.tipo) && m.estado !== "cancelado")
     .reduce((acc, m) => acc + (m.montoJugado !== undefined ? m.montoJugado : m.monto), 0);
 
-  const totalGanado = movimientosRaw
+  const totalGanado = movimientos
     .filter((m) => ["ganador", "won", "WON"].includes(String(m.estado)) || m.tipo === "PREMIO" || m.tipo === "REEMBOLSO")
     .reduce((acc, m) => acc + (m.montoGanado !== undefined && m.montoGanado > 0 ? m.montoGanado : 0), 0);
 
-  const totalDeposito = movimientosRaw
+  const totalDeposito = movimientos
     .filter((m) => m.tipo.toLowerCase() === "deposito" && m.estado !== "cancelado")
     .reduce((acc, m) => acc + m.monto, 0);
 
-  const totalRetiro = movimientosRaw
+  const totalRetiro = movimientos
     .filter((m) => m.tipo.toLowerCase() === "retiro" && m.estado !== "cancelado")
     .reduce((acc, m) => acc + m.monto, 0);
 
@@ -1079,15 +1118,16 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   const playerName = player.display_name || player.email || "Jugador";
 
   const handleShareAllWhatsApp = () => {
-    let msg = `📋 *AUDITORÍA BANQUERO-JUGADOR - SOLUTORRES*\n` +
+    let msg = `📋 *ESTADO DE CUENTA Y AUDITORÍA - SOLUTORRES*\n` +
               `👤 Jugador: ${playerName}\n` +
+              (fechaDesde || fechaHasta ? `📅 Periodo: ${fechaDesde || "Inicio"} al ${fechaHasta || "Hoy"}\n` : "") +
               `💰 *RESUMEN FINANCIERO*\n` +
               `• Total Jugado: Bs. ${bs(totalJugado)}\n` +
               `• Total Ganado: Bs. ${bs(totalGanado)}\n` +
               `• Depósitos: Bs. ${bs(totalDeposito)}\n` +
               `• Retiros: Bs. ${bs(totalRetiro)}\n` +
               `• *Saldo Actual: Bs. ${bs(saldoActualJugador)}*\n\n` +
-              `📜 *ÚLTIMOS MOVIMIENTOS:* \n`;
+              `📜 *MOVIMIENTOS:* \n`;
 
     movimientos.slice(0, 15).forEach((m, idx) => {
       const fecha = new Date(m.created_at).toLocaleDateString();
@@ -1097,13 +1137,17 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
              `   💵 Monto: Bs. ${bs(monto)} | Estado: ${m.estado}\n`;
     });
 
+    if (movimientos.length > 15) {
+      msg += `\n_(Mostrando los 15 movimientos más recientes de un total de ${movimientos.length})_`;
+    }
+
     const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
     window.open(url, "_blank");
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5 font-mono">
-      <div className="w-full max-w-2xl rounded-2xl border border-cyan-500/50 bg-[#060a08] p-5 shadow-[0_0_40px_rgba(6,182,212,0.2)] text-slate-100 space-y-4 max-h-[92vh] flex flex-col">
+      <div className="w-full max-w-2xl rounded-2xl border border-cyan-500/50 bg-[#060a08] p-5 shadow-[0_0_40px_rgba(6,182,212,0.2)] text-slate-100 space-y-3.5 max-h-[92vh] flex flex-col">
         
         <div className="flex items-center justify-between border-b border-cyan-500/30 pb-3 shrink-0">
           <div>
@@ -1123,6 +1167,43 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           >
             <X className="h-4 w-4" />
           </Button>
+        </div>
+
+        {/* FILTRO DE FECHAS DESDE / HASTA */}
+        <div className="rounded-xl border border-cyan-500/30 bg-black/70 p-3 space-y-2 shrink-0">
+          <div className="flex items-center justify-between">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+              <CalendarIcon className="h-3.5 w-3.5" /> Filtrar por Rango de Fechas
+            </label>
+            {(fechaDesde || fechaHasta) && (
+              <button
+                onClick={() => { setFechaDesde(""); setFechaHasta(""); }}
+                className="text-[10px] text-rose-400 hover:underline font-bold"
+              >
+                Limpiar Filtros
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <span className="text-[9px] uppercase text-slate-400 block font-semibold">Desde:</span>
+              <Input
+                type="date"
+                value={fechaDesde}
+                onChange={(e) => setFechaDesde(e.target.value)}
+                className="h-8 bg-black border-cyan-500/40 text-cyan-300 text-xs font-semibold px-2"
+              />
+            </div>
+            <div className="space-y-1">
+              <span className="text-[9px] uppercase text-slate-400 block font-semibold">Hasta:</span>
+              <Input
+                type="date"
+                value={fechaHasta}
+                onChange={(e) => setFechaHasta(e.target.value)}
+                className="h-8 bg-black border-cyan-500/40 text-cyan-300 text-xs font-semibold px-2"
+              />
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-5 gap-1 rounded-xl border border-cyan-500/30 bg-black/80 p-2.5 text-center shrink-0 text-[11px]">
@@ -1158,11 +1239,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           </div>
         </div>
 
-        <div className="relative shrink-0">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-cyan-400" />
-          <Input placeholder="Buscar movimientos..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="h-10 text-xs bg-black border-cyan-500/40 text-white pl-9" />
-        </div>
-
         <Button
           onClick={handleShareAllWhatsApp}
           className="w-full bg-[#25D366] hover:bg-[#20ba5a] text-black font-black uppercase tracking-wider h-10 shadow-[0_0_15px_rgba(37,211,102,0.3)] flex items-center justify-center gap-2 text-xs transition-all shrink-0"
@@ -1177,7 +1253,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             </p>
           ) : movimientos.length === 0 ? (
             <p className="py-12 text-center text-sm text-slate-400">
-              No se encontraron movimientos registrados para este jugador.
+              No se encontraron movimientos registrados para este jugador en el rango seleccionado.
             </p>
           ) : (
             movimientos.map((m) => (
@@ -1308,7 +1384,7 @@ function MovementDetailModal({
 }) {
   const [showTicketView, setShowTicketView] = useState(false);
   const extra = movement.detallesExtra || {};
-  const esTicketOApuesta = ["TICKET TABLA FIJA", "APUESTA_WIN"].includes(movement.tipo) || extra.origen === "tickets_tabla_fija" || extra.origen === "apuestas_win";
+  const esTicketOApuesta = ["TICKET TABLA FIJA", "APUESTA_WIN", "REMATE"].includes(movement.tipo) || extra.origen === "tickets_tabla_fija" || extra.origen === "apuestas_win" || extra.origen === "remates";
 
   const estadoUpper = String(movement.estado || "").toUpperCase();
   const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON";
@@ -1405,6 +1481,15 @@ function MovementDetailModal({
                   <p><strong>Monto Jugado:</strong> Bs. {bs(extra.amount)}</p>
                 </>
               )}
+
+              {extra.origen === "remates" && (
+                <>
+                  <p><strong>Hipódromo:</strong> {extra.hipNombre}</p>
+                  <p><strong>Carrera:</strong> {extra.carrera}ª</p>
+                  <p><strong>Ejemplar:</strong> #{extra.nroejem}</p>
+                  <p><strong>Monto Remate:</strong> Bs. {bs(movement.monto)}</p>
+                </>
+              )}
             </div>
 
             <Button
@@ -1455,7 +1540,7 @@ function MovementDetailModal({
 
               <div className="text-center font-bold text-slate-900 tracking-wider py-0.5">
                 TABLA FIJA SOLUTORRES<br />
-                {extra.origen === "apuestas_win" ? "APUESTAS HÍPICAS (WIN)" : "TICKETS DE TABLA FIJA"}
+                {extra.origen === "apuestas_win" ? "APUESTAS HÍPICAS (WIN)" : extra.origen === "remates" ? "SUBASTA / REMATE HÍPICO" : "TICKETS DE TABLA FIJA"}
               </div>
 
               <div className="text-[10px] font-bold text-center text-slate-800 bg-slate-200 py-0.5 rounded uppercase">
@@ -1526,6 +1611,208 @@ function MovementDetailModal({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function EditLimitsModal({
+  player,
+  onClose,
+  onSave,
+  isSaving,
+}: {
+  player: PlayerRow;
+  onClose: () => void;
+  onSave: (payload: any) => void;
+  isSaving: boolean;
+}) {
+  const [winNacCarrera, setWinNacCarrera] = useState(player.limite_win_nac_carrera ?? 5000);
+  const [winNacCaballo, setWinNacCaballo] = useState(player.limite_win_nac_caballo ?? 2000);
+  const [winIntCarrera, setWinIntCarrera] = useState(player.limite_win_int_carrera ?? 2000);
+  const [winIntCaballo, setWinIntCaballo] = useState(player.limite_win_int_caballo ?? 1000);
+
+  const [tablaNacCarrera, setTablaNacCarrera] = useState(player.limite_tabla_nac_carrera ?? 3000);
+  const [tablaNacCaballo, setTablaNacCaballo] = useState(player.limite_tabla_nac_caballo ?? 1500);
+  const [tablaIntCarrera, setTablaIntCarrera] = useState(player.limite_tabla_int_carrera ?? 1500);
+  const [tablaIntCaballo, setTablaIntCaballo] = useState(player.limite_tabla_int_caballo ?? 800);
+
+  useEffect(() => {
+    setWinNacCarrera(player.limite_win_nac_carrera ?? 5000);
+    setWinNacCaballo(player.limite_win_nac_caballo ?? 2000);
+    setWinIntCarrera(player.limite_win_int_carrera ?? 2000);
+    setWinIntCaballo(player.limite_win_int_caballo ?? 1000);
+    setTablaNacCarrera(player.limite_tabla_nac_carrera ?? 3000);
+    setTablaNacCaballo(player.limite_tabla_nac_caballo ?? 1500);
+    setTablaIntCarrera(player.limite_tabla_int_carrera ?? 1500);
+    setTablaIntCaballo(player.limite_tabla_int_caballo ?? 800);
+  }, [player]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSave({
+      id: player.id,
+      limite_win_nac_carrera: Number(winNacCarrera),
+      limite_win_nac_caballo: Number(winNacCaballo),
+      limite_win_int_carrera: Number(winIntCarrera),
+      limite_win_int_caballo: Number(winIntCaballo),
+      limite_tabla_nac_carrera: Number(tablaNacCarrera),
+      limite_tabla_nac_caballo: Number(tablaNacCaballo),
+      limite_tabla_int_carrera: Number(tablaIntCarrera),
+      limite_tabla_int_caballo: Number(tablaIntCaballo),
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 font-mono">
+      <div className="w-full max-w-lg rounded-2xl border border-[#00ff66]/40 bg-[#060a08] p-5 shadow-[0_0_30px_rgba(0,255,102,0.15)] text-slate-100 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-[#00ff66]/30 pb-3">
+          <div className="flex items-center gap-2 text-[#00ff66] font-bold text-sm sm:text-base">
+            <ShieldAlert className="h-5 w-5" />
+            <span>Límites de Apuesta — {player.display_name || "Jugador"}</span>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 text-slate-400 hover:text-white hover:bg-black/50 rounded-full"
+            onClick={onClose}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+          <div className="rounded-xl border border-[#00ff66]/30 bg-black/60 p-3 space-y-3">
+            <div className="font-bold text-[#00ff66] uppercase text-xs tracking-wider border-b border-[#00ff66]/20 pb-1">
+              🏆 GANADORES (WIN)
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-[10px] uppercase text-slate-400">Nac. / Carrera (Bs.)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={winNacCarrera}
+                  onChange={(e) => setWinNacCarrera(e.target.value)}
+                  className="h-9 bg-black border-[#00ff66]/40 text-[#00ff66] font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-[10px] uppercase text-slate-400">Nac. / Ejemplar (Bs.)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={winNacCaballo}
+                  onChange={(e) => setWinNacCaballo(e.target.value)}
+                  className="h-9 bg-black border-[#00ff66]/40 text-[#00ff66] font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-[10px] uppercase text-slate-400">Int. / Carrera (Bs.)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={winIntCarrera}
+                  onChange={(e) => setWinIntCarrera(e.target.value)}
+                  className="h-9 bg-black border-[#00ff66]/40 text-[#00ff66] font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-[10px] uppercase text-slate-400">Int. / Ejemplar (Bs.)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={winIntCaballo}
+                  onChange={(e) => setWinIntCaballo(e.target.value)}
+                  className="h-9 bg-black border-[#00ff66]/40 text-[#00ff66] font-bold"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#00ff66]/30 bg-black/60 p-3 space-y-3">
+            <div className="font-bold text-[#00ff66] uppercase text-xs tracking-wider border-b border-[#00ff66]/20 pb-1">
+              📌 TABLAS FIJAS (TICKETS)
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-[10px] uppercase text-slate-400">Nac. / Carrera (Cantidad)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={tablaNacCarrera}
+                  onChange={(e) => setTablaNacCarrera(e.target.value)}
+                  className="h-9 bg-black border-[#00ff66]/40 text-[#00ff66] font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-[10px] uppercase text-slate-400">Nac. / Ejemplar (Cantidad)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={tablaNacCaballo}
+                  onChange={(e) => setTablaNacCaballo(e.target.value)}
+                  className="h-9 bg-black border-[#00ff66]/40 text-[#00ff66] font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-[10px] uppercase text-slate-400">Int. / Carrera (Cantidad)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={tablaIntCarrera}
+                  onChange={(e) => setTablaIntCarrera(e.target.value)}
+                  className="h-9 bg-black border-[#00ff66]/40 text-[#00ff66] font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-[10px] uppercase text-slate-400">Int. / Ejemplar (Cantidad)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={tablaIntCaballo}
+                  onChange={(e) => setTablaIntCaballo(e.target.value)}
+                  className="h-9 bg-black border-[#00ff66]/40 text-[#00ff66] font-bold"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex gap-2 pt-2">
+            <Button
+              type="submit"
+              disabled={isSaving}
+              className="flex-1 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider h-10 shadow-[0_0_15px_rgba(0,255,102,0.3)] transition-all"
+            >
+              <Save className="w-4 h-4 mr-1.5" />
+              {isSaving ? "GUARDANDO..." : "GUARDAR LÍMITES"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              className="border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/20 h-10 font-bold"
+            >
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
