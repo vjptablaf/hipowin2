@@ -130,7 +130,7 @@ function RematesView() {
         race_date: fecha,
         remate_cerrado: !!(p as any).remate_cerrado,
         remate_ganador: (p as any).remate_ganador ?? null,
-        remate_tablas: p.remate_tablas,
+        remate_tablas: p.remate_tablas ?? 1,
         pote_casa: Number((p as any).pote_casa) || 0,
       })) as Race[];
     },
@@ -170,6 +170,7 @@ function RematesView() {
     },
   });
   const isAdmin = rolQ.data?.isAdmin === true;
+  const saldoActualUsuario = rolQ.data?.saldoActual ?? 0;
   const bloqueadoSinSaldo = !isAdmin && (rolQ.data?.sinSaldo ?? 0) >= 3;
 
   const configurarTablasMutation = useMutation({
@@ -663,8 +664,15 @@ function RematesView() {
         <AppNav title="Pizarra de Remates en Vivo" />
 
         <div className="my-3 flex items-center justify-between gap-2 flex-wrap">
-          <div className="text-base font-mono text-slate-300 truncate">
-            Usuario: <strong className="text-[#00ff66] text-lg">{userName}</strong> {isAdmin && <span className="text-amber-400 font-bold ml-1 text-sm">(ADMIN)</span>}
+          <div className="text-base font-mono text-slate-300 truncate flex items-center gap-3 flex-wrap">
+            <div>
+              Usuario: <strong className="text-[#00ff66] text-lg">{userName}</strong> {isAdmin && <span className="text-amber-400 font-bold ml-1 text-sm">(ADMIN)</span>}
+            </div>
+            <div className="bg-emerald-950/60 border border-emerald-500/60 px-3 py-1 rounded-full flex items-center gap-1.5 shadow-[0_0_10px_rgba(0,255,102,0.15)]">
+              <Wallet className="h-4 w-4 text-[#00ff66]" />
+              <span className="text-xs uppercase font-bold text-slate-300">Saldo:</span>
+              <strong className="text-[#00ff66] text-base font-mono">Bs. {saldoActualUsuario.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</strong>
+            </div>
           </div>
           
           <div className="flex items-center gap-2 shrink-0">
