@@ -200,7 +200,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE CIERRE DE REMATE CORREGIDA CON BÚSQUEDA FLEXIBLE POR PLAYER_ID, NOMBRE Y CORREO
+  // MUTACIÓN DE CIERRE DE REMATE ULTRA ROBUSTA Y DIRECTA POR ID DE PERFIL
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!raceId) throw new Error("No hay ninguna carrera seleccionada.");
@@ -225,23 +225,24 @@ function RematesView() {
 
       if (rematesErr) throw rematesErr;
 
-      // 3. Traer todos los perfiles de la base de datos
+      // 3. Traer todos los perfiles con su ID exacto y balance
       const { data: perfilesList, error: perfErr } = await supabase
         .from("profiles")
         .select("id, display_name, email, balance, remate_sin_saldo");
 
       if (perfErr) throw perfErr;
 
-      const perfilPorId = new Map();
-      const perfilPorTexto = new Map();
-
+      // Mapear perfiles por ID exacto, correo completo y prefijo (ej: JG1, CHUCHO01)
+      const perfilMap = new Map();
       (perfilesList || []).forEach((p: any) => {
-        if (p.id) perfilPorId.set(String(p.id).trim(), p);
-        if (p.display_name) perfilPorTexto.set(p.display_name.trim().toUpperCase(), p);
+        if (p.id) perfilMap.set(String(p.id).trim(), p);
         if (p.email) {
-          perfilPorTexto.set(p.email.trim().toUpperCase(), p);
-          const alias = p.email.split("@")[0].toUpperCase();
-          perfilPorTexto.set(alias, p);
+          perfilMap.set(p.email.trim().toUpperCase(), p);
+          const prefijo = p.email.split("@")[0].trim().toUpperCase();
+          perfilMap.set(prefijo, p);
+        }
+        if (p.display_name) {
+          perfilMap.set(p.display_name.trim().toUpperCase(), p);
         }
       });
 
@@ -251,52 +252,47 @@ function RematesView() {
       // 4. Recorrer cada ejemplar y sus tablas
       for (const r of rematesList || []) {
         const tablasACobrar = [
-          { key: "p1", precio: Number(r.precio1) || 0, apostador: r.apostador1, playerId: r.player_id1 },
-          { key: "p2", precio: Number(r.precio2) || 0, apostador: r.apostador2, playerId: r.player_id2 },
-          { key: "p3", precio: Number(r.precio3) || 0, apostador3: r.apostador3, playerId: r.player_id3 },
-          { key: "p4", precio: Number(r.precio4) || 0, apostador4: r.apostador4, playerId: r.player_id4 },
+          { key: "p1", precio: Number(r.precio1) || 0, apostador: r.apostador1 },
+          { key: "p2", precio: Number(r.precio2) || 0, apostador: r.apostador2 },
+          { key: "p3", precio: Number(r.precio3) || 0, apostador3: r.apostador3 },
+          { key: "p4", precio: Number(r.precio4) || 0, apostador4: r.apostador4 },
         ];
 
         for (const t of tablasACobrar) {
-          const apostadorStr = (t.apostador || "").trim().toUpperCase();
+          const apostadorKey = (t.apostador || "").trim().toUpperCase();
 
-          if (t.precio > 0 && apostadorStr && apostadorStr !== "CASA") {
-            let perfil = null;
+          if (t.precio > 0 && apostadorKey && apostadorKey !== "CASA") {
+            // Buscar perfil en el mapa con alta flexibilidad
+            let perfil = perfilMap.get(apostadorKey);
 
-            // Buscar por ID si existe
-            if (t.playerId && perfilPorId.has(String(t.playerId).trim())) {
-              perfil = perfilPorId.get(String(t.playerId).trim());
-            } else {
-              // Buscar por nombre exacto, correo o alias (ej: JG1)
-              perfil = perfilPorTexto.get(apostadorStr);
-              if (!perfil) {
-                // Búsqueda parcial por si contiene el texto
-                perfil = (perfilesList || []).find((p: any) => {
-                  const dName = String(p.display_name || "").toUpperCase();
-                  const mail = String(p.email || "").toUpperCase();
-                  return dName.includes(apostadorStr) || mail.includes(apostadorStr);
-                });
-              }
+            if (!perfil) {
+              // Buscar por coincidencia parcial si el mapa exacto falla
+              perfil = (perfilesList || []).find((p: any) => {
+                const mail = String(p.email || "").toUpperCase();
+                const dName = String(p.display_name || "").toUpperCase();
+                return mail.includes(apostadorKey) || dName.includes(apostadorKey);
+              });
             }
 
             if (perfil) {
               const saldoActual = Number(perfil.balance) || 0;
-              const targetPlayerId = perfil.id;
+              const targetId = perfil.id;
 
               if (saldoActual >= t.precio) {
-                // Descontar saldo
+                // Descontar saldo usando el ID exacto del perfil
                 const { error: upBalErr } = await supabase
                   .from("profiles")
                   .update({ balance: saldoActual - t.precio })
-                  .eq("id", targetPlayerId);
+                  .eq("id", targetId);
 
                 if (upBalErr) throw upBalErr;
 
+                // Actualizar en memoria para múltiples tablas del mismo usuario
                 perfil.balance = saldoActual - t.precio;
 
-                // Registrar en movimientos
+                // Registrar en movimientos usando el player_id exacto
                 const { error: movErr } = await supabase.from("movimientos").insert({
-                  player_id: targetPlayerId,
+                  player_id: targetId,
                   tipo: "remate",
                   monto: -t.precio,
                   descripcion: `Cobro cierre de remate Tabla ${t.key.toUpperCase()} - Caballo #${r.numero}`,
@@ -305,14 +301,14 @@ function RematesView() {
 
                 if (movErr) throw movErr;
 
-                // Registrar detalle del remate
+                // Registrar detalle del remate usando el player_id exacto
                 const { error: detErr } = await supabase.from("det_remate").insert({
                   remate_id: r.id,
                   carrera_id: numRaceId,
-                  player_id: targetPlayerId,
+                  player_id: targetId,
                   tabla: t.key,
                   monto: t.precio,
-                  apostador: apostadorStr,
+                  apostador: apostadorKey,
                   tipo_action: "cierre_cobro",
                   created_at: new Date().toISOString(),
                 });
@@ -321,7 +317,7 @@ function RematesView() {
 
                 v_cobrados++;
               } else {
-                // Sin saldo suficiente: colocar tabla a 0 y asignar a CASA
+                // Si no tiene saldo suficiente: poner precio en 0 y apostador = CASA
                 const updateCol: Record<string, any> = {};
                 if (t.key === "p1") { updateCol.precio1 = 0; updateCol.apostador1 = "CASA"; }
                 if (t.key === "p2") { updateCol.precio2 = 0; updateCol.apostador2 = "CASA"; }
@@ -333,15 +329,15 @@ function RematesView() {
                 await supabase
                   .from("profiles")
                   .update({ remate_sin_saldo: (Number(perfil.remate_sin_saldo) || 0) + 1 })
-                  .eq("id", targetPlayerId);
+                  .eq("id", targetId);
 
                 await supabase.from("det_remate").insert({
                   remate_id: r.id,
                   carrera_id: numRaceId,
-                  player_id: targetPlayerId,
+                  player_id: targetId,
                   tabla: t.key,
                   monto: 0,
-                  apostador: apostadorStr,
+                  apostador: apostadorKey,
                   tipo_action: "cierre_cero",
                   created_at: new Date().toISOString(),
                 });
@@ -349,7 +345,7 @@ function RematesView() {
                 v_sin_saldo++;
               }
             } else {
-              console.warn(`No se encontró perfil para el apostador: ${apostadorStr}`);
+              console.warn(`No se encontró perfil para el apostador: ${apostadorKey}`);
             }
           }
         }
