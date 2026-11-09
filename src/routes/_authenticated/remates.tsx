@@ -2,7 +2,7 @@
 // @ts-nocheck
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
@@ -85,6 +85,34 @@ function RematesView() {
   const [savingId, setSavingId] = useState<string | null>(null);
 
   const [showReglasModal, setShowReglasModal] = useState(false);
+
+  // Estados y referencias para Pull-to-Refresh táctil en móviles
+  const [touchStartY, setTouchStartY] = useState(0);
+  const [pulling, setPulling] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (window.scrollY === 0) {
+      setTouchStartY(e.touches[0].clientY);
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    const currentY = e.touches[0].clientY;
+    if (window.scrollY === 0 && currentY - touchStartY > 80) {
+      setPulling(true);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (pulling) {
+      void rematesQ.refetch();
+      void carrerasQuery.refetch();
+      toast.success("¡Pizarra actualizada!");
+    }
+    setPulling(false);
+    setTouchStartY(0);
+  };
 
   const hipQuery = useQuery({
     queryKey: ["remates-hips", fecha],
@@ -642,7 +670,12 @@ function RematesView() {
   };
 
   return (
-    <main className="min-h-screen bg-black text-slate-100 pb-24 select-none">
+    <main 
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      className="min-h-screen bg-black text-slate-100 pb-24 select-none"
+    >
       <style>{`
         :root {
           --neon-green: #00ff66;
@@ -661,6 +694,12 @@ function RematesView() {
       `}</style>
 
       <div className="mx-auto w-full max-w-4xl px-2 sm:px-4 pt-2">
+        {pulling && (
+          <div className="py-2 text-center text-xs font-mono text-[#00ff66] animate-pulse bg-emerald-950/40 rounded-lg mb-2">
+            ↓ Suelta para actualizar pizarra...
+          </div>
+        )}
+
         <AppNav title="Pizarra de Remates en Vivo" />
 
         <div className="my-3 flex items-center justify-between gap-2 flex-wrap">
