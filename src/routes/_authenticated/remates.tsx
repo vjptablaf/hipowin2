@@ -56,19 +56,14 @@ export function tablasHabilitadas(cantidad: unknown): number[] {
   return Array.from({ length: total }, (_, i) => i + 1);
 }
 
+// LÓGICA DE PUJE POR TRAMOS
 function calcularProximoPrecio(precioActual: number): number {
   const actual = Number(precioActual) || 0;
-  if (actual < 1000) {
-    return actual + 200;
-  } else if (actual < 10000) {
-    return actual + 500;
-  } else if (actual < 20000) {
-    return actual + 1000;
-  } else if (actual < 30000) {
-    return actual + 2000;
-  } else {
-    return actual + 2500;
-  }
+  if (actual < 1000) return actual + 200;
+  if (actual < 10000) return actual + 500;
+  if (actual < 20000) return actual + 1000;
+  if (actual < 30000) return actual + 2000;
+  return actual + 2500;
 }
 
 function RematesView() {
@@ -92,6 +87,7 @@ function RematesView() {
 
   const [showReglasModal, setShowReglasModal] = useState(false);
 
+  // 1. Hipódromos por fecha
   const hipQuery = useQuery({
     queryKey: ["remates-hips", fecha],
     queryFn: async () => {
@@ -113,6 +109,7 @@ function RematesView() {
     }
   }, [hip, hipodromos]);
 
+  // 2. Carreras
   const carrerasQuery = useQuery({
     enabled: !!hip,
     queryKey: ["remates-carreras", hip, fecha],
@@ -160,6 +157,7 @@ function RematesView() {
     }
   }, [carreraSeleccionada]);
 
+  // Rol admin y bloqueo por jugar sin saldo
   const rolQ = useQuery({
     enabled: !!userId,
     queryKey: ["remates-rol", userId],
@@ -205,6 +203,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // CERRAR REMATE: Debita saldo de las tablas y del Pote de la Casa
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!window.confirm("¿Cerrar el remate de esta carrera? Se debita saldo de las tablas y el Pote de la Casa.")) return null;
@@ -304,6 +303,7 @@ function RematesView() {
     }
   }, [raceId, carreras, carrerasQuery.isFetching]);
 
+  // 3. Remates de la carrera
   const rematesQ = useQuery({
     queryKey: ["remates-admin", hip, fecha, raceId],
     enabled: !!raceId && raceId !== "",
@@ -335,6 +335,7 @@ function RematesView() {
   const remates = rematesQ.data ?? [];
   const isRefreshing = rematesQ.isFetching;
 
+  // Cálculo de sumatorias sumando el Pote de la Casa
   const { totalTabla1, totalTabla2, totalTabla3, totalTabla4, montoJugadoUsuario, brutoTotal } = useMemo(() => {
     let t1 = 0, t2 = 0, t3 = 0, t4 = 0, usuarioTotal = 0;
     const nombreUpper = userName.toUpperCase();
@@ -368,6 +369,70 @@ function RematesView() {
       brutoTotal: t1 + t2 + t3 + t4 + poteCasaConfirmado,
     };
   }, [remates, userName, porcRetRem, cantidadTablas, poteCasaConfirmado]);
+
+  const guardarUnRemateMutation = useMutation({
+    mutationFn: async (r: RemateRow) => {
+      if (carreraCerrada) {
+        throw new Error("Esta carrera está cerrada. No se admiten cambios.");
+      }
+      if (bloqueadoSinSaldo) {
+        throw new Error("Tu usuario está bloqueado en remates por jugar 3 veces sin saldo.");
+      }
+
+      const loc = inputsLocales[r.id];
+      if (!loc) return;
+
+      const p1 = parseFloat(loc.p1) || 0;
+      const p2 = parseFloat(loc.p2) || 0;
+      const p3 = parseFloat(loc.p3) || 0;
+      const p4 = parseFloat(loc.p4) || 0;
+
+      if (!isAdmin) {
+        if (p1 < Number(r.precio1)) {
+          throw new Error(`Tabla 1: El monto no puede ser menor al actual (${r.precio1}). Debe ser superior.`);
+        }
+        if (cantidadTablas >= 2 && p2 < Number(r.precio2)) {
+          throw new Error(`Tabla 2: El monto no puede ser menor al actual (${r.precio2}). Debe ser superior.`);
+        }
+        if (cantidadTablas >= 3 && p3 < Number(r.precio3)) {
+          throw new Error(`Tabla 3: El monto no puede ser menor al actual (${r.precio3}). Debe ser superior.`);
+        }
+        if (cantidadTablas >= 4 && p4 < Number(r.precio4)) {
+          throw new Error(`Tabla 4: El monto no puede ser menor al actual (${r.precio4}). Debe ser superior.`);
+        }
+      }
+
+      const payload: Record<string, any> = {};
+      if (p1 !== Number(r.precio1)) {
+        payload.precio1 = p1;
+        payload.apostador1 = userName.toUpperCase();
+      }
+      if (cantidadTablas >= 2 && p2 !== Number(r.precio2)) {
+        payload.precio2 = p2;
+        payload.apostador2 = userName.toUpperCase();
+      }
+      if (cantidadTablas >= 3 && p3 !== Number(r.precio3)) {
+        payload.precio3 = p3;
+        payload.apostador3 = userName.toUpperCase();
+      }
+      if (cantidadTablas >= 4 && p4 !== Number(r.precio4)) {
+        payload.precio4 = p4;
+        payload.apostador4 = userName.toUpperCase();
+      }
+
+      if (Object.keys(payload).length > 0) {
+        const { error } = await supabase.from("remates").update(payload).eq("id", r.id);
+        if (error) throw error;
+      }
+    },
+    onMutate: (r) => setSavingId(r.id),
+    onSettled: () => setSavingId(null),
+    onSuccess: (_, r) => {
+      toast.success(`Ejemplar #${r.numero} guardado`);
+      queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   const incrementarProximoPrecioMutation = useMutation({
     mutationFn: async ({ r, tablaKey, nuevoPrecio }: { r: RemateRow; tablaKey: string; nuevoPrecio: number }) => {
@@ -496,6 +561,7 @@ function RematesView() {
           </div>
         </div>
 
+        {/* VISTA ESPECIAL EN GRANDE PARA EL JUGADOR CASA */}
         {(isUsuarioCasa || isAdmin) && (
           <div className="my-3 rounded-2xl border-2 border-amber-500 bg-amber-950/20 p-4 shadow-[0_0_25px_rgba(245,158,11,0.25)] space-y-3">
             <div className="flex items-center justify-between">
@@ -673,6 +739,7 @@ function RematesView() {
           )}
         </div>
 
+        {/* RESUMEN GENERAL EN TAMAÑO XL */}
         <div className="my-4 rounded-2xl border-2 border-emerald-500 bg-[#040806] p-4 shadow-[0_0_20px_rgba(0,255,102,0.15)] space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-500/30 pb-3">
             <h4 className="text-base font-black uppercase text-[#00ff66] flex items-center gap-2">
@@ -699,13 +766,14 @@ function RematesView() {
           </div>
         </div>
 
+        {/* EJEMPLARES TAMAÑO MÓVIL 3ERA EDAD */}
         <section className="space-y-4">
           <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
             <h3 className="text-sm font-black uppercase flex items-center gap-2 text-slate-200">
               <Layers className="w-4 h-4 text-[#00ff66]" /> Ejemplares ({remates.length})
             </h3>
             <span className="text-xs text-emerald-400 font-mono font-bold">
-              Pulsa el botón verde grande para ofertar.
+              {isAdmin ? "Edita y guarda montos libremente." : "Pulsa el botón verde grande para ofertar."}
             </span>
           </div>
 
@@ -723,6 +791,9 @@ function RematesView() {
 
           <div className="grid grid-cols-1 gap-4">
             {remates.map((r) => {
+              const loc = inputsLocales[r.id] || { p1: "0", p2: "0", p3: "0", p4: "0" };
+              const isSavingThis = savingId === r.id;
+
               return (
                 <div key={r.id} className="rounded-2xl border-2 border-emerald-500/40 bg-black p-3.5 space-y-3">
                   <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
@@ -764,27 +835,50 @@ function RematesView() {
                         </span>
                       )}
                     </div>
+
+                    {isAdmin && !carreraCerrada && !r.retirado && (
+                      <Button
+                        size="sm"
+                        className="h-10 px-3 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black text-xs gap-1 shadow-[0_0_10px_rgba(0,255,102,0.3)] shrink-0 ml-2"
+                        disabled={isSavingThis}
+                        onClick={() => guardarUnRemateMutation.mutate(r)}
+                        title="Guardar cambios de este caballo"
+                      >
+                        <Save className={`w-4 h-4 ${isSavingThis ? "animate-spin" : ""}`} />
+                        <span>GUARDAR</span>
+                      </Button>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                     {[
-                      { campoPrecio: "precio1", campoApostador: "apostador1", val: Number(r.precio1) || 0, key: "p1", label: "TABLA 1" },
-                      { campoPrecio: "precio2", campoApostador: "apostador2", val: Number(r.precio2) || 0, key: "p2", label: "TABLA 2" },
-                      { campoPrecio: "precio3", campoApostador: "apostador3", val: Number(r.precio3) || 0, key: "p3", label: "TABLA 3" },
-                      { campoPrecio: "precio4", campoApostador: "apostador4", val: Number(r.precio4) || 0, key: "p4", label: "TABLA 4" },
+                      { campoPrecio: "precio1", campoApostador: "apostador1", val: loc.p1, key: "p1", label: "TABLA 1", precioNum: Number(r.precio1) || 0 },
+                      { campoPrecio: "precio2", campoApostador: "apostador2", val: loc.p2, key: "p2", label: "TABLA 2", precioNum: Number(r.precio2) || 0 },
+                      { campoPrecio: "precio3", campoApostador: "apostador3", val: loc.p3, key: "p3", label: "TABLA 3", precioNum: Number(r.precio3) || 0 },
+                      { campoPrecio: "precio4", campoApostador: "apostador4", val: loc.p4, key: "p4", label: "TABLA 4", precioNum: Number(r.precio4) || 0 },
                     ].slice(0, cantidadTablas).map((tabla, idx) => {
                       const apostadorActual = (r as any)[tabla.campoApostador] || "CASA";
-                      const proximoValor = calcularProximoPrecio(tabla.val);
+                      const proximoValor = calcularProximoPrecio(tabla.precioNum);
 
                       return (
-                        <div key={idx} className="rounded-xl bg-zinc-950 border-2 border-emerald-500/40 p-3 flex flex-col items-center justify-between gap-2.5">
+                        <div key={idx} className="rounded-xl bg-zinc-950 border-2 border-emerald-500/40 p-2.5 flex flex-col items-center justify-between gap-2">
                           <span className="text-xs uppercase text-slate-300 font-mono font-bold tracking-wider">{tabla.label}</span>
                           
-                          <div className="w-full text-center bg-black py-2 rounded-lg border border-emerald-500/30">
-                            <span className="font-mono font-black text-xl text-[#00ff66]">
-                              Bs. {tabla.val.toLocaleString("es-VE")}
-                            </span>
-                          </div>
+                          <Input
+                            type="number"
+                            step="0.01"
+                            inputMode="decimal"
+                            disabled={!isAdmin || carreraCerrada || r.retirado}
+                            value={r.retirado ? "0" : tabla.val}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setInputsLocales((prev) => ({
+                                ...prev,
+                                [r.id]: { ...loc, [tabla.key]: v },
+                              }));
+                            }}
+                            className="h-10 w-full text-center font-mono font-black text-lg neon-input disabled:opacity-80 disabled:cursor-default"
+                          />
 
                           {!carreraCerrada && !r.retirado && (
                             <button
@@ -797,15 +891,15 @@ function RematesView() {
                                   nuevoPrecio: proximoValor,
                                 });
                               }}
-                              className="w-full py-3 px-2 rounded-xl bg-[#00ff66] hover:bg-[#00e65c] text-black font-mono font-black text-sm flex items-center justify-center gap-1.5 transition-all shadow-[0_0_15px_rgba(0,255,102,0.4)] active:scale-95"
+                              className="w-full mt-1 py-2.5 px-2 rounded-xl bg-[#00ff66] hover:bg-[#00e65c] text-black font-mono font-black text-sm flex items-center justify-center gap-1.5 transition-all shadow-[0_0_12px_rgba(0,255,102,0.3)] active:scale-95"
                               title={`Subir a Bs. ${proximoValor.toLocaleString("es-VE")}`}
                             >
-                              <TrendingUp className="h-5 w-5 shrink-0 stroke-[3]" />
+                              <TrendingUp className="h-4 w-4 shrink-0 stroke-[3]" />
                               <span>+ Bs. {proximoValor.toLocaleString("es-VE")}</span>
                             </button>
                           )}
 
-                          <span className={`text-xs font-black font-mono truncate max-w-full ${apostadorActual === "CASA" ? "text-slate-400" : "text-[#00ff66]"}`}>
+                          <span className={`text-xs font-black font-mono truncate max-w-full mt-1 ${apostadorActual === "CASA" ? "text-slate-400" : "text-[#00ff66]"}`}>
                             {r.retirado ? "RETIRO" : apostadorActual}
                           </span>
                         </div>
