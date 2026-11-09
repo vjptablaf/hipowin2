@@ -1,4 +1,3 @@
-/* eslint-disable */
 // @ts-nocheck
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -298,11 +297,12 @@ function shareMovementWhatsApp(movement: MovimientoAuditoria) {
           `💰 Monto: Bs. ${bs(extra.amount)}\n` +
           `🏆 Estado: ${esGanador ? "GANADOR (Bs. " + bs(extra.payout) + ")" : esPerdedor ? "LOST / PERDEDOR" : movement.estado}`;
   } else if (extra.origen === "remates") {
-    msg = `*TABLA FIJA SOLUTORRES - REMATE HÍPICO*\n` +
+    msg = `*TABLA FIJA SOLUTORRES - REMATE*\n` +
           `📅 ${fechaStr}\n` +
-          `🏟️ ${extra.hipNombre} - Carrera ${extra.carrera}\n` +
-          `🐎 Ejemplar #${extra.nroejem}\n` +
-          `💰 Monto: Bs. ${bs(movement.monto)}\n` +
+          `🏟️ Hipódromo: ${extra.hipNombre}\n` +
+          `🏁 Carrera: ${extra.carrera}ª\n` +
+          `🐎 Ejemplar: #${extra.nroejem} ${extra.caballoNombre || ""}\n` +
+          `💰 Monto Remate: Bs. ${bs(movement.monto)}\n` +
           `🔹 Estado: ${movement.estado}`;
   } else {
     msg = `*TABLA FIJA SOLUTORRES*\n` +
@@ -424,40 +424,73 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       } catch (e) {}
 
-      // CONSULTA A REMATES DE CARRERAS / SUBASTAS HÍPICAS
+      // CONSULTA A REMATES DE CARRERAS / SUBASTAS HÍPICAS (Buscando por apostador o player_id)
       try {
+        const playerNameMatch = player.display_name ? String(player.display_name).trim().toUpperCase() : "";
+        const playerEmailMatch = player.email ? String(player.email).trim().toUpperCase() : "";
+
+        // Consultamos los remates donde el jugador haya apostado en cualquiera de las tablas o tenga player_id
         const { data: rematesData } = await supabase
           .from("remates")
-          .select("*")
-          .eq("player_id", player.id);
+          .select("*, programa(idhip, fecha, carrera)")
+          .or(`player_id.eq.${player.id},apostador1.ilike.%${playerNameMatch}%,apostador2.ilike.%${playerNameMatch}%,apostador3.ilike.%${playerNameMatch}%,apostador4.ilike.%${playerNameMatch}%`);
 
         (rematesData ?? []).forEach((r) => {
-          const idHipRaw = String(r.idhip || "").trim();
-          const nomCompletoHip = hipsMap.get(idHipRaw) || (idHipRaw === "RINC" ? "LA RINCONADA" : idHipRaw);
-          const statusLower = String(r.estado || r.status || "completado").toLowerCase();
+          const prog = (r as any).programa;
+          const idhip = prog?.idhip || "";
+          const nomCompletoHip = hipsMap.get(idhip) || (idhip === "RINC" ? "LA RINCONADA" : idhip);
+          const carreraNum = prog?.carrera || "N/D";
 
-          const montoVal = Number(r.monto || r.monto_remate || 0);
-          const premioVal = Number(r.monto_pagar || r.premio || 0);
+          // Verificar en cuál tabla participó el jugador
+          const nomUpper = playerNameMatch;
+          let montoAsignado = 0;
+          let tablaParticipada = "";
 
-          lista.push({
-            id: `remate-${r.id}`,
-            tipo: "REMATE",
-            monto: montoVal,
-            montoJugado: montoVal,
-            montoGanado: premioVal,
-            descripcion: r.descripcion || `Remate de Ejemplar #${r.nroejem || ""} - ${nomCompletoHip} C${r.carrera || ""}`,
-            estado: statusLower,
-            created_at: r.created_at,
-            detallesExtra: {
-              origen: "remates",
-              hipNombre: nomCompletoHip,
-              carrera: r.carrera,
-              nroejem: r.nroejem,
-              rawRecord: r,
-            },
-          });
+          if (String(r.apostador1 || "").toUpperCase() === nomUpper) {
+            montoAsignado += Number(r.precio1 || 0);
+            tablaParticipada += "T1 ";
+          }
+          if (String(r.apostador2 || "").toUpperCase() === nomUpper) {
+            montoAsignado += Number(r.precio2 || 0);
+            tablaParticipada += "T2 ";
+          }
+          if (String(r.apostador3 || "").toUpperCase() === nomUpper) {
+            montoAsignado += Number(r.precio3 || 0);
+            tablaParticipada += "T3 ";
+          }
+          if (String(r.apostador4 || "").toUpperCase() === nomUpper) {
+            montoAsignado += Number(r.precio4 || 0);
+            tablaParticipada += "T4 ";
+          }
+
+          if (montoAsignado > 0 || r.player_id === player.id) {
+            const finalMonto = montoAsignado > 0 ? montoAsignado : Number(r.precio1 || 0);
+            const ejKey = `${idhip}_${prog?.fecha}_${carreraNum}_${r.numero}`;
+            const caballoNombre = detMap.get(ejKey) || r.nombre || `Ejemplar #${r.numero}`;
+
+            lista.push({
+              id: `remate-item-${r.id}`,
+              tipo: "REMATE",
+              monto: finalMonto,
+              montoJugado: finalMonto,
+              montoGanado: 0,
+              descripcion: `Remate ${tablaParticipada || ""} - #${r.numero} ${caballoNombre} (${nomCompletoHip} C${carreraNum})`,
+              estado: r.retirado ? "RETIRADO" : "ACTIVO",
+              created_at: r.created_at || new Date().toISOString(),
+              detallesExtra: {
+                origen: "remates",
+                hipNombre: nomCompletoHip,
+                carrera: carreraNum,
+                nroejem: r.numero,
+                caballoNombre,
+                rawRecord: r,
+              },
+            });
+          }
         });
-      } catch (e) {}
+      } catch (e) {
+        console.error("Error al cargar remates para auditoría:", e);
+      }
 
       try {
         const { data: movs } = await supabase
@@ -467,7 +500,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
         (movs ?? []).forEach((m) => {
           const tipoUpper = String(m.tipo || "").toUpperCase();
-          if (tipoUpper === "APUESTA_WIN" === true || tipoUpper === "JUGADA" || tipoUpper === "APUESTA") return;
+          if (tipoUpper === "APUESTA_WIN" || tipoUpper === "JUGADA" || tipoUpper === "APUESTA") return;
 
           lista.push({
             id: `mov-fin-${m.id}`,
@@ -498,7 +531,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   });
 
   const totalJugado = movimientos
-    .filter((m) => ["TICKET TABLA FIJA", "APUESTA_WIN", "REMATE"].includes(m.tipo) && m.estado !== "cancelado")
+    .filter((m) => ["TICKET TABLA FIJA", "APUESTA_WIN", "REMATE"].includes(m.tipo) && m.estado !== "cancelado" && m.estado !== "RETIRADO")
     .reduce((acc, m) => acc + (m.montoJugado !== undefined ? m.montoJugado : m.monto), 0);
 
   const totalGanado = movimientos
@@ -826,7 +859,7 @@ function MovementDetailModal({
                   className="h-7 px-2.5 text-[10px] font-bold uppercase bg-emerald-600 hover:bg-emerald-500 text-white shadow-md"
                   onClick={() => setShowTicketView(true)}
                 >
-                  <TicketIcon className="h-3 w-3 mr-1" /> Ver el Ticket como tal
+                  <TicketIcon className="h-3 w-3 mr-1" /> Ver Comprobante
                 </Button>
               )}
             </div>
@@ -855,7 +888,7 @@ function MovementDetailModal({
                 <>
                   <p><strong>Hipódromo:</strong> {extra.hipNombre}</p>
                   <p><strong>Carrera:</strong> {extra.carrera}ª</p>
-                  <p><strong>Ejemplar:</strong> #{extra.nroejem}</p>
+                  <p><strong>Ejemplar:</strong> #{extra.nroejem} {extra.caballoNombre || ""}</p>
                   <p><strong>Monto Remate:</strong> Bs. {bs(movement.monto)}</p>
                 </>
               )}
@@ -885,7 +918,7 @@ function MovementDetailModal({
           <div className="w-full max-w-sm rounded-2xl bg-white text-black p-5 shadow-2xl space-y-3 font-mono">
             <div className="flex items-center justify-between border-b pb-2">
               <span className="font-bold text-xs uppercase text-emerald-800 flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Comprobante de Ticket
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Comprobante
               </span>
               <Button
                 variant="ghost"
@@ -899,7 +932,7 @@ function MovementDetailModal({
 
             <div className="mx-auto w-[54mm] rounded-xl border border-dashed border-slate-400 bg-slate-50 p-3 space-y-2 text-[11px] font-mono leading-tight">
               <div className="flex justify-between font-bold text-xs">
-                <span>TICKET:</span>
+                <span>REF:</span>
                 <span>{extra.nroticket || extra.code || "N/D"}</span>
               </div>
               <div className="flex justify-between text-[10px] text-slate-600 border-b pb-1.5">
@@ -913,7 +946,7 @@ function MovementDetailModal({
               </div>
 
               <div className="text-[10px] font-bold text-center text-slate-800 bg-slate-200 py-0.5 rounded uppercase">
-                ESTADO: {esGanador ? "GANADOR 🏆" : esPerdedor ? "PERDEDOR ❌" : movement.estado}
+                ESTADO: {movement.estado}
               </div>
 
               <div className="border-t border-b border-dashed border-slate-300 py-1.5 space-y-1.5">
@@ -925,6 +958,16 @@ function MovementDetailModal({
                     <div className="flex justify-between items-start text-slate-900 gap-1">
                       <span className="break-words">• #{extra.nroejem} {extra.caballoNombre}</span>
                       <span className="font-bold text-black shrink-0">{bs(Number(extra.montoJugado || 0))}</span>
+                    </div>
+                  </div>
+                ) : extra.origen === "remates" ? (
+                  <div className="space-y-0.5">
+                    <div className="font-bold text-emerald-900 uppercase">
+                      📌 REMATE HÍPICO ({extra.hipNombre})
+                    </div>
+                    <div className="flex justify-between items-start text-slate-900 gap-1">
+                      <span className="break-words">• C{extra.carrera} - #{extra.nroejem} {extra.caballoNombre}</span>
+                      <span className="font-bold text-black shrink-0">{bs(Number(movement.monto || 0))}</span>
                     </div>
                   </div>
                 ) : extra.origen === "tickets_tabla_fija" ? (
@@ -949,13 +992,6 @@ function MovementDetailModal({
                   <span>TOTAL BS.:</span>
                   <span>{bs(movement.montoJugado !== undefined ? movement.montoJugado : movement.monto)}</span>
                 </div>
-
-                {esGanador && (
-                  <div className="flex justify-between font-bold text-xs bg-emerald-100 text-emerald-900 p-1 rounded mt-1 border border-emerald-300">
-                    <span>PREMIO GANADO:</span>
-                    <span>Bs. {bs(extra.montoGanado || extra.payout || 0)}</span>
-                  </div>
-                )}
               </div>
 
               <div className="text-center text-[9px] text-slate-400 pt-1 font-mono">
