@@ -253,7 +253,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE RETIRO DE EJEMPLAR LLAMANDO AL RPC (Permitido incluso si la carrera está cerrada)
+  // MUTACIÓN DE RETIRO DE EJEMPLAR LLAMANDO AL RPC (El Admin puede retirar incluso si la carrera está cerrada)
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
@@ -352,7 +352,8 @@ function RematesView() {
 
   const incrementarProximoPrecioMutation = useMutation({
     mutationFn: async ({ r, tablaKey, nuevoPrecio }: { r: RemateRow; tablaKey: string; nuevoPrecio: number }) => {
-      if (carreraCerrada) throw new Error("Esta carrera está cerrada.");
+      // El Administrador puede pujar u operar libremente; solo validamos cierre para usuarios normales si aplica
+      if (!isAdmin && carreraCerrada) throw new Error("Esta carrera está cerrada.");
       if (bloqueadoSinSaldo) throw new Error("Tu usuario está bloqueado en remates por jugar 3 veces sin saldo.");
       if (!userId) throw new Error("Usuario no autenticado.");
 
@@ -799,7 +800,7 @@ function RematesView() {
                       </span>
                       <p className="font-black text-base sm:text-lg uppercase truncate text-white">{r.nombre}</p>
 
-                      {/* Botón de Retirar Ejemplar visible para el Admin tanto si la carrera está abierta como cerrada */}
+                      {/* Botón de Retirar Ejemplar visible para el Admin en todo momento */}
                       {isAdmin && !r.retirado && (
                         <button
                           type="button"
@@ -854,7 +855,7 @@ function RematesView() {
                             </span>
                           </div>
 
-                          {!carreraCerrada && !r.retirado && (
+                          {(!carreraCerrada || isAdmin) && !r.retirado && (
                             <button
                               type="button"
                               disabled={incrementarProximoPrecioMutation.isPending}
