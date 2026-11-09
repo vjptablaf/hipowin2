@@ -4,7 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Users, X, Search, Save, Calendar as CalendarIcon } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Users, X, Search, Save, Calendar as CalendarIcon, ShieldAlert, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,6 +41,14 @@ type PlayerRow = {
   email: string | null;
   balance: number;
   created_at: string;
+  limite_win_nac_carrera?: number | null;
+  limite_win_nac_caballo?: number | null;
+  limite_win_int_carrera?: number | null;
+  limite_win_int_caballo?: number | null;
+  limite_tabla_nac_carrera?: number | null;
+  limite_tabla_nac_caballo?: number | null;
+  limite_tabla_int_carrera?: number | null;
+  limite_tabla_int_caballo?: number | null;
 };
 
 type MovimientoAuditoria = {
@@ -68,6 +76,7 @@ function PanelPage() {
 
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>("");
   const [auditingPlayer, setAuditingPlayer] = useState<PlayerRow | null>(null);
+  const [editingPlayer, setEditingPlayer] = useState<PlayerRow | null>(null);
 
   const { data: hipodromos = [], isLoading: loadingHip } = useQuery({
     queryKey: ["admin-hipodromos-panel", fecha],
@@ -97,10 +106,54 @@ function PanelPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("id, display_name, email, balance, created_at")
+        .select(`
+          id, display_name, email, balance, created_at,
+          limite_win_nac_carrera, limite_win_nac_caballo,
+          limite_win_int_carrera, limite_win_int_caballo,
+          limite_tabla_nac_carrera, limite_tabla_nac_caballo,
+          limite_tabla_int_carrera, limite_tabla_int_caballo
+        `)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data as PlayerRow[];
+    },
+  });
+
+  const updateLimitsMutation = useMutation({
+    mutationFn: async (payload: {
+      id: string;
+      limite_win_nac_carrera: number;
+      limite_win_nac_caballo: number;
+      limite_win_int_carrera: number;
+      limite_win_int_caballo: number;
+      limite_tabla_nac_carrera: number;
+      limite_tabla_nac_caballo: number;
+      limite_tabla_int_carrera: number;
+      limite_tabla_int_caballo: number;
+    }) => {
+      const { error } = await supabase
+        .from("profiles")
+        .update({
+          limite_win_nac_carrera: payload.limite_win_nac_carrera,
+          limite_win_nac_caballo: payload.limite_win_nac_caballo,
+          limite_win_int_carrera: payload.limite_win_int_carrera,
+          limite_win_int_caballo: payload.limite_win_int_caballo,
+          limite_tabla_nac_carrera: payload.limite_tabla_nac_carrera,
+          limite_tabla_nac_caballo: payload.limite_tabla_nac_caballo,
+          limite_tabla_int_carrera: payload.limite_tabla_int_carrera,
+          limite_tabla_int_caballo: payload.limite_tabla_int_caballo,
+        })
+        .eq("id", payload.id);
+
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Límites del jugador actualizados con éxito.");
+      setEditingPlayer(null);
+      qc.invalidateQueries({ queryKey: ["admin-all-players-audit"] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "Error al actualizar los límites.");
     },
   });
 
@@ -816,6 +869,15 @@ function PanelPage() {
             }}
           />
         )}
+
+        {editingPlayer && (
+          <EditLimitsModal
+            player={editingPlayer}
+            onClose={() => setEditingPlayer(null)}
+            onSave={(payload) => updateLimitsMutation.mutate(payload)}
+            isSaving={updateLimitsMutation.isPending}
+          />
+        )}
       </div>
     </main>
   );
@@ -916,6 +978,42 @@ function HorseTicketsModal({ caballo, players, onClose }: { caballo: any; player
       </DialogContent>
     </Dialog>
   );
+}
+
+function shareMovementWhatsApp(movement: MovimientoAuditoria) {
+  const extra = movement.detallesExtra || {};
+  const estadoUpper = String(movement.estado || "").toUpperCase();
+  const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON";
+  const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST";
+  const fechaStr = new Date(movement.created_at).toLocaleString();
+
+  let msg = "";
+  if (extra.origen === "apuestas_win") {
+    msg = `*TABLA FIJA SOLUTORRES - APUESTA WIN*\n` +
+          `📅 ${fechaStr}\n` +
+          `🎫 Ticket: ${extra.nroticket}\n` +
+          `🏟️ ${extra.hipNombre} - ${extra.carrera}ª Carrera\n` +
+          `🐎 Ejemplar: #${extra.nroejem} ${extra.caballoNombre}\n` +
+          `💰 Jugado: Bs. ${bs(extra.montoJugado)}\n` +
+          `🏆 Estado: ${esGanador ? "GANADOR (Bs. " + bs(extra.montoGanado) + ")" : esPerdedor ? "LOST / PERDEDOR" : movement.estado}`;
+  } else if (extra.origen === "tickets_tabla_fija") {
+    msg = `*TABLA FIJA SOLUTORRES - TICKET*\n` +
+          `📅 ${fechaStr}\n` +
+          `🎫 Código: ${extra.code}\n` +
+          `🔢 Tablas: ${extra.multiplier}\n` +
+          `💰 Monto: Bs. ${bs(extra.amount)}\n` +
+          `🏆 Estado: ${esGanador ? "GANADOR (Bs. " + bs(extra.payout) + ")" : esPerdedor ? "LOST / PERDEDOR" : movement.estado}`;
+  } else {
+    msg = `*TABLA FIJA SOLUTORRES*\n` +
+          `📅 ${fechaStr}\n` +
+          `📌 Operación: ${movement.tipo}\n` +
+          `📝 ${movement.descripcion}\n` +
+          `💰 Monto: Bs. ${bs(movement.montoJugado !== undefined ? movement.montoJugado : movement.monto)}\n` +
+          `🔹 Estado: ${movement.estado}`;
+  }
+
+  const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  window.open(url, "_blank");
 }
 
 function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () => void }) {
@@ -1060,6 +1158,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       } catch (e) {}
 
+      // CONSULTA A MOVIMIENTOS (INCLUYENDO DEPÓSITOS Y RETIROS)
       try {
         const { data: movs } = await supabase
           .from("movimientos")
@@ -1335,42 +1434,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
       )}
     </div>
   );
-}
-
-function shareMovementWhatsApp(movement: MovimientoAuditoria) {
-  const extra = movement.detallesExtra || {};
-  const estadoUpper = String(movement.estado || "").toUpperCase();
-  const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON";
-  const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST";
-  const fechaStr = new Date(movement.created_at).toLocaleString();
-
-  let msg = "";
-  if (extra.origen === "apuestas_win") {
-    msg = `*TABLA FIJA SOLUTORRES - APUESTA WIN*\n` +
-          `📅 ${fechaStr}\n` +
-          `🎫 Ticket: ${extra.nroticket}\n` +
-          `🏟️ ${extra.hipNombre} - ${extra.carrera}ª Carrera\n` +
-          `🐎 Ejemplar: #${extra.nroejem} ${extra.caballoNombre}\n` +
-          `💰 Jugado: Bs. ${bs(extra.montoJugado)}\n` +
-          `🏆 Estado: ${esGanador ? "GANADOR (Bs. " + bs(extra.montoGanado) + ")" : esPerdedor ? "LOST / PERDEDOR" : movement.estado}`;
-  } else if (extra.origen === "tickets_tabla_fija") {
-    msg = `*TABLA FIJA SOLUTORRES - TICKET*\n` +
-          `📅 ${fechaStr}\n` +
-          `🎫 Código: ${extra.code}\n` +
-          `🔢 Tablas: ${extra.multiplier}\n` +
-          `💰 Monto: Bs. ${bs(extra.amount)}\n` +
-          `🏆 Estado: ${esGanador ? "GANADOR (Bs. " + bs(extra.payout) + ")" : esPerdedor ? "LOST / PERDEDOR" : movement.estado}`;
-  } else {
-    msg = `*TABLA FIJA SOLUTORRES*\n` +
-          `📅 ${fechaStr}\n` +
-          `📌 Operación: ${movement.tipo}\n` +
-          `📝 ${movement.descripcion}\n` +
-          `💰 Monto: Bs. ${bs(movement.montoJugado !== undefined ? movement.montoJugado : movement.monto)}\n` +
-          `🔹 Estado: ${movement.estado}`;
-  }
-
-  const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
-  window.open(url, "_blank");
 }
 
 function MovementDetailModal({
