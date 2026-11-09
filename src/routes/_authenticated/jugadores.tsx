@@ -2,7 +2,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
-import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle } from "lucide-react";
+import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Calendar as CalendarIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -311,6 +311,10 @@ function shareMovementWhatsApp(movement: MovimientoAuditoria) {
 
 function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () => void }) {
   const [selectedMovement, setSelectedMovement] = useState<MovimientoAuditoria | null>(null);
+  
+  // Estados para filtro de fecha Desde / Hasta
+  const [fechaDesde, setFechaDesde] = useState("");
+  const [fechaHasta, setFechaHasta] = useState("");
 
   const movsQ = useQuery({
     queryKey: ["audit-player-movements", player.id],
@@ -439,7 +443,16 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
     },
   });
 
-  const movimientos = movsQ.data ?? [];
+  const todosMovimientos = movsQ.data ?? [];
+
+  // Filtrado de movimientos por fecha Desde / Hasta
+  const movimientos = todosMovimientos.filter((m) => {
+    if (!fechaDesde && !fechaHasta) return true;
+    const fechaMov = m.created_at.split("T")[0]; // YYYY-MM-DD
+    if (fechaDesde && fechaMov < fechaDesde) return false;
+    if (fechaHasta && fechaMov > fechaHasta) return false;
+    return true;
+  });
 
   const totalJugado = movimientos
     .filter((m) => ["TICKET TABLA FIJA", "APUESTA_WIN"].includes(m.tipo) && m.estado !== "cancelado")
@@ -464,13 +477,14 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   const handleShareAllWhatsApp = () => {
     let msg = `📋 *ESTADO DE CUENTA Y AUDITORÍA - SOLUTORRES*\n` +
               `👤 Jugador: ${playerName}\n` +
+              (fechaDesde || fechaHasta ? `📅 Periodo: ${fechaDesde || "Inicio"} al ${fechaHasta || "Hoy"}\n` : "") +
               `💰 *RESUMEN FINANCIERO*\n` +
               `• Total Jugado: Bs. ${bs(totalJugado)}\n` +
               `• Total Ganado: Bs. ${bs(totalGanado)}\n` +
               `• Depósitos: Bs. ${bs(totalDeposito)}\n` +
               `• Retiros: Bs. ${bs(totalRetiro)}\n` +
               `• *Saldo Actual: Bs. ${bs(saldoActualJugador)}*\n\n` +
-              `📜 *ÚLTIMOS MOVIMIENTOS:* \n`;
+              `📜 *MOVIMIENTOS:* \n`;
 
     movimientos.slice(0, 15).forEach((m, idx) => {
       const fecha = new Date(m.created_at).toLocaleDateString();
@@ -490,7 +504,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5 font-mono">
-      <div className="w-full max-w-2xl rounded-2xl border border-cyan-500/50 bg-[#060a08] p-5 shadow-[0_0_40px_rgba(6,182,212,0.2)] text-slate-100 space-y-4 max-h-[92vh] flex flex-col">
+      <div className="w-full max-w-2xl rounded-2xl border border-cyan-500/50 bg-[#060a08] p-5 shadow-[0_0_40px_rgba(6,182,212,0.2)] text-slate-100 space-y-3.5 max-h-[92vh] flex flex-col">
         
         <div className="flex items-center justify-between border-b border-cyan-500/30 pb-3 shrink-0">
           <div>
@@ -510,6 +524,43 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           >
             <X className="h-4 w-4" />
           </Button>
+        </div>
+
+        {/* FILTRO DE FECHAS DESDE / HASTA */}
+        <div className="rounded-xl border border-cyan-500/30 bg-black/70 p-3 space-y-2 shrink-0">
+          <div className="flex items-center justify-between">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+              <CalendarIcon className="h-3.5 w-3.5" /> Filtrar por Rango de Fechas
+            </label>
+            {(fechaDesde || fechaHasta) && (
+              <button
+                onClick={() => { setFechaDesde(""); setFechaHasta(""); }}
+                className="text-[10px] text-rose-400 hover:underline font-bold"
+              >
+                Limpiar Filtros
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <span className="text-[9px] uppercase text-slate-400 block font-semibold">Desde:</span>
+              <Input
+                type="date"
+                value={fechaDesde}
+                onChange={(e) => setFechaDesde(e.target.value)}
+                className="h-8 bg-black border-cyan-500/40 text-cyan-300 text-xs font-semibold px-2"
+              />
+            </div>
+            <div className="space-y-1">
+              <span className="text-[9px] uppercase text-slate-400 block font-semibold">Hasta:</span>
+              <Input
+                type="date"
+                value={fechaHasta}
+                onChange={(e) => setFechaHasta(e.target.value)}
+                className="h-8 bg-black border-cyan-500/40 text-cyan-300 text-xs font-semibold px-2"
+              />
+            </div>
+          </div>
         </div>
 
         {/* RESUMEN FINANCIERO */}
@@ -562,7 +613,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             </p>
           ) : movimientos.length === 0 ? (
             <p className="py-12 text-center text-sm text-slate-400">
-              No se encontraron movimientos registrados para este jugador.
+              No se encontraron movimientos registrados para este jugador en el rango seleccionado.
             </p>
           ) : (
             movimientos.map((m) => (
