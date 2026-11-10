@@ -336,7 +336,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         (detData ?? []).forEach((d) => detMap.set(`${String(d.idhip).trim()}_${d.fecha}_${d.carrera}_${d.nroejem}`, String(d.nombreeje).trim()));
       } catch (e) {}
 
-      // 1. APUESTAS WIN AGRUPADAS POR TICKET
+      // 1. APUESTAS WIN AGRUPADAS POR TICKET (LEYENDO EL TIPO DE JUGADA REAL)
       try {
         const { data: apuestasWin } = await supabase
           .from("apuestas_win")
@@ -372,7 +372,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             nro: w.nroejem,
             nombre: caballoNombre,
             monto: montoLin,
-            tipoJugada: "win",
+            tipoJugada: w.tipo_jugada || w.tipojugada || w.modalidad || "win",
           });
         });
 
@@ -796,7 +796,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                       <MessageCircle className="h-4 w-4 fill-current" />
                     </Button>
 
-                    {/* OJO: SI ES TICKET HÍPICO, ABRE LA TICKERA BLANCA IDÉNTICA A APUESTAS-HIPICAS */}
+                    {/* OJO: TICKERA BLANCA */}
                     <Button
                       size="icon"
                       variant="outline"
