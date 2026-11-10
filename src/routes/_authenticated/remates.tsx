@@ -228,7 +228,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE CIERRE DE REMATE: BÚSQUEDA ESTRICTAMENTE POR ID Y MOSTRANDO EN PANTALLA ID Y MONTO A DEBITAR
+  // MUTACIÓN DE CIERRE DE REMATE: BUSCA POR ID, EMAIL O DISPLAY_NAME PARA ASEGURAR DEBITAR SIEMPRE
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!raceId) throw new Error("No hay ninguna carrera seleccionada.");
@@ -256,7 +256,7 @@ function RematesView() {
       // 3. Traer todos los perfiles de la base de datos
       const { data: perfilesList, error: perfErr } = await supabase
         .from("profiles")
-        .select("id, balance, remate_sin_saldo");
+        .select("id, display_name, email, balance, remate_sin_saldo");
 
       if (perfErr) throw new Error(`Error al leer perfiles: ${perfErr.message}`);
 
@@ -265,39 +265,49 @@ function RematesView() {
 
       for (const r of rematesList || []) {
         const tablasACobrar = [
-          { key: "p1", precio: Number(r.precio1) || 0, apostadorId: r.apostador1 },
-          { key: "p2", precio: Number(r.precio2) || 0, apostadorId: r.apostador2 },
-          { key: "p3", precio: Number(r.precio3) || 0, apostadorId: r.apostador3 },
-          { key: "p4", precio: Number(r.precio4) || 0, apostadorId: r.apostador4 },
+          { key: "p1", precio: Number(r.precio1) || 0, apostadorKey: r.apostador1 },
+          { key: "p2", precio: Number(r.precio2) || 0, apostadorKey: r.apostador2 },
+          { key: "p3", precio: Number(r.precio3) || 0, apostadorKey: r.apostador3 },
+          { key: "p4", precio: Number(r.precio4) || 0, apostadorKey: r.apostador4 },
         ];
 
         for (const t of tablasACobrar) {
-          const targetId = (t.apostadorId || "").trim();
+          const rawKey = (t.apostadorKey || "").trim();
 
-          if (t.precio > 0 && targetId && targetId.toUpperCase() !== "CASA") {
-            // MOSTRAR POR PANTALLA Y CONSOLA EL ID Y EL MONTO A DEBITAR ANTES DE BUSCAR EN PROFILE
-            const avisoLog = `🔍 [CIERRE REMATE] Buscando Profile ID: "${targetId}" | Monto a debitar: Bs. ${t.precio}`;
-            console.log(avisoLog);
-            toast.info(avisoLog, { duration: 4000 });
+          if (t.precio > 0 && rawKey && rawKey.toUpperCase() !== "CASA") {
+            const upperKey = rawKey.toUpperCase();
+            console.log(`🔍 [CIERRE REMATE] Buscando apostador: "${rawKey}" | Monto a debitar: Bs. ${t.precio}`);
 
-            // BÚSQUEDA ESTRICTAMENTE POR EL ID EXACTO EN LA TABLA PROFILES
-            let perfil = (perfilesList || []).find((p: any) => String(p.id).trim() === targetId);
+            // Búsqueda flexible: por ID exacto, por correo completo o por display_name
+            let perfil = (perfilesList || []).find((p: any) => {
+              const pId = String(p.id || "").trim().toUpperCase();
+              const pEmail = String(p.email || "").trim().toUpperCase();
+              const pName = String(p.display_name || "").trim().toUpperCase();
+              const pPrefijo = pEmail.split("@")[0].trim().toUpperCase();
+
+              return (
+                pId === upperKey ||
+                pEmail === upperKey ||
+                pName === upperKey ||
+                pPrefijo === upperKey
+              );
+            });
 
             if (perfil) {
+              const targetId = perfil.id;
               const saldoActual = Number(perfil.balance) || 0;
 
               if (saldoActual >= t.precio) {
                 const nuevoSaldo = saldoActual - t.precio;
 
-                // A) DEBITAR SALDO DIRECTAMENTE EN PROFILES USANDO EL ID
+                // A) DEBITAR SALDO EN PROFILES USANDO EL UUID REAL
                 const { error: upBalErr } = await supabase
                   .from("profiles")
                   .update({ balance: nuevoSaldo })
                   .eq("id", targetId);
 
-                if (upBalErr) throw new Error(`Error al debitar saldo para ID ${targetId}: ${upBalErr.message}`);
+                if (upBalErr) throw new Error(`Error al debitar saldo: ${upBalErr.message}`);
 
-                // Sintonizar el objeto local para iteraciones subsiguientes
                 perfil.balance = nuevoSaldo;
 
                 // B) REGISTRAR EN MOVIMIENTOS
@@ -323,11 +333,11 @@ function RematesView() {
                   created_at: new Date().toISOString(),
                 });
 
-                if (detErr) throw new Error(`Error al registrar detalle de remate: ${detErr.message}`);
+                if (detErr) throw new Error(`Error al registrar detalle: ${detErr.message}`);
 
                 v_cobrados++;
               } else {
-                // Si el jugador no tiene saldo suficiente al cerrar: la tabla pasa a CASA y su valor a 0
+                // Sin saldo suficiente: tabla pasa a CASA y precio a 0
                 const updateCol: Record<string, any> = {};
                 if (t.key === "p1") { updateCol.precio1 = 0; updateCol.apostador1 = "CASA"; }
                 if (t.key === "p2") { updateCol.precio2 = 0; updateCol.apostador2 = "CASA"; }
@@ -355,7 +365,7 @@ function RematesView() {
                 v_sin_saldo++;
               }
             } else {
-              console.warn(`No se encontró ningún profile con el ID exacto: ${targetId}`);
+              console.warn(`⚠️ No se encontró ningún profile para la clave: ${rawKey}`);
             }
           }
         }
@@ -412,7 +422,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE RETIRO DE EJEMPLAR (CON REEMBOLSO ESTRICTAMENTE POR ID SI EL REMATE ESTABA CERRADO)
+  // MUTACIÓN DE RETIRO DE EJEMPLAR (CON REEMBOLSO)
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
@@ -435,24 +445,31 @@ function RematesView() {
 
       if (remateCerrado) {
         const tablasCompradas = [
-          { key: "p1", precio: Number(r.precio1) || 0, apostadorId: r.apostador1 },
-          { key: "p2", precio: Number(r.precio2) || 0, apostadorId: r.apostador2 },
-          { key: "p3", precio: Number(r.precio3) || 0, apostadorId: r.apostador3 },
-          { key: "p4", precio: Number(r.precio4) || 0, apostadorId: r.apostador4 },
+          { key: "p1", precio: Number(r.precio1) || 0, apostadorKey: r.apostador1 },
+          { key: "p2", precio: Number(r.precio2) || 0, apostadorKey: r.apostador2 },
+          { key: "p3", precio: Number(r.precio3) || 0, apostadorKey: r.apostador3 },
+          { key: "p4", precio: Number(r.precio4) || 0, apostadorKey: r.apostador4 },
         ];
 
         const { data: perfilesList, error: perfErr } = await supabase
           .from("profiles")
-          .select("id, balance");
+          .select("id, display_name, email, balance");
 
         if (perfErr) throw perfErr;
 
         for (const t of tablasCompradas) {
-          const targetId = (t.apostadorId || "").trim();
-          if (t.precio > 0 && targetId && targetId.toUpperCase() !== "CASA") {
-            let perfil = (perfilesList || []).find((p: any) => String(p.id).trim() === targetId);
+          const rawKey = (t.apostadorKey || "").trim();
+          if (t.precio > 0 && rawKey && rawKey.toUpperCase() !== "CASA") {
+            const upperKey = rawKey.toUpperCase();
+            let perfil = (perfilesList || []).find((p: any) => {
+              const pId = String(p.id || "").trim().toUpperCase();
+              const pEmail = String(p.email || "").trim().toUpperCase();
+              const pName = String(p.display_name || "").trim().toUpperCase();
+              return pId === upperKey || pEmail === upperKey || pName === upperKey;
+            });
 
             if (perfil) {
+              const targetId = perfil.id;
               const saldoActual = Number(perfil.balance) || 0;
               const nuevoBalance = saldoActual + t.precio;
 
@@ -547,7 +564,6 @@ function RematesView() {
 
   const { totalTabla1, totalTabla2, totalTabla3, totalTabla4, montoJugadoUsuario, brutoTotal } = useMemo(() => {
     let t1 = 0, t2 = 0, t3 = 0, t4 = 0, usuarioTotal = 0;
-    const nombreUpper = userName.toUpperCase();
 
     remates.forEach((r) => {
       const p1 = Number(r.precio1) || 0;
@@ -560,10 +576,10 @@ function RematesView() {
       t3 += p3;
       t4 += p4;
 
-      if (String(r.apostador1 || "").toUpperCase() === nombreUpper) usuarioTotal += p1;
-      if (String(r.apostador2 || "").toUpperCase() === nombreUpper) usuarioTotal += p2;
-      if (String(r.apostador3 || "").toUpperCase() === nombreUpper) usuarioTotal += p3;
-      if (String(r.apostador4 || "").toUpperCase() === nombreUpper) usuarioTotal += p4;
+      if (r.apostador1 === userId || String(r.apostador1 || "").toUpperCase() === String(userName).toUpperCase()) usuarioTotal += p1;
+      if (r.apostador2 === userId || String(r.apostador2 || "").toUpperCase() === String(userName).toUpperCase()) usuarioTotal += p2;
+      if (r.apostador3 === userId || String(r.apostador3 || "").toUpperCase() === String(userName).toUpperCase()) usuarioTotal += p3;
+      if (r.apostador4 === userId || String(r.apostador4 || "").toUpperCase() === String(userName).toUpperCase()) usuarioTotal += p4;
     });
 
     const partePotePorTabla = poteCasaConfirmado / (cantidadTablas || 1);
@@ -577,12 +593,13 @@ function RematesView() {
       montoJugadoUsuario: usuarioTotal,
       brutoTotal: t1 + t2 + t3 + t4 + poteCasaConfirmado,
     };
-  }, [remates, userName, porcRetRem, cantidadTablas, poteCasaConfirmado]);
+  }, [remates, userId, userName, porcRetRem, cantidadTablas, poteCasaConfirmado]);
 
-  // PUJAS: SOLO ACTUALIZAN EL PRECIO Y EL APOSTADOR EN LA TABLA REMATES (SIN DEBITAR SALDO AL PUJAR)
+  // PUJAS: CORREGIDAS PARA GUARDAR EL userId (UUID) EN LUGAR DEL CORREO/NOMBRE
   const incrementarProximoPrecioMutation = useMutation({
     mutationFn: async ({ r, tablaKey, nuevoPrecio }: { r: RemateRow; tablaKey: string; nuevoPrecio: number }) => {
       if (!isAdmin && carreraCerrada) throw new Error("Esta carrera está cerrada.");
+      if (!userId) throw new Error("Usuario no autenticado.");
 
       const payload: Record<string, any> = {};
       if (tablaKey === "p1") { payload.precio1 = nuevoPrecio; payload.apostador1 = userId; }
