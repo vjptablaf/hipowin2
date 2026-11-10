@@ -4,7 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Users, X, Search, Save } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Users, X, Search, Save, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -62,7 +62,7 @@ function PanelPage() {
   const [fecha, setFecha] = useState(() => todayISO());
   const [selectedHip, setSelectedHip] = useState<string>("");
   const [selectedCarrera, setSelectedCarrera] = useState<string>("");
-  const [tipoModalidad, setTipoModalidad] = useState<string>("TODOS"); // "TODOS" | "TABLAS" | "WIN"
+  const [tipoModalidad, setTipoModalidad] = useState<string>("TODOS"); // "TODOS" | "TABLAS" | "WIN" | "REMATE"
   
   const [caballoTickets, setCaballoTickets] = useState<any>(null);
 
@@ -118,13 +118,14 @@ function PanelPage() {
     }
   }, [selectedPlayerId, allPlayers]);
 
-  // Resumen General Combinado (Tablas y WIN)
+  // Resumen General Combinado (Tablas, WIN y Remate)
   const { data: resumenHipodromos = [], isLoading: loadingResumenHips } = useQuery({
     enabled: !!fecha,
     queryKey: ["admin-resumen-general-combinado", fecha, tipoModalidad, hipodromos],
     queryFn: async () => {
       let totalTablasMap = new Map<string, { jugado: number; pagado: number }>();
       let totalWinMap = new Map<string, { jugado: number; pagado: number }>();
+      let totalRemateMap = new Map<string, { jugado: number; pagado: number }>();
 
       if (tipoModalidad === "TODOS" || tipoModalidad === "TABLAS") {
         const { data: tickets } = await supabase
@@ -156,6 +157,32 @@ function PanelPage() {
         });
       }
 
+      if (tipoModalidad === "TODOS" || tipoModalidad === "REMATE") {
+        const { data: rematesData } = await supabase
+          .from("remates")
+          .select("id, carrera_id, precio1, created_at");
+
+        const { data: progData } = await supabase
+          .from("programa")
+          .select("idprog, idhip, remate_ganador, pote_casa")
+          .eq("fecha", fecha);
+
+        const progMap = new Map<number, any>();
+        (progData ?? []).forEach((p) => progMap.set(Number(p.idprog), p));
+
+        (rematesData ?? []).forEach((r) => {
+          const prog = progMap.get(Number(r.carrera_id));
+          if (prog) {
+            const idH = String(prog.idhip || "RINC").trim();
+            const jugado = Number(r.precio1 || 0);
+            const esGanador = prog.remate_ganador === r.id;
+            const pagado = 0; // Se gestiona directo por saldo/movimiento o ganancia global
+            const curr = totalRemateMap.get(idH) || { jugado: 0, pagado: 0 };
+            totalRemateMap.set(idH, { jugado: curr.jugado + jugado, pagado: curr.pagado + pagado });
+          }
+        });
+      }
+
       const listaFinal: any[] = [];
 
       if (tipoModalidad === "TODOS" || tipoModalidad === "WIN") {
@@ -170,6 +197,23 @@ function PanelPage() {
               jugado: dataWin.jugado,
               pagado: dataWin.pagado,
               saldo: dataWin.jugado - dataWin.pagado,
+            });
+          }
+        });
+      }
+
+      if (tipoModalidad === "TODOS" || tipoModalidad === "REMATE") {
+        hipodromos.forEach((h) => {
+          const idH = String(h.idhip).trim();
+          const dataRem = totalRemateMap.get(idH) || { jugado: 0, pagado: 0 };
+          if (dataRem.jugado > 0 || tipoModalidad === "REMATE") {
+            listaFinal.push({
+              idhip: `REMATE_${idH}`,
+              nomhip: `${h.nomhip.trim()} (REMATE)`,
+              tipo: "REMATE",
+              jugado: dataRem.jugado,
+              pagado: dataRem.pagado,
+              saldo: dataRem.jugado - dataRem.pagado,
             });
           }
         });
@@ -198,7 +242,7 @@ function PanelPage() {
   const totalGlobalSaldo = totalGlobalJugado - totalGlobalPagado;
 
   const { data: carreras = [], isLoading: loadingCarreras } = useQuery({
-    enabled: !!selectedHip && selectedHip !== "TABLAS_FIJAS",
+    enabled: !!selectedHip && selectedHip !== "TABLAS_FIJAS" && !selectedHip.startsWith("REMATE_"),
     queryKey: ["admin-carreras-panel", selectedHip, fecha],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -217,7 +261,7 @@ function PanelPage() {
   }, [selectedHip]);
 
   const { data: resumenCarreras = [], isLoading: loadingResumen } = useQuery({
-    enabled: !!selectedHip && selectedHip !== "TABLAS_FIJAS" && !!fecha && carreras.length > 0,
+    enabled: !!selectedHip && selectedHip !== "TABLAS_FIJAS" && !selectedHip.startsWith("REMATE_") && !!fecha && carreras.length > 0,
     queryKey: ["admin-resumen-hipodromo-panel", selectedHip, fecha, carreras],
     queryFn: async () => {
       const strHip = selectedHip.trim();
@@ -252,7 +296,7 @@ function PanelPage() {
 
   // Ejemplares de la carrera seleccionada
   const { data: caballos = [] } = useQuery({
-    enabled: !!selectedHip && selectedHip !== "TABLAS_FIJAS" && !!selectedCarrera && !!fecha,
+    enabled: !!selectedHip && selectedHip !== "TABLAS_FIJAS" && !selectedHip.startsWith("REMATE_") && !!selectedCarrera && !!fecha,
     queryKey: ["admin-caballos-panel", selectedHip, fecha, selectedCarrera],
     queryFn: async () => {
       const nCarrera = Number(selectedCarrera);
@@ -391,7 +435,7 @@ function PanelPage() {
         <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] p-4 sm:p-6 shadow-[0_0_20px_rgba(0,255,102,0.08)] print:hidden">
           <h2 className="text-base font-bold text-[#00ff66] mb-4 flex items-center gap-2">
             <Calendar className="h-4 w-4 text-[#00ff66]" />
-            Control y Gestión de Operaciones (Tablas & WIN) & Auditoría Banquero-Jugador
+            Control y Gestión de Operaciones (Tablas, WIN & Remate) & Auditoría Banquero-Jugador
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
@@ -415,9 +459,10 @@ function PanelPage() {
                 onChange={(e) => setTipoModalidad(e.target.value)}
                 className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-black px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.05)]"
               >
-                <option value="TODOS" className="bg-[#060a08] text-white">🔄 Tablas Fijas y WIN (Todos)</option>
+                <option value="TODOS" className="bg-[#060a08] text-white">🔄 Tablas, WIN y Remates (Todos)</option>
                 <option value="TABLAS" className="bg-[#060a08] text-white">📊 Solo Tablas Fijas</option>
                 <option value="WIN" className="bg-[#060a08] text-white">🏇 Solo Apuestas WIN</option>
+                <option value="REMATE" className="bg-[#060a08] text-white">🏆 Solo Remate</option>
               </select>
             </div>
 
@@ -461,7 +506,7 @@ function PanelPage() {
           </div>
         </div>
 
-        {/* VISTA 1: RESUMEN GENERAL (TABLAS FIJAS & WIN) */}
+        {/* VISTA 1: RESUMEN GENERAL (TABLAS FIJAS, WIN & REMATE) */}
         {!selectedHip && (
           <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] overflow-hidden shadow-[0_0_20px_rgba(0,255,102,0.08)]">
             <div className="bg-[#00ff66]/10 border-b border-[#00ff66]/30 px-4 py-3 font-bold text-sm text-[#00ff66] flex flex-wrap justify-between items-center gap-2">
@@ -528,14 +573,16 @@ function PanelPage() {
                           {formatBs(h.saldo)}
                         </TableCell>
                         <TableCell className="text-center">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setSelectedHip(h.idhip)}
-                            className="h-8 px-3 text-xs font-bold border-[#00ff66]/50 bg-black text-[#00ff66] hover:bg-[#00ff66]/20"
-                          >
-                            Ver Detalle
-                          </Button>
+                          {!h.idhip.startsWith("REMATE_") && h.idhip !== "TABLAS_FIJAS" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setSelectedHip(h.idhip)}
+                              className="h-8 px-3 text-xs font-bold border-[#00ff66]/50 bg-black text-[#00ff66] hover:bg-[#00ff66]/20"
+                            >
+                              Ver Detalle
+                            </Button>
+                          )}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -942,6 +989,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         (detData ?? []).forEach((d) => detMap.set(`${String(d.idhip).trim()}_${d.fecha}_${d.carrera}_${d.nroejem}`, String(d.nombreeje).trim()));
       } catch (e) {}
 
+      // 1. APUESTAS WIN
       try {
         const { data: apuestasWin } = await supabase
           .from("apuestas_win")
@@ -986,6 +1034,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       } catch (e) {}
 
+      // 2. TICKETS TABLA FIJA
       try {
         const { data: ticketsTabla } = await supabase
           .from("tickets")
@@ -1014,9 +1063,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
               origen: "tickets_tabla_fija",
               code: t.code,
               multiplier: t.multiplier || 1,
-              horseNum: "N/D",
-              horseName: "Ejemplar",
-              raceNum: "Carrera",
               amount: montoVal,
               payout: payoutVal,
               rawRecord: t,
@@ -1025,6 +1071,43 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       } catch (e) {}
 
+      // 3. REMATES (det_remate / remates asociados al usuario)
+      try {
+        let { data: detRemates } = await supabase
+          .from("det_remate")
+          .select("*")
+          .eq("player_id", player.id);
+
+        if (!detRemates || detRemates.length === 0) {
+          const { data: detRematesAlt } = await supabase
+            .from("det_remate")
+            .select("*")
+            .eq("user_id", player.id);
+          detRemates = detRematesAlt;
+        }
+
+        (detRemates ?? []).forEach((dr) => {
+          const montoVal = Number(dr.precio || dr.monto || dr.amount || dr.precio1 || 0);
+          const caballoNum = dr.numero || dr.nroejem || "";
+          const desc = dr.descripcion || `Remate Ejemplar #${caballoNum} (Bs. ${bs(montoVal)})`;
+
+          lista.push({
+            id: `det-remate-${dr.id}`,
+            tipo: "REMATE",
+            monto: montoVal,
+            montoJugado: montoVal,
+            descripcion: desc,
+            estado: dr.estado || "completado",
+            created_at: dr.created_at || new Date().toISOString(),
+            detallesExtra: {
+              origen: "det_remate",
+              rawRecord: dr,
+            },
+          });
+        });
+      } catch (e) {}
+
+      // 4. MOVIMIENTOS GENERALES
       try {
         const { data: movs } = await supabase
           .from("movimientos")
@@ -1035,10 +1118,15 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           const tipoUpper = String(m.tipo || "").toUpperCase();
           if (tipoUpper === "APUESTA_WIN" || tipoUpper === "JUGADA" || tipoUpper === "APUESTA") return;
 
+          const descUpper = String(m.descripcion || "").toUpperCase();
+          const esRemate = tipoUpper.includes("REMATE") || descUpper.includes("REMATE") || tipoUpper === "REMATE";
+          const tipoNormalizado = esRemate ? "REMATE" : tipoUpper;
+
           lista.push({
             id: `mov-fin-${m.id}`,
-            tipo: tipoUpper,
+            tipo: tipoNormalizado,
             monto: Number(m.monto || 0),
+            montoJugado: (esRemate || tipoNormalizado === "REMATE") ? Number(m.monto || 0) : undefined,
             descripcion: m.descripcion || `Movimiento financiero de tipo ${m.tipo}`,
             estado: m.estado || "completado",
             created_at: m.created_at,
@@ -1060,12 +1148,12 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   });
 
   const totalJugado = movimientosRaw
-    .filter((m) => ["TICKET TABLA FIJA", "APUESTA_WIN"].includes(m.tipo) && m.estado !== "cancelado")
+    .filter((m) => ["TICKET TABLA FIJA", "APUESTA_WIN", "REMATE"].includes(m.tipo) && m.estado !== "cancelado")
     .reduce((acc, m) => acc + (m.montoJugado !== undefined ? m.montoJugado : m.monto), 0);
 
   const totalGanado = movimientosRaw
-    .filter((m) => ["ganador", "won", "WON"].includes(String(m.estado)) || m.tipo === "PREMIO" || m.tipo === "REEMBOLSO")
-    .reduce((acc, m) => acc + (m.montoGanado !== undefined && m.montoGanado > 0 ? m.montoGanado : 0), 0);
+    .filter((m) => ["ganador", "won", "WON", "COBRADO"].includes(String(m.estado)) || m.tipo === "PREMIO" || m.tipo === "REEMBOLSO")
+    .reduce((acc, m) => acc + (m.montoGanado !== undefined && m.montoGanado > 0 ? m.montoGanado : Math.abs(m.monto)), 0);
 
   const totalDeposito = movimientosRaw
     .filter((m) => m.tipo.toLowerCase() === "deposito" && m.estado !== "cancelado")
@@ -1199,7 +1287,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                   </p>
                   {m.montoJugado !== undefined && (
                     <p className="text-[11px] text-slate-300 font-mono">
-                      Jugo Bs. <span className="text-rose-400 font-bold">{bs(m.montoJugado)}</span> | Gano Bs. <span className="text-[#00ff66] font-bold">{bs(m.montoGanado || 0)}</span>
+                      Monto: Bs. <span className="text-amber-400 font-bold">{bs(m.montoJugado)}</span>
                     </p>
                   )}
                 </div>
@@ -1209,7 +1297,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                     <p className="font-mono font-bold text-cyan-400 text-sm">
                       Bs. {bs(m.montoJugado !== undefined ? m.montoJugado : m.monto)}
                     </p>
-                    <span className={`text-[10px] uppercase font-bold block ${m.estado === 'ganador' || m.estado === 'won' || m.estado === 'WON' ? 'text-[#00ff66]' : m.estado === 'perdedor' || m.estado === 'lost' || m.estado === 'LOST' ? 'text-rose-400' : 'text-amber-400'}`}>
+                    <span className={`text-[10px] uppercase font-bold block ${m.estado === 'ganador' || m.estado === 'won' || m.estado === 'WON' || m.estado === 'completado' ? 'text-[#00ff66]' : m.estado === 'perdedor' || m.estado === 'lost' || m.estado === 'LOST' ? 'text-rose-400' : 'text-amber-400'}`}>
                       {m.estado}
                     </span>
                   </div>
@@ -1284,6 +1372,12 @@ function shareMovementWhatsApp(movement: MovimientoAuditoria) {
           `🔢 Tablas: ${extra.multiplier}\n` +
           `💰 Monto: Bs. ${bs(extra.amount)}\n` +
           `🏆 Estado: ${esGanador ? "GANADOR (Bs. " + bs(extra.payout) + ")" : esPerdedor ? "LOST / PERDEDOR" : movement.estado}`;
+  } else if (movement.tipo === "REMATE" || extra.origen === "det_remate") {
+    msg = `*TABLA FIJA SOLUTORRES - REMATE*\n` +
+          `📅 ${fechaStr}\n` +
+          `🏇 ${movement.descripcion}\n` +
+          `💰 Monto: Bs. ${bs(movement.monto)}\n` +
+          `🏆 Estado: ${movement.estado}`;
   } else {
     msg = `*TABLA FIJA SOLUTORRES*\n` +
           `📅 ${fechaStr}\n` +
@@ -1425,107 +1519,6 @@ function MovementDetailModal({
           </Button>
         </div>
       </div>
-
-      {showTicketView && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/95 backdrop-blur-md p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white text-black p-5 shadow-2xl space-y-3 font-mono">
-            <div className="flex items-center justify-between border-b pb-2">
-              <span className="font-bold text-xs uppercase text-emerald-800 flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Comprobante de Ticket
-              </span>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 text-black hover:bg-slate-200 rounded-full"
-                onClick={() => setShowTicketView(false)}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-
-            <div className="mx-auto w-[54mm] rounded-xl border border-dashed border-slate-400 bg-slate-50 p-3 space-y-2 text-[11px] font-mono leading-tight">
-              <div className="flex justify-between font-bold text-xs">
-                <span>TICKET:</span>
-                <span>{extra.nroticket || extra.code || "N/D"}</span>
-              </div>
-              <div className="flex justify-between text-[10px] text-slate-600 border-b pb-1.5">
-                <span>FECHA: {new Date(movement.created_at).toLocaleDateString()}</span>
-                <span>HORA: {new Date(movement.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-              </div>
-
-              <div className="text-center font-bold text-slate-900 tracking-wider py-0.5">
-                TABLA FIJA SOLUTORRES<br />
-                {extra.origen === "apuestas_win" ? "APUESTAS HÍPICAS (WIN)" : "TICKETS DE TABLA FIJA"}
-              </div>
-
-              <div className="text-[10px] font-bold text-center text-slate-800 bg-slate-200 py-0.5 rounded uppercase">
-                ESTADO: {esGanador ? "GANADOR 🏆" : esPerdedor ? "PERDEDOR ❌" : movement.estado}
-              </div>
-
-              <div className="border-t border-b border-dashed border-slate-300 py-1.5 space-y-1.5">
-                {extra.origen === "apuestas_win" ? (
-                  <div className="space-y-0.5">
-                    <div className="font-bold text-emerald-900 uppercase">
-                      📌 {extra.hipNombre || "LA RINCONADA"} — {extra.carrera}ª C.
-                    </div>
-                    <div className="flex justify-between items-start text-slate-900 gap-1">
-                      <span className="break-words">• #{extra.nroejem} {extra.caballoNombre}</span>
-                      <span className="font-bold text-black shrink-0">{bs(Number(extra.montoJugado || 0))}</span>
-                    </div>
-                  </div>
-                ) : extra.origen === "tickets_tabla_fija" ? (
-                  <div className="space-y-0.5">
-                    <div className="font-bold text-emerald-900 uppercase">
-                      📌 TICKET TABLA FIJA ({extra.multiplier} tablas)
-                    </div>
-                    <div className="flex justify-between items-start text-slate-900 gap-1">
-                      <span className="break-words">• Código: {extra.code}</span>
-                      <span className="font-bold text-black shrink-0">{bs(Number(extra.amount || 0))}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="text-slate-900 text-xs">
-                    <p>{movement.descripcion}</p>
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-0.5 pt-0.5 text-[10px]">
-                <div className="flex justify-between font-bold text-xs border-t border-slate-300 pt-0.5 text-black">
-                  <span>TOTAL BS.:</span>
-                  <span>{bs(movement.montoJugado !== undefined ? movement.montoJugado : movement.monto)}</span>
-                </div>
-
-                {esGanador && (
-                  <div className="flex justify-between font-bold text-xs bg-emerald-100 text-emerald-900 p-1 rounded mt-1 border border-emerald-300">
-                    <span>PREMIO GANADO:</span>
-                    <span>Bs. {bs(extra.montoGanado || extra.payout || 0)}</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="text-center text-[9px] text-slate-400 pt-1 font-mono">
-                CONTROL: {Math.random().toString(36).substring(2, 12).toUpperCase()}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Button
-                className="w-full bg-[#25D366] hover:bg-[#20ba5a] text-black font-black uppercase py-2.5 rounded-xl text-xs flex items-center justify-center gap-2"
-                onClick={() => shareMovementWhatsApp(movement)}
-              >
-                <MessageCircle className="h-4 w-4 fill-black" /> Enviar por WhatsApp
-              </Button>
-              <Button
-                className="w-full bg-slate-900 hover:bg-black text-white font-bold uppercase py-2 rounded-xl text-xs"
-                onClick={() => setShowTicketView(false)}
-              >
-                Volver al Detalle
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
