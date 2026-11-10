@@ -137,7 +137,7 @@ function RematesView() {
   const carrerasQuery = useQuery({
     enabled: !!hip,
     queryKey: ["remates-carreras", hip, fecha],
-    refetchInterval: 15000,
+    refetchInterval: 5000,
     queryFn: async () => {
       if (!hip) return [];
       const { data: progData, error: progErr } = await supabase
@@ -528,7 +528,7 @@ function RematesView() {
   const rematesQ = useQuery({
     queryKey: ["remates-admin", hip, fecha, raceId],
     enabled: !!raceId && raceId !== "",
-    refetchInterval: false,
+    refetchInterval: 5000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("remates")
