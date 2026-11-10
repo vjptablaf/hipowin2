@@ -830,7 +830,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         </div>
       </div>
 
-      {/* MODAL IDÉNTICO AL COMPROBANTE DE TICKET DE APUESTAS-HIPICAS.TSX */}
+      {/* MODAL CORREGIDO IDÉNTICO AL DE APUESTAS-HIPICAS.TSX */}
       {selectedTicketModalData && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 font-mono">
           <style>{`#print-section-ticket { -webkit-print-color-adjust: exact; print-color-adjust: exact; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }`}</style>
