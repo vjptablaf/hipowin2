@@ -2,7 +2,7 @@
 // @ts-nocheck
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useMemo, useEffect } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-[#00ff66]";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/useSession";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -117,7 +117,6 @@ function ApuestasHipicasPage() {
 
   const [metodoPago, setMetodoPago] = useState<string>(isJugador ? "saldo" : "efectivo");
 
-  // Forzar método de pago a "saldo" si es jugador
   useEffect(() => {
     if (isJugador) {
       setMetodoPago("saldo");
@@ -695,7 +694,6 @@ function ApuestasHipicasPage() {
 
       <div className="container mx-auto max-w-6xl space-y-5 print:hidden">
         
-        {/* BARRA SUPERIOR CON BOTÓN DE REGRESO Y TARJETA DE SALDO ÁMBAR */}
         <div className="flex flex-wrap gap-2 items-center justify-between border-b border-amber-500/30 pb-3">
           <div className="flex items-center gap-2">
             <Button
@@ -715,7 +713,6 @@ function ApuestasHipicasPage() {
             </span>
           </div>
 
-          {/* TARJETA DE SALDO ÁMBAR PARA MÁXIMA VISIBILIDAD */}
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0a0603] border-2 border-amber-500/60 shadow-[0_0_15px_rgba(245,158,11,0.25)] text-amber-400 font-mono text-sm sm:text-base font-black">
               <Wallet className="h-5 w-5 text-amber-400" />
@@ -781,7 +778,6 @@ function ApuestasHipicasPage() {
           </div>
         )}
 
-        {/* CONTENEDOR PRINCIPAL DE SELECCIÓN */}
         <div className="space-y-4">
           
           {(isAdmin || isBanquero) && (
@@ -807,7 +803,6 @@ function ApuestasHipicasPage() {
             </div>
           )}
 
-          {/* BOTONES DE SELECCIÓN DE HIPÓDROMO EN LUGAR DE SELECT (DISEÑO MÓVIL PARA VIEJITOS) */}
           <div className="space-y-2">
             <Label className="text-xs uppercase font-black tracking-wider text-amber-400">
               Selecciona Hipódromo
@@ -864,7 +859,6 @@ function ApuestasHipicasPage() {
             </div>
           </div>
 
-          {/* BOTONES DE SELECCIÓN DE CARRERA */}
           <div className="space-y-1.5 pt-2">
             <Label className="text-xs uppercase font-black tracking-wider text-amber-400">
               Selecciona la Carrera
@@ -1020,7 +1014,6 @@ function ApuestasHipicasPage() {
             </CardContent>
           </Card>
 
-          {/* FORMULARIO Y TICKET DE APUESTAS */}
           <Card className="min-w-0 bg-[#060a08] border-2 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.15)] rounded-2xl lg:sticky lg:top-4">
             <CardHeader className="border-b border-zinc-800 pb-3">
               <CardTitle className="text-base font-black text-amber-400 uppercase">
@@ -1224,7 +1217,6 @@ function ApuestasHipicasPage() {
           </Card>
         </div>
 
-        {/* HISTORIAL DE TICKETS */}
         <Card className="bg-[#060a08] border-2 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.15)] rounded-2xl mt-8">
           <CardHeader className="border-b border-zinc-800 pb-3">
             <CardTitle className="text-base font-black text-amber-400 uppercase">
