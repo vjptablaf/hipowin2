@@ -121,6 +121,17 @@ function ApuestasHipicasPage() {
   const isAdmin = role === "admin" || role === "superadmin";
   const isJugador = !isBanquero && !isAdmin;
 
+  // DEFINICIÓN DE returnTarget ARRIBA DEL COMPONENTE PARA EVITAR REFERENCE ERROR
+  const returnTarget = useMemo(() => {
+    if (isAdmin) {
+      return { to: "/carreras", label: "VOLVER A CARRERAS", icon: Shield, badge: "ADMIN" };
+    }
+    if (isBanquero) {
+      return { to: "/banquero", label: "VOLVER A BANQUERO", icon: Landmark, badge: "BANQUERO" };
+    }
+    return { to: "/pizarra", label: "VOLVER A PIZARRA", icon: User, badge: "JUGADOR" };
+  }, [isAdmin, isBanquero]);
+
   const [fecha, setFecha] = useState(todayISO);
   const [hip, setHip] = useState("");
   const [idprog, setIdprog] = useState<number | null>(null);
@@ -140,7 +151,7 @@ function ApuestasHipicasPage() {
     }
   }, [isJugador]);
 
-  // REFRESCAMIENTO AUTOMÁTICO DE LA PANTALLA PRINCIPAL CADA 10 SEGUNDOS
+  // REFRESCAMIENTO AUTOMÁTICO CADA 10 SEGUNDOS
   const { data: perfil, error: saldoError, isLoading: saldoLoading, isFetching: saldoFetching, refetch: refetchSaldo } = useQuery({
     enabled: !!userId,
     refetchInterval: 10000,
@@ -326,7 +337,7 @@ function ApuestasHipicasPage() {
     },
   });
 
-  // REFRESCAMIENTO AUTOMÁTICO DEL MODAL CADA 30 SEGUNDOS (PARA DARLE TIEMPO AL VIEJITO)
+  // REFRESCAMIENTO AUTOMÁTICO DE EJEMPLARES CADA 30 SEGUNDOS
   const ejemplaresQuery = useQuery({
     enabled: idprog !== null,
     refetchInterval: 30000,
