@@ -22,6 +22,20 @@ export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
 
 const fmt = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+function formatearMascaraInput(val: string): string {
+  const limpio = val.replace(/\D/g, "");
+  if (!limpio) return "";
+  const numero = Number(limpio) / 100;
+  return new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(numero);
+}
+
+function parsearMascaraInput(val: string): number {
+  if (!val) return 0;
+  const limpio = val.replace(/\./g, "").replace(",", ".");
+  const num = Number(limpio);
+  return Number.isFinite(num) ? num : 0;
+}
+
 function mensajeSaldo(error: unknown): string {
   const detalle = error && typeof error === "object" ? error : {};
   const codigo = "code" in detalle ? String(detalle.code) : "";
@@ -126,18 +140,10 @@ function ApuestasHipicasPage() {
     }
   }, [isJugador]);
 
-  const returnTarget = (() => {
-    if (isAdmin) {
-      return { to: "/carreras", label: "VOLVER A CARRERAS", icon: Shield, badge: "ADMIN" };
-    }
-    if (isBanquero) {
-      return { to: "/banquero", label: "VOLVER A BANQUERO", icon: Landmark, badge: "BANQUERO" };
-    }
-    return { to: "/pizarra", label: "VOLVER A PIZARRA", icon: User, badge: "JUGADOR" };
-  })();
-
+  // REFRESCAMIENTO AUTOMÁTICO DE LA PANTALLA PRINCIPAL CADA 10 SEGUNDOS
   const { data: perfil, error: saldoError, isLoading: saldoLoading, isFetching: saldoFetching, refetch: refetchSaldo } = useQuery({
     enabled: !!userId,
+    refetchInterval: 10000,
     queryKey: ["user-profile-saldo-win", userId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -213,6 +219,7 @@ function ApuestasHipicasPage() {
 
   const { data: misTickets = [], refetch: refetchMisTickets } = useQuery({
     enabled: !!userId,
+    refetchInterval: 10000,
     queryKey: ["mis-apuestas-win-user-or-banquero", userId, isBanquero, isAdmin],
     queryFn: async () => {
       let targetUserIds = [userId];
@@ -296,6 +303,7 @@ function ApuestasHipicasPage() {
 
   const carrerasQuery = useQuery({
     enabled: !!hip,
+    refetchInterval: 10000,
     queryKey: ["apuestas-carreras-win", hip, fecha],
     queryFn: async () => {
       if (!hip) return [];
@@ -318,8 +326,10 @@ function ApuestasHipicasPage() {
     },
   });
 
+  // REFRESCAMIENTO AUTOMÁTICO DEL MODAL CADA 30 SEGUNDOS (PARA DARLE TIEMPO AL VIEJITO)
   const ejemplaresQuery = useQuery({
     enabled: idprog !== null,
+    refetchInterval: 30000,
     queryKey: ["apuestas-ejem-win", idprog],
     queryFn: async () => {
       if (idprog === null) return [];
@@ -348,7 +358,6 @@ function ApuestasHipicasPage() {
 
   const esTipo1 = hipSel?.tipo === 1 || !hipSel?.tipo;
   const montosFijos = esTipo1 ? [100, 500, 1000, 2000] : [cosBol, cosBol * 2, cosBol * 5, cosBol * 10];
-  const montosSumar = esTipo1 ? [100, 500, 1000] : [cosBol, cosBol * 2, cosBol * 5];
 
   const enviarTicketWhatsApp = (ticketData: any) => {
     let texto = `*TICKET HÍPICO #${ticketData.nroTicket}*\n`;
@@ -477,7 +486,7 @@ function ApuestasHipicasPage() {
 
     for (const tipo of tiposActivos) {
       const montoStr = montosPorTipo[tipo] || "";
-      const montoNum = Number(montoStr);
+      const montoNum = parsearMascaraInput(montoStr);
 
       if (!Number.isFinite(montoNum) || montoNum <= 0) {
         toast.error(`Ingresa un monto válido para la modalidad ${tipo.toUpperCase()}`);
@@ -1178,7 +1187,7 @@ function ApuestasHipicasPage() {
 
       </div>
 
-      {/* MODAL GIGANTE PARA SELECCIONAR MULTIPLES JUGADAS Y MONTOS EN EL MISMO CABALLO */}
+      {/* MODAL GIGANTE CON MÁSCARA NUMÉRICA */}
       {caballoSeleccionadoModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="w-full max-w-lg rounded-3xl bg-[#0a0603] border-2 border-amber-500 shadow-[0_0_30px_rgba(245,158,11,0.4)] p-6 space-y-4 my-auto animate-in fade-in zoom-in-95 duration-200">
@@ -1211,7 +1220,7 @@ function ApuestasHipicasPage() {
               </p>
             </div>
 
-            {/* SELECCIÓN MÚLTIPLE DE TIPOS DE JUGADA Y SUS MONTOS INDEPENDIENTES */}
+            {/* SELECCIÓN MÚLTIPLE DE TIPOS DE JUGADA Y SUS MONTOS CON MÁSCARA */}
             <div className="space-y-3">
               <div className="text-xs uppercase font-black text-amber-400 tracking-wider">
                 Selecciona modalidades y sus montos (Bs.)
@@ -1221,7 +1230,6 @@ function ApuestasHipicasPage() {
                 const activo = tiposJugadaSeleccionados[tipo];
                 const tituloTipo = tipo === "win" ? "🏆 WIN (Ganador)" : tipo === "place" ? "🥈 PLACE (Segundo)" : "🥉 SHOW (Tercero)";
                 
-                // Si es hipódromo nacional, forzamos solo win o filtramos visualmente
                 if (!esInternacional && tipo !== "win") return null;
 
                 return (
@@ -1242,13 +1250,14 @@ function ApuestasHipicasPage() {
                     {activo && (
                       <div className="space-y-2 pt-1">
                         <Input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          inputMode="decimal"
+                          type="text"
+                          inputMode="numeric"
                           value={montosPorTipo[tipo]}
-                          placeholder={`Monto para ${tipo.toUpperCase()} (Múltiplo de ${cosBol})`}
-                          onChange={(e) => setMontosPorTipo(prev => ({ ...prev, [tipo]: e.target.value }))}
+                          placeholder={`Monto para ${tipo.toUpperCase()} (Ej: 1.000,00)`}
+                          onChange={(e) => {
+                            const formateado = formatearMascaraInput(e.target.value);
+                            setMontosPorTipo(prev => ({ ...prev, [tipo]: formateado }));
+                          }}
                           className="h-11 bg-black border-2 border-amber-500/80 text-amber-400 font-mono text-base font-black rounded-xl"
                         />
                         <div className="grid grid-cols-4 gap-1.5">
@@ -1258,7 +1267,10 @@ function ApuestasHipicasPage() {
                               type="button"
                               variant="outline"
                               className="h-8 font-mono text-xs font-black bg-zinc-900 border border-amber-500/40 text-amber-400 hover:bg-amber-400 hover:text-black rounded-lg"
-                              onClick={() => setMontosPorTipo(prev => ({ ...prev, [tipo]: String(v) }))}
+                              onClick={() => {
+                                const formateado = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+                                setMontosPorTipo(prev => ({ ...prev, [tipo]: formateado }));
+                              }}
                             >
                               {v}
                             </Button>
