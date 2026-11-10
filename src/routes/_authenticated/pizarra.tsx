@@ -17,6 +17,7 @@ import {
   BookOpen,
   ShieldCheck,
   Flame,
+  TrendingUp,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
@@ -504,17 +505,36 @@ function PizarraPage() {
             </Link>
           </Button>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            className="gap-2 h-12 font-mono font-black col-span-2 sm:col-span-1 bg-emerald-950/80 border-2 border-emerald-500/60 text-[#00ff66] text-sm rounded-xl shadow-[0_0_10px_rgba(0,255,102,0.2)]"
-            asChild
-          >
-            <div>
-              <Wallet className="h-5 w-5 text-[#00ff66]" />
-              <span>Bs {bs(saldo)}</span>
+          {/* SALDO DEL JUGADOR ESTILO TARJETA DOBLE (FOTO REFERENCIA) */}
+          {session?.role === "jugador" && !sinBanquero ? (
+            <div className="col-span-2 sm:col-span-1 rounded-2xl border-2 border-emerald-500/60 bg-[#060a08] p-3 shadow-[0_0_20px_rgba(0,255,102,0.2)] text-center space-y-1.5">
+              <div className="rounded-xl bg-black border border-emerald-500/40 py-2 px-3 shadow-inner">
+                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Tu saldo disponible</p>
+                <p className="font-display text-xl sm:text-2xl font-black text-[#00ff66] drop-shadow-[0_0_10px_rgba(0,255,102,0.6)] mt-0.5">
+                  Bs {bs(saldo)}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#00ff66] text-black py-2 px-3 shadow-[0_0_15px_rgba(0,255,102,0.5)] flex items-center justify-center gap-1.5 font-black text-xs">
+                <TrendingUp className="h-4 w-4 text-black" />
+                <span>ACTIVO</span>
+              </div>
+              <p className="text-[10px] text-slate-300 font-bold truncate">
+                {session.email || "Banquero Oficial"}
+              </p>
             </div>
-          </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="gap-2 h-12 font-mono font-black col-span-2 sm:col-span-1 bg-emerald-950/80 border-2 border-emerald-500/60 text-[#00ff66] text-sm rounded-xl shadow-[0_0_10px_rgba(0,255,102,0.2)]"
+              asChild
+            >
+              <div>
+                <Wallet className="h-5 w-5 text-[#00ff66]" />
+                <span>Bs {bs(saldo)}</span>
+              </div>
+            </Button>
+          )}
 
           {/* BOTÓN DE AYUDA DETALLADA */}
           <Dialog>
@@ -579,24 +599,9 @@ function PizarraPage() {
           </Button>
         </div>
 
-        {/* SALDO DEL JUGADOR ESTILO REMATES (GRANDE Y BRILLANTE) */}
-        {session?.role === "jugador" && !sinBanquero && (
-          <section className="mb-5 bg-neon-card p-5 shadow-[0_0_30px_rgba(0,255,102,0.2)] flex items-center justify-between">
-            <div className="min-w-0">
-              <p className="text-xs uppercase tracking-widest text-slate-300 font-black">Tu saldo disponible</p>
-              <p className="font-display text-3xl sm:text-4xl font-black text-[#00ff66] drop-shadow-[0_0_15px_rgba(0,255,102,0.7)] mt-1">
-                Bs {bs(saldo)}
-              </p>
-            </div>
-            <p className="max-w-[11rem] shrink-0 text-right text-xs text-slate-300 font-bold leading-snug">
-              Recarga directo con tu banquero de confianza.
-            </p>
-          </section>
-        )}
-
         {/* SIN BANQUERO */}
         {sinBanquero && (
-          <section className="bg-neon-card p-6 text-center shadow-[0_0_30px_rgba(0,255,102,0.2)]">
+          <section className="bg-neon-card p-6 text-center shadow-[0_0_30px_rgba(0,255,102,0.2)] mb-4">
             <p className="text-base text-slate-200 font-bold mb-4">
               No estás vinculado con ningún banquero. Pídele su código para ver la pizarra.
             </p>
@@ -631,7 +636,7 @@ function PizarraPage() {
           </label>
         )}
 
-        {/* PIZARRA DE LA CARRERA ESTILO REMATES */}
+        {/* PIZARRA DE LA CARRERA ESTILO REMATES (MONTOS EN FORMATO TARJETA DOBLE REFERENCIA) */}
         {race ? (
           <section className="bg-neon-card p-5 shadow-[0_0_30px_rgba(0,255,102,0.2)] space-y-4">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
@@ -643,14 +648,28 @@ function PizarraPage() {
               </span>
             </div>
             
-            {/* Premio por cada tabla */}
-            <div className="rounded-xl bg-black border-2 border-emerald-500/60 p-4.5 flex items-center justify-between shadow-[0_0_20px_rgba(0,255,102,0.2)]">
-              <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-200 flex items-center gap-2">
-                <Trophy className="w-5 h-5 text-[#00ff66]" /> Premio por cada tabla:
-              </span>
-              <span className="font-display text-2xl sm:text-3xl font-black text-[#00ff66] tracking-tight drop-shadow-[0_0_12px_rgba(0,255,102,0.7)]">
-                Bs {bs(race.premio_tabla || 0)}
-              </span>
+            {/* Premio por cada tabla (Estilo Exacto de la Imagen de Referencia) */}
+            <div className="rounded-2xl border-2 border-emerald-500/60 bg-black p-4 shadow-[0_0_25px_rgba(0,255,102,0.2)] space-y-3">
+              <p className="text-center font-black text-xs uppercase tracking-widest text-[#00ff66]">
+                PREMIO OFICIAL POR CADA TABLA
+              </p>
+              
+              {/* Bloque superior oscuro */}
+              <div className="rounded-xl bg-[#030504] border-2 border-emerald-500/40 py-4 px-3 text-center shadow-inner">
+                <span className="font-display text-3xl sm:text-4xl font-black text-[#00ff66] tracking-tight drop-shadow-[0_0_12px_rgba(0,255,102,0.8)]">
+                  {bs(race.premio_tabla || 0)}
+                </span>
+              </div>
+
+              {/* Bloque inferior brillante con flecha */}
+              <div className="rounded-xl bg-[#00ff66] text-black py-3.5 px-4 text-center font-black text-lg sm:text-xl shadow-[0_0_20px_rgba(0,255,102,0.5)] flex items-center justify-center gap-2">
+                <TrendingUp className="h-6 w-6 text-black stroke-[3]" />
+                <span>+ Bs. {bs(race.premio_tabla || 0)}</span>
+              </div>
+
+              <p className="text-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                {session?.email || "TABLA FIJA OFICIAL"}
+              </p>
             </div>
 
             {/* PANEL INFORMATIVO DE LÍMITES */}
