@@ -372,46 +372,48 @@ function PizarraPage() {
         }
         .bg-neon-card {
           background: #060a08;
-          border: 1px solid var(--neon-border);
-          box-shadow: 0 0 15px rgba(0, 255, 102, 0.08);
+          border: 2px solid var(--neon-border);
+          box-shadow: 0 0 25px rgba(0, 255, 102, 0.15);
+          border-radius: 1.25rem;
         }
         .neon-glow-btn {
           background: #00ff66;
           color: #000000;
           font-weight: 900;
-          box-shadow: 0 0 20px rgba(0, 255, 102, 0.45);
+          box-shadow: 0 0 25px rgba(0, 255, 102, 0.5);
           transition: all 0.2s ease;
         }
         .neon-glow-btn:hover:not(:disabled) {
           background: #22c55e;
-          box-shadow: 0 0 28px rgba(0, 255, 102, 0.65);
+          box-shadow: 0 0 35px rgba(0, 255, 102, 0.75);
           transform: translateY(-1px);
         }
         .neon-input {
           background: #030504 !important;
-          border: 1px solid var(--neon-border) !important;
+          border: 2px solid var(--neon-border) !important;
           color: #00ff66 !important;
+          border-radius: 0.85rem !important;
         }
         .neon-input:focus {
           border-color: #00ff66 !important;
-          box-shadow: 0 0 10px rgba(0, 255, 102, 0.5) !important;
+          box-shadow: 0 0 15px rgba(0, 255, 102, 0.6) !important;
         }
         @media (max-width: 640px) {
           .neon-input {
-            font-size: 18px !important;
+            font-size: 20px !important;
           }
         }
       `}</style>
 
-      <div className="mx-auto w-full max-w-xl px-3 sm:px-4 pt-2">
+      <div className="mx-auto w-full max-w-xl px-3 sm:px-4 pt-3">
         <AppNav title="Tabla Fija" />
 
-        {/* BARRA DE ACCESOS RÁPIDOS MÓVIL OPTIMIZADA (VISTAS GRANDES) */}
+        {/* BARRA DE ACCESOS RÁPIDOS MÓVIL ESTILO REMATES */}
         <div className="my-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <Button
             variant="outline"
             size="lg"
-            className="gap-2 h-12 bg-black border-emerald-500/60 text-[#00ff66] hover:bg-emerald-950/60 font-black text-sm shadow-[0_0_12px_rgba(0,255,102,0.2)]"
+            className="gap-2 h-13 bg-black border-2 border-emerald-500/60 text-[#00ff66] hover:bg-emerald-950/60 font-black text-sm shadow-[0_0_12px_rgba(0,255,102,0.2)] rounded-xl"
             asChild
           >
             <Link to="/apuestas-hipicas">
@@ -423,7 +425,7 @@ function PizarraPage() {
           <Button
             variant="outline"
             size="lg"
-            className="gap-2 h-12 bg-black border-amber-500/60 text-amber-400 hover:bg-amber-950/60 font-black text-sm shadow-[0_0_12px_rgba(245,158,11,0.2)]"
+            className="gap-2 h-13 bg-black border-2 border-amber-500/60 text-amber-400 hover:bg-amber-950/60 font-black text-sm shadow-[0_0_12px_rgba(245,158,11,0.2)] rounded-xl"
             asChild
           >
             <Link to="/remates">
@@ -435,7 +437,7 @@ function PizarraPage() {
           <Button
             variant="outline"
             size="sm"
-            className="gap-1.5 h-11 bg-black border-zinc-700 text-slate-100 hover:border-emerald-500/50 hover:text-[#00ff66] font-bold text-xs"
+            className="gap-1.5 h-12 bg-black border-2 border-zinc-700 text-slate-100 hover:border-emerald-500/60 hover:text-[#00ff66] font-bold text-xs rounded-xl"
             asChild
           >
             <Link to="/depositos">
@@ -447,7 +449,7 @@ function PizarraPage() {
           <Button
             variant="outline"
             size="sm"
-            className="gap-1.5 h-11 bg-black border-zinc-700 text-slate-100 hover:border-rose-500/50 hover:text-rose-300 font-bold text-xs"
+            className="gap-1.5 h-12 bg-black border-2 border-zinc-700 text-slate-100 hover:border-rose-500/60 hover:text-rose-300 font-bold text-xs rounded-xl"
             asChild
           >
             <Link to="/retiros">
@@ -459,7 +461,7 @@ function PizarraPage() {
           <Button
             variant="outline"
             size="sm"
-            className="gap-1.5 h-11 bg-black border-zinc-700 text-slate-100 hover:border-emerald-500/50 hover:text-[#00ff66] font-bold text-xs"
+            className="gap-1.5 h-12 bg-black border-2 border-zinc-700 text-slate-100 hover:border-emerald-500/60 hover:text-[#00ff66] font-bold text-xs rounded-xl"
             asChild
           >
             <Link to="/movimientos">
@@ -471,7 +473,7 @@ function PizarraPage() {
           <Button
             variant="outline"
             size="sm"
-            className="gap-1.5 h-11 bg-black border-zinc-700 text-slate-100 hover:border-emerald-500/50 hover:text-[#00ff66] font-bold text-xs"
+            className="gap-1.5 h-12 bg-black border-2 border-zinc-700 text-slate-100 hover:border-emerald-500/60 hover:text-[#00ff66] font-bold text-xs rounded-xl"
             onClick={() => ticketsSectionRef.current?.scrollIntoView({ behavior: "smooth" })}
           >
             <TicketIcon className="h-4 w-4 text-[#00ff66]" />
@@ -481,7 +483,7 @@ function PizarraPage() {
           <Button
             variant="outline"
             size="sm"
-            className="gap-1.5 h-11 bg-black border-zinc-700 text-slate-100 hover:border-emerald-500/50 hover:text-[#00ff66] font-bold text-xs"
+            className="gap-1.5 h-12 bg-black border-2 border-zinc-700 text-slate-100 hover:border-emerald-500/60 hover:text-[#00ff66] font-bold text-xs rounded-xl"
             asChild
           >
             <Link to="/calculadora">
@@ -493,7 +495,7 @@ function PizarraPage() {
           <Button
             variant="outline"
             size="sm"
-            className="gap-1.5 h-11 bg-black border-zinc-700 text-slate-100 hover:border-emerald-500/50 hover:text-[#00ff66] font-bold text-xs"
+            className="gap-1.5 h-12 bg-black border-2 border-zinc-700 text-slate-100 hover:border-emerald-500/60 hover:text-[#00ff66] font-bold text-xs rounded-xl"
             asChild
           >
             <Link to="/retrospectos">
@@ -505,11 +507,11 @@ function PizarraPage() {
           <Button
             variant="secondary"
             size="sm"
-            className="gap-2 h-11 font-mono font-black col-span-2 sm:col-span-1 bg-emerald-950/80 border border-emerald-500/50 text-[#00ff66] text-sm"
+            className="gap-2 h-12 font-mono font-black col-span-2 sm:col-span-1 bg-emerald-950/80 border-2 border-emerald-500/60 text-[#00ff66] text-sm rounded-xl shadow-[0_0_10px_rgba(0,255,102,0.2)]"
             asChild
           >
             <div>
-              <Wallet className="h-4 w-4 text-[#00ff66]" />
+              <Wallet className="h-5 w-5 text-[#00ff66]" />
               <span>Bs {bs(saldo)}</span>
             </div>
           </Button>
@@ -520,42 +522,42 @@ function PizarraPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="gap-1.5 h-11 bg-black col-span-2 sm:col-span-1 border-emerald-500/50 text-[#00ff66] hover:bg-emerald-950/40 font-bold text-xs"
+                className="gap-1.5 h-12 bg-black col-span-2 sm:col-span-1 border-2 border-emerald-500/60 text-[#00ff66] hover:bg-emerald-950/40 font-bold text-xs rounded-xl"
               >
-                <HelpCircle className="h-4 w-4" />
+                <HelpCircle className="h-5 w-5" />
                 <span>Ayuda</span>
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto bg-zinc-950 text-slate-100 border border-emerald-500/40 font-mono">
+            <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto bg-zinc-950 text-slate-100 border-2 border-emerald-500/50 rounded-2xl font-mono">
               <DialogHeader>
-                <DialogTitle className="text-xl flex items-center gap-2 text-white font-bold">
+                <DialogTitle className="text-xl flex items-center gap-2 text-white font-black">
                   <HelpCircle className="h-6 w-6 text-[#00ff66]" />
                   Guía de Tabla Fija
                 </DialogTitle>
                 <DialogDescription className="text-xs text-slate-300">
-                  Instrucciones claras y sencillas para realizar tus apuestas.
+                  Instrucciones sencillas para realizar tus apuestas cómodamente.
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="space-y-4 text-sm mt-2">
-                <div className="space-y-1.5 bg-black/60 p-3 rounded-xl border border-emerald-500/20">
+              <div className="space-y-4 text-sm mt-3">
+                <div className="space-y-1.5 bg-black/80 p-3.5 rounded-xl border border-emerald-500/30">
                   <h4 className="font-bold text-[#00ff66] text-base">1. Selecciona el Hipódromo y Carrera</h4>
                   <p className="text-xs text-slate-200 leading-relaxed">
-                    Usa el selector para elegir la carrera activa. Verás la lista completa de caballos disponibles en pantalla grande.
+                    Usa el selector superior para elegir la carrera activa. Verás la lista completa de caballos listos para jugar en pantalla grande.
                   </p>
                 </div>
 
-                <div className="space-y-1.5 bg-black/60 p-3 rounded-xl border border-emerald-500/20">
+                <div className="space-y-1.5 bg-black/80 p-3.5 rounded-xl border border-emerald-500/30">
                   <h4 className="font-bold text-[#00ff66] text-base">2. Elige tu Caballo y Cantidad</h4>
                   <p className="text-xs text-slate-200 leading-relaxed">
-                    Haz clic directamente sobre el caballo de tu preferencia en la lista o selecciónalo en el menú desplegable del formulario inferior. Ingresa la cantidad de tablas.
+                    Haz clic directamente sobre el ejemplar de tu preferencia en la lista o selecciónalo en el formulario inferior. Ingresa la cantidad exacta de tablas.
                   </p>
                 </div>
 
-                <div className="space-y-1.5 bg-black/60 p-3 rounded-xl border border-emerald-500/20">
+                <div className="space-y-1.5 bg-black/80 p-3.5 rounded-xl border border-emerald-500/30">
                   <h4 className="font-bold text-[#00ff66] text-base">3. Confirma tu Jugada</h4>
                   <p className="text-xs text-slate-200 leading-relaxed">
-                    Revisa el monto total en bolívares y pulsa el botón verde <strong>"CONFIRMAR JUGADA"</strong>. Tu ticket aparecerá registrado de inmediato en la parte inferior.
+                    Verifica el monto total en bolívares y presiona el botón verde fosforescente <strong>"CONFIRMAR JUGADA"</strong>. Tu ticket quedará registrado al instante.
                   </p>
                 </div>
               </div>
@@ -568,7 +570,7 @@ function PizarraPage() {
           <Button
             variant="outline"
             size="sm"
-            className="gap-2 bg-black border-zinc-700 text-slate-200 hover:border-emerald-500/60 hover:text-[#00ff66] font-bold h-10 px-4"
+            className="gap-2 bg-black border-2 border-zinc-700 text-slate-200 hover:border-emerald-500/60 hover:text-[#00ff66] font-bold h-11 px-5 rounded-xl"
             disabled={isRefreshing}
             onClick={handleRefresh}
           >
@@ -577,16 +579,16 @@ function PizarraPage() {
           </Button>
         </div>
 
-        {/* SALDO DEL JUGADOR (GRANDE Y CLARO) */}
+        {/* SALDO DEL JUGADOR ESTILO REMATES (GRANDE Y BRILLANTE) */}
         {session?.role === "jugador" && !sinBanquero && (
-          <section className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border-2 border-emerald-500/40 bg-neon-card p-4.5 shadow-[0_0_20px_rgba(0,255,102,0.12)]">
+          <section className="mb-5 bg-neon-card p-5 shadow-[0_0_30px_rgba(0,255,102,0.2)] flex items-center justify-between">
             <div className="min-w-0">
-              <p className="text-xs uppercase tracking-widest text-slate-300 font-bold">Tu saldo disponible</p>
-              <p className="font-display text-3xl sm:text-4xl font-black text-[#00ff66] drop-shadow-[0_0_12px_rgba(0,255,102,0.5)] mt-0.5">
+              <p className="text-xs uppercase tracking-widest text-slate-300 font-black">Tu saldo disponible</p>
+              <p className="font-display text-3xl sm:text-4xl font-black text-[#00ff66] drop-shadow-[0_0_15px_rgba(0,255,102,0.7)] mt-1">
                 Bs {bs(saldo)}
               </p>
             </div>
-            <p className="max-w-[11rem] shrink-0 text-right text-xs text-slate-300 font-medium">
+            <p className="max-w-[11rem] shrink-0 text-right text-xs text-slate-300 font-bold leading-snug">
               Recarga directo con tu banquero de confianza.
             </p>
           </section>
@@ -594,13 +596,13 @@ function PizarraPage() {
 
         {/* SIN BANQUERO */}
         {sinBanquero && (
-          <section className="rounded-2xl border border-emerald-500/50 bg-neon-card p-5 text-center">
-            <p className="text-base text-slate-200 font-bold mb-3">
+          <section className="bg-neon-card p-6 text-center shadow-[0_0_30px_rgba(0,255,102,0.2)]">
+            <p className="text-base text-slate-200 font-bold mb-4">
               No estás vinculado con ningún banquero. Pídele su código para ver la pizarra.
             </p>
             <Link
               to="/vincular"
-              className="inline-block rounded-xl bg-[#00ff66] px-6 py-3 text-sm font-black uppercase text-black hover:bg-[#00e65c] shadow-[0_0_20px_rgba(0,255,102,0.5)]"
+              className="inline-block rounded-xl bg-[#00ff66] px-6 py-3.5 text-sm font-black uppercase text-black hover:bg-[#00e65c] shadow-[0_0_25px_rgba(0,255,102,0.6)]"
             >
               Vincularme Ahora
             </Link>
@@ -610,7 +612,7 @@ function PizarraPage() {
         {!sinBanquero && <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />}
 
         {races.length > 0 && (
-          <label className="mb-4 block space-y-1.5 text-xs uppercase tracking-widest text-slate-300 font-bold">
+          <label className="mb-5 block space-y-2 text-xs uppercase tracking-widest text-slate-200 font-black">
             Seleccionar Hipódromo y Carrera
             <select
               value={race?.id ?? ""}
@@ -618,7 +620,7 @@ function PizarraPage() {
                 setRaceId(e.target.value);
                 setSelectedHorseId("");
               }}
-              className="neon-input h-13 w-full rounded-xl px-4 text-base font-black normal-case tracking-normal focus:outline-none"
+              className="neon-input h-14 w-full px-4 text-base font-black normal-case tracking-normal focus:outline-none"
             >
               {races.map((r) => (
                 <option key={r.id} value={r.id} className="bg-zinc-950 text-[#00ff66] text-base font-bold">
@@ -629,32 +631,32 @@ function PizarraPage() {
           </label>
         )}
 
-        {/* PIZARRA DE LA CARRERA (ALTAS LETRAS Y BOTONES TÁCTILES AMPLIOS) */}
+        {/* PIZARRA DE LA CARRERA ESTILO REMATES */}
         {race ? (
-          <section className="rounded-2xl border-2 border-emerald-500/40 bg-neon-card p-4.5 shadow-[0_0_25px_rgba(0,255,102,0.1)]">
+          <section className="bg-neon-card p-5 shadow-[0_0_30px_rgba(0,255,102,0.2)] space-y-4">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
               <h2 className="truncate text-xl sm:text-2xl font-black uppercase text-white tracking-wide">
                 {race.track} — {race.race_number}ª Carrera
               </h2>
-              <span className="shrink-0 rounded-full bg-emerald-950 border border-emerald-500/60 px-3.5 py-1 text-xs font-black uppercase text-[#00ff66]">
+              <span className="shrink-0 rounded-full bg-emerald-950 border-2 border-emerald-500/60 px-4 py-1 text-xs font-black uppercase text-[#00ff66]">
                 {statusLabel[race.status]}
               </span>
             </div>
             
             {/* Premio por cada tabla */}
-            <div className="mt-3.5 rounded-xl bg-black border-2 border-emerald-500/60 p-4 flex items-center justify-between shadow-[0_0_18px_rgba(0,255,102,0.15)]">
+            <div className="rounded-xl bg-black border-2 border-emerald-500/60 p-4.5 flex items-center justify-between shadow-[0_0_20px_rgba(0,255,102,0.2)]">
               <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-200 flex items-center gap-2">
                 <Trophy className="w-5 h-5 text-[#00ff66]" /> Premio por cada tabla:
               </span>
-              <span className="font-display text-2xl sm:text-3xl font-black text-[#00ff66] tracking-tight drop-shadow-[0_0_10px_rgba(0,255,102,0.6)]">
+              <span className="font-display text-2xl sm:text-3xl font-black text-[#00ff66] tracking-tight drop-shadow-[0_0_12px_rgba(0,255,102,0.7)]">
                 Bs {bs(race.premio_tabla || 0)}
               </span>
             </div>
 
             {/* PANEL INFORMATIVO DE LÍMITES */}
             {puedeJugar && (
-              <div className="mt-3.5 rounded-xl border border-[#00ff66]/40 bg-black/90 p-3.5 text-xs space-y-2 font-mono">
-                <div className="flex items-center gap-2 text-[#00ff66] font-black border-b border-[#00ff66]/30 pb-1.5 text-sm">
+              <div className="rounded-xl border-2 border-[#00ff66]/40 bg-black/90 p-4 text-xs space-y-2 font-mono">
+                <div className="flex items-center gap-2 text-[#00ff66] font-black border-b border-[#00ff66]/30 pb-2 text-sm">
                   <ShieldCheck className="h-5 w-5" />
                   <span>Tus Límites de Jugada Autorizados</span>
                 </div>
@@ -677,8 +679,8 @@ function PizarraPage() {
               </div>
             )}
 
-            {/* LISTA DE CABALLOS (DISEÑO GRANDE Y TÁCTIL) */}
-            <ul className="mt-4 divide-y divide-zinc-800 overflow-hidden rounded-xl border border-zinc-700 bg-black/80">
+            {/* LISTA DE CABALLOS ESTILO TARJETAS GRANDES Y VISIBLES */}
+            <ul className="divide-y divide-zinc-800 overflow-hidden rounded-xl border-2 border-zinc-700 bg-black/90">
               {horses.map((h) => {
                 const ganador = race.winner_horse_id === h.id;
                 const isInactivo = h.retired || h.blocked;
@@ -693,21 +695,21 @@ function PizarraPage() {
                       setSelectedHorseId(h.id);
                       setQuantity("1");
                     }}
-                    className={`flex cursor-pointer flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center transition-all ${
+                    className={`flex cursor-pointer flex-col justify-between gap-3 px-4 py-4.5 sm:flex-row sm:items-center transition-all ${
                       ganador ? "bg-emerald-950/70 border-l-4 border-l-[#00ff66]" : ""
                     } ${
                       seleccionado
-                        ? "ring-2 ring-inset ring-[#00ff66] bg-emerald-950/50 shadow-[0_0_15px_rgba(0,255,102,0.3)]"
+                        ? "ring-2 ring-inset ring-[#00ff66] bg-emerald-950/50 shadow-[0_0_18px_rgba(0,255,102,0.35)]"
                         : ""
                     } ${
-                      isInactivo ? "cursor-not-allowed bg-zinc-950/90 opacity-50" : "hover:bg-zinc-900/80 active:bg-zinc-800"
+                      isInactivo ? "cursor-not-allowed bg-zinc-950/90 opacity-50" : "hover:bg-zinc-900/85 active:bg-zinc-800"
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-3.5">
                       <span
-                        className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl font-mono text-xl font-black ${
+                        className={`grid h-13 w-13 shrink-0 place-items-center rounded-xl font-mono text-xl font-black ${
                           seleccionado
-                            ? "bg-[#00ff66] text-black shadow-[0_0_15px_rgba(0,255,102,0.7)]"
+                            ? "bg-[#00ff66] text-black shadow-[0_0_18px_rgba(0,255,102,0.8)]"
                             : "bg-black text-[#00ff66] border-2 border-emerald-500/60"
                         }`}
                       >
@@ -717,17 +719,17 @@ function PizarraPage() {
                         <p className="flex items-center gap-2.5 truncate font-bold text-lg sm:text-xl text-white">
                           {h.name} {ganador && <span className="text-[#00ff66] font-black">· ¡GANADOR! 🏆</span>}
                           {h.retired && (
-                            <span className="rounded bg-rose-950 border border-rose-500 px-2 py-0.5 text-xs font-bold text-rose-300">
+                            <span className="rounded bg-rose-950 border border-rose-500 px-2.5 py-0.5 text-xs font-bold text-rose-300">
                               RETIRADO
                             </span>
                           )}
                           {h.blocked && (
-                            <span className="rounded bg-amber-950 border border-amber-500 px-2 py-0.5 text-xs font-bold text-amber-300">
+                            <span className="rounded bg-amber-950 border border-amber-500 px-2.5 py-0.5 text-xs font-bold text-amber-300">
                               BLOQUEADO
                             </span>
                           )}
                         </p>
-                        <p className="text-xs text-slate-300 font-mono mt-0.5">
+                        <p className="text-xs text-slate-300 font-mono mt-0.5 font-bold">
                           {!isInactivo ? "Toca para seleccionar este caballo" : "No disponible para jugar"}
                         </p>
                       </div>
@@ -749,27 +751,27 @@ function PizarraPage() {
                 );
               })}
               {horses.length === 0 && (
-                <li className="px-4 py-8 text-center text-sm text-slate-300 font-mono">
+                <li className="px-4 py-8 text-center text-sm text-slate-300 font-mono font-bold">
                   La tabla de esta carrera aún no está cargada.
                 </li>
               )}
             </ul>
 
-            {/* FORMULARIO DE REGISTRO DE JUGADA (OPTIMIZADO VISTAS MÓVILES GRANDES) */}
+            {/* FORMULARIO DE REGISTRO DE JUGADA */}
             {puedeJugar && horses.length > 0 && (
               <form
                 ref={formRef}
-                className="mt-5 space-y-4 rounded-2xl border-2 border-emerald-500/50 bg-black p-4.5 shadow-[0_0_20px_rgba(0,255,102,0.15)]"
+                className="space-y-4 rounded-2xl border-2 border-emerald-500/60 bg-black p-5 shadow-[0_0_25px_rgba(0,255,102,0.2)]"
                 onSubmit={(e) => {
                   e.preventDefault();
                   void registrarJugada();
                 }}
               >
-                <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5">
+                <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
                   <h3 className="text-lg sm:text-xl font-black uppercase text-white flex items-center gap-2">
                     <Zap className="w-6 h-6 text-[#00ff66]" /> Registrar jugada
                   </h3>
-                  <span className="text-xs font-mono text-emerald-400 bg-emerald-950/80 px-2.5 py-1 rounded border border-emerald-500/50 font-bold">
+                  <span className="text-xs font-mono text-emerald-400 bg-emerald-950/80 px-3 py-1 rounded-lg border border-emerald-500/50 font-bold">
                     TABLA FIJA
                   </span>
                 </div>
@@ -785,7 +787,7 @@ function PizarraPage() {
                       setSelectedHorseId(e.target.value);
                       setQuantity("1");
                     }}
-                    className="neon-input h-13 w-full rounded-xl px-4 text-base font-bold"
+                    className="neon-input h-14 w-full px-4 text-base font-black"
                   >
                     {horses.map((h) => {
                       const desc = h.retired ? " [RETIRADO]" : h.blocked ? " [BLOQUEADO]" : "";
@@ -804,7 +806,7 @@ function PizarraPage() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-3.5">
                   <div className="space-y-2">
                     <Label htmlFor="qty" className="font-black text-sm uppercase text-slate-200">
                       Cant. Tablas
@@ -824,7 +826,7 @@ function PizarraPage() {
                           formRef.current?.requestSubmit();
                         }
                       }}
-                      className="neon-input h-14 text-center font-mono font-black text-2xl text-[#00ff66]"
+                      className="neon-input h-15 text-center font-mono font-black text-2xl text-[#00ff66]"
                       required
                     />
                   </div>
@@ -838,17 +840,17 @@ function PizarraPage() {
                       inputMode="decimal"
                       value={unitAmount}
                       readOnly
-                      className="neon-input h-14 text-right font-mono font-black text-2xl text-[#00ff66] bg-black/60"
+                      className="neon-input h-15 text-right font-mono font-black text-2xl text-[#00ff66] bg-black/60"
                     />
                   </div>
                 </div>
 
-                {/* RESUMEN DE LA JUGADA Y ADVERTENCIAS */}
-                <div className="space-y-1.5 rounded-xl bg-zinc-950 border border-emerald-500/40 p-3.5 text-xs sm:text-sm text-slate-200 font-mono">
+                {/* RESUMEN DE LA JUGADA */}
+                <div className="space-y-1.5 rounded-xl bg-zinc-950 border-2 border-emerald-500/40 p-4 text-xs sm:text-sm text-slate-200 font-mono">
                   <p>
                     Resumen: <strong className="text-white font-bold">{numTablas} tablas</strong> x{" "}
                     <strong className="text-white font-bold">Bs {bs(valorPagoTabla)}</strong> ={" "}
-                    <strong className="font-black text-lg text-[#00ff66] ml-1">Bs {bs(montoTotal)}</strong>
+                    <strong className="font-black text-xl text-[#00ff66] ml-1">Bs {bs(montoTotal)}</strong>
                   </p>
 
                   {excederiaLimiteTablasCount && (
@@ -872,10 +874,10 @@ function PizarraPage() {
                   {sinSaldo && <p className="font-bold text-rose-400">⚠️ No tienes saldo suficiente en cuenta</p>}
                 </div>
 
-                {/* BOTÓN SUBMIT GRANDE Y LLAMATIVO */}
+                {/* BOTÓN SUBMIT GRANDE Y BRILLANTE */}
                 <Button
                   type="submit"
-                  className="w-full font-black h-14 text-lg uppercase tracking-wider neon-glow-btn mt-2 rounded-xl"
+                  className="w-full font-black h-15 text-lg uppercase tracking-wider neon-glow-btn mt-2 rounded-xl"
                   disabled={bloqueado}
                 >
                   {cerrada
@@ -895,7 +897,7 @@ function PizarraPage() {
           </section>
         ) : (
           !sinBanquero && (
-            <p className="rounded-2xl border border-zinc-800 bg-neon-card p-5 text-center text-sm text-slate-300 font-bold">
+            <p className="bg-neon-card p-6 text-center text-sm text-slate-200 font-bold shadow-[0_0_20px_rgba(0,255,102,0.15)]">
               Tu banquero todavía no ha montado carreras disponibles.
             </p>
           )
@@ -903,17 +905,17 @@ function PizarraPage() {
 
         {/* SECCIÓN MIS TICKETS */}
         <div ref={ticketsSectionRef} />
-        <section className="mt-6 rounded-2xl border-2 border-emerald-500/40 bg-neon-card p-4.5 shadow-[0_0_20px_rgba(0,255,102,0.1)]">
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5">
+        <section className="mt-6 bg-neon-card p-5 shadow-[0_0_30px_rgba(0,255,102,0.2)]">
+          <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
             <h2 className="text-lg sm:text-xl font-black uppercase text-white flex items-center gap-2">
               <TicketIcon className="w-6 h-6 text-[#00ff66]" /> Mis tickets ({tickets.length})
             </h2>
-            <span className="text-xs font-mono text-emerald-400 bg-emerald-950/80 px-2.5 py-1 rounded border border-emerald-500/50 font-bold">
+            <span className="text-xs font-mono text-emerald-400 bg-emerald-950/80 px-3 py-1 rounded-lg border border-emerald-500/50 font-bold">
               Historial
             </span>
           </div>
 
-          <ul className="mt-3.5 divide-y divide-zinc-800 overflow-hidden rounded-xl border border-zinc-700 bg-black/80">
+          <ul className="mt-4 divide-y divide-zinc-800 overflow-hidden rounded-xl border-2 border-zinc-700 bg-black/90">
             {tickets.map((t) => {
               const h = t.horses;
               const isCancelled = t.status === "cancelled" || h?.retired;
@@ -921,19 +923,19 @@ function PizarraPage() {
               return (
                 <li
                   key={t.id}
-                  className={`grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-4 py-3.5 ${
+                  className={`grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-4 py-4 ${
                     isCancelled ? "opacity-60 bg-zinc-950/80" : ""
                   }`}
                 >
                   <div className="min-w-0">
                     <p
-                      className={`truncate font-mono font-black text-base ${
+                      className={`truncate font-mono font-black text-base sm:text-lg ${
                         isCancelled ? "line-through text-slate-500" : "text-white"
                       }`}
                     >
                       {t.code}
                     </p>
-                    <p className="truncate text-xs sm:text-sm text-slate-300 font-mono mt-0.5">
+                    <p className="truncate text-xs sm:text-sm text-slate-300 font-mono mt-1 font-bold">
                       {h ? `#${h.number} · ${h.name}` : "—"} · {Number(t.multiplier)} tablas · Bs {bs(Number(t.amount))}
                       {isCancelled && <span className="text-rose-400 font-bold ml-1.5">(ANULADO / RETIRADO)</span>}
                     </p>
@@ -943,7 +945,7 @@ function PizarraPage() {
                       isCancelled
                         ? "text-rose-400 line-through"
                         : t.status === "won"
-                        ? "text-[#00ff66] drop-shadow-[0_0_10px_rgba(0,255,102,0.7)]"
+                        ? "text-[#00ff66] drop-shadow-[0_0_12px_rgba(0,255,102,0.8)]"
                         : t.status === "lost"
                         ? "text-rose-400"
                         : "text-amber-400"
