@@ -465,7 +465,7 @@ function AdminResultadosPage() {
 
       const evaluacion = await evaluarReglaDividendo(cleanHip, rawDiv, g1);
       
-      // Si el hipódromo es tipo 0, ignoramos completamente PLACE y SHOW
+      // Si el hipódromo es tipo 1, evaluamos y procesamos Place y Show para todas las posiciones configuradas
       const adicionales = tipoHipodromo === 1 
         ? await Promise.all([
             [extras.place1, pGanador, "PLACE"], [extras.show1, pGanador, "SHOW"],
@@ -569,6 +569,7 @@ function AdminResultadosPage() {
         let ticketsProcesados = 0;
         let totalAbonado = 0;
 
+        // LLAMADA A RPC PRINCIPAL (WIN)
         const { data: resPremios, error: errPremios } = await supabase.rpc(
           "procesar_premios_win",
           {
@@ -586,14 +587,14 @@ function AdminResultadosPage() {
           totalAbonado = info?.total_abonado ?? 0;
           setLogs((prev) => [
             ...prev,
-            `> ✅ RPC procesar_premios_win ejecutada:`,
+            `> ✅ RPC procesar_premios_win (WIN) ejecutada:`,
             `> 🎫 Tickets ganadores: ${ticketsProcesados}`,
             `> 💰 Total abonado en saldos: Bs. ${Number(totalAbonado).toFixed(2)}`,
           ]);
         } else {
           setLogs((prev) => [
             ...prev,
-            `⚠️ RPC no disponible (${errPremios?.message || "sin respuesta"}). Ejecutando liquidación directa con divisor ${divisor}...`,
+            `⚠️ RPC WIN no disponible (${errPremios?.message || "sin respuesta"}). Ejecutando liquidación directa con divisor ${divisor}...`,
           ]);
 
           await supabase
@@ -610,7 +611,8 @@ function AdminResultadosPage() {
             .eq("idhip", cleanHip)
             .eq("fecha", fecha)
             .eq("carrera", numCarrera)
-            .eq("nroejem", g1);
+            .eq("nroejem", g1)
+            .eq("tipo_jugada", "win");
 
           if (ganadoresApu && ganadoresApu.length > 0) {
             for (const t of ganadoresApu) {
@@ -640,13 +642,69 @@ function AdminResultadosPage() {
               totalAbonado += premio;
             }
           }
+        }
 
-          setLogs((prev) => [
-            ...prev,
-            `> ✅ Liquidación directa completada:`,
-            `> 🎫 Tickets ganadores pagados: ${ticketsProcesados}`,
-            `> 💰 Total abonado a usuarios: Bs. ${totalAbonado.toFixed(2)}`,
-          ]);
+        // LIQUIDACIÓN DE PLACE Y SHOW SI ES TIPO 1
+        if (tipoHipodromo === 1 && adicionales.length > 0) {
+          const mappingGPS = [
+            { tipo: "place", caballo: g1, div: camposAdicionales.divpla },
+            { tipo: "show", caballo: g1, div: camposAdicionales.divshow },
+            { tipo: "place", caballo: extras.segundo, div: camposAdicionales.divpla2 },
+            { tipo: "show", caballo: extras.segundo, div: camposAdicionales.divshow2 },
+            { tipo: "show", caballo: extras.tercero, div: camposAdicionales.divshow3_final },
+          ];
+
+          for (const item of mappingGPS) {
+            if (!item.caballo || !item.div || Number(item.div) <= 0) continue;
+            const cabClean = String(item.caballo).trim().replace(/^0+/, "");
+            const divVal = Number(item.div);
+
+            // Marcar perdedores de esa modalidad y ejemplar que no coincidan
+            await supabase
+              .from("apuestas_win")
+              .update({ status: "perdedor", monto_pagar: 0.0 })
+              .eq("idhip", cleanHip)
+              .eq("fecha", fecha)
+              .eq("carrera", numCarrera)
+              .eq("tipo_jugada", item.tipo)
+              .neq("nroejem", cabClean);
+
+            const { data: apuGPS } = await supabase
+              .from("apuestas_win")
+              .select("id, user_id, monto")
+              .eq("idhip", cleanHip)
+              .eq("fecha", fecha)
+              .eq("carrera", numCarrera)
+              .eq("tipo_jugada", item.tipo)
+              .eq("nroejem", cabClean);
+
+            if (apuGPS && apuGPS.length > 0) {
+              for (const ap of apuGPS) {
+                const apostado = Number(ap.monto) || 0;
+                const premioGPS = Number(((apostado / divisor) * divVal).toFixed(2));
+
+                await supabase
+                  .from("apuestas_win")
+                  .update({ status: "ganador", monto_pagar: premioGPS })
+                  .eq("id", ap.id);
+
+                if (ap.user_id && premioGPS > 0) {
+                  const { data: prof } = await supabase
+                    .from("profiles")
+                    .select("balance")
+                    .eq("id", ap.user_id)
+                    .maybeSingle();
+
+                  const balActual = Number(prof?.balance || 0);
+                  await supabase
+                    .from("profiles")
+                    .update({ balance: balActual + premioGPS })
+                    .eq("id", ap.user_id);
+                }
+              }
+            }
+          }
+          setLogs((prev) => [...prev, `> 🎯 Premios PLACE y SHOW liquidados correctamente para hipódromo internacional.`]);
         }
       }
 
