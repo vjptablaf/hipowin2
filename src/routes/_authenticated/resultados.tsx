@@ -465,7 +465,6 @@ function AdminResultadosPage() {
 
       const evaluacion = await evaluarReglaDividendo(cleanHip, rawDiv, g1);
       
-      // Si el hipódromo es tipo 1, evaluamos y procesamos Place y Show para todas las posiciones configuradas
       const adicionales = tipoHipodromo === 1 
         ? await Promise.all([
             [extras.place1, pGanador, "PLACE"], [extras.show1, pGanador, "SHOW"],
@@ -569,7 +568,7 @@ function AdminResultadosPage() {
         let ticketsProcesados = 0;
         let totalAbonado = 0;
 
-        // LLAMADA A RPC PRINCIPAL (WIN)
+        // 1. LIQUIDAR WIN
         const { data: resPremios, error: errPremios } = await supabase.rpc(
           "procesar_premios_win",
           {
@@ -583,128 +582,134 @@ function AdminResultadosPage() {
 
         if (!errPremios && resPremios) {
           const info = resPremios as { tickets_ganadores: number; total_abonado: number };
-          ticketsProcesados = info?.tickets_ganadores ?? 0;
-          totalAbonado = info?.total_abonado ?? 0;
+          ticketsProcesados += info?.tickets_ganadores ?? 0;
+          totalAbonado += info?.total_abonado ?? 0;
           setLogs((prev) => [
             ...prev,
-            `> ✅ RPC procesar_premios_win (WIN) ejecutada:`,
-            `> 🎫 Tickets ganadores: ${ticketsProcesados}`,
-            `> 💰 Total abonado en saldos: Bs. ${Number(totalAbonado).toFixed(2)}`,
+            `> ✅ RPC procesar_premios_win (WIN) ejecutada: ${info?.tickets_ganadores ?? 0} tickets, Bs. ${Number(info?.total_abonado ?? 0).toFixed(2)}`,
           ]);
         } else {
-          setLogs((prev) => [
-            ...prev,
-            `⚠️ RPC WIN no disponible (${errPremios?.message || "sin respuesta"}). Ejecutando liquidación directa con divisor ${divisor}...`,
-          ]);
-
+          // Liquidación directa WIN
           await supabase
             .from("apuestas_win")
             .update({ status: "perdedor", monto_pagar: 0.0, divgan: finalWin })
             .eq("idhip", cleanHip)
             .eq("fecha", fecha)
             .eq("carrera", numCarrera)
+            .in("tipo_jugada", ["win", "ganador"])
             .neq("nroejem", g1);
 
           const { data: ganadoresApu } = await supabase
             .from("apuestas_win")
-            .select("id, user_id, monto, nroticket")
+            .select("id, user_id, monto")
             .eq("idhip", cleanHip)
             .eq("fecha", fecha)
             .eq("carrera", numCarrera)
-            .eq("nroejem", g1)
-            .eq("tipo_jugada", "win");
+            .in("tipo_jugada", ["win", "ganador"])
+            .eq("nroejem", g1);
 
           if (ganadoresApu && ganadoresApu.length > 0) {
             for (const t of ganadoresApu) {
               const montoApostado = Number(t.monto) || 0;
               const premio = Number(((montoApostado / divisor) * finalWin).toFixed(2));
 
-              await supabase
-                .from("apuestas_win")
-                .update({ status: "ganador", monto_pagar: premio, divgan: finalWin })
-                .eq("id", t.id);
-
+              await supabase.from("apuestas_win").update({ status: "ganador", monto_pagar: premio, divgan: finalWin }).eq("id", t.id);
               if (t.user_id && premio > 0) {
-                const { data: prof } = await supabase
-                  .from("profiles")
-                  .select("balance")
-                  .eq("id", t.user_id)
-                  .maybeSingle();
-
+                const { data: prof } = await supabase.from("profiles").select("balance").eq("id", t.user_id).maybeSingle();
                 const balActual = Number(prof?.balance || 0);
-                await supabase
-                  .from("profiles")
-                  .update({ balance: balActual + premio })
-                  .eq("id", t.user_id);
+                await supabase.from("profiles").update({ balance: balActual + premio }).eq("id", t.user_id);
               }
-
               ticketsProcesados++;
               totalAbonado += premio;
             }
           }
         }
 
-        // LIQUIDACIÓN DE PLACE Y SHOW SI ES TIPO 1
-        if (tipoHipodromo === 1 && adicionales.length > 0) {
-          const mappingGPS = [
-            { tipo: "place", caballo: g1, div: camposAdicionales.divpla },
-            { tipo: "show", caballo: g1, div: camposAdicionales.divshow },
-            { tipo: "place", caballo: extras.segundo, div: camposAdicionales.divpla2 },
-            { tipo: "show", caballo: extras.segundo, div: camposAdicionales.divshow2 },
-            { tipo: "show", caballo: extras.tercero, div: camposAdicionales.divshow3_final },
+        // 2. LIQUIDAR PLACE Y SHOW SI ES TIPO 1 (INTERNACIONAL)
+        if (tipoHipodromo === 1) {
+          const segundosCaballos = [
+            { nro: g1, divP: camposAdicionales.divpla, divS: camposAdicionales.divshow },
+            { nro: extras.segundo, divP: camposAdicionales.divpla2, divS: camposAdicionales.divshow2 },
+            { nro: extras.tercero, divP: 0, divS: camposAdicionales.divshow3_final },
           ];
 
-          for (const item of mappingGPS) {
-            if (!item.caballo || !item.div || Number(item.div) <= 0) continue;
-            const cabClean = String(item.caballo).trim().replace(/^0+/, "");
-            const divVal = Number(item.div);
+          for (const item of segundosCaballos) {
+            if (!item.nro) continue;
+            const nroClean = String(item.nro).trim().replace(/^0+/, "");
 
-            // Marcar perdedores de esa modalidad y ejemplar que no coincidan
-            await supabase
-              .from("apuestas_win")
-              .update({ status: "perdedor", monto_pagar: 0.0 })
-              .eq("idhip", cleanHip)
-              .eq("fecha", fecha)
-              .eq("carrera", numCarrera)
-              .eq("tipo_jugada", item.tipo)
-              .neq("nroejem", cabClean);
+            // PLACE
+            if (item.divP && Number(item.divP) > 0) {
+              const divPVal = Number(item.divP);
+              await supabase
+                .from("apuestas_win")
+                .update({ status: "perdedor", monto_pagar: 0.0 })
+                .eq("idhip", cleanHip)
+                .eq("fecha", fecha)
+                .eq("carrera", numCarrera)
+                .eq("tipo_jugada", "place")
+                .neq("nroejem", nroClean);
 
-            const { data: apuGPS } = await supabase
-              .from("apuestas_win")
-              .select("id, user_id, monto")
-              .eq("idhip", cleanHip)
-              .eq("fecha", fecha)
-              .eq("carrera", numCarrera)
-              .eq("tipo_jugada", item.tipo)
-              .eq("nroejem", cabClean);
+              const { data: apuPlace } = await supabase
+                .from("apuestas_win")
+                .select("id, user_id, monto")
+                .eq("idhip", cleanHip)
+                .eq("fecha", fecha)
+                .eq("carrera", numCarrera)
+                .eq("tipo_jugada", "place")
+                .eq("nroejem", nroClean);
 
-            if (apuGPS && apuGPS.length > 0) {
-              for (const ap of apuGPS) {
-                const apostado = Number(ap.monto) || 0;
-                const premioGPS = Number(((apostado / divisor) * divVal).toFixed(2));
+              if (apuPlace) {
+                for (const ap of apuPlace) {
+                  const apostado = Number(ap.monto) || 0;
+                  const premioP = Number(((apostado / divisor) * divPVal).toFixed(2));
+                  await supabase.from("apuestas_win").update({ status: "ganador", monto_pagar: premioP }).eq("id", ap.id);
+                  if (ap.user_id && premioP > 0) {
+                    const { data: prof } = await supabase.from("profiles").select("balance").eq("id", ap.user_id).maybeSingle();
+                    await supabase.from("profiles").update({ balance: Number(prof?.balance || 0) + premioP }).eq("id", ap.user_id);
+                  }
+                  ticketsProcesados++;
+                  totalAbonado += premioP;
+                }
+              }
+            }
 
-                await supabase
-                  .from("apuestas_win")
-                  .update({ status: "ganador", monto_pagar: premioGPS })
-                  .eq("id", ap.id);
+            // SHOW
+            if (item.divS && Number(item.divS) > 0) {
+              const divSVal = Number(item.divS);
+              await supabase
+                .from("apuestas_win")
+                .update({ status: "perdedor", monto_pagar: 0.0 })
+                .eq("idhip", cleanHip)
+                .eq("fecha", fecha)
+                .eq("carrera", numCarrera)
+                .eq("tipo_jugada", "show")
+                .neq("nroejem", nroClean);
 
-                if (ap.user_id && premioGPS > 0) {
-                  const { data: prof } = await supabase
-                    .from("profiles")
-                    .select("balance")
-                    .eq("id", ap.user_id)
-                    .maybeSingle();
+              const { data: apuShow } = await supabase
+                .from("apuestas_win")
+                .select("id, user_id, monto")
+                .eq("idhip", cleanHip)
+                .eq("fecha", fecha)
+                .eq("carrera", numCarrera)
+                .eq("tipo_jugada", "show")
+                .eq("nroejem", nroClean);
 
-                  const balActual = Number(prof?.balance || 0);
-                  await supabase
-                    .from("profiles")
-                    .update({ balance: balActual + premioGPS })
-                    .eq("id", ap.user_id);
+              if (apuShow) {
+                for (const ap of apuShow) {
+                  const apostado = Number(ap.monto) || 0;
+                  const premioS = Number(((apostado / divisor) * divSVal).toFixed(2));
+                  await supabase.from("apuestas_win").update({ status: "ganador", monto_pagar: premioS }).eq("id", ap.id);
+                  if (ap.user_id && premioS > 0) {
+                    const { data: prof } = await supabase.from("profiles").select("balance").eq("id", ap.user_id).maybeSingle();
+                    await supabase.from("profiles").update({ balance: Number(prof?.balance || 0) + premioS }).eq("id", ap.user_id);
+                  }
+                  ticketsProcesados++;
+                  totalAbonado += premioS;
                 }
               }
             }
           }
-          setLogs((prev) => [...prev, `> 🎯 Premios PLACE y SHOW liquidados correctamente para hipódromo internacional.`]);
+          setLogs((prev) => [...prev, `> 🎯 Liquidación de PLACE y SHOW completada con éxito.`]);
         }
       }
 
@@ -716,41 +721,6 @@ function AdminResultadosPage() {
         .eq("carrera", numCarrera);
       if (errRegla) {
         throw new Error(`No se pudo guardar el resultado completo: ${errRegla.message}`);
-      } else {
-        setLogs((prev) => [...prev, `> 📝 Regla guardada en programa.regla_dividendo: ${evaluacion.reglaNombre}`]);
-      }
-
-      try {
-        await supabase
-          .from("detprog")
-          .update({ bloquea_ok: true })
-          .eq("idhip", cleanHip)
-          .eq("fecha", fecha)
-          .eq("carrera", numCarrera);
-
-        await supabase
-          .from("detprog")
-          .update({ divgan: 0, divplace: 0, divshow: 0 })
-          .eq("idhip", cleanHip)
-          .eq("fecha", fecha)
-          .eq("carrera", numCarrera);
-
-        await supabase
-          .from("detprog")
-          .update({ divgan: finalWin })
-          .eq("idhip", cleanHip)
-          .eq("fecha", fecha)
-          .eq("carrera", numCarrera)
-          .eq("nroejem", g1);
-
-        if (tipoHipodromo === 1 && adicionales.length) {
-          for (const [caballo, place, show] of [[g1, camposAdicionales.divpla, camposAdicionales.divshow], [extras.segundo, camposAdicionales.divpla2, camposAdicionales.divshow2], [extras.tercero, 0, camposAdicionales.divshow3_final]]) {
-            const { error } = await supabase.from("detprog").update({ divplace: Number(place ?? 0), divshow: Number(show ?? 0) }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("nroejem", String(caballo));
-            if (error) throw error;
-          }
-        }
-      } catch (errDet) {
-        console.warn("Nota: No se pudo actualizar detprog:", errDet);
       }
 
       setLogs((prev) => [
