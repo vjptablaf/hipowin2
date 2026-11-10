@@ -14,8 +14,8 @@ import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
   head: () => ({ meta: [
-    { title: "Apuestas Hípicas Win — Tabla Fija Solutorres" },
-    { name: "description", content: "Selección de ejemplares y preparación de tickets ganador del programa hípico del día." },
+    { title: "Apuestas Hípicas Win, Place & Show — Tabla Fija Solutorres" },
+    { name: "description", content: "Selección de ejemplares y preparación de tickets ganador, place y show del programa hípico." },
   ] }),
   component: ApuestasHipicasPage,
 });
@@ -88,7 +88,7 @@ function todayISO() {
 }
 
 type Ejemplar = { nroejem: string | null; nombreeje: string | null; ret_ok: boolean | null; bloquea_ok: boolean | null; div_fijo: number | null };
-type Linea = { id: string; idprog: number; idhip: string; hip: string; carrera: number; nro: string; nombre: string; monto: number };
+type Linea = { id: string; idprog: number; idhip: string; hip: string; carrera: number; nro: string; nombre: string; monto: number; tipoJugada: string };
 
 function ApuestasHipicasPage() {
   const navigate = useNavigate();
@@ -111,6 +111,7 @@ function ApuestasHipicasPage() {
   const [hip, setHip] = useState("");
   const [idprog, setIdprog] = useState<number | null>(null);
   const [caballoSeleccionadoModal, setCaballoSeleccionadoModal] = useState<Ejemplar | null>(null);
+  const [tipoJugadaModal, setTipoJugadaModal] = useState<string>("win");
   const [montoModal, setMontoModal] = useState("");
   const [ticket, setTicket] = useState<Linea[]>([]);
   const [ticketModalData, setTicketModalData] = useState<{ nroTicket: string; fecha: string; hora: string; lineas: Linea[]; total: number; metodoPago: string } | null>(null);
@@ -196,14 +197,14 @@ function ApuestasHipicasPage() {
     setCaballoSeleccionadoModal(null);
   }, [hip, carreraInicialQuery.data]);
 
-  const isInternacional = hipSel?.tipo === 1;
+  const esInternacional = hipSel?.tipo === 1;
   const limiteWinCarrera = Number(
-    isInternacional
+    esInternacional
       ? perfil?.limite_win_int_carrera ?? 2000
       : perfil?.limite_win_nac_carrera ?? 5000
   );
   const limiteWinCaballo = Number(
-    isInternacional
+    esInternacional
       ? perfil?.limite_win_int_caballo ?? 1000
       : perfil?.limite_win_nac_caballo ?? 2000
   );
@@ -280,6 +281,7 @@ function ApuestasHipicasPage() {
           nro: row.nroejem,
           nombre: caballoNombre,
           monto: montoLinea,
+          tipoJugada: "win",
         });
       });
 
@@ -348,11 +350,12 @@ function ApuestasHipicasPage() {
   const montosSumar = esTipo1 ? [100, 500, 1000] : [cosBol, cosBol * 2, cosBol * 5];
 
   const enviarTicketWhatsApp = (ticketData: any) => {
-    let texto = `*TICKET HÍPICO WIN #${ticketData.nroTicket}*\n`;
+    let texto = `*TICKET HÍPICO #${ticketData.nroTicket}*\n`;
     texto += `Fecha: ${ticketData.fecha} - ${ticketData.hora}\n`;
     texto += `Método de Pago: ${ticketData.metodoPago.toUpperCase()}\n\n`;
     ticketData.lineas.forEach((l: any) => {
-      texto += `📌 ${l.hip} (${l.carrera}ª) -> #${l.nro} ${l.nombre}: Bs. ${fmt.format(l.monto)}\n`;
+      const tipoTxt = (l.tipoJugada || "win").toUpperCase();
+      texto += `📌 ${l.hip} (${l.carrera}ª) [${tipoTxt}] -> #${l.nro} ${l.nombre}: Bs. ${fmt.format(l.monto)}\n`;
     });
     texto += `\n*TOTAL: Bs. ${fmt.format(ticketData.total)}*`;
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
@@ -498,12 +501,12 @@ function ApuestasHipicasPage() {
     }
 
     if (excederiaLimiteCarrera) {
-      toast.error(`Superas tu límite personal de Ganadores por carrera (Máx: Bs. ${fmt.format(limiteWinCarrera)})`);
+      toast.error(`Superas tu límite personal de Apuestas por carrera (Máx: Bs. ${fmt.format(limiteWinCarrera)})`);
       return;
     }
 
     if (excederiaLimiteCaballo) {
-      toast.error(`Superas tu límite personal para este ejemplar en Ganadores (Máx: Bs. ${fmt.format(limiteWinCaballo)})`);
+      toast.error(`Superas tu límite personal para este ejemplar (Máx: Bs. ${fmt.format(limiteWinCaballo)})`);
       return;
     }
 
@@ -515,10 +518,12 @@ function ApuestasHipicasPage() {
       carrera: carreraSel.carrera, 
       nro: caballoSeleccionadoModal.nroejem ?? "", 
       nombre: caballoSeleccionadoModal.nombreeje ?? "", 
-      monto: montoModalNum 
+      monto: montoModalNum,
+      tipoJugada: esInternacional ? tipoJugadaModal : "win",
     }]);
     setCaballoSeleccionadoModal(null);
     setMontoModal("");
+    setTipoJugadaModal("win");
     toast.success("¡Ejemplar agregado al ticket exitosamente!");
   }
 
@@ -585,7 +590,7 @@ function ApuestasHipicasPage() {
         banquero_id: profData.banquero_id || banqueroIdUsuario || null,
         tipo: "jugada",
         monto: total,
-        descripcion: `Apuesta Hípica Win - Ticket #${nroTicket} [Pago: ${metodoPago.toUpperCase()}]`,
+        descripcion: `Apuesta Hípica - Ticket #${nroTicket} [Pago: ${metodoPago.toUpperCase()}]`,
         estado: "completado",
         created_at: new Date().toISOString(),
       };
@@ -743,10 +748,10 @@ function ApuestasHipicasPage() {
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2">
             <span className="text-amber-400 drop-shadow-[0_0_10px_rgba(245,158,11,0.8)]">●</span>
-            Apuestas Hípicas (Win)
+            Apuestas Hípicas (Win, Place & Show)
           </h1>
           <p className="text-xs text-slate-300 font-bold mt-1">
-            Selección directa de ejemplares ganadores con la mejor legibilidad en pantalla.
+            Selección directa de ejemplares para Ganador, Segundo y Tercero.
           </p>
         </div>
 
@@ -754,7 +759,7 @@ function ApuestasHipicasPage() {
           <div className="rounded-xl border-2 border-amber-500/40 bg-[#0a0603] p-4 text-xs space-y-2 font-mono shadow-[0_0_15px_rgba(245,158,11,0.1)]">
             <div className="flex items-center gap-2 text-amber-400 font-black border-b border-amber-500/30 pb-2 text-sm">
               <ShieldCheck className="h-5 w-5 text-amber-400" />
-              <span>Tus Límites Autorizados de Apuesta (Ganadores / Win)</span>
+              <span>Tus Límites Autorizados de Apuesta</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div>
@@ -838,7 +843,7 @@ function ApuestasHipicasPage() {
                     >
                       <div className="flex flex-col">
                         <span className="font-black text-base sm:text-lg uppercase tracking-wide">
-                          {h.nomhip.trim()}
+                          {h.nomhip.trim()} {h.tipo === 1 ? "🌎 [Int]" : "🇻🇪 [Nac]"}
                         </span>
                         <div className="flex items-center gap-1.5 mt-0.5">
                           <span className={`h-2.5 w-2.5 rounded-full ${seleccionado ? "bg-black" : "bg-[#00ff66] animate-pulse"}`} />
@@ -934,22 +939,6 @@ function ApuestasHipicasPage() {
                       Esta carrera está cerrada.
                     </div>
                   )}
-                  {carreraEstaCerrada && carreraSel?.cabgan && (
-                    <div className="mb-3 grid grid-cols-3 gap-2 rounded-xl border-2 border-amber-500/40 bg-amber-950/20 p-3 text-center text-xs font-mono">
-                      <div>
-                        <div className="text-[10px] uppercase text-amber-400 font-black">Caballo Ganador</div>
-                        <div className="font-black text-amber-300 text-sm">#{carreraSel.cabgan}</div>
-                      </div>
-                      <div>
-                        <div className="text-[10px] uppercase text-amber-400 font-black">Dividendo Oficial</div>
-                        <div className="font-bold text-slate-100 text-sm">{carreraSel.div_oficial != null ? Number(carreraSel.div_oficial).toFixed(2) : "—"}</div>
-                      </div>
-                      <div>
-                        <div className="text-[10px] uppercase text-amber-400 font-black">Dividendo Final</div>
-                        <div className="font-black text-amber-400 text-sm">{carreraSel.divgan != null ? Number(carreraSel.divgan).toFixed(2) : "—"}</div>
-                      </div>
-                    </div>
-                  )}
 
                   {/* DIVIDIDO EN DOS FRAMES / COLUMNAS PARA COMODIDAD DE LOS VIEJITOS */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -999,6 +988,7 @@ function ApuestasHipicasPage() {
                                 onClick={() => {
                                   setCaballoSeleccionadoModal(e);
                                   setMontoModal("");
+                                  setTipoJugadaModal("win");
                                 }}
                               >
                                 JUGAR
@@ -1029,30 +1019,36 @@ function ApuestasHipicasPage() {
                     No hay apuestas agregadas en este ticket. Presiona <b className="text-amber-400">JUGAR</b> en cualquier caballo para seleccionarlo.
                   </p>
                 ) : (
-                  ticket.map((l) => (
-                    <div
-                      key={l.id}
-                      className="flex items-center justify-between gap-2 rounded-xl bg-black border-2 border-amber-500/30 px-3.5 py-3 text-xs"
-                    >
-                      <div className="min-w-0 break-words font-bold">
-                        <div className="font-black text-amber-400">{l.hip} · {l.carrera}ª · WIN</div>
-                        <div className="text-slate-100 text-sm">#{l.nro} {l.nombre}</div>
+                  ticket.map((l) => {
+                    const tipoLabel = (l.tipoJugada || "win").toUpperCase();
+                    return (
+                      <div
+                        key={l.id}
+                        className="flex items-center justify-between gap-2 rounded-xl bg-black border-2 border-amber-500/30 px-3.5 py-3 text-xs"
+                      >
+                        <div className="min-w-0 break-words font-bold">
+                          <div className="font-black text-amber-400 flex items-center gap-1.5">
+                            <span>{l.hip} · {l.carrera}ª</span>
+                            <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]">[{tipoLabel}]</span>
+                          </div>
+                          <div className="text-slate-100 text-sm">#{l.nro} {l.nombre}</div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-3">
+                          <span className="font-mono font-black text-white text-base">Bs. {fmt.format(l.monto)}</span>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 rounded-lg"
+                            aria-label={`Eliminar apuesta ${l.nro}`}
+                            title="Eliminar apuesta"
+                            onClick={() => setTicket((t) => t.filter((x) => x.id !== l.id))}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-3">
-                        <span className="font-mono font-black text-white text-base">Bs. {fmt.format(l.monto)}</span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 rounded-lg"
-                          aria-label={`Eliminar apuesta ${l.nro}`}
-                          title="Eliminar apuesta"
-                          onClick={() => setTicket((t) => t.filter((x) => x.id !== l.id))}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
 
@@ -1178,7 +1174,7 @@ function ApuestasHipicasPage() {
                                   nroTicket: t.nroticket,
                                   fecha: t.fecha,
                                   hora: t.hora,
-                                  lineas: t.lineas.map(l => ({ id: crypto.randomUUID(), idprog: 0, idhip: t.idhip || "", hip: l.hip || "HÍPICO", carrera: l.carrera, nro: l.nro, nombre: l.nombre || `Ejemplar #${l.nro}`, monto: l.monto })),
+                                  lineas: t.lineas.map(l => ({ id: crypto.randomUUID(), idprog: 0, idhip: t.idhip || "", hip: l.hip || "HÍPICO", carrera: l.carrera, nro: l.nro, nombre: l.nombre || `Ejemplar #${l.nro}`, monto: l.monto, tipoJugada: l.tipoJugada || "win" })),
                                   total: t.total,
                                   metodoPago: "saldo",
                                 })}
@@ -1223,7 +1219,7 @@ function ApuestasHipicasPage() {
 
       </div>
 
-      {/* MODAL GIGANTE AL DARLE A JUGAR A UN CABALLO (COMODIDAD MÁXIMA PARA LOS VIEJITOS) */}
+      {/* MODAL GIGANTE AL DARLE A JUGAR A UN CABALLO (INCLUYE SELECTOR WIN, PLACE, SHOW SI TIPO === 1) */}
       {caballoSeleccionadoModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
           <div className="w-full max-w-lg rounded-3xl bg-[#0a0603] border-2 border-amber-500 shadow-[0_0_30px_rgba(245,158,11,0.4)] p-6 space-y-5 animate-in fade-in zoom-in-95 duration-200">
@@ -1231,7 +1227,7 @@ function ApuestasHipicasPage() {
             <div className="flex items-center justify-between border-b border-amber-500/30 pb-3">
               <div className="flex items-center gap-2 text-amber-400 font-black text-base uppercase">
                 <CheckCircle2 className="h-6 w-6" />
-                <span>Agregar Ejemplar (Ganador / Win)</span>
+                <span>Configurar Apuesta Hípica</span>
               </div>
               <Button
                 variant="ghost"
@@ -1252,9 +1248,53 @@ function ApuestasHipicasPage() {
                 {caballoSeleccionadoModal.nombreeje || "Sin nombre"}
               </h3>
               <p className="text-xs text-amber-400 font-bold uppercase tracking-wider">
-                {hipSel?.nomhip} · {carreraSel?.carrera}ª Carrera
+                {hipSel?.nomhip} · {carreraSel?.carrera}ª Carrera {esInternacional ? "🌎 [Internacional]" : "🇻🇪 [Nacional]"}
               </p>
             </div>
+
+            {/* SELECTOR DE TIPO DE JUGADA (SOLO SI TIPO === 1 / INTERNACIONAL) */}
+            {esInternacional && (
+              <div className="space-y-2">
+                <div className="text-xs uppercase font-black text-amber-400 tracking-wider">
+                  Modalidad de Apuesta (Internacional)
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTipoJugadaModal("win")}
+                    className={`h-12 rounded-xl border-2 font-black text-xs uppercase tracking-wider transition-all ${
+                      tipoJugadaModal === "win"
+                        ? "bg-amber-400 border-amber-400 text-black shadow-[0_0_15px_rgba(245,158,11,0.5)]"
+                        : "bg-black border-zinc-700 text-amber-400 hover:border-amber-500/50"
+                    }`}
+                  >
+                    🏆 WIN (Ganador)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTipoJugadaModal("place")}
+                    className={`h-12 rounded-xl border-2 font-black text-xs uppercase tracking-wider transition-all ${
+                      tipoJugadaModal === "place"
+                        ? "bg-amber-400 border-amber-400 text-black shadow-[0_0_15px_rgba(245,158,11,0.5)]"
+                        : "bg-black border-zinc-700 text-amber-400 hover:border-amber-500/50"
+                    }`}
+                  >
+                    🥈 PLACE (Segundo)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTipoJugadaModal("show")}
+                    className={`h-12 rounded-xl border-2 font-black text-xs uppercase tracking-wider transition-all ${
+                      tipoJugadaModal === "show"
+                        ? "bg-amber-400 border-amber-400 text-black shadow-[0_0_15px_rgba(245,158,11,0.5)]"
+                        : "bg-black border-zinc-700 text-amber-400 hover:border-amber-500/50"
+                    }`}
+                  >
+                    🥉 SHOW (Tercero)
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* MONTOS RÁPIDOS */}
             <div className="space-y-2">
@@ -1315,12 +1355,12 @@ function ApuestasHipicasPage() {
 
             {excederiaLimiteCarrera && (
               <p className="text-xs font-bold text-rose-400 text-center">
-                ⚠️ Superas tu límite personal de Ganadores por carrera (Máx: Bs. {fmt.format(limiteWinCarrera)})
+                ⚠️ Superas tu límite personal por carrera (Máx: Bs. {fmt.format(limiteWinCarrera)})
               </p>
             )}
             {excederiaLimiteCaballo && (
               <p className="text-xs font-bold text-rose-400 text-center">
-                ⚠️ Superas tu límite personal para este ejemplar en Ganadores (Máx: Bs. {fmt.format(limiteWinCaballo)})
+                ⚠️ Superas tu límite personal para este ejemplar (Máx: Bs. {fmt.format(limiteWinCaballo)})
               </p>
             )}
 
@@ -1381,7 +1421,7 @@ function ApuestasHipicasPage() {
 
               <div className="text-center font-bold text-black tracking-tight py-0.5">
                 TABLA FIJA SOLUTORRES<br />
-                APUESTAS HÍPICAS (WIN)
+                APUESTAS HÍPICAS
               </div>
 
               <div className="text-[10px] font-bold text-center text-neutral-900 bg-neutral-200 py-0.5 rounded uppercase">
@@ -1389,17 +1429,20 @@ function ApuestasHipicasPage() {
               </div>
 
               <div className="border-t border-b border-solid border-neutral-400 py-1.5 space-y-1">
-                {ticketModalData.lineas.map((l, idx) => (
-                  <div key={idx} className="space-y-0.5 border-b border-neutral-300 pb-1 last:border-b-0 last:pb-0">
-                    <div className="font-bold text-emerald-900 uppercase">
-                      📌 {l.hip} — {l.carrera}ª C.
+                {ticketModalData.lineas.map((l, idx) => {
+                  const tipoTxt = (l.tipoJugada || "win").toUpperCase();
+                  return (
+                    <div key={idx} className="space-y-0.5 border-b border-neutral-300 pb-1 last:border-b-0 last:pb-0">
+                      <div className="font-bold text-emerald-900 uppercase">
+                        📌 {l.hip} — {l.carrera}ª C. [{tipoTxt}]
+                      </div>
+                      <div className="flex justify-between items-start text-neutral-950 gap-1">
+                        <span className="break-words">• #{l.nro} {l.nombre}</span>
+                        <span className="font-bold text-black shrink-0">{fmt.format(l.monto)}</span>
+                      </div>
                     </div>
-                    <div className="flex justify-between items-start text-neutral-950 gap-1">
-                      <span className="break-words">• #{l.nro} {l.nombre}</span>
-                      <span className="font-bold text-black shrink-0">{fmt.format(l.monto)}</span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="space-y-0.5 pt-0.5 text-[10px] leading-[1.3]">
