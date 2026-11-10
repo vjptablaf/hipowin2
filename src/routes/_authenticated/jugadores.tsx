@@ -275,7 +275,6 @@ function PlayerCard({
   );
 }
 
-// Función auxiliar para compartir un movimiento individual por WhatsApp
 function shareMovementWhatsApp(movement: MovimientoAuditoria) {
   const extra = movement.detallesExtra || {};
   const estadoUpper = String(movement.estado || "").toUpperCase();
@@ -284,14 +283,14 @@ function shareMovementWhatsApp(movement: MovimientoAuditoria) {
   const fechaStr = new Date(movement.created_at).toLocaleString();
 
   let msg = "";
-  if (extra.origen === "apuestas_win") {
-    msg = `*TABLA FIJA SOLUTORRES - APUESTA WIN*\n` +
-          `📅 ${fechaStr}\n` +
-          `🎫 Ticket: ${extra.nroticket}\n` +
-          `🏟️ ${extra.hipNombre} - ${extra.carrera}ª Carrera\n` +
-          `🐎 Ejemplar: #${extra.nroejem} ${extra.caballoNombre}\n` +
-          `💰 Jugado: Bs. ${bs(extra.montoJugado)}\n` +
-          `🏆 Estado: ${esGanador ? "GANADOR (Bs. " + bs(extra.montoGanado) + ")" : esPerdedor ? "LOST / PERDEDOR" : movement.estado}`;
+  if (extra.origen === "ticket_apuestas_win") {
+    msg = `*TICKET HÍPICO #${extra.nroTicket}*\n` +
+          `Fecha: ${extra.fecha} - ${extra.hora}\n\n`;
+    extra.lineas.forEach((l: any) => {
+      const tipoTxt = (l.tipoJugada || "win").toUpperCase();
+      msg += `📌 ${l.hip} (${l.carrera}ª) [${tipoTxt}] -> #${l.nro} ${l.nombre}: Bs. ${fmt.format(l.monto)}\n`;
+    });
+    msg += `\n*TOTAL: Bs. ${fmt.format(extra.total)}*`;
   } else if (extra.origen === "tickets_tabla_fija") {
     msg = `*TABLA FIJA SOLUTORRES - TICKET*\n` +
           `📅 ${fechaStr}\n` +
@@ -299,18 +298,6 @@ function shareMovementWhatsApp(movement: MovimientoAuditoria) {
           `🔢 Tablas: ${extra.multiplier}\n` +
           `💰 Monto: Bs. ${bs(extra.amount)}\n` +
           `🏆 Estado: ${esGanador ? "GANADOR (Bs. " + bs(extra.payout) + ")" : esPerdedor ? "LOST / PERDEDOR" : movement.estado}`;
-  } else if (movement.tipo === "REMATE" || extra.origen === "remates") {
-    msg = `*TABLA FIJA SOLUTORRES - REMATE*\n` +
-          `📅 ${fechaStr}\n` +
-          `🏇 ${movement.descripcion}\n` +
-          `💰 Monto: Bs. ${bs(movement.monto)}\n` +
-          `🏆 Estado: ${movement.estado}`;
-  } else if (extra.origen === "det_remate" || movement.tipo === "DETALLE REMATE") {
-    msg = `*TABLA FIJA SOLUTORRES - DETALLE REMATE*\n` +
-          `📅 ${fechaStr}\n` +
-          `🏇 ${movement.descripcion}\n` +
-          `💰 Monto: Bs. ${bs(movement.monto)}\n` +
-          `🔹 Estado: ${movement.estado}`;
   } else {
     msg = `*TABLA FIJA SOLUTORRES*\n` +
           `📅 ${fechaStr}\n` +
@@ -349,7 +336,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         (detData ?? []).forEach((d) => detMap.set(`${String(d.idhip).trim()}_${d.fecha}_${d.carrera}_${d.nroejem}`, String(d.nombreeje).trim()));
       } catch (e) {}
 
-      // 1. APUESTAS WIN (Agrupadas por ticket para mostrarlas con el formato exacto de apuestas-hipicas)
+      // 1. APUESTAS WIN AGRUPADAS POR TICKET
       try {
         const { data: apuestasWin } = await supabase
           .from("apuestas_win")
@@ -448,7 +435,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       } catch (e) {}
 
-      // 3. DETALLES DE REMATE (det_remate)
+      // 3. DETALLES DE REMATE
       try {
         let { data: detRemates } = await supabase
           .from("det_remate")
@@ -476,15 +463,12 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             descripcion: desc,
             estado: dr.estado || "completado",
             created_at: dr.created_at || new Date().toISOString(),
-            detallesExtra: {
-              origen: "det_remate",
-              rawRecord: dr,
-            },
+            detallesExtra: { origen: "det_remate", rawRecord: dr },
           });
         });
       } catch (e) {}
 
-      // 4. MOVIMIENTOS Y REMATES DESDE LA TABLA MOVIMIENTOS
+      // 4. MOVIMIENTOS
       try {
         const { data: movs, error: movsErr } = await supabase
           .from("movimientos")
@@ -495,7 +479,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         if (!movsErr && movs) {
           movs.forEach((m) => {
             const tipoUpper = String(m.tipo || "").toUpperCase();
-            if (tipoUpper === "APUESTA_WIN") return; // Ya se procesó arriba en apuestas_win
+            if (tipoUpper === "APUESTA_WIN") return; // Ya se procesó arriba
 
             const descUpper = String(m.descripcion || "").toUpperCase();
             const esRemate = tipoUpper.includes("REMATE") || descUpper.includes("REMATE") || tipoUpper === "REMATE";
@@ -666,7 +650,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           </Button>
         </div>
 
-        {/* FILTRO DE FECHAS DESDE / HASTA */}
+        {/* FILTRO DE FECHAS */}
         <div className="rounded-xl border border-cyan-500/30 bg-black/70 p-3 space-y-2 shrink-0">
           <div className="flex items-center justify-between">
             <label className="text-[10px] font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
@@ -747,7 +731,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           </div>
         </div>
 
-        {/* BOTÓN GENERAL: ENVIAR TODO EL HISTORIAL POR WHATSAPP */}
+        {/* BOTÓN GENERAL WHATSAPP */}
         <Button
           onClick={handleShareAllWhatsApp}
           className="w-full bg-[#25D366] hover:bg-[#20ba5a] text-black font-black uppercase tracking-wider h-10 shadow-[0_0_15px_rgba(37,211,102,0.3)] flex items-center justify-center gap-2 text-xs transition-all shrink-0"
@@ -812,17 +796,17 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                       <MessageCircle className="h-4 w-4 fill-current" />
                     </Button>
 
-                    {/* OJO DE DETALLE (SI ES TICKET HÍPICO, ABRE EL MODAL TIPO TICKERA DE APUESTAS-HIPICAS) */}
+                    {/* OJO: SI ES TICKET HÍPICO, ABRE LA TICKERA BLANCA IDÉNTICA A APUESTAS-HIPICAS */}
                     <Button
                       size="icon"
                       variant="outline"
                       className="h-8 w-8 border-cyan-500/40 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-500 hover:text-black shadow-[0_0_10px_rgba(6,182,212,0.2)]"
-                      title="Ver detalle completo / Comprobante"
+                      title="Ver Comprobante / Tickera"
                       onClick={() => {
                         if (isTicketWin) {
                           setSelectedTicketModalData(m.detallesExtra);
                         } else {
-                          setSelectedTicketModalData(null);
+                          toast.info("Este movimiento no es un ticket hípico con formato de tickera.");
                         }
                       }}
                     >
@@ -846,7 +830,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         </div>
       </div>
 
-      {/* MODAL DE COMPROBANTE DE TICKET (ESTILO APUESTAS-HIPICAS) */}
+      {/* MODAL IDÉNTICO AL COMPROBANTE DE TICKET DE APUESTAS-HIPICAS.TSX */}
       {selectedTicketModalData && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 font-mono">
           <style>{`#print-section-ticket { -webkit-print-color-adjust: exact; print-color-adjust: exact; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }`}</style>
@@ -855,7 +839,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             <div className="flex items-center justify-between border-b pb-3 print:hidden">
               <div className="flex items-center gap-2 text-emerald-600 font-bold">
                 <CheckCircle2 className="h-6 w-6" />
-                <span>Comprobante de Ticket (Jugador)</span>
+                <span>Comprobante de Ticket</span>
               </div>
               <Button
                 variant="ghost"
@@ -932,7 +916,8 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                   let texto = `*TICKET HÍPICO #${selectedTicketModalData.nroTicket}*\n`;
                   texto += `Fecha: ${selectedTicketModalData.fecha} - ${selectedTicketModalData.hora}\n\n`;
                   selectedTicketModalData.lineas.forEach((l: any) => {
-                    texto += `📌 ${l.hip} (${l.carrera}ª) -> #${l.nro} ${l.nombre}: Bs. ${fmt.format(l.monto)}\n`;
+                    const tipoTxt = (l.tipoJugada || "win").toUpperCase();
+                    texto += `📌 ${l.hip} (${l.carrera}ª) [${tipoTxt}] -> #${l.nro} ${l.nombre}: Bs. ${fmt.format(l.monto)}\n`;
                   });
                   texto += `\n*TOTAL: Bs. ${fmt.format(selectedTicketModalData.total)}*`;
                   window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`, "_blank");
