@@ -2,14 +2,14 @@
 // @ts-nocheck
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useMemo, useEffect } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-[#00ff66]";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/useSession";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -56,7 +56,7 @@ const ETIQUETA_ESTADO: Record<string, string> = {
 };
 
 const ESTILO_ESTADO: Record<string, string> = {
-  pendiente: "bg-amber-500/15 text-amber-300 border-amber-400/40",
+  pendiente: "bg-amber-500/20 text-amber-400 border-amber-500/50",
   ganador: "bg-[#00ff66]/15 text-[#00ff66] border-[#00ff66]/40",
   perdedor: "bg-red-500/15 text-red-300 border-red-400/40",
   cancelado: "bg-slate-500/15 text-slate-300 border-slate-400/40",
@@ -526,7 +526,6 @@ function ApuestasHipicasPage() {
     mutationFn: async () => {
       if (!userId) throw new Error("Usuario no autenticado.");
       
-      // REFRESCAR SALDO Y DATOS DE CARRERAS ANTES DE VALIDAR Y REGISTRAR LA JUGADA
       await Promise.all([
         refetchSaldo(),
         carrerasQuery.refetch(),
@@ -647,9 +646,9 @@ function ApuestasHipicasPage() {
 
   if (sessionLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-black p-4 text-[#00ff66]">
+      <div className="flex min-h-screen items-center justify-center bg-black p-4 text-amber-400">
         <div className="flex items-center gap-2 font-mono text-sm">
-          <RefreshCw className="h-4 w-4 animate-spin text-[#00ff66]" /> Cargando sesión y apuestas...
+          <RefreshCw className="h-4 w-4 animate-spin text-amber-400" /> Cargando sesión y apuestas...
         </div>
       </div>
     );
@@ -696,82 +695,84 @@ function ApuestasHipicasPage() {
 
       <div className="container mx-auto max-w-6xl space-y-5 print:hidden">
         
-        <div className="flex flex-wrap gap-2 items-center justify-between border-b border-[#00ff66]/30 pb-3">
+        {/* BARRA SUPERIOR CON BOTÓN DE REGRESO Y TARJETA DE SALDO ÁMBAR */}
+        <div className="flex flex-wrap gap-2 items-center justify-between border-b border-amber-500/30 pb-3">
           <div className="flex items-center gap-2">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-9 px-3 text-xs font-bold uppercase tracking-wider bg-black/80 text-[#00ff66] border border-[#00ff66]/60 hover:bg-[#00ff66]/15 hover:border-[#00ff66] shadow-[0_0_12px_rgba(0,255,102,0.15)] transition-all"
+              className="h-10 px-3.5 text-xs font-black uppercase tracking-wider bg-black text-amber-400 border-2 border-amber-500/60 hover:bg-amber-950/40 shadow-[0_0_12px_rgba(245,158,11,0.2)] rounded-xl transition-all"
               onClick={() => navigate({ to: returnTarget.to as any })}
             >
-              <ArrowLeft className="h-4 w-4 mr-1.5 text-[#00ff66]" />
-              <ReturnIcon className="h-3.5 w-3.5 mr-1 text-[#00ff66]" />
+              <ArrowLeft className="h-4 w-4 mr-1.5 text-amber-400" />
+              <ReturnIcon className="h-3.5 w-3.5 mr-1 text-amber-400" />
               {returnTarget.label}
             </Button>
 
-            <span className="hidden sm:inline-flex items-center rounded-md border border-[#00ff66]/40 bg-[#060a08] px-2 py-1 text-[10px] font-mono font-bold uppercase text-[#00ff66]/80">
+            <span className="hidden sm:inline-flex items-center rounded-lg border-2 border-amber-500/40 bg-[#0a0603] px-2.5 py-1 text-[11px] font-mono font-black uppercase text-amber-400">
               ROL: {returnTarget.badge}
             </span>
           </div>
 
+          {/* TARJETA DE SALDO ÁMBAR PARA MÁXIMA VISIBILIDAD */}
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#060a08] border border-[#00ff66]/50 shadow-[0_0_12px_rgba(0,255,102,0.15)] text-[#00ff66] font-mono text-xs font-bold">
-              <Wallet className="h-4 w-4 text-[#00ff66]" />
-              <span>SALDO: Bs. {saldoLoading ? "..." : saldoError || !perfil ? "0.00" : fmt.format(saldoDisponible)}</span>
+            <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0a0603] border-2 border-amber-500/60 shadow-[0_0_15px_rgba(245,158,11,0.25)] text-amber-400 font-mono text-sm sm:text-base font-black">
+              <Wallet className="h-5 w-5 text-amber-400" />
+              <span>Bs {saldoLoading ? "..." : saldoError || !perfil ? "0,00" : fmt.format(saldoDisponible)}</span>
             </div>
 
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-full border border-[#00ff66]/30 bg-black/60 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
+              className="h-10 w-10 rounded-xl border-2 border-amber-500/40 bg-black text-amber-400 hover:bg-amber-950/40"
               title="Actualizar saldo y carreras"
               onClick={handleManualRefresh}
               disabled={saldoFetching}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${saldoFetching ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-4 w-4 ${saldoFetching ? "animate-spin" : ""}`} />
             </Button>
           </div>
         </div>
 
         {saldoError && (
-          <p role="alert" className="rounded-lg border border-red-500/40 bg-red-950/60 p-3 text-sm text-red-400">
+          <p role="alert" className="rounded-xl border-2 border-red-500/40 bg-red-950/60 p-3.5 text-sm text-red-400 font-bold">
             {mensajeSaldo(saldoError)}
           </p>
         )}
 
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2">
-            <span className="text-[#00ff66] drop-shadow-[0_0_8px_rgba(0,255,102,0.6)]">●</span>
+            <span className="text-amber-400 drop-shadow-[0_0_10px_rgba(245,158,11,0.8)]">●</span>
             Apuestas Hípicas (Win)
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Selección directa de ejemplares ganadores y confirmación de tickets con descuento automático.
+          <p className="text-xs text-slate-300 font-bold mt-1">
+            Selección directa de ejemplares ganadores con la mejor legibilidad en pantalla.
           </p>
         </div>
 
         {!isBanquero && !isAdmin && userId && (
-          <div className="rounded-xl border border-[#00ff66]/30 bg-[#060a08] p-4 text-xs space-y-2 font-mono shadow-[0_0_15px_rgba(0,255,102,0.06)]">
-            <div className="flex items-center gap-2 text-[#00ff66] font-bold border-b border-[#00ff66]/20 pb-1.5">
-              <ShieldCheck className="h-4 w-4 text-[#00ff66]" />
-              <span>Tus Límites de Apuesta (Ganadores / Win)</span>
+          <div className="rounded-xl border-2 border-amber-500/40 bg-[#0a0603] p-4 text-xs space-y-2 font-mono shadow-[0_0_15px_rgba(245,158,11,0.1)]">
+            <div className="flex items-center gap-2 text-amber-400 font-black border-b border-amber-500/30 pb-2 text-sm">
+              <ShieldCheck className="h-5 w-5 text-amber-400" />
+              <span>Tus Límites Autorizados de Apuesta (Ganadores / Win)</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div>
-                <span className="text-slate-400 block">Tope máximo por carrera:</span>
-                <span className="font-bold text-white text-sm">Bs. {fmt.format(limiteWinCarrera)}</span>
+                <span className="text-slate-400 block font-bold">Tope máximo por carrera:</span>
+                <span className="font-black text-white text-sm">Bs. {fmt.format(limiteWinCarrera)}</span>
                 {carreraSel && (
-                  <span className="block text-[11px] text-slate-400 mt-0.5">
+                  <span className="block text-[11px] text-amber-400 font-bold mt-0.5">
                     (Acumulado actual: Bs. {fmt.format(miMontoWinCarrera + ticketLocalCarrera)})
                   </span>
                 )}
               </div>
               <div>
-                <span className="text-slate-400 block">Tope máximo por ejemplar:</span>
-                <span className="font-bold text-white text-sm">Bs. {fmt.format(limiteWinCaballo)}</span>
+                <span className="text-slate-400 block font-bold">Tope máximo por ejemplar:</span>
+                <span className="font-black text-white text-sm">Bs. {fmt.format(limiteWinCaballo)}</span>
                 {caballo && (
-                  <span className="block text-[11px] text-slate-400 mt-0.5">
+                  <span className="block text-[11px] text-amber-400 font-bold mt-0.5">
                     (Acumulado en este caballo: Bs. {fmt.format(miMontoWinCaballo + ticketLocalCaballo)})
                   </span>
                 )}
@@ -780,12 +781,13 @@ function ApuestasHipicasPage() {
           </div>
         )}
 
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:gap-5">
+        {/* CONTENEDOR PRINCIPAL DE SELECCIÓN */}
+        <div className="space-y-4">
           
           {(isAdmin || isBanquero) && (
-            <div className="space-y-1.5 lg:w-[220px] lg:shrink-0">
-              <Label htmlFor="win-fecha" className="text-xs uppercase font-bold tracking-wider text-[#00ff66] flex items-center gap-1.5">
-                <CalendarIcon className="h-3.5 w-3.5" /> Fecha Carrera
+            <div className="space-y-1.5 max-w-xs">
+              <Label htmlFor="win-fecha" className="text-xs uppercase font-black tracking-wider text-amber-400 flex items-center gap-1.5">
+                <CalendarIcon className="h-4 w-4" /> Fecha Carrera
               </Label>
               <div className="relative">
                 <Input
@@ -798,45 +800,82 @@ function ApuestasHipicasPage() {
                     setIdprog(null);
                     setCaballo(null);
                   }}
-                  className="h-11 bg-[#060a08] border border-[#00ff66]/40 text-white text-sm focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] pr-9 shadow-[0_0_10px_rgba(0,255,102,0.05)]"
+                  className="h-12 bg-[#0a0603] border-2 border-amber-500/50 text-amber-400 font-black text-sm focus:border-amber-400 focus:ring-1 focus:ring-amber-400 pr-9 rounded-xl"
                 />
-                <CalendarIcon className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#00ff66] pointer-events-none" />
+                <CalendarIcon className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-amber-400 pointer-events-none" />
               </div>
             </div>
           )}
 
-          <div className="space-y-1.5 lg:w-[280px] lg:shrink-0">
-            <Label htmlFor="win-hip" className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">
-              Hipódromo
+          {/* BOTONES DE SELECCIÓN DE HIPÓDROMO EN LUGAR DE SELECT (DISEÑO MÓVIL PARA VIEJITOS) */}
+          <div className="space-y-2">
+            <Label className="text-xs uppercase font-black tracking-wider text-amber-400">
+              Selecciona Hipódromo
             </Label>
-            <select
-              id="win-hip"
-              value={hip}
-              onChange={(e) => { setHip(e.target.value); setIdprog(null); setCaballo(null); }}
-              className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.05)]"
-            >
-              <option value="" className="bg-[#060a08] text-slate-300">
-                {hipQuery.isLoading ? "Cargando hipódromos..." : hipodromos.length ? "Selecciona hipódromo" : "Sin carreras en esta fecha"}
-              </option>
-              {hipodromos.map((h) => (
-                <option key={h.idhip} value={h.idhip} className="bg-[#060a08] text-white">
-                  {h.nomhip.trim()} {h.cos_bol ? `(Boleto: Bs. ${fmt.format(Number(h.cos_bol))})` : ""}
-                </option>
-              ))}
-            </select>
+            
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {hipQuery.isLoading ? (
+                <div className="col-span-full py-4 text-center text-sm font-black text-amber-400 animate-pulse">
+                  Cargando hipódromos...
+                </div>
+              ) : !hipodromos.length ? (
+                <div className="col-span-full py-4 text-center text-sm font-bold text-slate-400 bg-black/60 rounded-xl border border-zinc-800">
+                  Sin carreras disponibles en esta fecha
+                </div>
+              ) : (
+                hipodromos.map((h) => {
+                  const seleccionado = h.idhip === hip;
+                  return (
+                    <button
+                      key={h.idhip}
+                      type="button"
+                      onClick={() => {
+                        setHip(h.idhip);
+                        setIdprog(null);
+                        setCaballo(null);
+                      }}
+                      className={`relative flex items-center justify-between w-full h-15 px-5 rounded-2xl border-2 transition-all text-left shadow-lg ${
+                        seleccionado
+                          ? "bg-[#00ff66] border-[#00ff66] text-black shadow-[0_0_20px_rgba(0,255,102,0.4)] scale-[1.01]"
+                          : "bg-[#282f3a] border-zinc-700 text-slate-200 hover:border-emerald-500/50 active:scale-[0.99]"
+                      }`}
+                    >
+                      <div className="flex flex-col">
+                        <span className="font-black text-base sm:text-lg uppercase tracking-wide">
+                          {h.nomhip.trim()}
+                        </span>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span className={`h-2.5 w-2.5 rounded-full ${seleccionado ? "bg-black" : "bg-[#00ff66] animate-pulse"}`} />
+                          <span className={`text-xs font-black uppercase ${seleccionado ? "text-black" : "text-emerald-400"}`}>
+                            ABIERTO
+                          </span>
+                        </div>
+                      </div>
+
+                      <CheckCircle2
+                        className={`h-7 w-7 transition-opacity ${
+                          seleccionado ? "opacity-100 text-black fill-white" : "opacity-0"
+                        }`}
+                      />
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>
 
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <Label className="text-xs uppercase font-bold tracking-wider text-[#00ff66]">
-              Carrera
+          {/* BOTONES DE SELECCIÓN DE CARRERA */}
+          <div className="space-y-1.5 pt-2">
+            <Label className="text-xs uppercase font-black tracking-wider text-amber-400">
+              Selecciona la Carrera
             </Label>
-            <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-9" role="group" aria-label="Carreras del día">
+            <div className="grid grid-cols-5 gap-2 sm:grid-cols-9" role="group" aria-label="Carreras del día">
               {carrerasQuery.isLoading ? (
-                <span className="col-span-full text-sm text-slate-400">Cargando carreras...</span>
+                <span className="col-span-full text-sm text-slate-400 font-bold">Cargando carreras...</span>
               ) : !hip ? (
-                <span className="col-span-full text-sm text-slate-400">Selecciona hipódromo</span>
+                <span className="col-span-full text-sm text-slate-400 font-bold">Selecciona un hipódromo arriba</span>
               ) : !carreras.length ? (
-                <span className="col-span-full text-sm text-slate-400">Sin carreras abiertas</span>
+                <span className="col-span-full text-sm text-slate-400 font-bold">Sin carreras abiertas</span>
               ) : (
                 carreras.map((c) => {
                   const activa = c.idprog === idprog;
@@ -847,12 +886,12 @@ function ApuestasHipicasPage() {
                       title={`${c.carrera}ª Carrera${c.hora ? ` · ${c.hora}` : ""}${c.cerrada ? " (CERRADA)" : ""}`}
                       aria-pressed={activa}
                       onClick={() => { setIdprog(c.idprog); setCaballo(null); }}
-                      className={`h-9 rounded-md border text-xs font-bold transition-colors ${
+                      className={`h-12 rounded-xl border-2 text-sm font-black transition-all ${
                         activa
-                          ? "border-[#fbbf24] bg-[#fbbf24] text-black shadow-[0_0_10px_rgba(251,191,36,0.25)]"
+                          ? "border-amber-400 bg-amber-400 text-black shadow-[0_0_15px_rgba(245,158,11,0.5)]"
                           : c.cerrada
-                            ? "border-slate-700 bg-[#060a08] text-slate-500 line-through"
-                            : "border-slate-700 bg-[#060a08] text-slate-300 hover:border-[#fbbf24]/60 hover:text-white"
+                            ? "border-zinc-800 bg-[#060a08] text-slate-500 line-through opacity-60"
+                            : "border-zinc-700 bg-black text-amber-400 hover:border-amber-500/60"
                       }`}
                     >
                       C{c.carrera}
@@ -866,13 +905,13 @@ function ApuestasHipicasPage() {
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_400px]">
           
-          <Card className="min-w-0 bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
-            <CardHeader className="border-b border-[#00ff66]/20 pb-3">
-              <CardTitle className="text-base font-bold text-[#00ff66] flex items-center justify-between">
+          <Card className="min-w-0 bg-[#060a08] border-2 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.15)] rounded-2xl">
+            <CardHeader className="border-b border-zinc-800 pb-3">
+              <CardTitle className="text-base sm:text-lg font-black text-amber-400 flex items-center justify-between">
                 <span>Ejemplares del Programa</span>
                 {carreraSel && (
-                  <span className={`text-xs font-mono font-bold ${carreraEstaCerrada ? "text-red-400 flex items-center gap-1" : "text-slate-300"}`}>
-                    {carreraEstaCerrada && <Lock className="h-3.5 w-3.5" />}
+                  <span className={`text-xs font-mono font-black ${carreraEstaCerrada ? "text-red-400 flex items-center gap-1" : "text-slate-300"}`}>
+                    {carreraEstaCerrada && <Lock className="h-4 w-4" />}
                     Carrera #{carreraSel.carrera} {carreraEstaCerrada ? "(CERRADA)" : ""}
                   </span>
                 )}
@@ -880,51 +919,51 @@ function ApuestasHipicasPage() {
             </CardHeader>
             <CardContent className="pt-4">
               {idprog === null ? (
-                <p className="py-8 text-center text-sm text-slate-400">
+                <p className="py-8 text-center text-sm text-slate-300 font-bold">
                   Selecciona hipódromo y carrera para ver los ejemplares disponibles.
                 </p>
               ) : ejemplaresQuery.isLoading ? (
-                <p className="py-8 text-center text-sm text-[#00ff66] animate-pulse">
+                <p className="py-8 text-center text-sm text-amber-400 font-bold animate-pulse">
                   Cargando ejemplares...
                 </p>
               ) : !ejemplares.length ? (
-                <p className="py-8 text-center text-sm text-slate-400">
+                <p className="py-8 text-center text-sm text-slate-300 font-bold">
                   Sin ejemplares registrados en esta carrera.
                 </p>
               ) : (
                 <div className="overflow-x-auto">
                   {carreraEstaCerrada && (
-                    <div className="mb-3 rounded-lg border border-red-500/40 bg-red-950/40 p-2.5 text-center text-xs font-bold text-red-400 flex items-center justify-center gap-1.5">
+                    <div className="mb-3 rounded-xl border-2 border-red-500/40 bg-red-950/40 p-3 text-center text-xs font-black text-red-400 flex items-center justify-center gap-1.5">
                       <Lock className="h-4 w-4" />
                       Esta carrera está cerrada.
                     </div>
                   )}
                   {carreraEstaCerrada && carreraSel?.cabgan && (
-                    <div className="mb-3 grid grid-cols-3 gap-2 rounded-lg border border-[#00ff66]/40 bg-[#00ff66]/5 p-2.5 text-center text-xs font-mono">
+                    <div className="mb-3 grid grid-cols-3 gap-2 rounded-xl border-2 border-amber-500/40 bg-amber-950/20 p-3 text-center text-xs font-mono">
                       <div>
-                        <div className="text-[10px] uppercase text-[#00ff66]/70">Caballo Ganador</div>
-                        <div className="font-bold text-[#00ff66]">#{carreraSel.cabgan}</div>
+                        <div className="text-[10px] uppercase text-amber-400 font-black">Caballo Ganador</div>
+                        <div className="font-black text-amber-300 text-sm">#{carreraSel.cabgan}</div>
                       </div>
                       <div>
-                        <div className="text-[10px] uppercase text-[#00ff66]/70">Dividendo Oficial</div>
-                        <div className="font-bold text-slate-100">{carreraSel.div_oficial != null ? Number(carreraSel.div_oficial).toFixed(2) : "—"}</div>
+                        <div className="text-[10px] uppercase text-amber-400 font-black">Dividendo Oficial</div>
+                        <div className="font-bold text-slate-100 text-sm">{carreraSel.div_oficial != null ? Number(carreraSel.div_oficial).toFixed(2) : "—"}</div>
                       </div>
                       <div>
-                        <div className="text-[10px] uppercase text-[#00ff66]/70">Dividendo Final</div>
-                        <div className="font-bold text-amber-300">{carreraSel.divgan != null ? Number(carreraSel.divgan).toFixed(2) : "—"}</div>
+                        <div className="text-[10px] uppercase text-amber-400 font-black">Dividendo Final</div>
+                        <div className="font-black text-amber-400 text-sm">{carreraSel.divgan != null ? Number(carreraSel.divgan).toFixed(2) : "—"}</div>
                       </div>
                     </div>
                   )}
                   <table className="w-full min-w-[280px] text-sm">
                     <thead>
-                      <tr className="border-b border-[#00ff66]/30 text-left text-[11px] sm:text-xs uppercase tracking-wider text-[#00ff66]/80">
-                        <th className="w-10 py-2 px-1 text-center">#</th>
-                        <th className="py-2 px-2">Ejemplar / Caballo</th>
-                        <th className="w-20 py-2 px-1 text-center">Div Fijo</th>
-                        <th className="w-24 py-2 px-1 text-right">Acción</th>
+                      <tr className="border-b border-zinc-800 text-left text-xs uppercase tracking-wider text-amber-400 font-black">
+                        <th className="w-12 py-2.5 px-1 text-center">#</th>
+                        <th className="py-2.5 px-2">Ejemplar / Caballo</th>
+                        <th className="w-24 py-2.5 px-1 text-center">Div Fijo</th>
+                        <th className="w-28 py-2.5 px-1 text-right">Acción</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y divide-zinc-800">
                       {ejemplares.map((e, index) => {
                         const isSelected = caballo?.nroejem === e.nroejem;
                         const divFijoNum = Number(e.div_fijo ?? 0);
@@ -933,37 +972,37 @@ function ApuestasHipicasPage() {
                         return (
                           <tr
                             key={`${e.nroejem}-${index}`}
-                            className={`border-b border-[#00ff66]/15 transition-colors ${
+                            className={`transition-colors ${
                               isSelected
-                                ? "bg-[#00ff66]/15 border-l-4 border-l-[#00ff66]"
-                                : "hover:bg-[#00ff66]/5"
+                                ? "bg-amber-950/60 border-l-4 border-l-amber-400"
+                                : "hover:bg-zinc-900/80"
                             }`}
                           >
-                            <td className="py-2.5 px-1 text-center font-mono font-bold text-sm sm:text-base text-[#00ff66]">
+                            <td className="py-3 px-1 text-center font-mono font-black text-lg text-amber-400">
                               {e.nroejem}
                             </td>
-                            <td className={`py-2.5 px-2 text-xs sm:text-sm leading-tight ${e.ret_ok ? "text-slate-500 line-through" : "text-slate-100 font-medium"}`}>
+                            <td className={`py-3 px-2 text-sm sm:text-base ${e.ret_ok ? "text-slate-500 line-through font-bold" : "text-slate-100 font-black"}`}>
                               <div className="break-words">{e.nombreeje || "Sin nombre"}</div>
                             </td>
-                            <td className="py-2.5 px-1 text-center font-mono text-xs font-bold text-[#00ff66]">
+                            <td className="py-3 px-1 text-center font-mono text-sm font-black text-amber-400">
                               {tieneDivFijo ? fmt.format(divFijoNum) : ""}
                             </td>
-                            <td className="py-2.5 px-1 text-right">
+                            <td className="py-3 px-1 text-right">
                               {carreraEstaCerrada ? (
-                                <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-red-950/80 text-red-400 border border-red-500/40">
+                                <span className="inline-block px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-red-950 border border-red-500 text-red-300">
                                   CERRADA
                                 </span>
                               ) : e.ret_ok || e.bloquea_ok ? (
-                                <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-red-950/80 text-red-400 border border-red-500/40">
+                                <span className="inline-block px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-red-950 border border-red-500 text-red-300">
                                   {e.ret_ok ? "RET." : "BLOQ."}
                                 </span>
                               ) : (
                                 <Button
                                   size="sm"
-                                  className={`h-8 px-2.5 text-[11px] font-bold uppercase tracking-wider transition-all ${
+                                  className={`h-9 px-3 text-xs font-black uppercase tracking-wider transition-all rounded-xl ${
                                     isSelected
-                                      ? "bg-[#00ff66] text-black shadow-[0_0_12px_rgba(0,255,102,0.4)]"
-                                      : "bg-[#00ff66]/20 text-[#00ff66] border border-[#00ff66]/50 hover:bg-[#00ff66] hover:text-black"
+                                      ? "bg-amber-400 text-black shadow-[0_0_15px_rgba(245,158,11,0.6)]"
+                                      : "bg-black text-amber-400 border-2 border-amber-500/60 hover:bg-amber-400 hover:text-black"
                                   }`}
                                   onClick={() => setCaballo(e)}
                                 >
@@ -981,26 +1020,27 @@ function ApuestasHipicasPage() {
             </CardContent>
           </Card>
 
-          <Card className="min-w-0 bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl lg:sticky lg:top-4">
-            <CardHeader className="border-b border-[#00ff66]/20 pb-3">
-              <CardTitle className="text-base font-bold text-[#00ff66]">
+          {/* FORMULARIO Y TICKET DE APUESTAS */}
+          <Card className="min-w-0 bg-[#060a08] border-2 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.15)] rounded-2xl lg:sticky lg:top-4">
+            <CardHeader className="border-b border-zinc-800 pb-3">
+              <CardTitle className="text-base font-black text-amber-400 uppercase">
                 Ticket de Apuestas
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 pt-4">
               
-              <div className="flex min-h-14 items-center justify-between gap-2 rounded-lg border border-[#00ff66]/40 bg-black/80 p-3 text-sm">
+              <div className="flex min-h-14 items-center justify-between gap-2 rounded-xl border-2 border-amber-500/40 bg-black p-3 text-sm">
                 {caballo ? (
                   <>
-                    <span className="min-w-0 break-words text-slate-100">
-                      <b className="font-mono text-base text-[#00ff66]">#{caballo.nroejem}</b>{" "}
-                      <span className="font-semibold">{caballo.nombreeje}</span> ·{" "}
-                      <span className="font-bold text-[#00ff66]">WIN (GANADOR)</span>
+                    <span className="min-w-0 break-words text-slate-100 font-bold">
+                      <b className="font-mono text-lg text-amber-400">#{caballo.nroejem}</b>{" "}
+                      <span className="font-bold">{caballo.nombreeje}</span> ·{" "}
+                      <span className="font-black text-amber-400">WIN (GANADOR)</span>
                     </span>
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="shrink-0 h-8 w-8 text-slate-400 hover:text-red-400 hover:bg-red-950/40"
+                      className="shrink-0 h-8 w-8 text-slate-400 hover:text-rose-400 hover:bg-rose-950/40"
                       aria-label="Quitar selección"
                       title="Quitar selección"
                       onClick={() => setCaballo(null)}
@@ -1009,14 +1049,14 @@ function ApuestasHipicasPage() {
                     </Button>
                   </>
                 ) : (
-                  <span className="text-xs text-slate-400">
-                    Selecciona un ejemplar con el botón <b className="text-[#00ff66]">JUGAR</b>.
+                  <span className="text-xs text-slate-300 font-bold">
+                    Selecciona un ejemplar presionando el botón <b className="text-amber-400">JUGAR</b>.
                   </span>
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <div className="text-[11px] uppercase font-bold text-slate-400">
+                <div className="text-[11px] uppercase font-black text-slate-300">
                   Montos rápidos (Bs.)
                 </div>
                 <div className="grid grid-cols-4 gap-1.5">
@@ -1025,7 +1065,7 @@ function ApuestasHipicasPage() {
                       key={v}
                       type="button"
                       variant="outline"
-                      className="h-10 px-2 font-mono text-xs font-semibold bg-black/60 border border-[#00ff66]/30 text-slate-200 hover:bg-[#00ff66]/15 hover:border-[#00ff66] hover:text-[#00ff66]"
+                      className="h-10 px-2 font-mono text-xs font-black bg-black border-2 border-amber-500/40 text-amber-400 hover:bg-amber-400 hover:text-black rounded-lg"
                       onClick={() => setMonto(String(v))}
                     >
                       {v}
@@ -1036,7 +1076,7 @@ function ApuestasHipicasPage() {
                       key={`+${v}`}
                       type="button"
                       variant="outline"
-                      className="h-10 px-2 font-mono text-xs font-semibold bg-black/60 border border-[#00ff66]/30 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
+                      className="h-10 px-2 font-mono text-xs font-black bg-black border-2 border-amber-500/40 text-amber-400 hover:bg-amber-400 hover:text-black rounded-lg"
                       onClick={() => setMonto(String((Number.isFinite(montoNum) ? montoNum : 0) + v))}
                     >
                       +{v}
@@ -1045,7 +1085,7 @@ function ApuestasHipicasPage() {
                   <Button
                     type="button"
                     variant="destructive"
-                    className="h-10 font-mono text-xs font-bold bg-red-950/60 border border-red-500/50 text-red-400 hover:bg-red-600 hover:text-white"
+                    className="h-10 font-mono text-xs font-black bg-red-950 border-2 border-red-500 text-red-300 hover:bg-red-600 hover:text-white rounded-lg"
                     aria-label="Limpiar monto"
                     title="Limpiar monto"
                     onClick={() => setMonto("")}
@@ -1056,8 +1096,8 @@ function ApuestasHipicasPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="win-monto" className="text-xs uppercase font-bold tracking-wider text-slate-300">
-                  Monto (Bs.) {hipSel && <span className="text-[11px] text-[#00ff66] font-normal">(Múltiplo de {fmt.format(cosBol)})</span>}
+                <Label htmlFor="win-monto" className="text-xs uppercase font-black tracking-wider text-slate-200">
+                  Monto (Bs.) {hipSel && <span className="text-[11px] text-amber-400 font-bold">(Múltiplo de {fmt.format(cosBol)})</span>}
                 </Label>
                 <Input
                   id="win-monto"
@@ -1068,22 +1108,22 @@ function ApuestasHipicasPage() {
                   value={monto}
                   placeholder={`Múltiplo de ${cosBol}`}
                   onChange={(e) => setMonto(e.target.value)}
-                  className="h-11 bg-black border border-[#00ff66]/50 text-white font-mono text-lg focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+                  className="h-12 bg-black border-2 border-amber-500/50 text-amber-400 font-mono text-xl font-black rounded-xl focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
                 />
               </div>
 
-              <div className="space-y-1.5 pt-1 border-t border-[#00ff66]/20">
-                <Label htmlFor="metodo-pago" className="text-xs uppercase font-bold tracking-wider text-[#00ff66] flex items-center gap-1.5">
-                  <CreditCard className="h-3.5 w-3.5" /> Método de Pago:
+              <div className="space-y-1.5 pt-1 border-t border-zinc-800">
+                <Label htmlFor="metodo-pago" className="text-xs uppercase font-black tracking-wider text-amber-400 flex items-center gap-1.5">
+                  <CreditCard className="h-4 w-4" /> Método de Pago:
                 </Label>
                 <select
                   id="metodo-pago"
                   value={metodoPago}
                   disabled={isJugador}
                   onChange={(e) => setMetodoPago(e.target.value)}
-                  className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-black px-3 text-sm text-white focus:border-[#00ff66] focus:outline-none focus:ring-1 focus:ring-[#00ff66] disabled:opacity-70 disabled:cursor-not-allowed"
+                  className="h-12 w-full rounded-xl border-2 border-amber-500/50 bg-black px-3 text-sm text-amber-400 font-black focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400 disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                  <optgroup label="Seleccione forma de pago" className="bg-[#060a08] text-[#00ff66]">
+                  <optgroup label="Seleccione forma de pago" className="bg-[#060a08] text-amber-400">
                     <option value="saldo">💰 Saldo (Cuenta)</option>
                     <option value="efectivo">💵 Efectivo</option>
                     <option value="pago_movil">📱 Pago Móvil</option>
@@ -1093,7 +1133,7 @@ function ApuestasHipicasPage() {
                   </optgroup>
                 </select>
                 {isJugador && (
-                  <span className="text-[10px] text-slate-400 block mt-1">
+                  <span className="text-[10px] text-slate-300 font-bold block mt-1">
                     🔒 Las apuestas de jugadores se descuentan directamente del saldo disponible.
                   </span>
                 )}
@@ -1112,29 +1152,29 @@ function ApuestasHipicasPage() {
 
               <Button
                 size="lg"
-                className="w-full h-11 bg-[#00ff66]/20 hover:bg-[#00ff66]/30 text-[#00ff66] border border-[#00ff66]/60 font-bold tracking-wider transition-all disabled:opacity-40"
+                className="w-full h-12 bg-amber-950/80 hover:bg-amber-900 text-amber-400 border-2 border-amber-500/60 font-black uppercase tracking-wider rounded-xl transition-all disabled:opacity-40"
                 onClick={agregar}
                 disabled={carreraEstaCerrada || !caballo || !Number.isFinite(montoNum) || montoNum <= 0 || excederiaLimiteCarrera || excederiaLimiteCaballo}
               >
-                <Plus className="mr-1.5 h-4 w-4" /> AGREGAR AL TICKET
+                <Plus className="mr-1.5 h-5 w-5" /> AGREGAR AL TICKET
               </Button>
 
               <div className="space-y-2 max-h-48 overflow-y-auto pr-1" aria-live="polite">
                 {ticket.map((l) => (
                   <div
                     key={l.id}
-                    className="flex items-center justify-between gap-2 rounded-lg bg-black/80 border border-[#00ff66]/20 px-3 py-2 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl bg-black border-2 border-amber-500/30 px-3 py-2 text-xs"
                   >
-                    <div className="min-w-0 break-words">
-                      <div className="font-bold text-[#00ff66]">{l.hip} · {l.carrera}ª · WIN</div>
-                      <div className="text-slate-300">#{l.nro} {l.nombre}</div>
+                    <div className="min-w-0 break-words font-bold">
+                      <div className="font-black text-amber-400">{l.hip} · {l.carrera}ª · WIN</div>
+                      <div className="text-slate-200">#{l.nro} {l.nombre}</div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <span className="font-mono font-bold text-white">Bs. {fmt.format(l.monto)}</span>
+                      <span className="font-mono font-black text-white text-sm">Bs. {fmt.format(l.monto)}</span>
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7 text-slate-400 hover:text-red-400 hover:bg-red-950/40"
+                        className="h-7 w-7 text-slate-400 hover:text-rose-400 hover:bg-rose-950/40"
                         aria-label={`Eliminar apuesta ${l.nro}`}
                         title="Eliminar apuesta"
                         onClick={() => setTicket((t) => t.filter((x) => x.id !== l.id))}
@@ -1146,20 +1186,20 @@ function ApuestasHipicasPage() {
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#00ff66]/60 bg-[#00ff66]/10 p-3 shadow-[0_0_15px_rgba(0,255,102,0.12)]">
-                <span className="text-xs uppercase font-bold tracking-wider text-slate-200">Total ticket</span>
-                <span className="font-display font-mono text-xl sm:text-2xl font-black text-[#00ff66]">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-amber-500/60 bg-amber-950/30 p-3.5 shadow-[0_0_15px_rgba(245,158,11,0.2)]">
+                <span className="text-xs uppercase font-black tracking-wider text-slate-200">Total ticket</span>
+                <span className="font-display font-mono text-2xl font-black text-amber-400 drop-shadow-[0_0_10px_rgba(245,158,11,0.6)]">
                   Bs. {fmt.format(total)}
                 </span>
               </div>
 
               <Button
                 size="lg"
-                className="w-full h-12 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider shadow-[0_0_20px_rgba(0,255,102,0.35)] transition-all disabled:opacity-40"
+                className="w-full h-13 bg-amber-500 hover:bg-amber-400 text-black font-black uppercase text-base tracking-wider shadow-[0_0_20px_rgba(245,158,11,0.5)] rounded-xl transition-all disabled:opacity-40"
                 disabled={ticket.length === 0 || procesarTicketMutation.isPending || !saldoVerificado || (!isBanquero && !isAdmin && total > saldoDisponible)}
                 onClick={() => procesarTicketMutation.mutate()}
               >
-                <Send className="w-4 h-4 mr-2" />
+                <Send className="w-5 h-5 mr-2" />
                 {procesarTicketMutation.isPending
                   ? "PROCESANDO..."
                   : !saldoVerificado
@@ -1169,7 +1209,7 @@ function ApuestasHipicasPage() {
                   : "CONFIRMAR Y DESCONTAR TICKET"}
               </Button>
 
-              <p role="status" className="text-[11px] text-slate-400 text-center">
+              <p role="status" className="text-[11px] text-slate-300 font-bold text-center">
                 {!saldoVerificado
                   ? "Verificando saldo disponible..."
                   : ticket.length === 0
@@ -1184,22 +1224,23 @@ function ApuestasHipicasPage() {
           </Card>
         </div>
 
-        <Card className="bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl mt-8">
-          <CardHeader className="border-b border-[#00ff66]/20 pb-3">
-            <CardTitle className="text-base font-bold text-[#00ff66]">
+        {/* HISTORIAL DE TICKETS */}
+        <Card className="bg-[#060a08] border-2 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.15)] rounded-2xl mt-8">
+          <CardHeader className="border-b border-zinc-800 pb-3">
+            <CardTitle className="text-base font-black text-amber-400 uppercase">
               {isBanquero || isAdmin ? "Tickets Registrados (Gestión de Anulación)" : "Mis Tickets Jugados"}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4">
             {misTickets.length === 0 ? (
-              <p className="py-6 text-center text-sm text-slate-400">
+              <p className="py-6 text-center text-sm text-slate-300 font-bold">
                 No hay tickets registrados.
               </p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b border-[#00ff66]/30 text-left text-xs uppercase tracking-wider text-[#00ff66]/80">
+                    <tr className="border-b border-zinc-800 text-left text-xs uppercase tracking-wider text-amber-400 font-black">
                       <th className="py-2.5 px-3">Ticket #</th>
                       <th className="py-2.5 px-3">Fecha</th>
                       <th className="py-2.5 px-3">Hora</th>
@@ -1209,18 +1250,18 @@ function ApuestasHipicasPage() {
                       <th className="py-2.5 px-3 text-center">Acciones</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#00ff66]/15">
+                  <tbody className="divide-y divide-zinc-800">
                     {misTickets.map((t) => {
                       const puedeAnular = (isBanquero || isAdmin) && t.status !== "cancelado";
                       return (
-                        <tr key={t.nroticket} className="hover:bg-[#00ff66]/5 transition-colors">
-                          <td className="py-3 px-3 font-mono font-bold text-[#00ff66]">{t.nroticket}</td>
-                          <td className="py-3 px-3 font-mono text-slate-300">{t.fecha}</td>
-                          <td className="py-3 px-3 font-mono text-slate-300">{t.hora}</td>
-                          <td className="py-3 px-3 text-slate-200">{t.lineas.length} jugada(s)</td>
+                        <tr key={t.nroticket} className="hover:bg-zinc-900/80 transition-colors">
+                          <td className="py-3 px-3 font-mono font-black text-amber-400">{t.nroticket}</td>
+                          <td className="py-3 px-3 font-mono text-slate-200 font-bold">{t.fecha}</td>
+                          <td className="py-3 px-3 font-mono text-slate-200 font-bold">{t.hora}</td>
+                          <td className="py-3 px-3 text-slate-200 font-bold">{t.lineas.length} jugada(s)</td>
                           <td className="py-3 px-3 text-center">
                             <span
-                              className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
+                              className={`inline-block rounded-full border-2 px-3 py-0.5 text-[11px] font-black uppercase tracking-wide ${
                                 ESTILO_ESTADO[t.status] ?? ESTILO_ESTADO.pendiente
                               }`}
                             >
@@ -1228,13 +1269,13 @@ function ApuestasHipicasPage() {
                             </span>
                           </td>
 
-                          <td className="py-3 px-3 text-right font-mono font-bold text-white">{fmt.format(t.total)}</td>
+                          <td className="py-3 px-3 text-right font-mono font-black text-white">{fmt.format(t.total)}</td>
                           <td className="py-3 px-3 text-center">
                             <div className="flex items-center justify-center gap-1">
                               <Button
                                 size="icon"
                                 variant="ghost"
-                                className="h-8 w-8 text-[#00ff66] hover:bg-[#00ff66]/20"
+                                className="h-8 w-8 text-amber-400 hover:bg-amber-950/40"
                                 title="Ver ticket"
                                 onClick={() => setTicketModalData({
                                   nroTicket: t.nroticket,
