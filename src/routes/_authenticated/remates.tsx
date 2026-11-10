@@ -44,6 +44,10 @@ function todayISO() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+function horaActualCaracas() {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+}
+
 function calcularProximoPrecio(precioActual: number): number {
   const actual = Number(precioActual) || 0;
   if (actual < 1000) return actual + 200;
@@ -166,11 +170,25 @@ function RematesView() {
         remate_cerrado: !!(p as any).remate_cerrado,
         remate_ganador: (p as any).remate_ganador ?? null,
         pote_casa: Number((p as any).pote_casa) || 0,
+        hora: p.hora,
+        bloquea_ok: p.bloquea_ok,
       })) as Race[];
     },
   });
 
   const carreras = carrerasQuery.data ?? [];
+
+  useEffect(() => {
+    if (carreras.length === 0) return;
+    if (!raceId || !carreras.some((c) => String(c.id) === String(raceId))) {
+      const ahora = horaActualCaracas();
+      const proxima = carreras.find((c: any) => !c.remate_cerrado && !c.bloquea_ok && String(c.hora ?? "").slice(0, 5) >= ahora) || carreras.find((c: any) => !c.remate_cerrado) || carreras[0];
+      if (proxima) {
+        setRaceId(String(proxima.id));
+      }
+    }
+  }, [carreras, raceId]);
+
   const hipSeleccionado = hipodromos.find((h) => h.idhip === hip);
   const porcRetRem = Math.min(100, Math.max(0, Number((hipSeleccionado as any)?.porc_ret_rem) || 0));
   const carreraSeleccionada = carreras.find((c) => String(c.id) === String(raceId));
@@ -186,9 +204,11 @@ function RematesView() {
     }
   }, [carreraSeleccionada]);
 
+  // CONSULTA DE ROL Y SALDO ACTUALIZADO DEL USUARIO EN TIEMPO REAL
   const rolQ = useQuery({
     enabled: !!userId,
     queryKey: ["remates-rol", userId],
+    refetchInterval: 3000,
     queryFn: async () => {
       const [{ data: roles }, { data: perfil }] = await Promise.all([
         supabase.from("user_roles").select("role").eq("user_id", userId),
@@ -219,7 +239,6 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE CIERRE DE REMATE
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!raceId) throw new Error("No hay ninguna carrera seleccionada.");
@@ -278,8 +297,6 @@ function RematesView() {
               targetId: targetId,
               numero: r.numero,
             });
-          } else {
-            console.warn(`⚠️ No se pudo resolver el ID del apostador: "${rawKey}"`);
           }
         }
       }
@@ -288,19 +305,13 @@ function RematesView() {
       let v_sin_saldo = 0;
 
       for (const [targetId, montoTotalJugado] of Object.entries(totalesPorUsuario)) {
-        console.log(`📌 [CIERRE REMATE] ID DEL JUGADOR: "${targetId}" | MONTO TOTAL A DEBITAR: Bs. ${montoTotalJugado}`);
-
-        const { data: freshProf, error: freshErr } = await supabase
+        const { data: freshProf } = await supabase
           .from("profiles")
           .select("balance, remate_sin_saldo")
           .eq("id", targetId)
           .single();
 
-        if (freshErr) {
-          console.error(`Error al consultar saldo para ID ${targetId}:`, freshErr);
-          continue;
-        }
-
+        if (!freshProf) continue;
         const saldoActual = Number(freshProf.balance) || 0;
 
         if (saldoActual >= montoTotalJugado) {
@@ -310,11 +321,10 @@ function RematesView() {
           });
 
           if (rpcErr) {
-            const { error: upErr } = await supabase
+            await supabase
               .from("profiles")
               .update({ balance: saldoActual - montoTotalJugado })
               .eq("id", targetId);
-            if (upErr) throw upErr;
           }
 
           try {
@@ -331,8 +341,6 @@ function RematesView() {
 
           v_cobrados++;
         } else {
-          console.warn(`❌ [SIN SALDO] ID: "${targetId}" tiene Bs. ${saldoActual} e intentó jugar Bs. ${montoTotalJugado}`);
-
           const jugadasDelUser = jugadasPorUsuario.filter((j) => j.targetId === targetId);
           for (const j of jugadasDelUser) {
             await supabase.from("remates").update({ precio1: 0, apostador1: "CASA" }).eq("id", j.remate_id);
@@ -360,7 +368,6 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // ABRIR REMATE: Habilita de nuevo la carrera y limpia el ganador previo si deseas reabrir
   const abrirRemateMutation = useMutation({
     mutationFn: async () => {
       if (!isAdmin) throw new Error("Solo el administrador puede abrir el remate.");
@@ -384,15 +391,17 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // MUTACIÓN DE GANADOR: ACTUALIZA EL SALDO DEL JUGADOR AL INSTANTE EN BD Y UI
   const ganadorMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
-      if (!window.confirm(`¿Declarar ganador #${r.numero} ${r.nombre} y acreditar el premio (Bs. ${totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })})?`)) return null;
+      if (!window.confirm(`¿Declarar ganador #${r.numero} ${r.nombre} y acreditar al instante el premio (Bs. ${totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })})?`)) return null;
       
       const rawApostador = (r.apostador1 || "").trim();
       
+      // Si el ganador es la casa, solo guardamos el resultado
       if (!rawApostador || rawApostador.toUpperCase() === "CASA") {
         await supabase.from("programa").update({ remate_ganador: r.id }).eq("idprog", Number(raceId));
-        return { pagado: totalTabla1 };
+        return { pagado: totalTabla1, nombreApostador: "CASA" };
       }
 
       const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
@@ -402,19 +411,26 @@ function RematesView() {
         const pId = String(p.id || "").trim().toUpperCase();
         const pEmail = String(p.email || "").trim().toUpperCase();
         const pName = String(p.display_name || "").trim().toUpperCase();
-        return pId === upperKey || pEmail === upperKey || pName === upperKey;
+        const pPrefijo = pEmail.split("@")[0].trim().toUpperCase();
+        return pId === upperKey || pEmail === upperKey || pName === upperKey || pPrefijo === upperKey;
       });
 
       if (winnerProf) {
         const targetId = winnerProf.id;
-        console.log(`🏆 [GANADOR DECLARADO] Acreditando Bs. ${totalTabla1} a ID: ${targetId}`);
-
-        const { data: freshProf } = await supabase.from("profiles").select("balance").eq("id", targetId).single();
-        const saldoActual = Number(freshProf?.balance) || 0;
+        const saldoActual = Number(winnerProf.balance) || 0;
         const nuevoBalance = saldoActual + totalTabla1;
 
-        await supabase.from("profiles").update({ balance: nuevoBalance }).eq("id", targetId);
+        console.log(`🏆 [ACREDITAR GANADOR] ID: ${targetId} | Saldo anterior: ${saldoActual} | Premio: ${totalTabla1} | Nuevo Balance: ${nuevoBalance}`);
 
+        // Actualización directa del balance en la tabla profiles
+        const { error: upBalErr } = await supabase
+          .from("profiles")
+          .update({ balance: nuevoBalance })
+          .eq("id", targetId);
+
+        if (upBalErr) throw upBalErr;
+
+        // Registro de movimiento en tiempo real
         try {
           await supabase.from("movimientos").insert({
             player_id: targetId,
@@ -426,17 +442,26 @@ function RematesView() {
         } catch (mErr) {
           console.warn("⚠️ Advertencia al registrar movimiento de premio:", mErr);
         }
+      } else {
+        console.warn(`⚠️ No se encontró perfil de usuario para acreditar el premio al apostador: "${rawApostador}"`);
       }
 
-      await supabase.from("programa").update({ remate_ganador: r.id }).eq("idprog", Number(raceId));
+      // Guardar el ganador en la tabla programa
+      const { error: progUpErr } = await supabase
+        .from("programa")
+        .update({ remate_ganador: r.id })
+        .eq("idprog", Number(raceId));
+
+      if (progUpErr) throw progUpErr;
+
       return { pagado: totalTabla1 };
     },
     onSuccess: (d) => {
       if (!d) return;
-      const pagadoValor = d.pagado ? Number(d.pagado) : totalTabla1;
-      toast.success(`Ganador declarado. Acreditado Bs. ${pagadoValor.toLocaleString("es-VE", { minimumFractionDigits: 2 })}`);
+      toast.success(`¡Ganador declarado con éxito! Se acreditó Bs. ${totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })} al saldo del apostador.`);
       queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
       queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
+      queryClient.invalidateQueries({ queryKey: ["all-profiles-map"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -509,17 +534,6 @@ function RematesView() {
     },
     onError: (e: Error) => toast.error(e.message),
   });
-
-  useEffect(() => {
-    if (carrerasQuery.isFetching) return;
-    if (carreras.length === 0) {
-      if (raceId) setRaceId("");
-      return;
-    }
-    if (!raceId || !carreras.some((c) => String(c.id) === String(raceId))) {
-      setRaceId(carreras[0].id);
-    }
-  }, [raceId, carreras, carrerasQuery.isFetching]);
 
   const rematesQ = useQuery({
     queryKey: ["remates-admin", hip, fecha, raceId],
@@ -842,9 +856,9 @@ function RematesView() {
                 className="neon-input h-12 w-full rounded-md px-3 text-base font-bold focus:outline-none"
               >
                 <option value="" className="bg-zinc-950 text-slate-300">Selecciona carrera</option>
-                {carreras.map((c) => (
+                {carreras.map((c: any) => (
                   <option key={c.id} value={c.id} className="bg-zinc-950 text-[#00ff66]">
-                    {c.race_number}ª Carrera {c.status === "closed" ? "(CERRADA)" : ""}
+                    {c.race_number}ª Carrera {c.status === "closed" ? "(CERRADA)" : ""} {c.hora ? `(${c.hora})` : ""}
                   </option>
                 ))}
               </select>
