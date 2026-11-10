@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon, TrendingUp, Clock } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -121,7 +121,6 @@ function ApuestasHipicasPage() {
   const isAdmin = role === "admin" || role === "superadmin";
   const isJugador = !isBanquero && !isAdmin;
 
-  // DEFINICIÓN DE returnTarget ARRIBA DEL COMPONENTE PARA EVITAR REFERENCE ERROR
   const returnTarget = useMemo(() => {
     if (isAdmin) {
       return { to: "/carreras", label: "VOLVER A CARRERAS", icon: Shield, badge: "ADMIN" };
@@ -145,16 +144,12 @@ function ApuestasHipicasPage() {
 
   const [metodoPago, setMetodoPago] = useState<string>(isJugador ? "saldo" : "efectivo");
 
-  // ESTADO PARA EL CONTADOR REGRESIVO EN VIVO (CADA SEGUNDO)
-  const [tiempoRestante, setTiempoRestante] = useState<string>("--:--");
-
   useEffect(() => {
     if (isJugador) {
       setMetodoPago("saldo");
     }
   }, [isJugador]);
 
-  // REFRESCAMIENTO AUTOMÁTICO CADA 10 SEGUNDOS
   const { data: perfil, error: saldoError, isLoading: saldoLoading, isFetching: saldoFetching, refetch: refetchSaldo } = useQuery({
     enabled: !!userId,
     refetchInterval: 10000,
@@ -252,7 +247,7 @@ function ApuestasHipicasPage() {
 
       const queryApuestas = supabase
         .from("apuestas_win")
-        .select("nroticket, fecha, carrera, nroejem, monto, status, monto_pagar, created_at, idhip, user_id")
+        .select("nroticket, fecha, carrera, nroejem, monto, status, monto_pagar, created_at, idhip, user_id, tipo_jugada, tipojugada, modalidad")
         .order("created_at", { ascending: false });
 
       if (!isAdmin) {
@@ -274,6 +269,7 @@ function ApuestasHipicasPage() {
         const hipNombre = hipsMap.get(String(row.idhip).trim()) || "HÍPICO";
         const ejKey = `${String(row.idhip).trim()}_${row.fecha}_${row.carrera}_${row.nroejem}`;
         const caballoNombre = detMap.get(ejKey) || `Ejemplar #${row.nroejem}`;
+        const tipoReal = row.tipo_jugada || row.tipojugada || row.modalidad || "win";
 
         if (!agrupadosMap.has(key)) {
           agrupadosMap.set(key, {
@@ -304,7 +300,7 @@ function ApuestasHipicasPage() {
           nro: row.nroejem,
           nombre: caballoNombre,
           monto: montoLinea,
-          tipoJugada: "win",
+          tipoJugada: tipoReal,
         });
       });
 
@@ -340,7 +336,6 @@ function ApuestasHipicasPage() {
     },
   });
 
-  // REFRESCAMIENTO AUTOMÁTICO DE EJEMPLARES CADA 30 SEGUNDOS
   const ejemplaresQuery = useQuery({
     enabled: idprog !== null,
     refetchInterval: 30000,
@@ -357,57 +352,6 @@ function ApuestasHipicasPage() {
   const ejemplares = ejemplaresQuery.data ?? [];
   const carreraSel = carreras.find((c) => c.idprog === idprog);
   const carreraEstaCerrada = Boolean(carreraSel?.cerrada);
-
-  // EFECTO PARA CALCULAR EL CONTADOR REGRESIVO HASTA LA HORA DE CIERRE DE LA CARRERA SELECCIONADA
-  useEffect(() => {
-    if (!carreraSel?.hora) {
-      setTiempoRestante("--:--");
-      return;
-    }
-
-    const calcularDiferencia = () => {
-      const horaStr = String(carreraSel.hora).slice(0, 5); // Formato HH:MM
-      const [hh, mm] = horaStr.split(":").map(Number);
-      if (isNaN(hh) || isNaN(mm)) {
-        setTiempoRestante("--:--");
-        return;
-      }
-
-      const ahoraDate = new Date();
-      // Ajustar a hora de Caracas
-      const opcionesCaracas: Intl.DateTimeFormatOptions = { timeZone: "America/Caracas", hour: "numeric", minute: "numeric", second: "numeric", hour12: false };
-      const formatter = new Intl.DateTimeFormat("en-GB", opcionesCaracas);
-      const partes = formatter.formatToParts(ahoraDate);
-      const getParte = (tipo: string) => Number(partes.find(p => p.type === tipo)?.value || 0);
-
-      const ahoraH = getParte("hour");
-      const ahoraM = getParte("minute");
-      const ahoraS = getParte("second");
-
-      const totalSegundosActual = ahoraH * 3600 + ahoraM * 60 + ahoraS;
-      const totalSegundosCierre = hh * 3600 + mm * 60;
-
-      const diferencia = totalSegundosCierre - totalSegundosActual;
-
-      if (diferencia <= 0) {
-        setTiempoRestante("CERRADA");
-      } else {
-        const horas = Math.floor(diferencia / 3600);
-        const minutos = Math.floor((diferencia % 3600) / 60);
-        const segundos = diferencia % 60;
-
-        if (horas > 0) {
-          setTiempoRestante(`${horas}h ${minutos}m ${segundos}s`);
-        } else {
-          setTiempoRestante(`${minutos.toString().padStart(2, '0')}:${segundos.toString().padStart(2, '0')}`);
-        }
-      }
-    };
-
-    calcularDiferencia();
-    const timer = setInterval(calcularDiferencia, 1000);
-    return () => clearInterval(timer);
-  }, [carreraSel?.hora]);
 
   useEffect(() => {
     if (!hip || idprog !== null || !carrerasQuery.data) return;
@@ -663,6 +607,7 @@ function ApuestasHipicasPage() {
         console.warn("Aviso al registrar movimiento financiero:", movErr.message);
       }
 
+      // GUARDANDO CORRECTAMENTE TIPO_JUGADA Y MODALIDAD EN LA BD
       const jugadasToInsert = ticket.map((l) => ({
         nroticket: nroTicket,
         idprog: l.idprog,
@@ -672,6 +617,8 @@ function ApuestasHipicasPage() {
         nroejem: l.nro,
         monto: l.monto,
         user_id: userId,
+        tipo_jugada: l.tipoJugada,
+        modalidad: l.tipoJugada,
       }));
 
       const { error: insertErr } = await supabase.from("apuestas_win").insert(jugadasToInsert);
@@ -936,26 +883,18 @@ function ApuestasHipicasPage() {
           </div>
         </div>
 
-        {/* CONTENEDOR PRINCIPAL: LISTA DE CABALLOS EN DOS COLUMNAS Y TICKET ABAJO */}
+        {/* CONTENEDOR PRINCIPAL */}
         <div className="grid items-start gap-5">
           
           <Card className="min-w-0 bg-[#060a08] border-2 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.15)] rounded-2xl">
             <CardHeader className="border-b border-zinc-800 pb-3">
-              <CardTitle className="text-base sm:text-lg font-black text-amber-400 flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-base sm:text-lg font-black text-amber-400 flex items-center justify-between">
                 <span>Ejemplares del Programa (Selecciona para Apostar)</span>
                 {carreraSel && (
-                  <div className="flex items-center gap-3">
-                    {/* CONTADOR REGRESIVO EN VIVO PARA EL VIEJITO */}
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-500/20 border border-amber-500/50 font-mono text-xs font-black text-amber-300">
-                      <Clock className="h-3.5 w-3.5 animate-pulse text-amber-400" />
-                      Cierre: {tiempoRestante}
-                    </span>
-
-                    <span className={`text-xs font-mono font-black ${carreraEstaCerrada ? "text-red-400 flex items-center gap-1" : "text-slate-300"}`}>
-                      {carreraEstaCerrada && <Lock className="h-4 w-4" />}
-                      Carrera #{carreraSel.carrera} {carreraEstaCerrada ? "(CERRADA)" : ""}
-                    </span>
-                  </div>
+                  <span className={`text-xs font-mono font-black ${carreraEstaCerrada ? "text-red-400 flex items-center gap-1" : "text-slate-300"}`}>
+                    {carreraEstaCerrada && <Lock className="h-4 w-4" />}
+                    Carrera #{carreraSel.carrera} {carreraEstaCerrada ? "(CERRADA)" : ""}
+                  </span>
                 )}
               </CardTitle>
             </CardHeader>
@@ -981,7 +920,6 @@ function ApuestasHipicasPage() {
                     </div>
                   )}
 
-                  {/* DIVIDIDO EN DOS FRAMES / COLUMNAS PARA COMODIDAD DE LOS VIEJITOS */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {ejemplares.map((e, index) => {
                       const divFijoNum = Number(e.div_fijo ?? 0);
@@ -1045,7 +983,6 @@ function ApuestasHipicasPage() {
             </CardContent>
           </Card>
 
-          {/* TICKET DE APUESTAS Y CONFIRMACIÓN EN LA PANTALLA PRINCIPAL ABAJO */}
           <Card className="min-w-0 bg-[#060a08] border-2 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.15)] rounded-2xl">
             <CardHeader className="border-b border-zinc-800 pb-3">
               <CardTitle className="text-base font-black text-amber-400 uppercase">
@@ -1280,7 +1217,6 @@ function ApuestasHipicasPage() {
               </Button>
             </div>
 
-            {/* PRESENTACIÓN GIGANTE DEL CABALLO */}
             <div className="rounded-2xl border-2 border-amber-500/60 bg-black p-3 text-center space-y-1 shadow-inner">
               <span className="inline-block px-3 py-0.5 rounded-xl bg-amber-500/20 text-amber-400 font-mono text-lg font-black">
                 EJEMPLAR #{caballoSeleccionadoModal.nroejem}
@@ -1293,7 +1229,6 @@ function ApuestasHipicasPage() {
               </p>
             </div>
 
-            {/* SELECCIÓN MÚLTIPLE DE TIPOS DE JUGADA Y SUS MONTOS CON MÁSCARA */}
             <div className="space-y-3">
               <div className="text-xs uppercase font-black text-amber-400 tracking-wider">
                 Selecciona modalidades y sus montos (Bs.)
