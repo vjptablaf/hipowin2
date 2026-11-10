@@ -302,6 +302,12 @@ function shareMovementWhatsApp(movement: MovimientoAuditoria) {
           `🏇 ${movement.descripcion}\n` +
           `💰 Monto: Bs. ${bs(movement.monto)}\n` +
           `🏆 Estado: ${movement.estado}`;
+  } else if (extra.origen === "det_remate" || movement.tipo === "DETALLE REMATE") {
+    msg = `*TABLA FIJA SOLUTORRES - DETALLE REMATE*\n` +
+          `📅 ${fechaStr}\n` +
+          `🏇 ${movement.descripcion}\n` +
+          `💰 Monto: Bs. ${bs(movement.monto)}\n` +
+          `🔹 Estado: ${movement.estado}`;
   } else {
     msg = `*TABLA FIJA SOLUTORRES*\n` +
           `📅 ${fechaStr}\n` +
@@ -423,7 +429,43 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       } catch (e) {}
 
-      // 3. MOVIMIENTOS Y REMATES DESDE LA TABLA MOVIMIENTOS (Igual que en movimientos.tsx)
+      // 3. DETALLES DE REMATE (det_remate)
+      try {
+        let { data: detRemates } = await supabase
+          .from("det_remate")
+          .select("*")
+          .eq("player_id", player.id);
+
+        if (!detRemates || detRemates.length === 0) {
+          const { data: detRematesAlt } = await supabase
+            .from("det_remate")
+            .select("*")
+            .eq("user_id", player.id);
+          detRemates = detRematesAlt;
+        }
+
+        (detRemates ?? []).forEach((dr) => {
+          const montoVal = Number(dr.precio || dr.monto || dr.amount || dr.precio1 || 0);
+          const caballoNum = dr.numero || dr.nroejem || "";
+          const desc = dr.descripcion || `Detalle Remate Ejemplar #${caballoNum} (Bs. ${bs(montoVal)})`;
+
+          lista.push({
+            id: `det-remate-${dr.id}`,
+            tipo: "DETALLE REMATE",
+            monto: montoVal,
+            montoJugado: montoVal,
+            descripcion: desc,
+            estado: dr.estado || "completado",
+            created_at: dr.created_at || new Date().toISOString(),
+            detallesExtra: {
+              origen: "det_remate",
+              rawRecord: dr,
+            },
+          });
+        });
+      } catch (e) {}
+
+      // 4. MOVIMIENTOS Y REMATES DESDE LA TABLA MOVIMIENTOS
       try {
         const { data: movs, error: movsErr } = await supabase
           .from("movimientos")
@@ -476,7 +518,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   const totalJugado = movimientos
     .filter((m) => {
       const t = String(m.tipo || "").toUpperCase();
-      return ["TICKET TABLA FIJA", "APUESTA_WIN", "REMATE", "JUGADA", "APUESTA", "TICKET"].includes(t) && m.estado !== "cancelado";
+      return ["TICKET TABLA FIJA", "APUESTA_WIN", "REMATE", "DETALLE REMATE", "JUGADA", "APUESTA", "TICKET"].includes(t) && m.estado !== "cancelado";
     })
     .reduce((acc, m) => acc + (m.montoJugado !== undefined ? Number(m.montoJugado) : Number(m.monto || 0)), 0);
 
@@ -675,7 +717,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             </p>
           ) : (
             movimientos.map((m) => {
-              const isRemate = m.tipo === "REMATE";
+              const isRemate = m.tipo === "REMATE" || m.tipo === "DETALLE REMATE";
               const isDeposito = m.tipo === "DEPOSITO";
               const isRetiro = m.tipo === "RETIRO";
 
