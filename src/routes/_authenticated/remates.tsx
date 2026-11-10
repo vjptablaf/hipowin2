@@ -228,7 +228,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE CIERRE DE REMATE: REVISADA Y GARANTIZANDO DEBITAR PROFILE.BALANCE CON PROFILE.ID
+  // MUTACIÓN DE CIERRE DE REMATE: UBICA PERFIL POR ID, DISPLAY_NAME O EMAIL Y DEBITA PROFILES.BALANCE
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!raceId) throw new Error("No hay ninguna carrera seleccionada.");
@@ -242,7 +242,7 @@ function RematesView() {
         .update({ remate_cerrado: true, bloquea_ok: true })
         .eq("idprog", numRaceId);
 
-      if (progErr) throw progErr;
+      if (progErr) throw new Error(`Error al cerrar programa: ${progErr.message}`);
 
       // 2. Obtener todos los remates activos de esta carrera
       const { data: rematesList, error: rematesErr } = await supabase
@@ -251,16 +251,15 @@ function RematesView() {
         .eq("carrera_id", numRaceId)
         .eq("retirado", false);
 
-      if (rematesErr) throw rematesErr;
+      if (rematesErr) throw new Error(`Error al leer remates: ${rematesErr.message}`);
 
       // 3. Traer todos los perfiles de la base de datos
       const { data: perfilesList, error: perfErr } = await supabase
         .from("profiles")
         .select("id, display_name, email, balance, remate_sin_saldo");
 
-      if (perfErr) throw perfErr;
+      if (perfErr) throw new Error(`Error al leer perfiles: ${perfErr.message}`);
 
-      // 4. Recorrer cada ejemplar y sus tablas para cobrar ÚNICAMENTE AL CERRAR
       let v_cobrados = 0;
       let v_sin_saldo = 0;
 
@@ -276,7 +275,7 @@ function RematesView() {
           const apostadorKey = (t.apostador || "").trim().toUpperCase();
 
           if (t.precio > 0 && apostadorKey && apostadorKey !== "CASA") {
-            // Búsqueda exhaustiva del perfil en la tabla profiles
+            // Búsqueda exhaustiva por UUID (id), display_name, correo completo o prefijo antes del '@'
             let perfil = (perfilesList || []).find((p: any) => {
               const pId = String(p.id || "").trim().toUpperCase();
               const pName = String(p.display_name || "").trim().toUpperCase();
@@ -288,8 +287,8 @@ function RematesView() {
                 pName === apostadorKey ||
                 pEmail === apostadorKey ||
                 pPrefijo === apostadorKey ||
-                pName.includes(apostadorKey) ||
-                pEmail.includes(apostadorKey)
+                pEmail.startsWith(apostadorKey) ||
+                apostadorKey.startsWith(pPrefijo)
               );
             });
 
@@ -300,18 +299,18 @@ function RematesView() {
               if (saldoActual >= t.precio) {
                 const nuevoSaldo = saldoActual - t.precio;
 
-                // A) DEBITAR SALDO DIRECTAMENTE EN LA TABLA PROFILES USANDO TARGETID (PROFILE.ID)
+                // A) DEBITAR SALDO DIRECTAMENTE EN PROFILES USANDO EL UUID OBTENIDO
                 const { error: upBalErr } = await supabase
                   .from("profiles")
                   .update({ balance: nuevoSaldo })
                   .eq("id", targetId);
 
-                if (upBalErr) throw upBalErr;
+                if (upBalErr) throw new Error(`Error al debitar saldo para ${apostadorKey}: ${upBalErr.message}`);
 
-                // Actualizar la referencia local para evitar inconsitencias en siguientes iteraciones
+                // Sintonizar el objeto local para iteraciones subsiguientes del mismo apostador
                 perfil.balance = nuevoSaldo;
 
-                // B) REGISTRAR EN MOVIMIENTOS VINCULANDO PLAYER_ID CON TARGETID
+                // B) REGISTRAR EN MOVIMIENTOS ASOCIANDO EL PLAYER_ID AL TARGETID
                 const { error: movErr } = await supabase.from("movimientos").insert({
                   player_id: targetId,
                   tipo: "remate",
@@ -320,7 +319,7 @@ function RematesView() {
                   created_at: new Date().toISOString(),
                 });
 
-                if (movErr) throw movErr;
+                if (movErr) throw new Error(`Error al registrar movimiento: ${movErr.message}`);
 
                 // C) REGISTRAR EN DET_REMATE
                 const { error: detErr } = await supabase.from("det_remate").insert({
@@ -334,11 +333,11 @@ function RematesView() {
                   created_at: new Date().toISOString(),
                 });
 
-                if (detErr) throw detErr;
+                if (detErr) throw new Error(`Error al registrar detalle de remate: ${detErr.message}`);
 
                 v_cobrados++;
               } else {
-                // Si no tiene saldo suficiente al cerrar: la tabla pasa a CASA y su valor a 0
+                // Si el jugador no tiene saldo suficiente al cerrar: la tabla pasa a CASA y su valor a 0
                 const updateCol: Record<string, any> = {};
                 if (t.key === "p1") { updateCol.precio1 = 0; updateCol.apostador1 = "CASA"; }
                 if (t.key === "p2") { updateCol.precio2 = 0; updateCol.apostador2 = "CASA"; }
@@ -448,8 +447,8 @@ function RematesView() {
         const tablasCompradas = [
           { key: "p1", precio: Number(r.precio1) || 0, apostador: r.apostador1 },
           { key: "p2", precio: Number(r.precio2) || 0, apostador: r.apostador2 },
-          { key: "p3", precio: Number(r.precio3) || 0, apostador: r.apostador3 },
-          { key: "p4", precio: Number(r.precio4) || 0, apostador: r.apostador4 },
+          { key: "p3", precio: Number(r.precio3) || 0, apostador3: r.apostador3 },
+          { key: "p4", precio: Number(r.precio4) || 0, apostador4: r.apostador4 },
         ];
 
         const { data: perfilesList, error: perfErr } = await supabase
@@ -466,7 +465,14 @@ function RematesView() {
               const pName = String(p.display_name || "").trim().toUpperCase();
               const pEmail = String(p.email || "").trim().toUpperCase();
               const pPrefijo = pEmail.split("@")[0].trim().toUpperCase();
-              return pId === apostadorKey || pName === apostadorKey || pEmail === apostadorKey || pPrefijo === apostadorKey;
+              return (
+                pId === apostadorKey ||
+                pName === apostadorKey ||
+                pEmail === apostadorKey ||
+                pPrefijo === apostadorKey ||
+                pEmail.startsWith(apostadorKey) ||
+                apostadorKey.startsWith(pPrefijo)
+              );
             });
 
             if (perfil) {
