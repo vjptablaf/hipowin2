@@ -231,21 +231,28 @@ function ApuestasHipicasPage() {
     refetchInterval: 10000,
     queryKey: ["mis-apuestas-win-user-or-banquero", userId, isBanquero, isAdmin],
     queryFn: async () => {
-      let queryApuestas = supabase
+      let targetUserIds = [userId];
+
+      if (isBanquero || isAdmin) {
+        const queryJug = supabase.from("profiles").select("id");
+        if (isBanquero) {
+          queryJug.eq("banquero_id", userId);
+        }
+        const { data: jugadores, error: errJug } = await queryJug;
+
+        if (!errJug && jugadores && jugadores.length > 0) {
+          targetUserIds = Array.from(new Set([...targetUserIds, ...jugadores.map((j) => j.id)]));
+        }
+      }
+
+      // CONSULTA INCLUYENDO LAS COLUMNAS DE TIPO DE JUGADA Y MODALIDAD
+      const queryApuestas = supabase
         .from("apuestas_win")
         .select("nroticket, fecha, carrera, nroejem, monto, status, monto_pagar, created_at, idhip, user_id, tipo_jugada, tipojugada, modalidad")
         .order("created_at", { ascending: false });
 
-      if (isAdmin) {
-        // Admin ve todo
-      } else if (isBanquero) {
-        const { data: jugadores } = await supabase.from("profiles").select("id").eq("banquero_id", userId);
-        const idsJugadores = (jugadores ?? []).map((j) => j.id);
-        const targetIds = Array.from(new Set([userId, ...idsJugadores]));
-        queryApuestas = queryApuestas.in("user_id", targetIds);
-      } else {
-        // JUGADOR: Trae estrictamente sus propios tickets por su ID
-        queryApuestas = queryApuestas.eq("user_id", userId);
+      if (!isAdmin) {
+        queryApuestas.in("user_id", targetUserIds);
       }
 
       const { data, error } = await queryApuestas;
@@ -264,6 +271,7 @@ function ApuestasHipicasPage() {
         const ejKey = `${String(row.idhip).trim()}_${row.fecha}_${row.carrera}_${row.nroejem}`;
         const caballoNombre = detMap.get(ejKey) || `Ejemplar #${row.nroejem}`;
         
+        // RECUPERAR CORRECTAMENTE EL TIPO DE JUGADA DESDE CUALQUIER COLUMNA DISPONIBLE
         const tipoReal = row.tipo_jugada || row.tipojugada || row.modalidad || "win";
 
         if (!agrupadosMap.has(key)) {
@@ -513,7 +521,7 @@ function ApuestasHipicasPage() {
         nro: caballoSeleccionadoModal.nroejem ?? "",
         nombre: caballoSeleccionadoModal.nombreeje ?? "",
         monto: montoNum,
-        tipoJugada: tipo,
+        tipoJugada: esInternacional ? tipo : "win",
       });
     }
 
@@ -602,6 +610,7 @@ function ApuestasHipicasPage() {
         console.warn("Aviso al registrar movimiento financiero:", movErr.message);
       }
 
+      // GUARDADO EXPLÍCITO DE TIPO_JUGADA Y MODALIDAD EN LA BASE DE DATOS
       const jugadasToInsert = ticket.map((l) => ({
         nroticket: nroTicket,
         idprog: l.idprog,
