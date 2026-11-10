@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, PlusCircle, Clock, CheckCircle2, XCircle, RefreshCw } from "lucide-react";
+import { ArrowLeft, PlusCircle, Clock, CheckCircle2, XCircle, RefreshCw, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
@@ -17,13 +17,27 @@ export const Route = createFileRoute("/_authenticated/depositos")({
   component: DepositosPage,
 });
 
+function formatearMascaraInput(val: string): string {
+  const limpio = val.replace(/\D/g, "");
+  if (!limpio) return "";
+  const numero = Number(limpio) / 100;
+  return new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(numero);
+}
+
+function parsearMascaraInput(val: string): number {
+  if (!val) return 0;
+  const limpio = val.replace(/\./g, "").replace(",", ".");
+  const num = Number(limpio);
+  return Number.isFinite(num) ? num : 0;
+}
+
 function DepositosPage() {
   const { data: session } = useSession();
   const qc = useQueryClient();
   const [loading, setLoading] = useState(false);
 
-  // Campos del formulario de Pago Móvil
-  const [amount, setAmount] = useState("");
+  // Campos del formulario de Pago Móvil con máscara optimizada
+  const [amountStr, setAmountStr] = useState("");
   const [bancoOrigen, setBancoOrigen] = useState("");
   const [telefonoOrigen, setTelefonoOrigen] = useState("");
   const [referencia, setReferencia] = useState("");
@@ -58,7 +72,7 @@ function DepositosPage() {
       return;
     }
 
-    const montoNum = Number(amount);
+    const montoNum = parsearMascaraInput(amountStr);
     if (!montoNum || montoNum <= 0) {
       toast.error("Ingresa un monto válido.");
       return;
@@ -93,15 +107,15 @@ function DepositosPage() {
     }
 
     toast.success("¡Depósito reportado con éxito! Esperando aprobación del banquero.");
-    setAmount("");
+    setAmountStr("");
     setReferencia("");
     setTelefonoOrigen("");
     qc.invalidateQueries({ queryKey: ["mis-depositos"] });
   }
 
   return (
-    <div className="min-h-screen bg-black text-white">
-      <main className="mx-auto w-full max-w-xl px-4 pb-24 pt-2">
+    <div className="min-h-screen bg-black text-white p-3 sm:p-5">
+      <main className="mx-auto w-full max-w-xl px-2 pb-24 pt-2">
         <AppNav title="Reportar Depósito" />
 
         {/* Barra superior con Volver y Actualizar */}
@@ -110,71 +124,79 @@ function DepositosPage() {
             variant="ghost"
             size="sm"
             asChild
-            className="gap-2 pl-0 text-zinc-400 hover:text-[#00ff66] hover:bg-transparent text-xs sm:text-sm"
+            className="h-10 px-3.5 text-xs font-black uppercase tracking-wider bg-black text-amber-400 border-2 border-amber-500/60 hover:bg-amber-950/40 shadow-[0_0_12px_rgba(245,158,11,0.2)] rounded-xl transition-all"
           >
             <Link to="/pizarra">
-              <ArrowLeft className="h-4 w-4" /> Volver a la Pizarra
+              <ArrowLeft className="h-4 w-4 mr-1.5" /> Volver a la Pizarra
             </Link>
           </Button>
           <Button
             variant="outline"
             size="sm"
-            className="gap-2 border-[#00ff66]/30 bg-[#060a08] text-[#00ff66] hover:bg-[#00ff66]/10 hover:border-[#00ff66] active:scale-95 transition-all text-xs h-9 px-3"
+            className="h-10 px-4 border-2 border-amber-500/50 bg-[#0a0603] text-amber-400 hover:bg-amber-950/40 hover:border-amber-400 active:scale-95 transition-all font-black text-xs rounded-xl shadow-[0_0_10px_rgba(245,158,11,0.15)]"
             disabled={depositosQ.isFetching}
             onClick={() => depositosQ.refetch()}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${depositosQ.isFetching ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-4 w-4 mr-1.5 ${depositosQ.isFetching ? "animate-spin" : ""}`} />
             {depositosQ.isFetching ? "Actualizando..." : "Actualizar"}
           </Button>
         </div>
 
         {sinBanquero ? (
-          <section className="rounded-2xl border border-[#00ff66]/40 bg-[#060a08] p-6 text-center shadow-[0_0_20px_rgba(0,255,102,0.1)]">
-            <p className="text-sm text-zinc-300">
+          <section className="rounded-2xl border-2 border-amber-500/50 bg-[#0a0603] p-6 text-center shadow-[0_0_20px_rgba(245,158,11,0.2)]">
+            <p className="text-sm font-bold text-zinc-200">
               Debes vincularte con un banquero primero para poder reportar pagos y recargar saldo.
             </p>
             <Button
               asChild
-              className="mt-4 w-full h-12 bg-[#00ff66] text-black font-bold hover:bg-[#00e65c] active:scale-[0.98] transition-transform rounded-xl shadow-[0_0_15px_rgba(0,255,102,0.3)]"
+              className="mt-4 w-full h-14 bg-amber-500 text-black font-black text-sm uppercase tracking-wider hover:bg-amber-400 active:scale-[0.98] transition-all rounded-2xl shadow-[0_0_20px_rgba(245,158,11,0.4)]"
             >
               <Link to="/vincular">Vincularme con un banquero</Link>
             </Button>
           </section>
         ) : (
           <div className="space-y-6">
-            {/* Formulario de Reporte */}
+            {/* Formulario de Reporte optimizado para mayores */}
             <form
               onSubmit={handleSubmit}
-              className="space-y-4 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 sm:p-6 shadow-[0_0_25px_rgba(0,255,102,0.08)]"
+              className="space-y-5 rounded-3xl border-2 border-amber-500/60 bg-[#0a0603] p-5 sm:p-7 shadow-[0_0_25px_rgba(245,158,11,0.2)]"
             >
-              <h2 className="text-lg sm:text-xl font-black text-white flex items-center gap-2">
-                <PlusCircle className="h-5 w-5 text-[#00ff66]" /> Datos del Pago Móvil
-              </h2>
-              <p className="text-xs text-zinc-400">
-                Realiza el pago móvil a los datos de tu banquero e introduce la información del comprobante.
-              </p>
+              <div className="border-b border-amber-500/30 pb-3">
+                <h2 className="text-lg sm:text-xl font-black text-amber-400 flex items-center gap-2 uppercase tracking-wide">
+                  <PlusCircle className="h-6 w-6 text-amber-400" /> Datos del Pago Móvil
+                </h2>
+                <p className="text-xs text-zinc-300 font-bold mt-1">
+                  Realiza el pago móvil a los datos de tu banquero e introduce la información del comprobante con claridad.
+                </p>
+              </div>
 
               <div className="space-y-4">
                 <div>
-                  <Label htmlFor="amount" className="text-xs font-bold text-zinc-300 uppercase tracking-wider mb-1.5 block">
-                    Monto pagado (Bs)
+                  <Label htmlFor="amount" className="text-xs font-black text-amber-400 uppercase tracking-wider mb-2 block">
+                    Monto pagado (Bs.) *
                   </Label>
-                  <Input
-                    id="amount"
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    required
-                    className="h-12 bg-black/80 border-zinc-800 text-white font-bold placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl"
-                  />
+                  <div className="relative">
+                    <Input
+                      id="amount"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0,00"
+                      value={amountStr}
+                      onChange={(e) => setAmountStr(formatearMascaraInput(e.target.value))}
+                      required
+                      className="h-14 bg-black border-2 border-amber-500/80 text-amber-400 font-mono text-xl font-black placeholder:text-zinc-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 rounded-2xl px-4"
+                    />
+                    <Wallet className="absolute right-4 top-1/2 -translate-y-1/2 h-5 w-5 text-amber-400 pointer-events-none" />
+                  </div>
+                  <span className="text-[11px] text-zinc-400 font-bold mt-1 block">
+                    Escribe los números y el sistema acomodará los céntimos automáticamente.
+                  </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <Label htmlFor="bancoOrigen" className="text-xs font-bold text-zinc-300 uppercase tracking-wider mb-1.5 block">
-                      Tu Banco Emisor
+                    <Label htmlFor="bancoOrigen" className="text-xs font-black text-amber-400 uppercase tracking-wider mb-2 block">
+                      Tu Banco Emisor *
                     </Label>
                     <Input
                       id="bancoOrigen"
@@ -182,12 +204,12 @@ function DepositosPage() {
                       value={bancoOrigen}
                       onChange={(e) => setBancoOrigen(e.target.value)}
                       required
-                      className="h-12 bg-black/80 border-zinc-800 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl"
+                      className="h-13 bg-black border-2 border-amber-500/50 text-white font-black text-base placeholder:text-zinc-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 rounded-xl px-4"
                     />
                   </div>
                   <div>
-                    <Label htmlFor="telefonoOrigen" className="text-xs font-bold text-zinc-300 uppercase tracking-wider mb-1.5 block">
-                      Tu Teléfono
+                    <Label htmlFor="telefonoOrigen" className="text-xs font-black text-amber-400 uppercase tracking-wider mb-2 block">
+                      Tu Teléfono *
                     </Label>
                     <Input
                       id="telefonoOrigen"
@@ -196,29 +218,31 @@ function DepositosPage() {
                       value={telefonoOrigen}
                       onChange={(e) => setTelefonoOrigen(e.target.value)}
                       required
-                      className="h-12 bg-black/80 border-zinc-800 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl"
+                      className="h-13 bg-black border-2 border-amber-500/50 text-white font-black text-base placeholder:text-zinc-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 rounded-xl px-4 font-mono"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <Label htmlFor="referencia" className="text-xs font-bold text-zinc-300 uppercase tracking-wider mb-1.5 block">
-                    Nro. de Referencia (últimos dígitos o completa)
+                  <Label htmlFor="referencia" className="text-xs font-black text-amber-400 uppercase tracking-wider mb-2 block">
+                    Nro. de Referencia (últimos 4 dígitos o completa) *
                   </Label>
                   <Input
                     id="referencia"
+                    type="text"
+                    inputMode="numeric"
                     placeholder="Ej. 1234"
                     value={referencia}
                     onChange={(e) => setReferencia(e.target.value)}
                     required
-                    className="h-12 bg-black/80 border-zinc-800 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl"
+                    className="h-13 bg-black border-2 border-amber-500/50 text-white font-black text-lg placeholder:text-zinc-600 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 rounded-xl px-4 font-mono tracking-wider"
                   />
                 </div>
               </div>
 
               <Button
                 type="submit"
-                className="w-full h-12 mt-2 bg-[#00ff66] text-black font-extrabold text-sm uppercase tracking-wide hover:bg-[#00e65c] active:scale-[0.98] transition-all rounded-xl shadow-[0_0_20px_rgba(0,255,102,0.25)]"
+                className="w-full h-15 mt-2 bg-amber-500 text-black font-black text-base uppercase tracking-wider hover:bg-amber-400 active:scale-[0.98] transition-all rounded-2xl shadow-[0_0_25px_rgba(245,158,11,0.5)]"
                 disabled={loading}
               >
                 {loading ? "Enviando reporte..." : "Reportar Pago Móvil"}
@@ -226,34 +250,36 @@ function DepositosPage() {
             </form>
 
             {/* Historial de Depósitos */}
-            <section className="rounded-2xl border border-[#00ff66]/20 bg-[#060a08] p-5 sm:p-6 shadow-sm">
-              <h3 className="text-base sm:text-lg font-bold text-white mb-4">Mis Depósitos Reportados</h3>
-              <div className="divide-y divide-zinc-800/80 overflow-hidden rounded-xl border border-zinc-800/80 bg-black/40">
+            <section className="rounded-3xl border-2 border-amber-500/40 bg-[#060a08] p-5 sm:p-6 shadow-md">
+              <h3 className="text-base sm:text-lg font-black text-amber-400 uppercase tracking-wide mb-4">
+                Mis Depósitos Reportados
+              </h3>
+              <div className="divide-y divide-zinc-800 overflow-hidden rounded-2xl border-2 border-zinc-800 bg-black/60">
                 {depositos.map((dep) => {
                   const isPending = dep.status === "pending";
                   const isApproved = dep.status === "approved";
                   return (
-                    <div key={dep.id} className="flex items-center justify-between p-3.5 text-sm hover:bg-zinc-900/40 transition-colors">
+                    <div key={dep.id} className="flex items-center justify-between p-4 text-sm hover:bg-zinc-900/60 transition-colors">
                       <div>
-                        <p className="font-bold text-white text-base">Bs {bs(dep.amount)}</p>
-                        <p className="text-xs text-zinc-400 mt-0.5">
-                          Ref: <span className="text-zinc-200 font-mono">{dep.referencia}</span> · {dep.banco_origen}
+                        <p className="font-mono font-black text-white text-lg">Bs. {bs(dep.amount)}</p>
+                        <p className="text-xs text-zinc-300 font-bold mt-0.5">
+                          Ref: <span className="text-amber-400 font-mono font-black text-sm">{dep.referencia}</span> · <span className="uppercase text-zinc-400">{dep.banco_origen}</span>
                         </p>
                       </div>
                       <div>
                         {isPending && (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400 bg-amber-500/10 border border-amber-500/30 px-3 py-1 rounded-full">
-                            <Clock className="h-3.5 w-3.5" /> Pendiente
+                          <span className="inline-flex items-center gap-1.5 text-xs font-black text-amber-400 bg-amber-500/15 border-2 border-amber-500/40 px-3.5 py-1.5 rounded-full uppercase">
+                            <Clock className="h-4 w-4" /> Pendiente
                           </span>
                         )}
                         {isApproved && (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#00ff66] bg-[#00ff66]/10 border border-[#00ff66]/30 px-3 py-1 rounded-full">
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Aprobado
+                          <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#00ff66] bg-[#00ff66]/15 border-2 border-[#00ff66]/40 px-3.5 py-1.5 rounded-full uppercase shadow-[0_0_10px_rgba(0,255,102,0.2)]">
+                            <CheckCircle2 className="h-4 w-4" /> Aprobado
                           </span>
                         )}
                         {!isPending && !isApproved && (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-red-500 bg-red-500/10 border border-red-500/30 px-3 py-1 rounded-full">
-                            <XCircle className="h-3.5 w-3.5" /> Rechazado
+                          <span className="inline-flex items-center gap-1.5 text-xs font-black text-red-400 bg-red-500/15 border-2 border-red-500/40 px-3.5 py-1.5 rounded-full uppercase">
+                            <XCircle className="h-4 w-4" /> Rechazado
                           </span>
                         )}
                       </div>
@@ -261,7 +287,7 @@ function DepositosPage() {
                   );
                 })}
                 {depositos.length === 0 && (
-                  <p className="p-6 text-center text-xs text-zinc-500">
+                  <p className="p-8 text-center text-xs font-bold text-zinc-400">
                     No has reportado ningún depósito todavía.
                   </p>
                 )}
