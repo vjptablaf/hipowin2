@@ -228,7 +228,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE CIERRE DE REMATE: CORREGIDA PARA UBICAR Y DEBITAR CORRECTAMENTE A JG1 Y CUALQUIER JUGADOR
+  // MUTACIÓN DE CIERRE DE REMATE: REVISADA Y GARANTIZANDO DEBITAR PROFILE.BALANCE CON PROFILE.ID
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!raceId) throw new Error("No hay ninguna carrera seleccionada.");
@@ -268,15 +268,15 @@ function RematesView() {
         const tablasACobrar = [
           { key: "p1", precio: Number(r.precio1) || 0, apostador: r.apostador1 },
           { key: "p2", precio: Number(r.precio2) || 0, apostador: r.apostador2 },
-          { key: "p3", precio: Number(r.precio3) || 0, apostador3: r.apostador3 },
-          { key: "p4", precio: Number(r.precio4) || 0, apostador4: r.apostador4 },
+          { key: "p3", precio: Number(r.precio3) || 0, apostador: r.apostador3 },
+          { key: "p4", precio: Number(r.precio4) || 0, apostador: r.apostador4 },
         ];
 
         for (const t of tablasACobrar) {
           const apostadorKey = (t.apostador || "").trim().toUpperCase();
 
           if (t.precio > 0 && apostadorKey && apostadorKey !== "CASA") {
-            // Búsqueda exhaustiva del perfil (por ID, display_name, correo completo o prefijo antes del @ como "JG1")
+            // Búsqueda exhaustiva del perfil en la tabla profiles
             let perfil = (perfilesList || []).find((p: any) => {
               const pId = String(p.id || "").trim().toUpperCase();
               const pName = String(p.display_name || "").trim().toUpperCase();
@@ -294,21 +294,24 @@ function RematesView() {
             });
 
             if (perfil) {
-              const saldoActual = Number(perfil.balance) || 0;
               const targetId = perfil.id;
+              const saldoActual = Number(perfil.balance) || 0;
 
               if (saldoActual >= t.precio) {
-                // Descontar saldo al cerrar
+                const nuevoSaldo = saldoActual - t.precio;
+
+                // A) DEBITAR SALDO DIRECTAMENTE EN LA TABLA PROFILES USANDO TARGETID (PROFILE.ID)
                 const { error: upBalErr } = await supabase
                   .from("profiles")
-                  .update({ balance: saldoActual - t.precio })
+                  .update({ balance: nuevoSaldo })
                   .eq("id", targetId);
 
                 if (upBalErr) throw upBalErr;
 
-                perfil.balance = saldoActual - t.precio;
+                // Actualizar la referencia local para evitar inconsitencias en siguientes iteraciones
+                perfil.balance = nuevoSaldo;
 
-                // Registrar en la tabla movimientos
+                // B) REGISTRAR EN MOVIMIENTOS VINCULANDO PLAYER_ID CON TARGETID
                 const { error: movErr } = await supabase.from("movimientos").insert({
                   player_id: targetId,
                   tipo: "remate",
@@ -319,7 +322,7 @@ function RematesView() {
 
                 if (movErr) throw movErr;
 
-                // Registrar en det_remate
+                // C) REGISTRAR EN DET_REMATE
                 const { error: detErr } = await supabase.from("det_remate").insert({
                   remate_id: r.id,
                   carrera_id: numRaceId,
@@ -335,7 +338,7 @@ function RematesView() {
 
                 v_cobrados++;
               } else {
-                // Si no tiene saldo suficiente al cerrar: tabla pasa a CASA o valor en 0
+                // Si no tiene saldo suficiente al cerrar: la tabla pasa a CASA y su valor a 0
                 const updateCol: Record<string, any> = {};
                 if (t.key === "p1") { updateCol.precio1 = 0; updateCol.apostador1 = "CASA"; }
                 if (t.key === "p2") { updateCol.precio2 = 0; updateCol.apostador2 = "CASA"; }
@@ -363,7 +366,7 @@ function RematesView() {
                 v_sin_saldo++;
               }
             } else {
-              console.warn(`No se encontró perfil en la base de datos para el apostador: ${apostadorKey}`);
+              console.warn(`No se encontró perfil en profiles para el apostador: ${apostadorKey}`);
             }
           }
         }
@@ -376,6 +379,7 @@ function RematesView() {
       toast.success(`Remate cerrado con éxito. Cobrados: ${d.cobrados} · Sin saldo (tablas en 0): ${d.sin_saldo}`);
       queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -398,6 +402,7 @@ function RematesView() {
       toast.success("Remate abierto con éxito.");
       queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -413,6 +418,7 @@ function RematesView() {
       if (!d) return;
       toast.success(`Ganador declarado. Acreditado Bs. ${Number(d.pagado).toLocaleString("es-VE", { minimumFractionDigits: 2 })}`);
       queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -442,8 +448,8 @@ function RematesView() {
         const tablasCompradas = [
           { key: "p1", precio: Number(r.precio1) || 0, apostador: r.apostador1 },
           { key: "p2", precio: Number(r.precio2) || 0, apostador: r.apostador2 },
-          { key: "p3", precio: Number(r.precio3) || 0, apostador3: r.apostador3 },
-          { key: "p4", precio: Number(r.precio4) || 0, apostador4: r.apostador4 },
+          { key: "p3", precio: Number(r.precio3) || 0, apostador: r.apostador3 },
+          { key: "p4", precio: Number(r.precio4) || 0, apostador: r.apostador4 },
         ];
 
         const { data: perfilesList, error: perfErr } = await supabase
@@ -510,6 +516,7 @@ function RematesView() {
       toast.success(mensaje);
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
       queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
