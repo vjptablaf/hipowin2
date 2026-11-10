@@ -30,8 +30,12 @@ import {
 export const Route = createFileRoute("/_authenticated/resultados")({
   head: () => ({
     meta: [
-      { title: "Resultados y Liquidación" },
-      { name: "description", content: "Carga de resultados y liquidación de apuestas Win con reglas oficiales por tipo de hipódromo." },
+      { title: "Resultados WIN/PLACE/SHOW | Tabla Fija" },
+      { name: "description", content: "Resultados manuales u oficiales WIN, PLACE y SHOW por posición en Tabla Fija." },
+      { property: "og:title", content: "Resultados WIN/PLACE/SHOW | Tabla Fija" },
+      { property: "og:description", content: "Resultados y dividendos por posición de Softhípico." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: AdminResultadosPage,
@@ -77,6 +81,94 @@ interface EvaluacionRegla {
   ejemploCalculo: string;
 }
 
+type ModalidadDividendo = "WIN" | "PLACE" | "SHOW";
+type DividendosOficiales = { place1: string; show1: string; segundo: string; place2: string; show2: string; tercero: string; show3: string };
+const resultadoVacio = (): DividendosOficiales => ({ place1: "", show1: "", segundo: "", place2: "", show2: "", tercero: "", show3: "" });
+
+function normalizarRango(r: any, modalidad: ModalidadDividendo) {
+  const sufijo = modalidad === "PLACE" ? "p" : modalidad === "SHOW" ? "s" : "";
+  return Object.fromEntries(["desde", "hasta", "fijo", "divfijo", "adicional"].map(k => [k, r[k + sufijo]]));
+}
+function calcularRango(oficial: number, rangos: any[], modalidad: ModalidadDividendo, tope: number) {
+  const normalizados = rangos.map(r => normalizarRango(r, modalidad)).sort((a, b) => Number(a.desde) - Number(b.desde));
+  const rango = normalizados.find(r => oficial >= Number(r.desde ?? 0) && oficial <= Number(r.hasta || 999999));
+  let valor = oficial;
+  if (rango) valor = Number(rango.fijo) > 0 ? Number(rango.fijo) : Number(rango.divfijo) > 0 ? Number(rango.divfijo) : Number(rango.adicional) > 0 ? oficial + Number(rango.adicional) : oficial;
+  return { valor: Number((tope > 0 ? Math.min(valor, tope) : valor).toFixed(2)), rango, topeAplicado: tope > 0 && valor > tope };
+}
+
+function leerResultadoOficial(texto: string, tipoHip: number) {
+  const limpio = texto.replace(/\u00a0/g, " ").replace(/^\s*\d+[.)]\s+/gm, "");
+  const bloques = [...limpio.matchAll(/#\s*(\d+)\b([\s\S]*?)(?=#\s*\d+\b|$)/g)];
+  
+  if (tipoHip === 1) {
+    if (bloques.length !== 3) throw new Error("El resultado oficial internacional debe contener tres ejemplares con # y sus dividendos G, P y S.");
+    const posiciones = bloques.map(b => {
+      const valores: Record<string, string> = {};
+      for (const m of b[2].matchAll(/\b([GPS])\s*[:]\s*([0-9]+(?:[.,][0-9]+)?|[–—-])/gi)) {
+        if (valores[m[1].toUpperCase()] !== undefined) throw new Error("Hay dividendos repetidos en el resultado oficial.");
+        valores[m[1].toUpperCase()] = /^[–—-]$/.test(m[2]) ? "" : m[2].replace(",", ".");
+      }
+      return { caballo: String(Number(b[1])), valores };
+    });
+    const [primero, segundo, tercero] = posiciones;
+    if (!primero || !segundo || !tercero || !primero.valores.G || !primero.valores.P || !primero.valores.S || !segundo.valores.P || !segundo.valores.S || !tercero.valores.S) throw new Error("Faltan dividendos: primero G/P/S, segundo P/S y tercero S.");
+    if (segundo.valores.G || tercero.valores.G || tercero.valores.P) throw new Error("Las posiciones del resultado oficial no coinciden con WIN/PLACE/SHOW.");
+    if (new Set(posiciones.map(p => p.caballo)).size !== 3) throw new Error("Los tres ejemplares deben ser diferentes.");
+    return { ganador: primero.caballo, win: primero.valores.G, place1: primero.valores.P, show1: primero.valores.S, segundo: segundo.caballo, place2: segundo.valores.P, show2: segundo.valores.S, tercero: tercero.caballo, show3: tercero.valores.S };
+  } else {
+    // Nacional (Tipo 0): Solo se evalúa WIN / Ganador
+    if (bloques.length === 0) throw new Error("El resultado oficial nacional debe contener al menos el ejemplar ganador con su dividendo G.");
+    const primero = bloques[0];
+    const valores: Record<string, string> = {};
+    for (const m of primero[2].matchAll(/\b([G])\s*[:]\s*([0-9]+(?:[.,][0-9]+)?|[–—-])/gi)) {
+      valores[m[1].toUpperCase()] = /^[–—-]$/.test(m[2]) ? "" : m[2].replace(",", ".");
+    }
+    const caballoGanador = String(Number(primero[1]));
+    const divGanador = valores.G;
+    if (!divGanador) throw new Error("Falta el dividendo WIN (G) del ejemplar ganador.");
+    return { ganador: caballoGanador, win: divGanador, place1: "", show1: "", segundo: "", place2: "", show2: "", tercero: "", show3: "" };
+  }
+}
+
+function validarPosiciones(ganador: string, win: string, extras: DividendosOficiales, ejemplares: DetProgEjemplar[], tipoHip: number) {
+  const caballos = tipoHip === 1 
+    ? [ganador, extras.segundo, extras.tercero].filter(Boolean).map(n => String(Number(n)))
+    : [ganador].filter(Boolean).map(n => String(Number(n)));
+
+  if (caballos.some(n => !/^\d+$/.test(n) || Number(n) <= 0) || new Set(caballos).size !== caballos.length) {
+    throw new Error("Los ejemplares deben ser números válidos y diferentes.");
+  }
+  for (const n of caballos) {
+    const e = ejemplares.find(e => String(Number(e.nroejem)) === n);
+    if (!e || e.ret_ok) throw new Error(`El ejemplar #${n} no pertenece a la carrera o está retirado.`);
+  }
+  if (!Number.isFinite(Number(win)) || Number(win) <= 0) throw new Error("El dividendo WIN debe ser positivo.");
+
+  if (tipoHip === 1) {
+    const valores = [extras.place1, extras.show1, extras.place2, extras.show2, extras.show3];
+    if (valores.some(v => v !== "" && (!Number.isFinite(Number(v)) || Number(v) <= 0))) throw new Error("Los dividendos PLACE y SHOW deben ser positivos.");
+    const hayExtras = Object.values(extras).some(Boolean);
+    if (hayExtras && Object.values(extras).some(v => !v)) throw new Error("Complete PLACE/SHOW del primero, PLACE/SHOW del segundo y SHOW del tercero.");
+  }
+}
+
+function camposResultado(extras: DividendosOficiales, finales: number[], tipoHip: number) {
+  if (tipoHip !== 1) {
+    return { cabpla: null, cabshow3: null, divpla: null, divshow: null, divpla2: null, divshow2: null, divshow3_final: null, dividendos_oficiales: null };
+  }
+  return {
+    cabpla: extras.segundo ? Number(extras.segundo) : null,
+    cabshow3: extras.tercero ? Number(extras.tercero) : null,
+    divpla: finales[0] ?? null,
+    divshow: finales[1] ?? null,
+    divpla2: finales[2] ?? null,
+    divshow2: finales[3] ?? null,
+    divshow3_final: finales[4] ?? null,
+    dividendos_oficiales: extras,
+  };
+}
+
 function AdminResultadosPage() {
   const { isAdmin, loading: authLoading } = useAuth();
   const navigate = useNavigate();
@@ -88,6 +180,9 @@ function AdminResultadosPage() {
 
   const [pGanador, setPGanador] = useState("");
   const [divWin1, setDivWin1] = useState("");
+  const [extras, setExtras] = useState<DividendosOficiales>(resultadoVacio);
+  const [textoOficial, setTextoOficial] = useState("");
+  const [modoEntrada, setModoEntrada] = useState<"manual" | "oficial">("manual");
 
   const [logs, setLogs] = useState<string[]>([]);
   const [showLogs, setShowLogs] = useState(false);
@@ -137,7 +232,7 @@ function AdminResultadosPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("programa")
-        .select("idprog, carrera, hora, conf_ok, bloquea_ok, cabgan, divgan, div_oficial, regla_dividendo")
+        .select("idprog, carrera, hora, conf_ok, bloquea_ok, cabgan, divgan, div_oficial, regla_dividendo, cabpla, cabshow3, divpla, divpla2, divshow, divshow2, divshow3_final, dividendos_oficiales")
         .eq("idhip", selectedHip.trim())
         .eq("fecha", fecha)
         .order("carrera", { ascending: true });
@@ -164,10 +259,13 @@ function AdminResultadosPage() {
       setPGanador(carreraActual.cabgan ? String(carreraActual.cabgan).trim() : "");
       const divOriginal = (carreraActual as any).div_oficial ?? carreraActual.divgan;
       setDivWin1(divOriginal ? String(divOriginal) : "");
+      setExtras({ ...resultadoVacio(), ...((carreraActual as any).dividendos_oficiales ?? {}) });
     } else {
       setPGanador("");
       setDivWin1("");
     }
+    if (!carreraActual?.conf_ok) setExtras(resultadoVacio());
+    setTextoOficial("");
   }, [selectedCarrera, carreraActual]);
 
   useEffect(() => {
@@ -227,7 +325,8 @@ function AdminResultadosPage() {
   const evaluarReglaDividendo = async (
     idhip: string,
     montoOficial: number,
-    caballoNum: string
+    caballoNum: string,
+    modalidad: ModalidadDividendo = "WIN"
   ): Promise<EvaluacionRegla> => {
     const cleanHip = idhip.trim();
 
@@ -243,7 +342,7 @@ function AdminResultadosPage() {
     const divisor = tipo === 1 ? 2.0 : (cosBolHip > 0 ? cosBolHip : 100.0);
 
     // REGLA HIPÓDROMO TIPO = 0 CON DIV_FIJO > 0 EN DETPROG
-    if (tipo === 0 && caballoNum) {
+    if (tipo === 0 && caballoNum && modalidad === "WIN") {
       const gClean = caballoNum.trim().replace(/^0+/, "") || caballoNum.trim();
       const { data: detData } = await supabase
         .from("detprog")
@@ -259,7 +358,6 @@ function AdminResultadosPage() {
 
       const fixedDiv = parseFloat(String(horse?.div_fijo ?? horse?.divfijo ?? 0)) || 0;
 
-      // SI DIV_FIJO ES MAYOR A CERO, SE RETORNA DIRECTAMENTE SIN ENTRAR A PARÁMETROS NI RANGOS
       if (fixedDiv > 0) {
         const divFinal = Number(fixedDiv.toFixed(2));
         const gananciaEjemplo = Number(((100 / divisor) * divFinal).toFixed(2));
@@ -275,7 +373,6 @@ function AdminResultadosPage() {
       }
     }
 
-    // EVALUACIÓN POR PARÁMETROS / RANGOS EN TABLA 'DIVIDENDOS' (Para Tipo 1 o Tipo 0 con div_fijo = 0)
     if (montoOficial <= 0) {
       return {
         dividendoFinal: 0.0,
@@ -291,41 +388,14 @@ function AdminResultadosPage() {
     try {
       const { data: rangos } = await supabase
         .from("dividendos")
-        .select("desde, hasta, fijo, divfijo, adicional")
+        .select("*")
         .eq("idhip", cleanHip)
         .order("desde", { ascending: true });
 
-      let calculada = montoOficial;
-      let rangoAplicado: any = null;
-
-      if (rangos && rangos.length > 0) {
-        for (const r of rangos) {
-          const desde = parseFloat(String(r.desde || 0));
-          const hasta = parseFloat(String(r.hasta || 999999));
-
-          if (montoOficial >= desde && montoOficial <= hasta) {
-            rangoAplicado = r;
-            const f = parseFloat(String(r.fijo || 0));
-            const df = parseFloat(String(r.divfijo || 0));
-            const a = parseFloat(String(r.adicional || 0));
-
-            if (f > 0) {
-              calculada = f;
-            } else if (df > 0) {
-              calculada = df;
-            } else if (a > 0) {
-              calculada = montoOficial + a;
-            }
-            break;
-          }
-        }
-      }
-
-      let topeAplicado = false;
-      if (divMaxHip > 0 && calculada > divMaxHip) {
-        calculada = divMaxHip;
-        topeAplicado = true;
-      }
+      const calculo = calcularRango(montoOficial, rangos ?? [], modalidad, divMaxHip);
+      const calculada = calculo.valor;
+      const rangoAplicado = calculo.rango;
+      const topeAplicado = calculo.topeAplicado;
 
       const finalVal = Number(calculada.toFixed(2));
       let detalle = "";
@@ -347,9 +417,9 @@ function AdminResultadosPage() {
 
       return {
         dividendoFinal: finalVal,
-        reglaNombre: tipo === 1
+        reglaNombre: modalidad + " - " + (tipo === 1
           ? "TIPO 1 - REGLA DE HIPÓDROMO INTERNACIONAL"
-          : "TIPO 0 - REGLA DE HIPÓDROMO NACIONAL (div_fijo = 0)",
+          : "TIPO 0 - REGLA DE HIPÓDROMO NACIONAL (div_fijo = 0)"),
         detalleRegla: detalle,
         esFijoCaballo: false,
         tipoHip: tipo,
@@ -385,6 +455,7 @@ function AdminResultadosPage() {
         throw new Error("Selecciona Hipódromo, Carrera e ingresa el número del ejemplar Ganador.");
       }
 
+      validarPosiciones(pGanador, divWin1, extras, ejemplares, tipoHipodromo);
       setShowLogs(true);
       const isReversion = !!carreraActual?.conf_ok;
       const cleanHip = selectedHip.trim();
@@ -393,6 +464,18 @@ function AdminResultadosPage() {
       const rawDiv = parseFloat(divWin1) || 0;
 
       const evaluacion = await evaluarReglaDividendo(cleanHip, rawDiv, g1);
+      
+      // Si el hipódromo es tipo 0, ignoramos completamente PLACE y SHOW
+      const adicionales = tipoHipodromo === 1 
+        ? await Promise.all([
+            [extras.place1, pGanador, "PLACE"], [extras.show1, pGanador, "SHOW"],
+            [extras.place2, extras.segundo, "PLACE"], [extras.show2, extras.segundo, "SHOW"],
+            [extras.show3, extras.tercero, "SHOW"],
+          ].filter(([valor]) => Boolean(valor)).map(([valor, caballo, modo]) => evaluarReglaDividendo(cleanHip, Number(valor), caballo, modo as ModalidadDividendo)))
+        : [];
+
+      const camposAdicionales = camposResultado(extras, adicionales.map(e => e.dividendoFinal), tipoHipodromo);
+      const reglaCompleta = [evaluacion.reglaNombre, ...adicionales.map((e, i) => `${["1 PLACE", "1 SHOW", "2 PLACE", "2 SHOW", "3 SHOW"][i]}: ${e.reglaNombre} (${e.detalleRegla})`)].join(" | ");
       const finalWin = evaluacion.dividendoFinal;
       const divisor = evaluacion.divisor;
       const tipoHip = evaluacion.tipoHip;
@@ -401,7 +484,7 @@ function AdminResultadosPage() {
         ...prev,
         `═══════════════════════════════════════════════════════════════`,
         `[${new Date().toLocaleTimeString()}] ${isReversion ? "🔄 REVERSIÓN Y CORRECCIÓN" : "🏁 LIQUIDACIÓN DE CARRERA"}`,
-        `> Hipódromo: ${cleanHip} (${tipoHip === 1 ? "TIPO 1 - Internacional" : "TIPO 0 - Nacional"}) | Carrera: ${numCarrera}ª`,
+        `> Hipódromo: ${cleanHip} (${tipoHip === 1 ? "TIPO 1 - Internacional (WIN/PLACE/SHOW)" : "TIPO 0 - Nacional (SOLO WIN)"}) | Carrera: ${numCarrera}ª`,
         `> Caballo Ganador: #${g1} | Dividendo Ingresado: ${rawDiv.toFixed(2)}`,
         `> REGLA DETECTADA: ${evaluacion.reglaNombre}`,
         `> DETALLE: ${evaluacion.detalleRegla}`,
@@ -462,6 +545,9 @@ function AdminResultadosPage() {
         const { error: errProgUpdate } = await supabase
           .from("programa")
           .update({
+            ...camposAdicionales,
+            div_oficial: rawDiv,
+            regla_dividendo: reglaCompleta,
             cabgan: g1,
             divgan: finalWin,
             conf_ok: true,
@@ -566,12 +652,12 @@ function AdminResultadosPage() {
 
       const { error: errRegla } = await supabase
         .from("programa")
-        .update({ div_oficial: rawDiv, regla_dividendo: evaluacion.reglaNombre } as any)
+        .update({ ...camposAdicionales, div_oficial: rawDiv, regla_dividendo: reglaCompleta } as any)
         .eq("idhip", cleanHip)
         .eq("fecha", fecha)
         .eq("carrera", numCarrera);
       if (errRegla) {
-        setLogs((prev) => [...prev, `> ⚠️ No se pudo guardar la regla en programa: ${errRegla.message}`]);
+        throw new Error(`No se pudo guardar el resultado completo: ${errRegla.message}`);
       } else {
         setLogs((prev) => [...prev, `> 📝 Regla guardada en programa.regla_dividendo: ${evaluacion.reglaNombre}`]);
       }
@@ -586,7 +672,7 @@ function AdminResultadosPage() {
 
         await supabase
           .from("detprog")
-          .update({ divgan: 0 })
+          .update({ divgan: 0, divplace: 0, divshow: 0 })
           .eq("idhip", cleanHip)
           .eq("fecha", fecha)
           .eq("carrera", numCarrera);
@@ -598,6 +684,13 @@ function AdminResultadosPage() {
           .eq("fecha", fecha)
           .eq("carrera", numCarrera)
           .eq("nroejem", g1);
+
+        if (tipoHipodromo === 1 && adicionales.length) {
+          for (const [caballo, place, show] of [[g1, camposAdicionales.divpla, camposAdicionales.divshow], [extras.segundo, camposAdicionales.divpla2, camposAdicionales.divshow2], [extras.tercero, 0, camposAdicionales.divshow3_final]]) {
+            const { error } = await supabase.from("detprog").update({ divplace: Number(place ?? 0), divshow: Number(show ?? 0) }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("nroejem", String(caballo));
+            if (error) throw error;
+          }
+        }
       } catch (errDet) {
         console.warn("Nota: No se pudo actualizar detprog:", errDet);
       }
@@ -714,7 +807,7 @@ function AdminResultadosPage() {
               PANEL
             </Button>
             <div className="hidden sm:flex items-center gap-1 text-[11px] font-mono font-bold text-[#00ff66] uppercase bg-emerald-950/40 px-2.5 py-1 rounded border border-emerald-500/40">
-              <Zap className="w-3.5 h-3.5 text-[#00ff66]" /> RESULTADOS WIN
+              <Zap className="w-3.5 h-3.5 text-[#00ff66]" /> RESULTADOS WIN {tipoHipodromo === 1 ? "/ PLACE / SHOW" : ""}
             </div>
           </div>
         </div>
@@ -726,7 +819,7 @@ function AdminResultadosPage() {
           <div className="flex items-center gap-2">
             <Trophy className="w-5 h-5 text-[#00ff66] drop-shadow-[0_0_8px_rgba(0,255,102,0.6)]" />
             <h1 className="text-base sm:text-xl font-black uppercase tracking-wider text-white">
-              Carga y Liquidación <span className="text-[#00ff66]">Win</span>
+              Carga y Liquidación <span className="text-[#00ff66]">WIN {tipoHipodromo === 1 ? "/ PLACE / SHOW" : "(Nacional)"}</span>
             </h1>
           </div>
           <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-500/40 px-2 py-0.5 rounded uppercase">
@@ -823,7 +916,7 @@ function AdminResultadosPage() {
                     ? "bg-purple-950/80 text-purple-300 border-purple-500/50"
                     : "bg-emerald-950/80 text-[#00ff66] border-emerald-500/50"
                 }`}>
-                  {tipoHipodromo === 1 ? "TIPO 1 (INTERNACIONAL - Base $2.00)" : "TIPO 0 (NACIONAL)"}
+                  {tipoHipodromo === 1 ? "TIPO 1 (INTERNACIONAL - Win/Place/Show)" : "TIPO 0 (NACIONAL - Solo Win)"}
                 </span>
                 {hipodromoActual.divmax > 0 && (
                   <span className="text-slate-400 text-[10px]">
@@ -859,18 +952,31 @@ function AdminResultadosPage() {
           <div className="bg-neon-card rounded-xl p-3 sm:p-4 space-y-3.5">
             <div className="flex items-center justify-between border-b border-emerald-500/20 pb-2">
               <span className="text-xs font-bold uppercase tracking-wider text-[#00ff66] flex items-center gap-1.5">
-                <Trophy className="w-4 h-4 text-[#00ff66]" /> 2. Pizarra del Ganador (1° Lugar)
+                <Trophy className="w-4 h-4 text-[#00ff66]" /> 2. Pizarra de Resultados ({tipoHipodromo === 1 ? "Win, Place & Show" : "Solo Ganador / WIN"})
               </span>
               <span className="text-[10px] text-slate-400 font-mono">
                 Carrera {selectedCarrera}ª
               </span>
             </div>
 
+            <div className="flex gap-2">
+              <Button type="button" variant={modoEntrada === "manual" ? "default" : "outline"} onClick={() => setModoEntrada("manual")}>Entrada manual</Button>
+              <Button type="button" variant={modoEntrada === "oficial" ? "default" : "outline"} onClick={() => setModoEntrada("oficial")}>Resultado oficial</Button>
+            </div>
+            
+            {modoEntrada === "oficial" && (
+              <div className="space-y-2">
+                <Label htmlFor="resultado-oficial">Resultado oficial ({tipoHipodromo === 1 ? "Internacional G/P/S" : "Nacional G"})</Label>
+                <textarea id="resultado-oficial" value={textoOficial} onChange={e => setTextoOficial(e.target.value)} rows={7} className="neon-input w-full rounded-md p-3" />
+                <Button type="button" onClick={() => { try { const r = leerResultadoOficial(textoOficial, tipoHipodromo); const { ganador, win, ...otros } = r; validarPosiciones(ganador, win, otros, ejemplares, tipoHipodromo); setPGanador(ganador); setDivWin1(win); setExtras(otros); toast.success("Resultado oficial cargado"); } catch (e) { toast.error(e instanceof Error ? e.message : "Resultado inválido"); } }}>Cargar resultado</Button>
+              </div>
+            )}
+
             {ejemplares.length > 0 && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <Label className="text-[10px] uppercase font-bold text-slate-400 block">
-                    Toque un ejemplar de la carrera para seleccionarlo:
+                    Toque un ejemplar de la carrera para seleccionarlo como ganador:
                   </Label>
                   <span className="text-[9px] text-emerald-400 font-mono">
                     {tipoHipodromo === 0 ? "* Los caballos con [Fijo] pagan dividendo directo" : "* Aplica regla internacional"}
@@ -951,7 +1057,7 @@ function AdminResultadosPage() {
               <div className="col-span-7 sm:col-span-8 space-y-1">
                 <div className="flex items-center justify-between">
                   <Label className="text-[10px] sm:text-xs font-bold uppercase text-emerald-400">
-                    Dividendo Oficial {tipoHipodromo === 1 ? "Internacional ($)" : "Nacional (Bs.)"}
+                    WIN · Dividendo Oficial {tipoHipodromo === 1 ? "Internacional ($)" : "Nacional (Bs.)"}
                   </Label>
                   {divFijoCaballo > 0 && tipoHipodromo === 0 && (
                     <span className="text-[9px] font-mono text-amber-400 font-bold bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-500/40">
@@ -969,6 +1075,18 @@ function AdminResultadosPage() {
                 />
               </div>
             </div>
+
+            {/* SECCIÓN PLACE Y SHOW: ÚNICAMENTE SI TIPO = 1 */}
+            {tipoHipodromo === 1 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-emerald-500/20">
+                {([{ key: "place1", label: "1° · PLACE" }, { key: "show1", label: "1° · SHOW" }, { key: "segundo", label: "2° · N° ejemplar" }, { key: "place2", label: "2° · PLACE" }, { key: "show2", label: "2° · SHOW" }, { key: "tercero", label: "3° · N° ejemplar" }, { key: "show3", label: "3° · SHOW" }] as const).map(({ key, label }) => (
+                  <div key={key} className="space-y-1">
+                    <Label htmlFor={key} className="text-[11px] text-purple-300 font-bold">{label}</Label>
+                    <Input id={key} type="number" min={key === "segundo" || key === "tercero" ? "1" : "0.01"} step={key === "segundo" || key === "tercero" ? "1" : "0.01"} value={extras[key]} onChange={e => setExtras(prev => ({ ...prev, [key]: e.target.value }))} className="neon-input h-12 font-mono" />
+                  </div>
+                ))}
+              </div>
+            )}
 
             {previewCalculo && (
               <div className="bg-[#030604] border border-[#00ff66]/40 rounded-xl p-3 space-y-2.5 shadow-[0_0_12px_rgba(0,255,102,0.15)]">
