@@ -245,6 +245,7 @@ function ApuestasHipicasPage() {
         }
       }
 
+      // CONSULTA INCLUYENDO TIPO_JUGADA Y MODALIDAD DESDE LA BASE DE DATOS
       const queryApuestas = supabase
         .from("apuestas_win")
         .select("nroticket, fecha, carrera, nroejem, monto, status, monto_pagar, created_at, idhip, user_id, tipo_jugada, tipojugada, modalidad")
@@ -269,6 +270,8 @@ function ApuestasHipicasPage() {
         const hipNombre = hipsMap.get(String(row.idhip).trim()) || "HÍPICO";
         const ejKey = `${String(row.idhip).trim()}_${row.fecha}_${row.carrera}_${row.nroejem}`;
         const caballoNombre = detMap.get(ejKey) || `Ejemplar #${row.nroejem}`;
+        
+        // RECUPERAR CORRECTAMENTE EL TIPO DE JUGADA DESDE CUALQUIER COLUMNA POSIBLE
         const tipoReal = row.tipo_jugada || row.tipojugada || row.modalidad || "win";
 
         if (!agrupadosMap.has(key)) {
@@ -518,7 +521,7 @@ function ApuestasHipicasPage() {
         nro: caballoSeleccionadoModal.nroejem ?? "",
         nombre: caballoSeleccionadoModal.nombreeje ?? "",
         monto: montoNum,
-        tipoJugada: esInternacional ? tipo : "win",
+        tipoJugada: tipo,
       });
     }
 
@@ -607,7 +610,7 @@ function ApuestasHipicasPage() {
         console.warn("Aviso al registrar movimiento financiero:", movErr.message);
       }
 
-      // GUARDANDO CORRECTAMENTE TIPO_JUGADA Y MODALIDAD EN LA BD
+      // GUARDAR EXPLÍCITAMENTE TIPO_JUGADA Y MODALIDAD EN LA BASE DE DATOS
       const jugadasToInsert = ticket.map((l) => ({
         nroticket: nroTicket,
         idprog: l.idprog,
@@ -883,7 +886,7 @@ function ApuestasHipicasPage() {
           </div>
         </div>
 
-        {/* CONTENEDOR PRINCIPAL */}
+        {/* CONTENEDOR PRINCIPAL: LISTA DE CABALLOS Y TICKET */}
         <div className="grid items-start gap-5">
           
           <Card className="min-w-0 bg-[#060a08] border-2 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.15)] rounded-2xl">
