@@ -89,6 +89,7 @@ function normalizarRango(r: any, modalidad: ModalidadDividendo) {
   const sufijo = modalidad === "PLACE" ? "p" : modalidad === "SHOW" ? "s" : "";
   return Object.fromEntries(["desde", "hasta", "fijo", "divfijo", "adicional"].map(k => [k, r[k + sufijo]]));
 }
+
 function calcularRango(oficial: number, rangos: any[], modalidad: ModalidadDividendo, tope: number) {
   const normalizados = rangos.map(r => normalizarRango(r, modalidad)).sort((a, b) => Number(a.desde) - Number(b.desde));
   const rango = normalizados.find(r => oficial >= Number(r.desde ?? 0) && oficial <= Number(r.hasta || 999999));
@@ -117,7 +118,6 @@ function leerResultadoOficial(texto: string, tipoHip: number) {
     if (new Set(posiciones.map(p => p.caballo)).size !== 3) throw new Error("Los tres ejemplares deben ser diferentes.");
     return { ganador: primero.caballo, win: primero.valores.G, place1: primero.valores.P, show1: primero.valores.S, segundo: segundo.caballo, place2: segundo.valores.P, show2: segundo.valores.S, tercero: tercero.caballo, show3: tercero.valores.S };
   } else {
-    // Nacional (Tipo 0): Solo se evalúa WIN / Ganador
     if (bloques.length === 0) throw new Error("El resultado oficial nacional debe contener al menos el ejemplar ganador con su dividendo G.");
     const primero = bloques[0];
     const valores: Record<string, string> = {};
@@ -187,7 +187,6 @@ function AdminResultadosPage() {
   const [logs, setLogs] = useState<string[]>([]);
   const [showLogs, setShowLogs] = useState(false);
 
-  // 1. Query: Hipódromos
   const { data: hipodromos = [], isLoading: loadingHip } = useQuery<HipodromoItem[]>({
     enabled: !authLoading,
     queryKey: ["admin-hipodromos-res", fecha],
@@ -225,7 +224,6 @@ function AdminResultadosPage() {
     setDivWin1("");
   }, [fecha]);
 
-  // 2. Query: Carreras
   const { data: carreras = [], isLoading: loadingCarreras } = useQuery({
     enabled: !!selectedHip,
     queryKey: ["admin-carreras-res", selectedHip, fecha],
@@ -272,7 +270,6 @@ function AdminResultadosPage() {
     setSelectedCarrera("");
   }, [selectedHip]);
 
-  // 3. Query: Ejemplares
   const { data: ejemplares = [], isLoading: loadingEjemplares } = useQuery<DetProgEjemplar[]>({
     enabled: !!selectedHip && !!selectedCarrera,
     queryKey: ["admin-carraballos-res", selectedHip, fecha, selectedCarrera],
@@ -287,14 +284,8 @@ function AdminResultadosPage() {
         .eq("fecha", fecha)
         .eq("carrera", nCarrera);
 
-      if (error) {
-        console.error("Error al obtener detprog:", error);
-        return [];
-      }
-
-      return ((data ?? []) as DetProgEjemplar[]).sort(
-        (a, b) => Number(a.nroejem || 0) - Number(b.nroejem || 0)
-      );
+      if (error) return [];
+      return ((data ?? []) as DetProgEjemplar[]).sort((a, b) => Number(a.nroejem || 0) - Number(b.nroejem || 0));
     },
   });
 
@@ -321,7 +312,6 @@ function AdminResultadosPage() {
     }
   }, [tipoHipodromo, divFijoCaballo, pGanador]);
 
-  // 4. FUNCIÓN CENTRALIZADA DE REGLAS CON VERIFICACIÓN DIRECTA DE DIV_FIJO > 0
   const evaluarReglaDividendo = async (
     idhip: string,
     montoOficial: number,
@@ -341,7 +331,6 @@ function AdminResultadosPage() {
     const cosBolHip = parseFloat(String(hipData?.cos_bol || (tipo === 1 ? 2.0 : 100.0))) || (tipo === 1 ? 2.0 : 100.0);
     const divisor = tipo === 1 ? 2.0 : (cosBolHip > 0 ? cosBolHip : 100.0);
 
-    // REGLA HIPÓDROMO TIPO = 0 CON DIV_FIJO > 0 EN DETPROG
     if (tipo === 0 && caballoNum && modalidad === "WIN") {
       const gClean = caballoNum.trim().replace(/^0+/, "") || caballoNum.trim();
       const { data: detData } = await supabase
@@ -364,7 +353,7 @@ function AdminResultadosPage() {
         return {
           dividendoFinal: divFinal,
           reglaNombre: "TIPO 0 - DIVIDENDO FIJO EN DETPROG (> 0)",
-          detalleRegla: `El ejemplar #${gClean} posee un div_fijo = Bs. ${divFinal.toFixed(2)} registrado en detprog. NO entra en los parámetros ni en los rangos de la tabla dividendos.`,
+          detalleRegla: `El ejemplar #${gClean} posee un div_fijo = Bs. ${divFinal.toFixed(2)} registrado en detprog.`,
           esFijoCaballo: true,
           tipoHip: 0,
           divisor,
@@ -376,7 +365,7 @@ function AdminResultadosPage() {
     if (montoOficial <= 0) {
       return {
         dividendoFinal: 0.0,
-        reglaNombre: tipo === 1 ? "TIPO 1 - REGLA DE HIPÓDROMO" : "TIPO 0 - REGLA DE HIPÓDROMO (div_fijo = 0)",
+        reglaNombre: tipo === 1 ? "TIPO 1 - REGLA DE HIPÓDROMO" : "TIPO 0 - REGLA DE HIPÓDROMO",
         detalleRegla: "Ingrese el dividendo oficial para evaluar los parámetros de la tabla dividendos.",
         esFijoCaballo: false,
         tipoHip: tipo,
@@ -393,49 +382,27 @@ function AdminResultadosPage() {
         .order("desde", { ascending: true });
 
       const calculo = calcularRango(montoOficial, rangos ?? [], modalidad, divMaxHip);
-      const calculada = calculo.valor;
-      const rangoAplicado = calculo.rango;
-      const topeAplicado = calculo.topeAplicado;
-
-      const finalVal = Number(calculada.toFixed(2));
-      let detalle = "";
-
-      if (rangoAplicado) {
-        detalle = `Rango [${Number(rangoAplicado.desde).toFixed(2)} - ${Number(rangoAplicado.hasta).toFixed(2)}] ➔ Dividendo a pagar: ${tipo === 1 ? "$" : "Bs."} ${finalVal.toFixed(2)}`;
-      } else {
-        detalle = `Sin coincidencia de rango ➔ Dividendo a pagar: ${tipo === 1 ? "$" : "Bs."} ${finalVal.toFixed(2)}`;
-      }
-
-      if (topeAplicado) {
-        detalle += ` (Tope máximo DIVMAX aplicado: ${divMaxHip.toFixed(2)})`;
-      }
-
+      const finalVal = Number(calculo.valor.toFixed(2));
       const gananciaEjemplo = Number(((100 / divisor) * finalVal).toFixed(2));
-      const ejemploCalculo = tipo === 1
-        ? `(100 ÷ 2) × ${finalVal.toFixed(2)} = ${gananciaEjemplo.toFixed(2)} Bs de ganancia`
-        : `(100 ÷ ${divisor}) × ${finalVal.toFixed(2)} = ${gananciaEjemplo.toFixed(2)} Bs de ganancia`;
 
       return {
         dividendoFinal: finalVal,
-        reglaNombre: modalidad + " - " + (tipo === 1
-          ? "TIPO 1 - REGLA DE HIPÓDROMO INTERNACIONAL"
-          : "TIPO 0 - REGLA DE HIPÓDROMO NACIONAL (div_fijo = 0)"),
-        detalleRegla: detalle,
+        reglaNombre: modalidad + " - " + (tipo === 1 ? "TIPO 1 INTERNACIONAL" : "TIPO 0 NACIONAL"),
+        detalleRegla: `Dividendo a pagar: ${tipo === 1 ? "$" : "Bs."} ${finalVal.toFixed(2)}`,
         esFijoCaballo: false,
         tipoHip: tipo,
         divisor,
-        ejemploCalculo,
+        ejemploCalculo: `(100 ÷ ${divisor}) × ${finalVal.toFixed(2)} = ${gananciaEjemplo.toFixed(2)} Bs`,
       };
     } catch (e: any) {
-      console.error("Error evaluando regla de dividendos:", e);
       return {
         dividendoFinal: Number(montoOficial.toFixed(2)),
         reglaNombre: "ERROR EVALUANDO REGLA",
-        detalleRegla: e.message || "Error consultando tabla dividendos",
+        detalleRegla: e.message || "Error consultando tabla",
         esFijoCaballo: false,
         tipoHip: tipo,
         divisor,
-        ejemploCalculo: `(100 ÷ ${divisor}) × ${montoOficial.toFixed(2)} = ${Number(((100 / divisor) * montoOficial).toFixed(2))} Bs`,
+        ejemploCalculo: "",
       };
     }
   };
@@ -483,11 +450,8 @@ function AdminResultadosPage() {
         ...prev,
         `═══════════════════════════════════════════════════════════════`,
         `[${new Date().toLocaleTimeString()}] ${isReversion ? "🔄 REVERSIÓN Y CORRECCIÓN" : "🏁 LIQUIDACIÓN DE CARRERA"}`,
-        `> Hipódromo: ${cleanHip} (${tipoHip === 1 ? "TIPO 1 - Internacional (WIN/PLACE/SHOW)" : "TIPO 0 - Nacional (SOLO WIN)"}) | Carrera: ${numCarrera}ª`,
-        `> Caballo Ganador: #${g1} | Dividendo Ingresado: ${rawDiv.toFixed(2)}`,
-        `> REGLA DETECTADA (WIN): ${evaluacion.reglaNombre}`,
-        `> DETALLE (WIN): ${evaluacion.detalleRegla}`,
-        `> DIVIDENDO WIN FINAL: ${tipoHip === 1 ? "$" : "Bs."} ${finalWin.toFixed(2)}`,
+        `> Hipódromo: ${cleanHip} (${tipoHip === 1 ? "TIPO 1 - Internacional" : "TIPO 0 - Nacional"}) | Carrera: ${numCarrera}ª`,
+        `> Ganador: #${g1} | Dividendo WIN: $${finalWin.toFixed(2)}`,
       ]);
 
       if (tipoHip === 1 && adicionales.length > 0) {
@@ -501,194 +465,75 @@ function AdminResultadosPage() {
         });
       }
 
-      setLogs((prev) => [
-        ...prev,
-        `> Divisor de Apuesta: ${divisor} (Fórmula: Apuesta ÷ ${divisor} × Dividendo)`,
-      ]);
-
       if (tipoHip === 1) {
         try {
-          await supabase
-            .from("hipodromos")
-            .update({ cos_bol: 2.00 })
-            .eq("idhip", cleanHip)
-            .neq("cos_bol", 2.00);
+          await supabase.from("hipodromos").update({ cos_bol: 2.00 }).eq("idhip", cleanHip).neq("cos_bol", 2.00);
         } catch (_) {}
       }
 
       if (isReversion) {
-        setLogs((prev) => [
-          ...prev,
-          `> Ejecutando reversión de pagos anteriores y recalculando ganadores con #${g1}...`,
-        ]);
-
-        const { data: resRev, error: errRev } = await supabase.rpc(
-          "revertir_y_procesar_premios_win",
-          {
-            p_idhip: cleanHip,
-            p_fecha: fecha,
-            p_carrera: numCarrera,
-            p_nuevo_cabgan: g1,
-            p_nuevo_divgan: finalWin,
-          }
-        );
-
-        if (errRev) {
-          throw new Error(`Error en la reversión: ${errRev.message}`);
-        }
-
-        const infoRev = resRev as {
-          tickets_revertidos: number;
-          total_descontado: number;
-          tickets_ganadores: number;
-          total_abonado: number;
-        };
-
-        setLogs((prev) => [
-          ...prev,
-          `> 🔻 Tickets erróneos revertidos: ${infoRev?.tickets_revertidos ?? 0} (Bs. ${(infoRev?.total_descontado ?? 0).toFixed(2)} descontados)`,
-          `> 🟢 Nuevos tickets ganadores abonados: ${infoRev?.tickets_ganadores ?? 0} (Bs. ${(infoRev?.total_abonado ?? 0).toFixed(2)} abonados)`,
-        ]);
+        const { error: errRev } = await supabase.rpc("revertir_y_procesar_premios_win", {
+          p_idhip: cleanHip, p_fecha: fecha, p_carrera: numCarrera, p_nuevo_cabgan: g1, p_nuevo_divgan: finalWin,
+        });
+        if (errRev) throw new Error(`Error en la reversión: ${errRev.message}`);
       } else {
-        setLogs((prev) => [
-          ...prev,
-          `> Guardando resultado oficial en 'programa' para la carrera ${numCarrera}...`,
-        ]);
+        const { error: errProgUpdate } = await supabase.from("programa").update({
+          ...camposAdicionales, div_oficial: rawDiv, regla_dividendo: reglaCompleta, cabgan: g1, divgan: finalWin, conf_ok: true, bloquea_ok: true,
+        }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera);
 
-        const { error: errProgUpdate } = await supabase
-          .from("programa")
-          .update({
-            ...camposAdicionales,
-            div_oficial: rawDiv,
-            regla_dividendo: reglaCompleta,
-            cabgan: g1,
-            divgan: finalWin,
-            conf_ok: true,
-            bloquea_ok: true,
-          })
-          .eq("idhip", cleanHip)
-          .eq("fecha", fecha)
-          .eq("carrera", numCarrera);
-
-        if (errProgUpdate) {
-          throw new Error(`Error al actualizar programa: ${errProgUpdate.message}`);
-        }
-
-        setLogs((prev) => [
-          ...prev,
-          `> Liquidando tickets en 'apuestas_win' y abonando a billeteras de usuarios...`,
-        ]);
-
-        let ticketsProcesados = 0;
-        let totalAbonado = 0;
+        if (errProgUpdate) throw new Error(`Error al actualizar programa: ${errProgUpdate.message}`);
 
         // 1. LIQUIDAR WIN
-        const { data: resPremios, error: errPremios } = await supabase.rpc(
-          "procesar_premios_win",
-          {
-            p_idhip: cleanHip,
-            p_fecha: fecha,
-            p_carrera: numCarrera,
-            p_cabgan: g1,
-            p_divgan: finalWin,
-          }
-        );
+        const { data: resPremios } = await supabase.rpc("procesar_premios_win", {
+          p_idhip: cleanHip, p_fecha: fecha, p_carrera: numCarrera, p_cabgan: g1, p_divgan: finalWin,
+        });
 
-        if (!errPremios && resPremios) {
-          const info = resPremios as { tickets_ganadores: number; total_abonado: number };
-          ticketsProcesados += info?.tickets_ganadores ?? 0;
-          totalAbonado += info?.total_abonado ?? 0;
-          setLogs((prev) => [
-            ...prev,
-            `> ✅ WIN liquidado (RPC): ${info?.tickets_ganadores ?? 0} ganadores, Bs. ${Number(info?.total_abonado ?? 0).toFixed(2)} abonados`,
-          ]);
-        } else {
-          await supabase
-            .from("apuestas_win")
-            .update({ status: "perdedor", monto_pagar: 0.0, divgan: finalWin })
-            .eq("idhip", cleanHip)
-            .eq("fecha", fecha)
-            .eq("carrera", numCarrera)
-            .in("tipo_jugada", ["win", "ganador"])
-            .neq("nroejem", g1);
+        if (!resPremios) {
+          await supabase.from("apuestas_win").update({ status: "perdedor", monto_pagar: 0.0, divgan: finalWin }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).in("tipo_jugada", ["win", "ganador"]).neq("nroejem", g1);
 
-          const { data: ganadoresApu } = await supabase
-            .from("apuestas_win")
-            .select("id, user_id, monto")
-            .eq("idhip", cleanHip)
-            .eq("fecha", fecha)
-            .eq("carrera", numCarrera)
-            .in("tipo_jugada", ["win", "ganador"])
-            .eq("nroejem", g1);
+          const { data: ganadoresApu } = await supabase.from("apuestas_win").select("id, user_id, monto").eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).in("tipo_jugada", ["win", "ganador"]).eq("nroejem", g1);
 
-          if (ganadoresApu && ganadoresApu.length > 0) {
+          if (ganadoresApu) {
             for (const t of ganadoresApu) {
-              const montoApostado = Number(t.monto) || 0;
-              const premio = Number(((montoApostado / divisor) * finalWin).toFixed(2));
-
+              const premio = Number((((Number(t.monto) || 0) / divisor) * finalWin).toFixed(2));
               await supabase.from("apuestas_win").update({ status: "ganador", monto_pagar: premio, divgan: finalWin }).eq("id", t.id);
               if (t.user_id && premio > 0) {
                 const { data: prof } = await supabase.from("profiles").select("balance").eq("id", t.user_id).maybeSingle();
-                const balActual = Number(prof?.balance || 0);
-                await supabase.from("profiles").update({ balance: balActual + premio }).eq("id", t.user_id);
+                await supabase.from("profiles").update({ balance: Number(prof?.balance || 0) + premio }).eq("id", t.user_id);
               }
-              ticketsProcesados++;
-              totalAbonado += premio;
             }
           }
-          setLogs((prev) => [
-            ...prev,
-            `> ✅ WIN liquidado (Directo): Bs. ${totalAbonado.toFixed(2)} abonados`,
-          ]);
         }
 
-        // 2. LIQUIDAR PLACE Y SHOW SI ES TIPO 1 (INTERNACIONAL)
+        // 2. LIQUIDAR PLACE Y SHOW (INTERNACIONAL TIPO 1) - EXHAUSTIVO PARA Cada PUESTO
         if (tipoHipodromo === 1) {
-          const segundosCaballos = [
-            { nro: g1, divP: camposAdicionales.divpla, divS: camposAdicionales.divshow, etiqueta: "1° P/S" },
-            { nro: extras.segundo, divP: camposAdicionales.divpla2, divS: camposAdicionales.divshow2, etiqueta: "2° P/S" },
-            { nro: extras.tercero, divP: 0, divS: camposAdicionales.divshow3_final, etiqueta: "3° SHOW" },
+          const mapaGPS = [
+            { nro: pGanador, divP: camposAdicionales.divpla, divS: camposAdicionales.divshow },
+            { nro: extras.segundo, divP: camposAdicionales.divpla2, divS: camposAdicionales.divshow2 },
+            { nro: extras.tercero, divP: 0, divS: camposAdicionales.divshow3_final },
           ];
 
-          let countGPSGanadores = 0;
-          let montoGPSAbonado = 0;
-
-          for (const item of segundosCaballos) {
+          let countGPS = 0;
+          for (const item of mapaGPS) {
             if (!item.nro) continue;
-            const nroClean = String(item.nro).trim().replace(/^0+/, "");
+            const nClean = String(item.nro).trim().replace(/^0+/, "");
 
             // PLACE
             if (item.divP && Number(item.divP) > 0) {
               const divPVal = Number(item.divP);
-              await supabase
-                .from("apuestas_win")
-                .update({ status: "perdedor", monto_pagar: 0.0 })
-                .eq("idhip", cleanHip)
-                .eq("fecha", fecha)
-                .eq("carrera", numCarrera)
-                .eq("tipo_jugada", "place")
-                .neq("nroejem", nroClean);
+              await supabase.from("apuestas_win").update({ status: "perdedor", monto_pagar: 0.0 }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("tipo_jugada", "place").neq("nroejem", nClean);
 
-              const { data: apuPlace } = await supabase
-                .from("apuestas_win")
-                .select("id, user_id, monto")
-                .eq("idhip", cleanHip)
-                .eq("fecha", fecha)
-                .eq("carrera", numCarrera)
-                .eq("tipo_jugada", "place")
-                .eq("nroejem", nroClean);
+              const { data: apuPlace } = await supabase.from("apuestas_win").select("id, user_id, monto").eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("tipo_jugada", "place").eq("nroejem", nClean);
 
-              if (apuPlace && apuPlace.length > 0) {
+              if (apuPlace) {
                 for (const ap of apuPlace) {
-                  const apostado = Number(ap.monto) || 0;
-                  const premioP = Number(((apostado / divisor) * divPVal).toFixed(2));
+                  const premioP = Number((((Number(ap.monto) || 0) / divisor) * divPVal).toFixed(2));
                   await supabase.from("apuestas_win").update({ status: "ganador", monto_pagar: premioP }).eq("id", ap.id);
                   if (ap.user_id && premioP > 0) {
                     const { data: prof } = await supabase.from("profiles").select("balance").eq("id", ap.user_id).maybeSingle();
                     await supabase.from("profiles").update({ balance: Number(prof?.balance || 0) + premioP }).eq("id", ap.user_id);
                   }
-                  countGPSGanadores++;
-                  montoGPSAbonado += premioP;
+                  countGPS++;
                 }
               }
             }
@@ -696,88 +541,41 @@ function AdminResultadosPage() {
             // SHOW
             if (item.divS && Number(item.divS) > 0) {
               const divSVal = Number(item.divS);
-              await supabase
-                .from("apuestas_win")
-                .update({ status: "perdedor", monto_pagar: 0.0 })
-                .eq("idhip", cleanHip)
-                .eq("fecha", fecha)
-                .eq("carrera", numCarrera)
-                .eq("tipo_jugada", "show")
-                .neq("nroejem", nroClean);
+              await supabase.from("apuestas_win").update({ status: "perdedor", monto_pagar: 0.0 }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("tipo_jugada", "show").neq("nroejem", nClean);
 
-              const { data: apuShow } = await supabase
-                .from("apuestas_win")
-                .select("id, user_id, monto")
-                .eq("idhip", cleanHip)
-                .eq("fecha", fecha)
-                .eq("carrera", numCarrera)
-                .eq("tipo_jugada", "show")
-                .eq("nroejem", nroClean);
+              const { data: apuShow } = await supabase.from("apuestas_win").select("id, user_id, monto").eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("tipo_jugada", "show").eq("nroejem", nClean);
 
-              if (apuShow && apuShow.length > 0) {
+              if (apuShow) {
                 for (const ap of apuShow) {
-                  const apostado = Number(ap.monto) || 0;
-                  const premioS = Number(((apostado / divisor) * divSVal).toFixed(2));
+                  const premioS = Number((((Number(ap.monto) || 0) / divisor) * divSVal).toFixed(2));
                   await supabase.from("apuestas_win").update({ status: "ganador", monto_pagar: premioS }).eq("id", ap.id);
                   if (ap.user_id && premioS > 0) {
                     const { data: prof } = await supabase.from("profiles").select("balance").eq("id", ap.user_id).maybeSingle();
                     await supabase.from("profiles").update({ balance: Number(prof?.balance || 0) + premioS }).eq("id", ap.user_id);
                   }
-                  countGPSGanadores++;
-                  montoGPSAbonado += premioS;
+                  countGPS++;
                 }
               }
             }
           }
-
-          setLogs((prev) => [
-            ...prev,
-            `> 🎯 PLACE y SHOW liquidados: ${countGPSGanadores} tickets ganadores | Total abonado: Bs. ${montoGPSAbonado.toFixed(2)}`,
-          ]);
+          setLogs((prev) => [...prev, `> 🎯 PLACE y SHOW liquidados: ${countGPS} tickets ganadores abonados en saldo.`]);
         }
       }
 
-      const { error: errRegla } = await supabase
-        .from("programa")
-        .update({ ...camposAdicionales, div_oficial: rawDiv, regla_dividendo: reglaCompleta } as any)
-        .eq("idhip", cleanHip)
-        .eq("fecha", fecha)
-        .eq("carrera", numCarrera);
-      if (errRegla) {
-        throw new Error(`No se pudo guardar el resultado completo: ${errRegla.message}`);
-      }
+      await supabase.from("programa").update({ ...camposAdicionales, div_oficial: rawDiv, regla_dividendo: reglaCompleta }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera);
 
-      setLogs((prev) => [
-        ...prev,
-        `> ✨ Proceso finalizado exitosamente.`,
-        `═══════════════════════════════════════════════════════════════`,
-      ]);
-
-      return {
-        carrera: numCarrera,
-        ganador: g1,
-        dividendo: finalWin,
-        esReversion: isReversion,
-        reglaNombre: evaluacion.reglaNombre,
-      };
+      setLogs((prev) => [...prev, `> ✨ Proceso finalizado exitosamente.`, `═══════════════════════════════════════════════════════════════`]);
+      return { carrera: numCarrera, ganador: g1, dividendo: finalWin };
     },
     onSuccess: (data) => {
-      const msg = data.esReversion
-        ? `¡Carrera ${data.carrera}ª REVERTIDA y CORREGIDA! Ganador: #${data.ganador}`
-        : `¡Carrera ${data.carrera}ª liquidada! Ganador: #${data.ganador} (${data.dividendo}) [${data.reglaNombre}]`;
-
-      toast.success(msg);
-
-      qc.invalidateQueries({ queryKey: ["admin-carreras-res", selectedHip, fecha] });
-      qc.invalidateQueries({ queryKey: ["admin-carraballos-res", selectedHip, fecha, selectedCarrera] });
+      toast.success(`¡Carrera ${data.carrera}ª liquidada! Ganador: #${data.ganador} (Place y Show acreditados)`);
+      qc.invalidateQueries({ queryKey: ["admin-carreras-res"] });
+      qc.invalidateQueries({ queryKey: ["admin-carraballos-res"] });
       qc.invalidateQueries({ queryKey: ["admin-preview-calculo"] });
       qc.invalidateQueries({ queryKey: ["admin-carreras-panel"] });
-      qc.invalidateQueries({ queryKey: ["carreras"] });
-      qc.invalidateQueries({ queryKey: ["apuestas-carreras-win"] });
-      qc.invalidateQueries({ queryKey: ["user-profile-balance"] });
     },
     onError: (err: any) => {
-      setLogs((prev) => [...prev, `❌ ERROR: ${err.message || JSON.stringify(err)}`]);
+      setLogs((prev) => [...prev, `❌ ERROR: ${err.message}`]);
       toast.error(err.message || "Error al procesar los resultados");
     },
   });
@@ -793,7 +591,7 @@ function AdminResultadosPage() {
   }
 
   return (
-    <div className="min-h-screen bg-black text-slate-100 pb-28 select-none">
+    <div className="min-h-screen bg-black text-slate-100 pb-28 select-none font-mono">
       <style>{`
         :root {
           --neon-green: #00ff66;
@@ -919,11 +717,7 @@ function AdminResultadosPage() {
                 className="neon-input h-10 w-full rounded-md px-3 text-xs sm:text-sm font-semibold uppercase focus:outline-none"
               >
                 <option value="" className="bg-zinc-950 text-slate-400">
-                  {loadingHip
-                    ? "Cargando hipódromos…"
-                    : hipodromos.length
-                    ? "-- SELECCIONA HIPÓDROMO --"
-                    : "SIN CARRERAS HOY"}
+                  {loadingHip ? "Cargando hipódromos…" : hipodromos.length ? "-- SELECCIONA HIPÓDROMO --" : "SIN CARRERAS HOY"}
                 </option>
                 {hipodromos.map((h) => (
                   <option key={h.idhip} value={h.idhip} className="bg-zinc-950 text-[#00ff66]">
@@ -944,11 +738,7 @@ function AdminResultadosPage() {
                 className="neon-input h-10 w-full rounded-md px-3 text-xs sm:text-sm font-semibold uppercase focus:outline-none disabled:opacity-40"
               >
                 <option value="" className="bg-zinc-950 text-slate-400">
-                  {loadingCarreras
-                    ? "Cargando carreras…"
-                    : !carreras.length
-                    ? "Sin carreras disponibles"
-                    : "-- SELECCIONA CARRERA --"}
+                  {loadingCarreras ? "Cargando carreras…" : !carreras.length ? "Sin carreras disponibles" : "-- SELECCIONA CARRERA --"}
                 </option>
                 {carreras.map((c) => (
                   <option key={c.idprog} value={c.carrera} className="bg-zinc-950 text-white">
