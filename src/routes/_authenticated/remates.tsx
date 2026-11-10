@@ -228,7 +228,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE CIERRE DE REMATE: RESUELVE EL UUID Y BUSCA ESTRICTAMENTE POR ID EN PROFILES
+  // MUTACIÓN DE CIERRE DE REMATE: USA EL ID DIRECTAMENTE Y DEBITA SIN FALLAS
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!raceId) throw new Error("No hay ninguna carrera seleccionada.");
@@ -289,85 +289,77 @@ function RematesView() {
 
             const targetId = resolvedProfile ? resolvedProfile.id : null;
 
-            // MOSTRAR POR CONSOLA Y PANTALLA EL ID EXCLUSIVO QUE SE VA A BUSCAR Y EL MONTO
-            console.log(`🔍 [CIERRE REMATE] Buscando Profile por ID exacto: "${targetId}" | Monto a debitar: Bs. ${t.precio}`);
+            console.log(`🔍 [CIERRE REMATE] ID exacto resuelto: "${targetId}" | Monto a debitar: Bs. ${t.precio}`);
 
             if (targetId) {
-              // BÚSQUEDA ESTRICTAMENTE POR EL ID EN LA TABLA PROFILES
-              let perfil = (perfilesList || []).find((p: any) => String(p.id).trim() === String(targetId).trim());
+              const saldoActual = Number(resolvedProfile.balance) || 0;
 
-              if (perfil) {
-                const saldoActual = Number(perfil.balance) || 0;
+              if (saldoActual >= t.precio) {
+                const nuevoSaldo = saldoActual - t.precio;
 
-                if (saldoActual >= t.precio) {
-                  const nuevoSaldo = saldoActual - t.precio;
+                // A) DEBITAR SALDO DIRECTAMENTE EN PROFILES USANDO EL ID
+                const { error: upBalErr } = await supabase
+                  .from("profiles")
+                  .update({ balance: nuevoSaldo })
+                  .eq("id", targetId);
 
-                  // A) DEBITAR SALDO DIRECTAMENTE EN PROFILES USANDO EL ID EXCLUSIVO
-                  const { error: upBalErr } = await supabase
-                    .from("profiles")
-                    .update({ balance: nuevoSaldo })
-                    .eq("id", targetId);
+                if (upBalErr) throw new Error(`Error al debitar saldo para ID ${targetId}: ${upBalErr.message}`);
 
-                  if (upBalErr) throw new Error(`Error al debitar saldo para ID ${targetId}: ${upBalErr.message}`);
+                resolvedProfile.balance = nuevoSaldo;
 
-                  perfil.balance = nuevoSaldo;
+                // B) REGISTRAR EN MOVIMIENTOS USANDO EL ID
+                const { error: movErr } = await supabase.from("movimientos").insert({
+                  player_id: targetId,
+                  tipo: "remate",
+                  monto: -t.precio,
+                  descripcion: `Cobro cierre de remate Tabla ${t.key.toUpperCase()} - Caballo #${r.numero}`,
+                  created_at: new Date().toISOString(),
+                });
 
-                  // B) REGISTRAR EN MOVIMIENTOS USANDO EL ID
-                  const { error: movErr } = await supabase.from("movimientos").insert({
-                    player_id: targetId,
-                    tipo: "remate",
-                    monto: -t.precio,
-                    descripcion: `Cobro cierre de remate Tabla ${t.key.toUpperCase()} - Caballo #${r.numero}`,
-                    created_at: new Date().toISOString(),
-                  });
+                if (movErr) throw new Error(`Error al registrar movimiento: ${movErr.message}`);
 
-                  if (movErr) throw new Error(`Error al registrar movimiento: ${movErr.message}`);
+                // C) REGISTRAR EN DET_REMATE USANDO EL ID
+                const { error: detErr } = await supabase.from("det_remate").insert({
+                  remate_id: r.id,
+                  carrera_id: numRaceId,
+                  player_id: targetId,
+                  tabla: t.key,
+                  monto: t.precio,
+                  apostador: targetId,
+                  tipo_action: "cierre_cobro",
+                  created_at: new Date().toISOString(),
+                });
 
-                  // C) REGISTRAR EN DET_REMATE USANDO EL ID
-                  const { error: detErr } = await supabase.from("det_remate").insert({
-                    remate_id: r.id,
-                    carrera_id: numRaceId,
-                    player_id: targetId,
-                    tabla: t.key,
-                    monto: t.precio,
-                    apostador: targetId,
-                    tipo_action: "cierre_cobro",
-                    created_at: new Date().toISOString(),
-                  });
+                if (detErr) throw new Error(`Error al registrar detalle de remate: ${detErr.message}`);
 
-                  if (detErr) throw new Error(`Error al registrar detalle de remate: ${detErr.message}`);
-
-                  v_cobrados++;
-                } else {
-                  // Si no tiene saldo suficiente al cerrar: la tabla pasa a CASA y su valor a 0
-                  const updateCol: Record<string, any> = {};
-                  if (t.key === "p1") { updateCol.precio1 = 0; updateCol.apostador1 = "CASA"; }
-                  if (t.key === "p2") { updateCol.precio2 = 0; updateCol.apostador2 = "CASA"; }
-                  if (t.key === "p3") { updateCol.precio3 = 0; updateCol.apostador3 = "CASA"; }
-                  if (t.key === "p4") { updateCol.precio4 = 0; updateCol.apostador4 = "CASA"; }
-
-                  await supabase.from("remates").update(updateCol).eq("id", r.id);
-
-                  await supabase
-                    .from("profiles")
-                    .update({ remate_sin_saldo: (Number(perfil.remate_sin_saldo) || 0) + 1 })
-                    .eq("id", targetId);
-
-                  await supabase.from("det_remate").insert({
-                    remate_id: r.id,
-                    carrera_id: numRaceId,
-                    player_id: targetId,
-                    tabla: t.key,
-                    monto: 0,
-                    apostador: targetId,
-                    tipo_action: "cierre_cero",
-                    created_at: new Date().toISOString(),
-                  });
-
-                  v_sin_saldo++;
-                }
+                v_cobrados++;
               } else {
-                console.warn(`⚠️ No se encontró ningún profile con el ID exacto: ${targetId}`);
+                // Si no tiene saldo suficiente al cerrar: la tabla pasa a CASA y su valor a 0
+                const updateCol: Record<string, any> = {};
+                if (t.key === "p1") { updateCol.precio1 = 0; updateCol.apostador1 = "CASA"; }
+                if (t.key === "p2") { updateCol.precio2 = 0; updateCol.apostador2 = "CASA"; }
+                if (t.key === "p3") { updateCol.precio3 = 0; updateCol.apostador3 = "CASA"; }
+                if (t.key === "p4") { updateCol.precio4 = 0; updateCol.apostador4 = "CASA"; }
+
+                await supabase.from("remates").update(updateCol).eq("id", r.id);
+
+                await supabase
+                  .from("profiles")
+                  .update({ remate_sin_saldo: (Number(resolvedProfile.remate_sin_saldo) || 0) + 1 })
+                  .eq("id", targetId);
+
+                await supabase.from("det_remate").insert({
+                  remate_id: r.id,
+                  carrera_id: numRaceId,
+                  player_id: targetId,
+                  tabla: t.key,
+                  monto: 0,
+                  apostador: targetId,
+                  tipo_action: "cierre_cero",
+                  created_at: new Date().toISOString(),
+                });
+
+                v_sin_saldo++;
               }
             } else {
               console.warn(`⚠️ No se pudo resolver el ID para la clave: ${rawKey}`);
@@ -476,41 +468,37 @@ function RematesView() {
             const targetId = resolvedProfile ? resolvedProfile.id : null;
 
             if (targetId) {
-              let perfil = (perfilesList || []).find((p: any) => String(p.id).trim() === String(targetId).trim());
+              const saldoActual = Number(resolvedProfile.balance) || 0;
+              const nuevoBalance = saldoActual + t.precio;
 
-              if (perfil) {
-                const saldoActual = Number(perfil.balance) || 0;
-                const nuevoBalance = saldoActual + t.precio;
+              const { error: upBal } = await supabase
+                .from("profiles")
+                .update({ balance: nuevoBalance })
+                .eq("id", targetId);
 
-                const { error: upBal } = await supabase
-                  .from("profiles")
-                  .update({ balance: nuevoBalance })
-                  .eq("id", targetId);
+              if (upBal) throw upBal;
+              resolvedProfile.balance = nuevoBalance;
 
-                if (upBal) throw upBal;
-                perfil.balance = nuevoBalance;
+              await supabase.from("movimientos").insert({
+                player_id: targetId,
+                tipo: "reembolso",
+                monto: t.precio,
+                descripcion: `Reembolso por retiro de ejemplar #${r.numero} ${r.nombre} (Tabla ${t.key.toUpperCase()})`,
+                created_at: new Date().toISOString(),
+              });
 
-                await supabase.from("movimientos").insert({
-                  player_id: targetId,
-                  tipo: "reembolso",
-                  monto: t.precio,
-                  descripcion: `Reembolso por retiro de ejemplar #${r.numero} ${r.nombre} (Tabla ${t.key.toUpperCase()})`,
-                  created_at: new Date().toISOString(),
-                });
+              await supabase.from("det_remate").insert({
+                remate_id: r.id,
+                carrera_id: raceId,
+                player_id: targetId,
+                tabla: t.key,
+                monto: t.precio,
+                apostador: targetId,
+                tipo_action: "reembolso_retiro",
+                created_at: new Date().toISOString(),
+              });
 
-                await supabase.from("det_remate").insert({
-                  remate_id: r.id,
-                  carrera_id: raceId,
-                  player_id: targetId,
-                  tabla: t.key,
-                  monto: t.precio,
-                  apostador: targetId,
-                  tipo_action: "reembolso_retiro",
-                  created_at: new Date().toISOString(),
-                });
-
-                reembolsosContador++;
-              }
+              reembolsosContador++;
             }
           }
         }
