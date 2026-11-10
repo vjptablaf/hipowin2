@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon, TrendingUp } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon, TrendingUp, Trophy } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -101,7 +101,7 @@ function todayISO() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-type Ejemplar = { nroejem: string | null; nombreeje: string | null; ret_ok: boolean | null; bloquea_ok: boolean | null; div_fijo: number | null };
+type Ejemplar = { nroejem: string | null; nombreeje: string | null; ret_ok: boolean | null; bloquea_ok: boolean | null; div_fijo: number | null; divgan?: number | null; divplace?: number | null; divshow?: number | null };
 type Linea = { id: string; idprog: number; idhip: string; hip: string; carrera: number; nro: string; nombre: string; monto: number; tipoJugada: string };
 
 function ApuestasHipicasPage() {
@@ -220,11 +220,6 @@ function ApuestasHipicasPage() {
       ? perfil?.limite_win_int_carrera ?? 2000
       : perfil?.limite_win_nac_carrera ?? 5000
   );
-  const limiteWinCaballo = Number(
-    esInternacional
-      ? perfil?.limite_win_int_caballo ?? 1000
-      : perfil?.limite_win_nac_caballo ?? 2000
-  );
 
   const { data: misTickets = [], refetch: refetchMisTickets } = useQuery({
     enabled: !!userId,
@@ -245,7 +240,6 @@ function ApuestasHipicasPage() {
         }
       }
 
-      // CONSULTA BLINDADA: SELECCIONAMOS TODOS LOS CAMPOS POSIBLES DE LA TABLA PARA EVITAR ERRORES DE COLUMNAS FALTANTES
       const queryApuestas = supabase
         .from("apuestas_win")
         .select("*")
@@ -271,7 +265,6 @@ function ApuestasHipicasPage() {
         const ejKey = `${String(row.idhip).trim()}_${row.fecha}_${row.carrera}_${row.nroejem}`;
         const caballoNombre = detMap.get(ejKey) || `Ejemplar #${row.nroejem}`;
         
-        // RECUPERAR CORRECTAMENTE EL TIPO DE JUGADA DESDE CUALQUIER COLUMNA DISPONIBLE EN EL REGISTRO
         const tipoReal = row.tipo_jugada || row.tipojugada || row.modalidad || "win";
 
         if (!agrupadosMap.has(key)) {
@@ -322,7 +315,7 @@ function ApuestasHipicasPage() {
       if (!hip) return [];
       const { data, error } = await supabase
         .from("programa")
-        .select("idprog, carrera, hora, bloquea_ok, cabgan, div_oficial, divgan")
+        .select("idprog, carrera, hora, bloquea_ok, conf_ok, cabgan, cabpla, cabshow3, divgan, divpla, divpla2, divshow, divshow2, divshow3_final, div_oficial")
         .eq("idhip", hip)
         .eq("fecha", fecha)
         .order("carrera");
@@ -341,11 +334,14 @@ function ApuestasHipicasPage() {
 
   const ejemplaresQuery = useQuery({
     enabled: idprog !== null,
-    refetchInterval: 30000,
+    refetchInterval: 10000,
     queryKey: ["apuestas-ejem-win", idprog],
     queryFn: async () => {
       if (idprog === null) return [];
-      const { data, error } = await supabase.from("detprog").select("nroejem, nombreeje, ret_ok, bloquea_ok, div_fijo").eq("idprog", idprog);
+      const { data, error } = await supabase
+        .from("detprog")
+        .select("nroejem, nombreeje, ret_ok, bloquea_ok, div_fijo, divgan, divplace, divshow")
+        .eq("idprog", idprog);
       if (error) throw error;
       return (data ?? []).sort((a, b) => Number(a.nroejem) - Number(b.nroejem));
     },
@@ -610,7 +606,6 @@ function ApuestasHipicasPage() {
         console.warn("Aviso al registrar movimiento financiero:", movErr.message);
       }
 
-      // GUARDADO EXPLÍCITO DE TIPO_JUGADA Y MODALIDAD EN LA BASE DE DATOS
       const jugadasToInsert = ticket.map((l) => ({
         nroticket: nroTicket,
         idprog: l.idprog,
@@ -654,6 +649,7 @@ function ApuestasHipicasPage() {
     const resultado = await refetchSaldo();
     void qc.invalidateQueries({ queryKey: ["apuestas-hips-win"] });
     void qc.invalidateQueries({ queryKey: ["apuestas-carreras-win"] });
+    void qc.invalidateQueries({ queryKey: ["apuestas-ejem-win"] });
     if (resultado.error) {
       toast.error(mensajeSaldo(resultado.error));
       return;
@@ -916,7 +912,14 @@ function ApuestasHipicasPage() {
                 </p>
               ) : (
                 <div className="space-y-4">
-                  {carreraEstaCerrada && (
+                  {carreraSel?.conf_ok && (
+                    <div className="mb-3 rounded-xl border-2 border-[#00ff66]/50 bg-emerald-950/60 p-3 text-center text-xs font-black text-[#00ff66] flex flex-wrap items-center justify-center gap-2 shadow-[0_0_12px_rgba(0,255,102,0.2)]">
+                      <Trophy className="h-4 w-4 text-[#00ff66]" />
+                      <span>CARRERA CONFIRMADA · RESULTADO OFICIAL PUBLICADO</span>
+                    </div>
+                  )}
+
+                  {carreraEstaCerrada && !carreraSel?.conf_ok && (
                     <div className="mb-3 rounded-xl border-2 border-red-500/40 bg-red-950/40 p-3 text-center text-xs font-black text-red-400 flex items-center justify-center gap-1.5">
                       <Lock className="h-4 w-4" />
                       Esta carrera está cerrada.
@@ -929,54 +932,111 @@ function ApuestasHipicasPage() {
                       const tieneDivFijo = divFijoNum > 0;
                       const bloqueado = carreraEstaCerrada || e.ret_ok || e.bloquea_ok;
 
+                      const nroClean = String(e.nroejem || "").trim().replace(/^0+/, "");
+                      const esGanador = carreraSel?.conf_ok && String(carreraSel?.cabgan || "").trim().replace(/^0+/, "") === nroClean;
+                      const esSegundo = carreraSel?.conf_ok && esInternacional && String(carreraSel?.cabpla || "").trim().replace(/^0+/, "") === nroClean;
+                      const esTercero = carreraSel?.conf_ok && esInternacional && String(carreraSel?.cabshow3 || "").trim().replace(/^0+/, "") === nroClean;
+
+                      const dWin = Number(e.divgan ?? (esGanador ? carreraSel?.divgan : 0));
+                      const dPlace = Number(e.divplace ?? 0);
+                      const dShow = Number(e.divshow ?? 0);
+
                       return (
                         <div
                           key={`${e.nroejem}-${index}`}
-                          className={`flex items-center justify-between p-3.5 rounded-2xl border-2 transition-all ${
-                            bloqueado
+                          className={`flex flex-col justify-between p-3.5 rounded-2xl border-2 transition-all gap-2 ${
+                            esGanador
+                              ? "bg-emerald-950/80 border-[#00ff66] shadow-[0_0_15px_rgba(0,255,102,0.25)]"
+                              : esSegundo || esTercero
+                              ? "bg-purple-950/50 border-purple-500/60"
+                              : bloqueado
                               ? "bg-zinc-950/60 border-zinc-800 opacity-60"
                               : "bg-black border-amber-500/40 hover:border-amber-400 shadow-md"
                           }`}
                         >
-                          <div className="flex items-center gap-3 min-w-0 pr-2">
-                            <span className="flex items-center justify-center h-11 w-11 shrink-0 rounded-xl bg-amber-500/20 border-2 border-amber-500/60 font-mono font-black text-xl text-amber-400">
-                              {e.nroejem}
-                            </span>
-                            <div className="min-w-0">
-                              <div className={`text-sm sm:text-base truncate ${e.ret_ok ? "text-slate-500 line-through font-bold" : "text-slate-100 font-black"}`}>
-                                {e.nombreeje || "Sin nombre"}
+                          <div className="flex items-center justify-between w-full">
+                            <div className="flex items-center gap-3 min-w-0 pr-2">
+                              <span className={`flex items-center justify-center h-11 w-11 shrink-0 rounded-xl font-mono font-black text-xl ${
+                                esGanador
+                                  ? "bg-[#00ff66] text-black font-black"
+                                  : esSegundo || esTercero
+                                  ? "bg-purple-600 text-white font-black"
+                                  : "bg-amber-500/20 border-2 border-amber-500/60 text-amber-400"
+                              }`}>
+                                {e.nroejem}
+                              </span>
+                              <div className="min-w-0">
+                                <div className={`text-sm sm:text-base truncate ${e.ret_ok ? "text-slate-500 line-through font-bold" : "text-slate-100 font-black"}`}>
+                                  {e.nombreeje || "Sin nombre"}
+                                </div>
+                                <div className="flex items-center gap-2 mt-0.5 font-mono text-xs">
+                                  {tieneDivFijo && !carreraSel?.conf_ok && (
+                                    <span className="text-amber-400 font-bold">Div: {fmt.format(divFijoNum)}</span>
+                                  )}
+                                </div>
                               </div>
-                              <div className="flex items-center gap-2 mt-0.5 font-mono text-xs">
-                                {tieneDivFijo && (
-                                  <span className="text-amber-400 font-bold">Div: {fmt.format(divFijoNum)}</span>
-                                )}
-                              </div>
+                            </div>
+
+                            <div className="shrink-0">
+                              {carreraEstaCerrada ? (
+                                <span className="px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-red-950 border border-red-500 text-red-300">
+                                  CERRADA
+                                </span>
+                              ) : e.ret_ok || e.bloquea_ok ? (
+                                <span className="px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-red-950 border border-red-500 text-red-300">
+                                  {e.ret_ok ? "RET." : "BLOQ."}
+                                </span>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  className="h-11 px-5 text-xs font-black uppercase tracking-wider bg-amber-400 hover:bg-amber-300 text-black border-2 border-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.4)] rounded-xl transition-all"
+                                  onClick={() => {
+                                    setCaballoSeleccionadoModal(e);
+                                    setTiposJugadaSeleccionados({ win: true, place: false, show: false });
+                                    setMontosPorTipo({ win: "", place: "", show: "" });
+                                  }}
+                                >
+                                  JUGAR
+                                </Button>
+                              )}
                             </div>
                           </div>
 
-                          <div className="shrink-0">
-                            {carreraEstaCerrada ? (
-                              <span className="px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-red-950 border border-red-500 text-red-300">
-                                CERRADA
-                              </span>
-                            ) : e.ret_ok || e.bloquea_ok ? (
-                              <span className="px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-red-950 border border-red-500 text-red-300">
-                                {e.ret_ok ? "RET." : "BLOQ."}
-                              </span>
-                            ) : (
-                              <Button
-                                size="sm"
-                                className="h-11 px-5 text-xs font-black uppercase tracking-wider bg-amber-400 hover:bg-amber-300 text-black border-2 border-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.4)] rounded-xl transition-all"
-                                onClick={() => {
-                                  setCaballoSeleccionadoModal(e);
-                                  setTiposJugadaSeleccionados({ win: true, place: false, show: false });
-                                  setMontosPorTipo({ win: "", place: "", show: "" });
-                                }}
-                              >
-                                JUGAR
-                              </Button>
-                            )}
-                          </div>
+                          {carreraSel?.conf_ok && (esGanador || esSegundo || esTercero || dWin > 0 || dPlace > 0 || dShow > 0) && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-zinc-800 text-[11px] font-mono font-black">
+                              {esGanador && (
+                                <span className="bg-[#00ff66]/20 text-[#00ff66] border border-[#00ff66]/50 px-2 py-0.5 rounded-lg flex items-center gap-1">
+                                  🏆 1° LUGAR
+                                </span>
+                              )}
+                              {esSegundo && (
+                                <span className="bg-purple-950 text-purple-300 border border-purple-500/50 px-2 py-0.5 rounded-lg">
+                                  🥈 2° LUGAR
+                                </span>
+                              )}
+                              {esTercero && (
+                                <span className="bg-purple-950 text-purple-300 border border-purple-500/50 px-2 py-0.5 rounded-lg">
+                                  🥉 3° LUGAR
+                                </span>
+                              )}
+
+                              {dWin > 0 && (
+                                <span className="text-[#00ff66] bg-black/60 px-2 py-0.5 rounded border border-emerald-500/30">
+                                  WIN: {esInternacional ? "$" : "Bs."} {fmt.format(dWin)}
+                                </span>
+                              )}
+                              {dPlace > 0 && esInternacional && (
+                                <span className="text-purple-300 bg-black/60 px-2 py-0.5 rounded border border-purple-500/30">
+                                  PLACE: ${fmt.format(dPlace)}
+                                </span>
+                              )}
+                              {dShow > 0 && esInternacional && (
+                                <span className="text-sky-300 bg-black/60 px-2 py-0.5 rounded border border-sky-500/30">
+                                  SHOW: ${fmt.format(dShow)}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
