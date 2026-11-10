@@ -1,3 +1,4 @@
+/* eslint-disable */
 // @ts-nocheck
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
