@@ -89,12 +89,26 @@ function MonitorearRematesPage() {
       if (errRaces) throw errRaces;
       if (!racesData || racesData.length === 0) return [];
 
-      const raceIds = racesData.map((r) => r.id);
+      // remates.carrera_id corresponde a programa.idprog (no a races.id)
+      const { data: hips } = await supabase.from("hipodromos").select("idhip, nomhip");
+      const pista = selectedTrack.trim().toUpperCase();
+      const idhips = (hips ?? [])
+        .filter((h) => String(h.idhip).trim().toUpperCase() === pista || String(h.nomhip).trim().toUpperCase() === pista)
+        .map((h) => h.idhip);
+      if (!idhips.includes(selectedTrack)) idhips.push(selectedTrack);
+      const { data: progs } = await supabase
+        .from("programa")
+        .select("idprog, carrera")
+        .in("idhip", idhips)
+        .eq("fecha", fecha);
+      const idprogPorCarrera = new Map<number, number>();
+      (progs ?? []).forEach((p) => idprogPorCarrera.set(Number(p.carrera), Number(p.idprog)));
+      const raceIds = Array.from(idprogPorCarrera.values());
 
       const { data: rems } = await supabase
         .from("remates")
         .select("id, carrera_id, retirado")
-        .in("carrera_id", raceIds);
+        .in("carrera_id", raceIds.length ? raceIds : [-1]);
 
       const rematesData = rems ?? [];
       const remateIds = rematesData.map((r) => r.id);
@@ -109,7 +123,8 @@ function MonitorearRematesPage() {
       }
 
       const carrerasConResumen = racesData.map((r) => {
-        const remsCarrera = rematesData.filter((rems) => Number(rems.carrera_id) === Number(r.id));
+        const idprog = idprogPorCarrera.get(Number(r.race_number)) ?? null;
+        const remsCarrera = rematesData.filter((rems) => idprog !== null && Number(rems.carrera_id) === idprog);
         const remsIds = new Set(remsCarrera.map((rc) => rc.id));
         const detsCarrera = detRematesData.filter((d) => remsIds.has(d.remate_id));
         
@@ -118,6 +133,7 @@ function MonitorearRematesPage() {
         return {
           ...r,
           carreraNum: r.race_number,
+          idprog,
           vendido,
         };
       });
@@ -134,15 +150,15 @@ function MonitorearRematesPage() {
 
   const { data: listaRemates = [], isLoading: loadingRemates } = useQuery({
     enabled: selectedCarreraNum !== null && !!carreraActualObj,
-    queryKey: ["monitorear-det-remates", carreraActualObj?.id],
+    queryKey: ["monitorear-det-remates", carreraActualObj?.idprog],
     refetchInterval: 5000,
     queryFn: async () => {
-      if (!carreraActualObj) return [];
+      if (!carreraActualObj || carreraActualObj.idprog == null) return [];
 
       const { data: rematesData, error: errRem } = await supabase
         .from("remates")
         .select("*")
-        .eq("carrera_id", carreraActualObj.id)
+        .eq("carrera_id", carreraActualObj.idprog)
         .order("numero", { ascending: true });
 
       if (errRem) throw errRem;
@@ -159,7 +175,7 @@ function MonitorearRematesPage() {
 
       const resultado = (rematesData ?? []).map((rem) => {
         const estaRetirado = rem.retirado === true;
-        const pujasRemate = detRemates.filter((d) => Number(d.remate_id) === Number(rem.id));
+        const pujasRemate = detRemates.filter((d) => String(d.remate_id) === String(rem.id));
         const montoVendido = estaRetirado ? 0 : pujasRemate.reduce((sum, d) => sum + Number(d.monto ?? 0), 0);
 
         return {
