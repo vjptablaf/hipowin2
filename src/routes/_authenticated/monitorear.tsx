@@ -123,7 +123,7 @@ function MonitorearPage() {
 
       const { data: apuestasWin } = await supabase
         .from("apuestas_win")
-        .select("nroejem, monto, tipo")
+        .select("nroejem, monto, modalidad")
         .eq("idhip", strHip)
         .eq("fecha", fecha)
         .eq("carrera", nCarrera);
@@ -133,15 +133,15 @@ function MonitorearPage() {
         const ejApuestas = (apuestasWin ?? []).filter((a) => String(a.nroejem).trim() === nroClean);
         
         const jugadoWin = ejApuestas
-          .filter((a) => !a.tipo || String(a.tipo).toLowerCase() === "win")
+          .filter((a) => !a.modalidad || String(a.modalidad).toLowerCase() === "win")
           .reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
 
         const jugadoPlace = ejApuestas
-          .filter((a) => String(a.tipo).toLowerCase() === "place")
+          .filter((a) => String(a.modalidad).toLowerCase() === "place")
           .reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
 
         const jugadoShow = ejApuestas
-          .filter((a) => String(a.tipo).toLowerCase() === "show")
+          .filter((a) => String(a.modalidad).toLowerCase() === "show")
           .reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
 
         return {
@@ -334,7 +334,6 @@ function MonitorearPage() {
                       ))}
                     </TableBody>
                     
-                    {/* SUMATORIA INFERIOR EN EL GRID */}
                     <TableFooter className="bg-black/90 border-t-2 border-[#00ff66]/60 text-white font-mono font-black text-sm sm:text-base">
                       <TableRow>
                         <TableCell colSpan={3} className="uppercase text-[#00ff66]">TOTALES DE VENTAS:</TableCell>
@@ -351,7 +350,6 @@ function MonitorearPage() {
                   </Table>
                 </div>
 
-                {/* RESUMEN TOTAL DE VENTAS ABAJO */}
                 <div className="mt-5 rounded-xl border border-cyan-500/40 bg-black p-4 grid grid-cols-2 sm:grid-cols-4 gap-4 text-center font-mono">
                   <div className="rounded-lg border border-cyan-500/20 bg-zinc-950 p-3">
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Win</span>
@@ -508,7 +506,6 @@ function CaballoRowEditor({
   );
 }
 
-// MODAL ACTUALIZADO: MUESTRA WIN, PLACE Y SHOW DE ESTE CABALLO SIN FILTRAR SOLO WIN
 function CaballoJugadoresModal({
   modalInfo,
   players,
@@ -581,7 +578,7 @@ function CaballoJugadoresModal({
                   (ticketsQ.data ?? []).map((t) => {
                     const player = players.find((p) => p.id === t.user_id);
                     const playerName = player?.display_name || player?.email || "Jugador Taquilla";
-                    const modalidad = t.tipo || "win";
+                    const modalidad = t.modalidad || t.tipo || "win";
                     return (
                       <TableRow key={t.id} className="hover:bg-cyan-500/5">
                         <TableCell className="font-bold">#{t.nroticket}</TableCell>
