@@ -506,6 +506,7 @@ function AdminResultadosPage() {
             }
           }
         }
+      }
 
         // 2. LIQUIDAR PLACE Y SHOW (INTERNACIONAL TIPO 1) - EXHAUSTIVO PARA Cada PUESTO
         if (tipoHipodromo === 1) {
@@ -520,8 +521,8 @@ function AdminResultadosPage() {
           const limpiarNro = (n: any) => String(n || "").trim().replace(/^0+/, "");
           const nrosPlace = [pGanador, extras.segundo].map(limpiarNro).filter(Boolean);
           const nrosShow = [pGanador, extras.segundo, extras.tercero].map(limpiarNro).filter(Boolean);
-          await supabase.from("apuestas_win").update({ status: "perdedor", monto_pagar: 0.0 }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("tipo_jugada", "place").not("nroejem", "in", `(${nrosPlace.join(",")})`);
-          await supabase.from("apuestas_win").update({ status: "perdedor", monto_pagar: 0.0 }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("tipo_jugada", "show").not("nroejem", "in", `(${nrosShow.join(",")})`);
+          await supabase.from("apuestas_win").update({ status: "perdedor", monto_pagar: 0.0 }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).or("tipo_jugada.ilike.place,modalidad.ilike.place").not("nroejem", "in", `(${nrosPlace.flatMap(n => [n, n.padStart(2, "0")]).join(",")})`);
+          await supabase.from("apuestas_win").update({ status: "perdedor", monto_pagar: 0.0 }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).or("tipo_jugada.ilike.show,modalidad.ilike.show").not("nroejem", "in", `(${nrosShow.flatMap(n => [n, n.padStart(2, "0")]).join(",")})`);
           for (const item of mapaGPS) {
             if (!item.nro) continue;
             const nClean = String(item.nro).trim().replace(/^0+/, "");
@@ -530,7 +531,7 @@ function AdminResultadosPage() {
             if (item.divP && Number(item.divP) > 0) {
               const divPVal = Number(item.divP);
 
-              const { data: apuPlace } = await supabase.from("apuestas_win").select("id, user_id, monto").eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("tipo_jugada", "place").eq("nroejem", nClean);
+              const { data: apuPlace } = await supabase.from("apuestas_win").select("id, user_id, monto").eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).or("tipo_jugada.ilike.place,modalidad.ilike.place").in("nroejem", [nClean, nClean.padStart(2, "0")]);
 
               if (apuPlace) {
                 for (const ap of apuPlace) {
@@ -549,7 +550,7 @@ function AdminResultadosPage() {
             if (item.divS && Number(item.divS) > 0) {
               const divSVal = Number(item.divS);
 
-              const { data: apuShow } = await supabase.from("apuestas_win").select("id, user_id, monto").eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("tipo_jugada", "show").eq("nroejem", nClean);
+              const { data: apuShow } = await supabase.from("apuestas_win").select("id, user_id, monto").eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).or("tipo_jugada.ilike.show,modalidad.ilike.show").in("nroejem", [nClean, nClean.padStart(2, "0")]);
 
               if (apuShow) {
                 for (const ap of apuShow) {
@@ -566,7 +567,6 @@ function AdminResultadosPage() {
           }
           setLogs((prev) => [...prev, `> 🎯 PLACE y SHOW liquidados: ${countGPS} tickets ganadores abonados en saldo.`]);
         }
-      }
 
       await supabase.from("programa").update({ ...camposAdicionales, div_oficial: rawDiv, regla_dividendo: reglaCompleta }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera);
 
