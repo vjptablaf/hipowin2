@@ -516,6 +516,12 @@ function AdminResultadosPage() {
           ];
 
           let countGPS = 0;
+          // Marcar perdedores UNA sola vez: PLACE paga 1ro y 2do; SHOW paga 1ro, 2do y 3ro
+          const limpiarNro = (n: any) => String(n || "").trim().replace(/^0+/, "");
+          const nrosPlace = [pGanador, extras.segundo].map(limpiarNro).filter(Boolean);
+          const nrosShow = [pGanador, extras.segundo, extras.tercero].map(limpiarNro).filter(Boolean);
+          await supabase.from("apuestas_win").update({ status: "perdedor", monto_pagar: 0.0 }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("tipo_jugada", "place").not("nroejem", "in", `(${nrosPlace.join(",")})`);
+          await supabase.from("apuestas_win").update({ status: "perdedor", monto_pagar: 0.0 }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("tipo_jugada", "show").not("nroejem", "in", `(${nrosShow.join(",")})`);
           for (const item of mapaGPS) {
             if (!item.nro) continue;
             const nClean = String(item.nro).trim().replace(/^0+/, "");
@@ -523,7 +529,6 @@ function AdminResultadosPage() {
             // PLACE
             if (item.divP && Number(item.divP) > 0) {
               const divPVal = Number(item.divP);
-              await supabase.from("apuestas_win").update({ status: "perdedor", monto_pagar: 0.0 }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("tipo_jugada", "place").neq("nroejem", nClean);
 
               const { data: apuPlace } = await supabase.from("apuestas_win").select("id, user_id, monto").eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("tipo_jugada", "place").eq("nroejem", nClean);
 
@@ -543,7 +548,6 @@ function AdminResultadosPage() {
             // SHOW
             if (item.divS && Number(item.divS) > 0) {
               const divSVal = Number(item.divS);
-              await supabase.from("apuestas_win").update({ status: "perdedor", monto_pagar: 0.0 }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("tipo_jugada", "show").neq("nroejem", nClean);
 
               const { data: apuShow } = await supabase.from("apuestas_win").select("id, user_id, monto").eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).eq("tipo_jugada", "show").eq("nroejem", nClean);
 
