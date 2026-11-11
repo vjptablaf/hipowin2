@@ -99,13 +99,13 @@ function MonitorearPage() {
 
       const { data: apuestasData } = await supabase
         .from("apuestas_win")
-        .select("carrera, monto, monto_pagar")
+        .select("carrera, monto, monto_pagar, status")
         .eq("idhip", strHip)
         .eq("fecha", fecha);
 
       const carrerasConResumen = (progData ?? []).map((c) => {
         const cNum = Number(c.carrera);
-        const apCarrera = (apuestasData ?? []).filter((a) => Number(a.carrera) === cNum);
+        const apCarrera = (apuestasData ?? []).filter((a) => Number(a.carrera) === cNum && a.status !== "cancelled");
         const jugado = apCarrera.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
         const pagado = apCarrera.reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
         const saldo = jugado - pagado;
@@ -159,21 +159,26 @@ function MonitorearPage() {
 
       const lista = (detProg ?? []).map((ins) => {
         const nroClean = String(ins.nroejem).trim();
-        const ejApuestas = (apuestasWin ?? []).filter((a) => String(a.nroejem).trim() === nroClean);
+        const estaRetirado = ins.ret_ok === true;
+
+        // Si está retirado, sus jugadas efectivas son 0
+        const ejApuestas = (apuestasWin ?? []).filter(
+          (a) => String(a.nroejem).trim() === nroClean && a.status !== "cancelled"
+        );
         
         const winApuestas = ejApuestas.filter((a) => !a.modalidad || String(a.modalidad).toLowerCase() === "win");
-        const jugadoWin = winApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
-        const pagadoWin = winApuestas.filter((a) => String(a.status || "").toLowerCase() === "ganador" || String(a.status || "").toLowerCase() === "won").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
+        const jugadoWin = estaRetirado ? 0 : winApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+        const pagadoWin = estaRetirado ? 0 : winApuestas.filter((a) => String(a.status || "").toLowerCase() === "ganador" || String(a.status || "").toLowerCase() === "won").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
         const saldoWin = jugadoWin - pagadoWin;
 
         const placeApuestas = ejApuestas.filter((a) => String(a.modalidad).toLowerCase() === "place");
-        const jugadoPlace = placeApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
-        const pagadoPlace = placeApuestas.filter((a) => String(a.status || "").toLowerCase() === "ganador" || String(a.status || "").toLowerCase() === "won").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
+        const jugadoPlace = estaRetirado ? 0 : placeApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+        const pagadoPlace = estaRetirado ? 0 : placeApuestas.filter((a) => String(a.status || "").toLowerCase() === "ganador" || String(a.status || "").toLowerCase() === "won").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
         const saldoPlace = jugadoPlace - pagadoPlace;
 
         const showApuestas = ejApuestas.filter((a) => String(a.modalidad).toLowerCase() === "show");
-        const jugadoShow = showApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
-        const pagadoShow = showApuestas.filter((a) => String(a.status || "").toLowerCase() === "ganador" || String(a.status || "").toLowerCase() === "won").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
+        const jugadoShow = estaRetirado ? 0 : showApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+        const pagadoShow = estaRetirado ? 0 : showApuestas.filter((a) => String(a.status || "").toLowerCase() === "ganador" || String(a.status || "").toLowerCase() === "won").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
         const saldoShow = jugadoShow - pagadoShow;
 
         return {
@@ -181,7 +186,7 @@ function MonitorearPage() {
           nroejem: ins.nroejem,
           nombreeje: ins.nombreeje,
           div_fijo: ins.div_fijo ?? 0,
-          ret_ok: ins.ret_ok ?? false,
+          ret_ok: estaRetirado,
           bloquea_ok: ins.bloquea_ok ?? false,
           jugadoWin,
           saldoWin,
@@ -487,7 +492,6 @@ function CaballoRowEditor({
     onError: (err: any) => toast.error(`Error al actualizar: ${err.message}`),
   });
 
-  // Función robusta para retirar el caballo y reembolsar el saldo a los jugadores usando la tabla 'horses' o buscando por idhip/fecha/carrera/nroejem
   async function handleRetirarConReembolso() {
     if (
       !window.confirm(
@@ -498,7 +502,6 @@ function CaballoRowEditor({
     }
 
     try {
-      // 1. Buscar si existe el registro correspondiente en la tabla 'horses' para usar la RPC estándar, o procesar directamente en 'detprog' y 'apuestas_win'
       const { data: horseMatch } = await supabase
         .from("horses")
         .select("id")
@@ -514,14 +517,12 @@ function CaballoRowEditor({
         );
         if (rpcError) throw rpcError;
       } else {
-        // Fallback robusto por si el programa fue cargado directamente en detprog: marcar ret_ok y reembolsar con RPC o lógica directa
         const { error: detErr } = await supabase
           .from("detprog")
           .update({ ret_ok: true })
           .eq("id", caballo.id);
         if (detErr) throw detErr;
 
-        // Buscar apuestas en apuestas_win para este ejemplar, fecha, hipódromo y carrera
         const { data: apuestasRet } = await supabase
           .from("apuestas_win")
           .select("id, user_id, monto, status")
@@ -533,13 +534,11 @@ function CaballoRowEditor({
         if (apuestasRet && apuestasRet.length > 0) {
           for (const ap of apuestasRet) {
             if (ap.status !== "cancelled" && ap.status !== "retirado") {
-              // Anular apuesta
               await supabase
                 .from("apuestas_win")
                 .update({ status: "cancelled", monto_pagar: 0 })
                 .eq("id", ap.id);
 
-              // Reintegrar saldo al perfil del jugador
               const { data: profileData } = await supabase
                 .from("profiles")
                 .select("balance")
@@ -701,7 +700,7 @@ function CaballoJugadoresModal({
     },
   });
 
-  const ticketsList = ticketsQ.data ?? [];
+  const ticketsList = (ticketsQ.data ?? []).filter((t) => t.status !== "cancelled");
   const totalJugadoModal = ticketsList.reduce((sum, t) => sum + Number(t.monto || 0), 0);
   const totalPagadoModal = ticketsList.reduce((sum, t) => sum + Number(t.monto_pagar || 0), 0);
   const saldoModal = totalJugadoModal - totalPagadoModal;
@@ -768,7 +767,7 @@ function CaballoJugadoresModal({
                 {ticketsList.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} className="text-center py-8 text-slate-400">
-                      No hay apuestas registradas para este ejemplar.
+                      No hay apuestas activas registradas para este ejemplar.
                     </TableCell>
                   </TableRow>
                 ) : (
