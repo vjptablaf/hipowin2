@@ -39,7 +39,6 @@ function MonitorearPage() {
   const [selectedHip, setSelectedHip] = useState<string>("");
   const [selectedCarrera, setSelectedCarrera] = useState<number | null>(null);
 
-  // 1. Obtener hipódromos con carreras en la fecha seleccionada
   const { data: hipodromos = [], isLoading: loadingHip } = useQuery({
     queryKey: ["monitorear-hipodromos", fecha],
     queryFn: async () => {
@@ -68,7 +67,6 @@ function MonitorearPage() {
     setSelectedCarrera(null);
   }, [fecha]);
 
-  // 2. Obtener carreras del hipódromo seleccionado
   const { data: carreras = [] } = useQuery({
     enabled: !!selectedHip,
     queryKey: ["monitorear-carreras", selectedHip, fecha],
@@ -88,7 +86,6 @@ function MonitorearPage() {
     setSelectedCarrera(null);
   }, [selectedHip]);
 
-  // 3. Obtener el grid de caballos de detprog para la carrera seleccionada (con WIN, PLACE, SHOW calculados)
   const { data: caballos = [], isLoading: loadingCaballos } = useQuery({
     enabled: !!selectedHip && selectedCarrera !== null && !!fecha,
     queryKey: ["monitorear-detprog-caballos", selectedHip, fecha, selectedCarrera],
@@ -96,7 +93,6 @@ function MonitorearPage() {
       const strHip = selectedHip.trim();
       const nCarrera = Number(selectedCarrera);
 
-      // Consultar detprog
       const { data: detProg, error: errDet } = await supabase
         .from("detprog")
         .select("*")
@@ -106,7 +102,6 @@ function MonitorearPage() {
 
       if (errDet) throw errDet;
 
-      // Consultar apuestas WIN para sumar el total jugado en WIN, PLACE y SHOW
       const { data: apuestasWin } = await supabase
         .from("apuestas_win")
         .select("nroejem, monto")
@@ -119,7 +114,6 @@ function MonitorearPage() {
         const ejApuestas = (apuestasWin ?? []).filter((a) => String(a.nroejem).trim() === nroClean);
         const jugadoWin = ejApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
         
-        // Estimaciones estándar para Place y Show basadas en el volumen o taquilla si aplica
         const jugadoPlace = jugadoWin * 0.5; 
         const jugadoShow = jugadoWin * 0.25;
 
@@ -149,7 +143,7 @@ function MonitorearPage() {
           <span className="text-amber-400">●</span> MONITOREO HÍPICO EN VIVO
         </h1>
         <p className="mt-1 text-xs uppercase tracking-[0.25em] text-slate-400">
-          Control táctilextremo de dividendos, retiros y bloqueos
+          Control táctil extremo de dividendos, retiros y bloqueos
         </p>
       </div>
 
@@ -164,7 +158,6 @@ function MonitorearPage() {
       </div>
 
       <div className="mx-auto max-w-6xl space-y-6">
-        {/* SELECCIÓN DE FECHA */}
         <div className="rounded-2xl border border-amber-500/40 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(245,158,11,0.1)]">
           <Label className="text-xs font-bold uppercase tracking-wider text-amber-400 block mb-2">
             1. Selecciona la Fecha de la Jornada
@@ -180,7 +173,6 @@ function MonitorearPage() {
           </div>
         </div>
 
-        {/* BOTONES VISIBLES HIPÓDROMOS */}
         <div className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
           <span className="text-xs font-black uppercase tracking-wider text-amber-400 block mb-3">
             2. Selecciona el Hipódromo ({hipodromos.length} disponibles)
@@ -212,7 +204,6 @@ function MonitorearPage() {
           )}
         </div>
 
-        {/* BOTONES VISIBLES CARRERAS */}
         {selectedHip && (
           <div className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
             <span className="text-xs font-black uppercase tracking-wider text-amber-400 block mb-3">
@@ -245,7 +236,6 @@ function MonitorearPage() {
           </div>
         )}
 
-        {/* GRID SÚPER VISIBLE DE CABALLOS (DETPROG) */}
         {selectedHip && selectedCarrera !== null && (
           <div className="rounded-2xl border-2 border-[#00ff66] bg-[#060a08] p-4 sm:p-6 shadow-[0_0_30px_rgba(0,255,102,0.2)]">
             <div className="flex flex-wrap justify-between items-center mb-4 border-b border-[#00ff66]/30 pb-3 gap-2">
@@ -285,7 +275,7 @@ function MonitorearPage() {
                       <CaballoRowEditor key={cab.id} caballo={cab} />
                     ))}
                   </TableBody>
-                </TableTable>
+                </Table>
               </div>
             )}
           </div>
@@ -295,7 +285,6 @@ function MonitorearPage() {
   );
 }
 
-// Fila interactiva para editar div_fijo, ret_ok y bloquea_ok al instante
 function CaballoRowEditor({ caballo }: { caballo: any }) {
   const qc = useQueryClient();
   const [divFijo, setDivFijo] = useState(String(caballo.div_fijo ?? 0));
@@ -327,7 +316,6 @@ function CaballoRowEditor({ caballo }: { caballo: any }) {
         {retOk && <span className="ml-2 text-rose-500 text-xs font-black uppercase">[RET]</span>}
       </TableCell>
       
-      {/* EDITABLE DIV_FIJO */}
       <TableCell className="text-center">
         <div className="flex items-center justify-center gap-1">
           <Input
@@ -349,7 +337,6 @@ function CaballoRowEditor({ caballo }: { caballo: any }) {
         </div>
       </TableCell>
 
-      {/* JUGADO WIN, PLACE, SHOW */}
       <TableCell className="text-right font-mono font-bold text-slate-200">
         {bs(caballo.jugadoWin)}
       </TableCell>
@@ -360,7 +347,6 @@ function CaballoRowEditor({ caballo }: { caballo: any }) {
         {bs(caballo.jugadoShow)}
       </TableCell>
 
-      {/* EDITABLE RET_OK (RETIRADO) */}
       <TableCell className="text-center">
         <Button
           size="sm"
@@ -376,11 +362,10 @@ function CaballoRowEditor({ caballo }: { caballo: any }) {
               : "bg-black text-slate-300 border-zinc-700 hover:border-rose-500"
           }`}
         >
-          {retOk ? "RETIRADO" "EN TRAYECTO"}
+          {retOk ? "RETIRADO" : "ACTIVO"}
         </Button>
       </TableCell>
 
-      {/* EDITABLE BLOQUEA_OK */}
       <TableCell className="text-center">
         <Button
           size="sm"
