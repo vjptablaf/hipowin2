@@ -4,7 +4,26 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, Lock, Unlock, Ban, HelpCircle, Zap, LayoutDashboard, Ticket as TicketIcon, Coins, FileText, Flame, Activity } from "lucide-react";
+import {
+  RefreshCw,
+  Printer,
+  Clock,
+  Trophy,
+  Edit2,
+  Check,
+  X,
+  Lock,
+  Unlock,
+  Ban,
+  HelpCircle,
+  Zap,
+  LayoutDashboard,
+  Ticket as TicketIcon,
+  Coins,
+  FileText,
+  Flame,
+  Tv,
+} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -45,12 +64,16 @@ export const Route = createFileRoute("/_authenticated/carreras")({
       { title: "Carreras y balance — Tabla Fija" },
       {
         name: "description",
-        content: "Monta carreras, fija la tabla, cierra apuestas, declara quién cruzó la raya y revisa las ventas de tus banqueros.",
+        content:
+          "Monta carreras, fija la tabla, cierra apuestas, declara quién cruzó la raya y revisa las ventas de tus banqueros.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { property: "og:title", content: "Carreras y balance — Tabla Fija" },
-      { property: "og:description", content: "Tabla fija, cierre, cruce de la raya y balance de tus banqueros." },
+      {
+        property: "og:description",
+        content: "Tabla fija, cierre, cruce de la raya y balance de tus banqueros.",
+      },
     ],
   }),
   component: () => (
@@ -60,10 +83,12 @@ export const Route = createFileRoute("/_authenticated/carreras")({
   ),
 });
 
-function seleccionarCarreraPorCierre<T extends { id: string; status: string; close_at?: string | null }>(
+function seleccionarCarreraPorCierre<
+  T extends { id: string; status: string; close_at?: string | null }
+>(
   carreras: T[],
   seleccionManual: string | null,
-  ahora = Date.now(),
+  ahora = Date.now()
 ): T | null {
   const manual = carreras.find((r) => r.id === seleccionManual);
   if (manual) return manual;
@@ -83,9 +108,9 @@ function seleccionarCarreraPorCierre<T extends { id: string; status: string; clo
 function CarrerasPage() {
   const qc = useQueryClient();
   const [raceId, setRaceId] = useState<string | null>(null);
-  // SE INICIALIZA CON LA FECHA DEL DÍA EN VENEZUELA POR DEFECTO
   const [fecha, setFecha] = useState(() => todayISO());
   const [helpOpen, setHelpOpen] = useState(false);
+  const [hipodromoSeleccionado, setHipodromoSeleccionado] = useState<string | null>(null);
 
   const racesQ = useQuery({
     queryKey: ["my-races"],
@@ -103,7 +128,42 @@ function CarrerasPage() {
   });
 
   const allRaces = racesQ.data ?? [];
-  const races = fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces;
+  const racesPorFecha = fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces;
+
+  // Hipódromos disponibles en la fecha seleccionada
+  const hipodromosDisponibles = useMemo(() => {
+    const map = new Map<string, { nombre: string; isNac: boolean; total: number }>();
+    racesPorFecha.forEach((r) => {
+      const name = r.track.trim();
+      const isNac = name.toUpperCase().includes("RINCONADA") || name.toUpperCase().includes("VALENCIA");
+      if (!map.has(name)) {
+        map.set(name, { nombre: name, isNac, total: 1 });
+      } else {
+        map.get(name)!.total += 1;
+      }
+    });
+    return Array.from(map.values());
+  }, [racesPorFecha]);
+
+  // Selección por defecto del primer hipódromo si no hay uno seleccionado
+  useEffect(() => {
+    if (hipodromosDisponibles.length > 0) {
+      if (!hipodromoSeleccionado || !hipodromosDisponibles.some((h) => h.nombre === hipodromoSeleccionado)) {
+        setHipodromoSeleccionado(hipodromosDisponibles[0].nombre);
+      }
+    } else {
+      setHipodromoSeleccionado(null);
+    }
+  }, [hipodromosDisponibles, hipodromoSeleccionado]);
+
+  // Carreras filtradas por el hipódromo activo
+  const races = useMemo(() => {
+    if (!hipodromoSeleccionado) return racesPorFecha;
+    return racesPorFecha
+      .filter((r) => r.track.trim().toLowerCase() === hipodromoSeleccionado.toLowerCase())
+      .sort((a, b) => a.race_number - b.race_number);
+  }, [racesPorFecha, hipodromoSeleccionado]);
+
   const race = seleccionarCarreraPorCierre(races, raceId);
 
   const cerrandoRef = useRef<Set<string>>(new Set());
@@ -115,7 +175,7 @@ function CarrerasPage() {
           r.status === "open" &&
           r.close_at &&
           new Date(r.close_at).getTime() <= ahora &&
-          !cerrandoRef.current.has(r.id),
+          !cerrandoRef.current.has(r.id)
       );
       if (vencidas.length === 0) return;
       for (const r of vencidas) {
@@ -149,7 +209,12 @@ function CarrerasPage() {
         .eq("race_id", race!.id)
         .order("number");
       if (error) throw error;
-      return data as (Horse & { retired?: boolean; blocked?: boolean; amount?: number; valor?: number })[];
+      return data as (Horse & {
+        retired?: boolean;
+        blocked?: boolean;
+        amount?: number;
+        valor?: number;
+      })[];
     },
   });
 
@@ -212,21 +277,24 @@ function CarrerasPage() {
     const pagado = tickets
       .filter((t) => t.status !== "cancelled")
       .reduce((s, t) => s + Number(t.payout), 0);
-    
+
     const valorPremioTabla = Number(race?.premio_tabla) || 1000;
 
     const expuesto = horses.map((h) => {
       const pago = tickets
         .filter((t) => t.horse_id === h.id && t.status !== "cancelled")
         .reduce((s, t) => {
-          const cantidadTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier) || 1;
-          return s + (cantidadTablas * valorPremioTabla);
+          const cantidadTablas =
+            Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier) || 1;
+          return s + cantidadTablas * valorPremioTabla;
         }, 0);
       return { horse: h, pago };
     });
 
     const porBanquero = banqueros.map((b) => {
-      const suyos = tickets.filter((t) => t.banquero_id === b.id && t.status !== "cancelled");
+      const suyos = tickets.filter(
+        (t) => t.banquero_id === b.id && t.status !== "cancelled"
+      );
       const vendido = suyos.reduce((s, t) => s + Number(t.amount), 0);
       const premios = suyos.reduce((s, t) => s + Number(t.payout), 0);
       return { ...b, tickets: suyos.length, vendido, premios, neto: vendido - premios };
@@ -253,8 +321,19 @@ function CarrerasPage() {
         <div className="no-print">
           <AppNav title="Carreras" />
 
-          {/* Accesos rápidos (Con botón MONITOREAR agregado y estilo optimizado para los viejitos) */}
-          <div className="mb-3 grid grid-cols-2 sm:grid-cols-7 gap-2">
+          {/* Accesos rápidos con botón MONITOREAR */}
+          <div className="mb-3 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="gap-1.5 font-bold text-xs h-10 border-[#00ff66]/40 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all shadow-[0_0_10px_rgba(0,255,102,0.15)]"
+            >
+              <Link to="/monitorear">
+                <Tv className="h-4 w-4 text-[#00ff66]" />
+                MONITOREAR
+              </Link>
+            </Button>
             <Button
               asChild
               size="sm"
@@ -321,22 +400,16 @@ function CarrerasPage() {
                 RETROSPECTOS
               </Link>
             </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="outline"
-              className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all"
-            >
-              <Link to="/monitor">
-                <Activity className="h-4 w-4 text-emerald-400" />
-                MONITOREAR
-              </Link>
-            </Button>
           </div>
+
           <div className="mb-4 flex justify-between items-center gap-2">
-            
             <div className="flex items-center gap-2">
-              <NewRaceForm onCreated={(newId) => { setRaceId(newId); refresh(); }} />
+              <NewRaceForm
+                onCreated={(newId) => {
+                  setRaceId(newId);
+                  refresh();
+                }}
+              />
               <Button
                 asChild
                 size="sm"
@@ -349,7 +422,7 @@ function CarrerasPage() {
                 </Link>
               </Button>
             </div>
-            
+
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
@@ -367,7 +440,9 @@ function CarrerasPage() {
                 disabled={isRefreshing}
                 onClick={handleRefresh}
               >
-                <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+                <RefreshCw
+                  className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
+                />
                 {isRefreshing ? "Actualizando..." : "Actualizar"}
               </Button>
             </div>
@@ -381,28 +456,65 @@ function CarrerasPage() {
                     <HelpCircle className="h-5 w-5 text-[#00ff66]" />
                     Ayuda: Gestión de Carreras y Balance
                   </h3>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-zinc-400 hover:text-white" onClick={() => setHelpOpen(false)}>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-zinc-400 hover:text-white"
+                    onClick={() => setHelpOpen(false)}
+                  >
                     <X className="h-4 w-4" />
                   </Button>
                 </div>
                 <div className="space-y-3 text-sm text-zinc-300">
                   <p>
-                    Esta vista es el centro de control administrativo para la gestión completa de las carreras, los ejemplares, el control de apuestas y el balance financiero de tus banqueros en el sistema de Tabla Fija.
+                    Esta vista es el centro de control administrativo para la gestión
+                    completa de las carreras, los ejemplares, el control de apuestas y
+                    el balance financiero de tus banqueros en el sistema de Tabla Fija.
                   </p>
                   <div className="space-y-2 border-t border-zinc-800 pt-3">
                     <p className="font-bold text-white">¿Qué puedes hacer en esta pantalla?</p>
                     <ul className="list-disc pl-5 space-y-1.5 text-zinc-400">
-                      <li><strong className="text-white">Montar nueva carrera:</strong> Crea eventos hípicos especificando el hipódromo, número de carrera, fecha, hora límite de cierre y el premio base por tabla.</li>
-                      <li><strong className="text-white">Gestión de Caballos:</strong> Agrega los ejemplares participantes, asigna sus factores multiplicadores y edítalos si aún no tienen jugadas registradas.</li>
-                      <li><strong className="text-white">Bloqueos y Retiros:</strong> Bloquea temporalmente las apuestas a un caballo específico o retíralo de la competencia (lo cual anula sus jugadas y procesa el reintegro automático del dinero a los jugadores).</li>
-                      <li><strong className="text-white">Cierre de Apuestas:</strong> Las apuestas se cierran automáticamente según la hora programada o de forma manual mediante el botón de cierre.</li>
-                      <li><strong className="text-white">Cruce de la Raya (Ganador):</strong> Declara el ejemplar ganador de la carrera para que el sistema calcule de forma automática los pagos correspondientes y cierre la liquidación.</li>
-                      <li><strong className="text-white">Balance General y por Banquero:</strong> Revisa en tiempo real el monto total vendido, lo pagado en premios y el balance neto, tanto de la carrera en curso como desglosado por cada banquero asociado.</li>
+                      <li>
+                        <strong className="text-white">Montar nueva carrera:</strong> Crea
+                        eventos hípicos especificando el hipódromo, número de carrera, fecha,
+                        hora límite de cierre y el premio base por tabla.
+                      </li>
+                      <li>
+                        <strong className="text-white">Gestión de Caballos:</strong> Agrega los
+                        ejemplares participantes, asigna sus factores multiplicadores y
+                        edítalos si aún no tienen jugadas registradas.
+                      </li>
+                      <li>
+                        <strong className="text-white">Bloqueos y Retiros:</strong> Bloquea
+                        temporalmente las apuestas a un caballo específico o retíralo de la
+                        competencia (lo cual anula sus jugadas y procesa el reintegro
+                        automático del dinero a los jugadores).
+                      </li>
+                      <li>
+                        <strong className="text-white">Cierre de Apuestas:</strong> Las
+                        apuestas se cierran automáticamente según la hora programada o de
+                        forma manual mediante el botón de cierre.
+                      </li>
+                      <li>
+                        <strong className="text-white">Cruce de la Raya (Ganador):</strong>{" "}
+                        Declara el ejemplar ganador de la carrera para que el sistema calcule
+                        de forma automática los pagos correspondientes y cierre la
+                        liquidación.
+                      </li>
+                      <li>
+                        <strong className="text-white">Balance General y por Banquero:</strong>{" "}
+                        Revisa en tiempo real el monto total vendido, lo pagado en premios y
+                        el balance neto, tanto de la carrera en curso como desglosado por cada
+                        banquero asociado.
+                      </li>
                     </ul>
                   </div>
                 </div>
                 <div className="mt-6 flex justify-end">
-                  <Button onClick={() => setHelpOpen(false)} className="bg-[#00ff66] text-black font-extrabold hover:bg-[#00e65c]">
+                  <Button
+                    onClick={() => setHelpOpen(false)}
+                    className="bg-[#00ff66] text-black font-extrabold hover:bg-[#00e65c]"
+                  >
                     Entendido
                   </Button>
                 </div>
@@ -410,26 +522,83 @@ function CarrerasPage() {
             </div>
           )}
 
+          {/* Filtro de Fecha */}
           <div className="mt-5">
-            <RaceDateFilter value={fecha} onChange={setFecha} count={races.length} />
+            <RaceDateFilter value={fecha} onChange={setFecha} count={racesPorFecha.length} />
           </div>
 
+          {/* Selección de Hipódromo tipo Botón Grande */}
+          {hipodromosDisponibles.length > 0 && (
+            <div className="mt-4 space-y-2">
+              <span className="text-xs font-black uppercase tracking-wider text-amber-400 block">
+                SELECCIONA HIPÓDROMO
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {hipodromosDisponibles.map((hip) => {
+                  const isSelected =
+                    hipodromoSeleccionado?.toLowerCase() === hip.nombre.toLowerCase();
+                  return (
+                    <button
+                      key={hip.nombre}
+                      type="button"
+                      onClick={() => setHipodromoSeleccionado(hip.nombre)}
+                      className={`flex items-center justify-between p-3.5 rounded-2xl border text-left font-extrabold transition-all ${
+                        isSelected
+                          ? "bg-[#00ff66] text-black border-[#00ff66] shadow-[0_0_20px_rgba(0,255,102,0.3)]"
+                          : "bg-[#060a08] text-white border-zinc-800 hover:border-[#00ff66]/50"
+                      }`}
+                    >
+                      <div>
+                        <div className="text-base font-black flex items-center gap-1.5">
+                          {hip.nombre} {hip.isNac ? "🇻🇪 [NAC]" : "🌎 [INT]"}
+                        </div>
+                        <div
+                          className={`text-xs font-bold flex items-center gap-1 mt-0.5 ${
+                            isSelected ? "text-black/80" : "text-[#00ff66]"
+                          }`}
+                        >
+                          <span className="h-2 w-2 rounded-full bg-current"></span>
+                          ABIERTO
+                        </div>
+                      </div>
+                      {isSelected && (
+                        <div className="h-6 w-6 rounded-full bg-black text-[#00ff66] flex items-center justify-center font-bold">
+                          ✓
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Selección de Carrera Horizontal (Botonera C1, C2, C3...) */}
           {races.length > 0 && (
-            <label className="mt-3 block space-y-1.5 text-xs font-bold uppercase tracking-wider text-zinc-400">
-              Nombre del hipódromo
-              <select
-                value={race?.id ?? ""}
-                onChange={(e) => setRaceId(e.target.value)}
-                className="h-12 w-full rounded-xl border border-zinc-800 bg-black/90 px-3 text-sm normal-case tracking-normal text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
-              >
-                {!race && <option value="" disabled>Seleccionar carrera</option>}
-                {races.map((r) => (
-                  <option key={r.id} value={r.id} className="bg-black text-white">
-                    {r.track} · {r.race_number}ª {r.premio_tabla ? `(Val: ${bs(r.premio_tabla)})` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="mt-4 space-y-1.5">
+              <span className="text-xs font-black uppercase tracking-wider text-amber-400 block">
+                SELECCIONA LA CARRERA
+              </span>
+              <div className="flex flex-wrap gap-2 pt-1 overflow-x-auto pb-1">
+                {races.map((r) => {
+                  const isSelected = race?.id === r.id;
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => setRaceId(r.id)}
+                      className={`h-11 min-w-[3.25rem] px-3.5 rounded-xl text-sm font-black transition-all border ${
+                        isSelected
+                          ? "bg-[#00ff66] text-black border-[#00ff66] shadow-[0_0_15px_rgba(0,255,102,0.4)] scale-105"
+                          : "bg-black/80 text-zinc-400 border-zinc-800 hover:border-zinc-600 hover:text-white"
+                      }`}
+                    >
+                      C{r.race_number}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           )}
         </div>
 
@@ -473,7 +642,7 @@ function CarrerasPage() {
                   onClick={async () => {
                     if (
                       !window.confirm(
-                        `¿Borrar la carrera ${race.track} ${race.race_number}ª? Se eliminarán sus caballos y tickets.`,
+                        `¿Borrar la carrera ${race.track} ${race.race_number}ª? Se eliminarán sus caballos y tickets.`
                       )
                     )
                       return;
@@ -508,9 +677,14 @@ function CarrerasPage() {
               <ul className="mt-4 divide-y divide-zinc-800 overflow-hidden rounded-xl border border-zinc-800 bg-black/60">
                 {horses.map((h) => {
                   const exp = totals.expuesto.find((e) => e.horse.id === h.id)?.pago ?? 0;
-                  const horseTickets = tickets.filter((t) => t.horse_id === h.id && t.status !== "cancelled");
+                  const horseTickets = tickets.filter(
+                    (t) => t.horse_id === h.id && t.status !== "cancelled"
+                  );
                   const jugadasCount = horseTickets.length;
-                  const totalJugado = horseTickets.reduce((s, t) => s + Number(t.amount), 0);
+                  const totalJugado = horseTickets.reduce(
+                    (s, t) => s + Number(t.amount),
+                    0
+                  );
                   return (
                     <HorseRow
                       key={h.id}
@@ -532,7 +706,9 @@ function CarrerasPage() {
 
               <HorseForm
                 raceId={race.id}
-                nextNumber={horses.length > 0 ? Math.max(...horses.map((h) => h.number)) + 1 : 1}
+                nextNumber={
+                  horses.length > 0 ? Math.max(...horses.map((h) => h.number)) + 1 : 1
+                }
                 onSaved={refresh}
               />
             </section>
@@ -557,33 +733,52 @@ function CarrerasPage() {
                       }`}
                       onClick={async () => {
                         const actionText = isWin
-                          ? `¿Desmarcar al ${h.number} · ${h.name} como ganador?`
+                          ? `¿Desmarcar a ${h.number} · ${h.name} como ganador?`
                           : `¿Declarar ganador al ejemplar ${h.number} · ${h.name}?`;
                         if (!window.confirm(actionText)) return;
 
                         const newWinnerId = isWin ? null : h.id;
-                        const { error } = await supabase.rpc("declarar_ganador_carrera", {
-                          _race_id: race.id,
-                          _winner_horse_id: newWinnerId,
-                        });
+                        const { error } = await supabase.rpc(
+                          "declarar_ganador_carrera",
+                          {
+                            _race_id: race.id,
+                            _winner_horse_id: newWinnerId,
+                          }
+                        );
 
                         if (error) {
                           toast.error(error.message);
                           return;
                         }
 
-                        toast.success(newWinnerId ? `¡Ganador declarado: ${h.name}!` : "Ganador removido");
+                        toast.success(
+                          newWinnerId
+                            ? `¡Ganador declarado: ${h.name}!`
+                            : "Ganador removido"
+                        );
                         refresh();
                       }}
                     >
-                      <Trophy className={`h-4 w-4 ${isWin ? "text-black fill-black" : "text-amber-400"}`} />
-                      <span>{h.number}. {h.name}</span>
-                      {isWin && <span className="ml-1 rounded bg-black/20 px-1.5 py-0.5 text-[10px] font-black">GANADOR</span>}
+                      <Trophy
+                        className={`h-4 w-4 ${
+                          isWin ? "text-black fill-black" : "text-amber-400"
+                        }`}
+                      />
+                      <span>
+                        {h.number}. {h.name}
+                      </span>
+                      {isWin && (
+                        <span className="ml-1 rounded bg-black/20 px-1.5 py-0.5 text-[10px] font-black">
+                          GANADOR
+                        </span>
+                      )}
                     </Button>
                   );
                 })}
                 {horses.length === 0 && (
-                  <p className="text-xs text-zinc-500">Primero agrega caballos a la carrera.</p>
+                  <p className="text-xs text-zinc-500">
+                    Primero agrega caballos a la carrera.
+                  </p>
                 )}
               </div>
             </section>
@@ -613,16 +808,30 @@ function CarrerasPage() {
               </div>
               <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl border border-zinc-800 bg-black/60 p-3.5">
-                  <dt className="text-[10px] uppercase font-bold text-zinc-400">Vendido</dt>
-                  <dd className="font-display text-lg sm:text-xl font-black text-white mt-1">{bs(totals.recaudado)}</dd>
+                  <dt className="text-[10px] uppercase font-bold text-zinc-400">
+                    Vendido
+                  </dt>
+                  <dd className="font-display text-lg sm:text-xl font-black text-white mt-1">
+                    {bs(totals.recaudado)}
+                  </dd>
                 </div>
                 <div className="rounded-xl border border-zinc-800 bg-black/60 p-3.5">
-                  <dt className="text-[10px] uppercase font-bold text-zinc-400">Pagado</dt>
-                  <dd className="font-display text-lg sm:text-xl font-black text-red-400 mt-1">{bs(totals.pagado)}</dd>
+                  <dt className="text-[10px] uppercase font-bold text-zinc-400">
+                    Pagado
+                  </dt>
+                  <dd className="font-display text-lg sm:text-xl font-black text-red-400 mt-1">
+                    {bs(totals.pagado)}
+                  </dd>
                 </div>
                 <div className="rounded-xl border border-zinc-800 bg-black/60 p-3.5">
-                  <dt className="text-[10px] uppercase font-bold text-zinc-400">Balance</dt>
-                  <dd className={`font-display text-lg sm:text-xl font-black mt-1 ${totals.neto >= 0 ? "text-[#00ff66]" : "text-red-400"}`}>
+                  <dt className="text-[10px] uppercase font-bold text-zinc-400">
+                    Balance
+                  </dt>
+                  <dd
+                    className={`font-display text-lg sm:text-xl font-black mt-1 ${
+                      totals.neto >= 0 ? "text-[#00ff66]" : "text-red-400"
+                    }`}
+                  >
                     {bs(totals.neto)}
                   </dd>
                 </div>
@@ -630,26 +839,49 @@ function CarrerasPage() {
             </section>
 
             <section className="mt-5 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_25px_rgba(0,255,102,0.08)]">
-              <h2 className="text-xl font-bold text-white mb-4">Balance por banquero</h2>
+              <h2 className="text-xl font-bold text-white mb-4">
+                Balance por banquero
+              </h2>
               <div className="space-y-3">
                 {totals.porBanquero.map((b) => (
-                  <div key={b.id} className="rounded-xl border border-zinc-800 bg-black/60 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div
+                    key={b.id}
+                    className="rounded-xl border border-zinc-800 bg-black/60 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                  >
                     <div>
-                      <p className="font-bold text-white text-base">{b.display_name || b.email}</p>
-                      <p className="text-xs text-zinc-400 mt-0.5">{b.tickets} ticket(s) registrados</p>
+                      <p className="font-bold text-white text-base">
+                        {b.display_name || b.email}
+                      </p>
+                      <p className="text-xs text-zinc-400 mt-0.5">
+                        {b.tickets} ticket(s) registrados
+                      </p>
                     </div>
                     <div className="grid grid-cols-3 gap-3 text-right text-xs pt-2 sm:pt-0 border-t sm:border-t-0 border-zinc-800">
                       <div>
-                        <span className="text-zinc-500 block uppercase text-[10px]">Vendido</span>
-                        <span className="font-bold text-sm text-zinc-200">{bs(b.vendido)}</span>
+                        <span className="text-zinc-500 block uppercase text-[10px]">
+                          Vendido
+                        </span>
+                        <span className="font-bold text-sm text-zinc-200">
+                          {bs(b.vendido)}
+                        </span>
                       </div>
                       <div>
-                        <span className="text-zinc-500 block uppercase text-[10px]">Premios</span>
-                        <span className="font-bold text-sm text-red-400">{bs(b.premios)}</span>
+                        <span className="text-zinc-500 block uppercase text-[10px]">
+                          Premios
+                        </span>
+                        <span className="font-bold text-sm text-red-400">
+                          {bs(b.premios)}
+                        </span>
                       </div>
                       <div>
-                        <span className="text-zinc-500 block uppercase text-[10px]">Neto</span>
-                        <span className={`font-bold text-sm ${b.neto >= 0 ? "text-[#00ff66]" : "text-red-400"}`}>
+                        <span className="text-zinc-500 block uppercase text-[10px]">
+                          Neto
+                        </span>
+                        <span
+                          className={`font-bold text-sm ${
+                            b.neto >= 0 ? "text-[#00ff66]" : "text-red-400"
+                          }`}
+                        >
                           {bs(b.neto)}
                         </span>
                       </div>
@@ -657,7 +889,9 @@ function CarrerasPage() {
                   </div>
                 ))}
                 {totals.porBanquero.length === 0 && (
-                  <p className="text-xs text-zinc-500 text-center py-6">No hay banqueros asociados o con actividad en esta carrera.</p>
+                  <p className="text-xs text-zinc-500 text-center py-6">
+                    No hay banqueros asociados o con actividad en esta carrera.
+                  </p>
                 )}
               </div>
             </section>
@@ -724,7 +958,13 @@ function RacePremioTablaEditor({ race, onUpdated }: { race: Race; onUpdated: () 
         className="h-8 w-28 text-xs bg-black text-white border-zinc-700 focus:border-[#00ff66]"
         required
       />
-      <Button type="submit" size="icon" className="h-8 w-8 bg-[#00ff66] text-black hover:bg-[#00e65c]" disabled={saving} title="Guardar">
+      <Button
+        type="submit"
+        size="icon"
+        className="h-8 w-8 bg-[#00ff66] text-black hover:bg-[#00e65c]"
+        disabled={saving}
+        title="Guardar"
+      >
         <Check className="h-4 w-4" />
       </Button>
       <Button
@@ -758,20 +998,29 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
-    
-    const closeAtIso = hora ? new Date(`${race.race_date}T${hora}:00-04:00`).toISOString() : null;
-    const esFutura = closeAtIso ? new Date(closeAtIso).getTime() > new Date().getTime() : false;
+
+    const closeAtIso = hora
+      ? new Date(`${race.race_date}T${hora}:00-04:00`).toISOString()
+      : null;
+    const esFutura = closeAtIso ? new Date(closeAtIso).getTime() > Date.now() : false;
     const nuevoEstado = esFutura ? "open" : race.status;
 
     const { error } = await supabase
       .from("races")
-      .update({ 
+      .update({
         close_at: closeAtIso,
-        status: nuevoEstado
+        status: nuevoEstado,
       })
       .eq("id", race.id);
 
-    const horaFormateada = hora ? new Date(`1970-01-01T${hora}:00`).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit", hour12: true }) : null;
+    const horaFormateada = hora
+      ? new Date(`1970-01-01T${hora}:00`).toLocaleTimeString("es-VE", {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true,
+        })
+      : null;
+
     await supabase
       .from("programa")
       .update({ hora: horaFormateada })
@@ -785,7 +1034,11 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
       return;
     }
 
-    toast.success(esFutura ? "Hora actualizada en 'races' y 'programa', y carrera reabierta" : "Hora de cierre actualizada automáticamente en 'programa'");
+    toast.success(
+      esFutura
+        ? "Hora actualizada en 'races' y 'programa', y carrera reabierta"
+        : "Hora de cierre actualizada automáticamente en 'programa'"
+    );
     setIsEditing(false);
     onUpdated();
   }
@@ -819,7 +1072,13 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
         className="h-8 w-32 text-xs bg-black text-white border-zinc-700 focus:border-[#00ff66]"
         required
       />
-      <Button type="submit" size="icon" className="h-8 w-8 bg-[#00ff66] text-black hover:bg-[#00e65c]" disabled={saving} title="Guardar hora">
+      <Button
+        type="submit"
+        size="icon"
+        className="h-8 w-8 bg-[#00ff66] text-black hover:bg-[#00e65c]"
+        disabled={saving}
+        title="Guardar hora"
+      >
         <Check className="h-4 w-4" />
       </Button>
       <Button
@@ -892,7 +1151,9 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
     >
       <h2 className="text-xl font-black text-white">Nueva carrera</h2>
       <div className="space-y-1.5">
-        <Label htmlFor="track" className="text-xs font-bold text-zinc-300 uppercase">Hipódromo</Label>
+        <Label htmlFor="track" className="text-xs font-bold text-zinc-300 uppercase">
+          Hipódromo
+        </Label>
         <Input
           id="track"
           value={track}
@@ -903,7 +1164,9 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
       </div>
       <div className="grid grid-cols-3 gap-2">
         <div className="space-y-1.5">
-          <Label htmlFor="num" className="text-xs font-bold text-zinc-300 uppercase">Nº</Label>
+          <Label htmlFor="num" className="text-xs font-bold text-zinc-300 uppercase">
+            Nº
+          </Label>
           <Input
             id="num"
             type="number"
@@ -915,7 +1178,9 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
           />
         </div>
         <div className="space-y-1.5 col-span-2">
-          <Label htmlFor="valor" className="text-xs font-bold text-zinc-300 uppercase">Premio Tabla (Bs)</Label>
+          <Label htmlFor="valor" className="text-xs font-bold text-zinc-300 uppercase">
+            Premio Tabla (Bs)
+          </Label>
           <Input
             id="valor"
             inputMode="decimal"
@@ -928,7 +1193,9 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
       </div>
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1.5">
-          <Label htmlFor="date" className="text-xs font-bold text-zinc-300 uppercase">Fecha</Label>
+          <Label htmlFor="date" className="text-xs font-bold text-zinc-300 uppercase">
+            Fecha
+          </Label>
           <Input
             id="date"
             type="date"
@@ -939,7 +1206,9 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="horaCierre" className="text-xs font-bold text-zinc-300 uppercase">Cierre</Label>
+          <Label htmlFor="horaCierre" className="text-xs font-bold text-zinc-300 uppercase">
+            Cierre
+          </Label>
           <Input
             id="horaCierre"
             type="time"
@@ -951,10 +1220,19 @@ function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
         </div>
       </div>
       <div className="flex gap-2 pt-2">
-        <Button type="submit" disabled={saving} className="flex-1 h-11 bg-[#00ff66] text-black font-extrabold hover:bg-[#00e65c]">
+        <Button
+          type="submit"
+          disabled={saving}
+          className="flex-1 h-11 bg-[#00ff66] text-black font-extrabold hover:bg-[#00e65c]"
+        >
           Guardar
         </Button>
-        <Button type="button" variant="ghost" className="h-11 text-zinc-400 hover:text-white" onClick={() => setOpen(false)}>
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-11 text-zinc-400 hover:text-white"
+          onClick={() => setOpen(false)}
+        >
           Cancelar
         </Button>
       </div>
@@ -1020,7 +1298,10 @@ function HorseForm({
         required
         className="h-11 bg-black text-white border-zinc-800 font-bold text-center focus:border-[#00ff66]"
       />
-      <Button type="submit" className="col-span-3 h-11 bg-[#00ff66] text-black font-extrabold hover:bg-[#00e65c]">
+      <Button
+        type="submit"
+        className="col-span-3 h-11 bg-[#00ff66] text-black font-extrabold hover:bg-[#00e65c]"
+      >
         Agregar caballo a la tabla
       </Button>
     </form>
@@ -1049,18 +1330,27 @@ function HorseRow({
   const editable = jugadas === 0;
 
   async function handleRetirar() {
-    if (!window.confirm(`¿Seguro que deseas retirar al ejemplar #${horse.number} · ${horse.name}? Se anularán sus jugadas y se reembolsará el dinero a los jugadores.`)) {
+    if (
+      !window.confirm(
+        `¿Seguro que deseas retirar al ejemplar #${horse.number} · ${horse.name}? Se anularán sus jugadas y se reembolsará el dinero a los jugadores.`
+      )
+    ) {
       return;
     }
 
     try {
-      const { error: rpcError } = await supabase.rpc("retirar_caballo_y_procesar_todo", {
-        p_horse_id: horse.id,
-      });
+      const { error: rpcError } = await supabase.rpc(
+        "retirar_caballo_y_procesar_todo",
+        {
+          p_horse_id: horse.id,
+        }
+      );
 
       if (rpcError) throw rpcError;
 
-      toast.success("Ejemplar retirado. Se actualizó 'detprog', se anularon las apuestas en 'apuestas_win' y se reintegró el saldo al jugador.");
+      toast.success(
+        "Ejemplar retirado. Se actualizó 'detprog', se anularon las apuestas en 'apuestas_win' y se reintegró el saldo al jugador."
+      );
       onSaved();
     } catch (err: any) {
       toast.error("Error al procesar el retiro y reembolso: " + err.message);
@@ -1108,20 +1398,36 @@ function HorseRow({
   }
 
   return (
-    <li className={`flex flex-col gap-2.5 p-3.5 hover:bg-zinc-900/40 transition-colors ${horse.retired ? "opacity-60 bg-zinc-900/20" : ""}`}>
+    <li
+      className={`flex flex-col gap-2.5 p-3.5 hover:bg-zinc-900/40 transition-colors ${
+        horse.retired ? "opacity-60 bg-zinc-900/20" : ""
+      }`}
+    >
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
         <div className="min-w-0 flex items-center gap-2.5">
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-white text-xs font-black">
             {horse.number}
           </span>
           <div className="min-w-0">
-            <p className={`truncate font-bold text-white text-sm sm:text-base ${horse.retired ? "line-through text-zinc-500" : ""}`}>
+            <p
+              className={`truncate font-bold text-white text-sm sm:text-base ${
+                horse.retired ? "line-through text-zinc-500" : ""
+              }`}
+            >
               {horse.name} {isWinner && "🏆"}
             </p>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Factor: <span className="text-[#00ff66] font-bold">{Number(horse.multiplier).toFixed(2)}</span> · Expuesto: Bs {bs(expuesto)} · {jugadas} jugada(s)
-              {horse.retired && <span className="text-red-400 font-bold ml-1.5">(RETIRADO)</span>}
-              {horse.blocked && <span className="text-amber-400 font-bold ml-1.5">(BLOQUEADO)</span>}
+              Factor:{" "}
+              <span className="text-[#00ff66] font-bold">
+                {Number(horse.multiplier).toFixed(2)}
+              </span>{" "}
+              · Expuesto: Bs {bs(expuesto)} · {jugadas} jugada(s)
+              {horse.retired && (
+                <span className="text-red-400 font-bold ml-1.5">(RETIRADO)</span>
+              )}
+              {horse.blocked && (
+                <span className="text-amber-400 font-bold ml-1.5">(BLOQUEADO)</span>
+              )}
             </p>
           </div>
         </div>
@@ -1133,7 +1439,11 @@ function HorseRow({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8 text-zinc-400 hover:text-amber-400 hover:bg-amber-500/10"
-                title={horse.blocked ? "Desbloquear apuestas al caballo" : "Bloquear apuestas al caballo"}
+                title={
+                  horse.blocked
+                    ? "Desbloquear apuestas al caballo"
+                    : "Bloquear apuestas al caballo"
+                }
                 onClick={handleBloquear}
               >
                 {horse.blocked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
@@ -1166,11 +1476,23 @@ function HorseRow({
       <div className="grid grid-cols-3 gap-2 text-center text-xs">
         <div className="rounded-xl border border-zinc-800 bg-black/60 px-2 py-1.5">
           <p className="uppercase text-[10px] font-bold text-zinc-500">Retirado</p>
-          <p className={`font-bold mt-0.5 ${horse.retired ? "text-red-400" : "text-zinc-300"}`}>{horse.retired ? "Sí" : "No"}</p>
+          <p
+            className={`font-bold mt-0.5 ${
+              horse.retired ? "text-red-400" : "text-zinc-300"
+            }`}
+          >
+            {horse.retired ? "Sí" : "No"}
+          </p>
         </div>
         <div className="rounded-xl border border-zinc-800 bg-black/60 px-2 py-1.5">
           <p className="uppercase text-[10px] font-bold text-zinc-500">Bloqueado</p>
-          <p className={`font-bold mt-0.5 ${horse.blocked ? "text-amber-400" : "text-zinc-300"}`}>{horse.blocked ? "Sí" : "No"}</p>
+          <p
+            className={`font-bold mt-0.5 ${
+              horse.blocked ? "text-amber-400" : "text-zinc-300"
+            }`}
+          >
+            {horse.blocked ? "Sí" : "No"}
+          </p>
         </div>
         <div className="rounded-xl border border-zinc-800 bg-black/60 px-2 py-1.5">
           <p className="uppercase text-[10px] font-bold text-zinc-500">Total jugado</p>
@@ -1179,7 +1501,10 @@ function HorseRow({
       </div>
 
       {edit && (
-        <form onSubmit={handleSaveEdit} className="grid grid-cols-[minmax(0,1fr)_6rem_auto_auto] gap-2 pt-1 no-print">
+        <form
+          onSubmit={handleSaveEdit}
+          className="grid grid-cols-[minmax(0,1fr)_6rem_auto_auto] gap-2 pt-1 no-print"
+        >
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -1195,10 +1520,21 @@ function HorseRow({
             className="h-9 text-xs bg-black text-white border-zinc-700 focus:border-[#00ff66]"
             placeholder="Factor"
           />
-          <Button type="submit" size="sm" className="h-9 px-3 bg-[#00ff66] text-black hover:bg-[#00e65c]" disabled={saving}>
+          <Button
+            type="submit"
+            size="sm"
+            className="h-9 px-3 bg-[#00ff66] text-black hover:bg-[#00e65c]"
+            disabled={saving}
+          >
             <Check className="h-4 w-4" />
           </Button>
-          <Button type="button" variant="ghost" size="sm" className="h-9 px-3 text-zinc-400 hover:text-white" onClick={() => setEdit(false)}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-9 px-3 text-zinc-400 hover:text-white"
+            onClick={() => setEdit(false)}
+          >
             <X className="h-4 w-4" />
           </Button>
         </form>
