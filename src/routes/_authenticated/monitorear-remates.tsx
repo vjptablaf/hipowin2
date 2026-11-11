@@ -42,7 +42,7 @@ type PlayerRow = {
 
 function MonitorearRematesPage() {
   const [fecha, setFecha] = useState(() => todayISO());
-  const [selectedHip, setSelectedHip] = useState<string>("");
+  const [selectedTrack, setSelectedTrack] = useState<string>("");
   const [selectedCarreraNum, setSelectedCarreraNum] = useState<number | null>(null);
   const [remateJugadoresModal, setRemateJugadoresModal] = useState<any>(null);
 
@@ -55,48 +55,34 @@ function MonitorearRematesPage() {
     },
   });
 
-  const { data: hipodromos = [], isLoading: loadingHip } = useQuery({
-    queryKey: ["monitorear-remates-hipodromos", fecha],
+  const { data: tracksDisponibles = [], isLoading: loadingTracks } = useQuery({
+    queryKey: ["monitorear-remates-tracks", fecha],
     queryFn: async () => {
-      const { data: racesData, error } = await supabase
+      const { data, error } = await supabase
         .from("races")
         .select("track")
         .eq("race_date", fecha);
 
       if (error) throw error;
-      const tracks = Array.from(new Set((racesData ?? []).map((r) => String(r.track).trim())));
-      if (tracks.length === 0) return [];
-
-      const { data: hipData } = await supabase
-        .from("hipodromos")
-        .select("idhip, nomhip, tipo")
-        .eq("activo", true);
-
-      const filtered = (hipData ?? []).filter((h) => 
-        tracks.some((t) => t.toLowerCase() === h.nomhip.trim().toLowerCase() || t.toLowerCase() === h.idhip.trim().toLowerCase())
-      );
-
-      return filtered.length > 0 ? filtered : (hipData ?? []);
+      const unicos = Array.from(new Set((data ?? []).map((r) => String(r.track ?? "").trim()))).filter(Boolean);
+      return unicos;
     },
   });
 
   useEffect(() => {
-    setSelectedHip("");
+    setSelectedTrack("");
     setSelectedCarreraNum(null);
   }, [fecha]);
 
-  const hipodromoActual = hipodromos.find((h) => h.idhip.trim() === selectedHip.trim() || h.nomhip.trim() === selectedHip.trim());
-  const nomHipodromo = hipodromoActual?.nomhip?.trim() || selectedHip;
-
   const { data: carreras = [] } = useQuery({
-    enabled: !!selectedHip,
-    queryKey: ["monitorear-remates-carreras", nomHipodromo, fecha],
+    enabled: !!selectedTrack,
+    queryKey: ["monitorear-remates-carreras", selectedTrack, fecha],
     refetchInterval: 5000,
     queryFn: async () => {
       const { data: racesData, error: errRaces } = await supabase
         .from("races")
-        .select("id, race_number, status")
-        .eq("track", nomHipodromo)
+        .select("id, race_number, status, track, race_date")
+        .eq("track", selectedTrack)
         .eq("race_date", fecha)
         .order("race_number", { ascending: true });
 
@@ -142,7 +128,7 @@ function MonitorearRematesPage() {
 
   useEffect(() => {
     setSelectedCarreraNum(null);
-  }, [selectedHip]);
+  }, [selectedTrack]);
 
   const carreraActualObj = carreras.find((c) => Number(c.carreraNum) === Number(selectedCarreraNum));
 
@@ -200,14 +186,22 @@ function MonitorearRematesPage() {
         </p>
       </div>
 
-      {/* BOTONES DE NAVEGACIÓN SUPERIORES PARA LOS VIEJITOS */}
-      <div className="mx-auto max-w-6xl mb-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* BOTONES DE NAVEGACIÓN SUPERIORES */}
+      <div className="mx-auto max-w-6xl mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Link
           to="/carreras"
           className="h-12 px-4 rounded-xl border border-zinc-700 bg-black/90 text-zinc-300 hover:text-white hover:border-orange-500 font-extrabold text-sm flex items-center justify-center gap-2 shadow-md transition-all"
         >
           <ArrowLeft className="h-4 w-4" />
           <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
+        </Link>
+
+        <Link
+          to="/monitorear"
+          className="h-12 px-4 rounded-xl border border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/10 font-bold text-sm flex items-center justify-center gap-2 transition-all"
+        >
+          <Tv className="h-5 w-5 text-[#00ff66]" />
+          <span className="uppercase tracking-wide">MONITOREAR TABLA FIJA</span>
         </Link>
 
         <Link
@@ -237,20 +231,20 @@ function MonitorearRematesPage() {
 
         <div className="rounded-2xl border border-orange-500/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(249,115,22,0.08)]">
           <span className="text-xs font-black uppercase tracking-wider text-amber-400 block mb-3">
-            2. Selecciona el Hipódromo ({hipodromos.length} disponibles)
+            2. Selecciona el Hipódromo ({tracksDisponibles.length} disponibles)
           </span>
-          {loadingHip ? (
-            <p className="text-sm text-orange-400 animate-pulse">Buscando hipódromos activos...</p>
-          ) : hipodromos.length === 0 ? (
-            <p className="text-sm text-slate-400">No hay hipódromos con carreras para esta fecha.</p>
+          {loadingTracks ? (
+            <p className="text-sm text-orange-400 animate-pulse">Buscando hipódromos en carreras...</p>
+          ) : tracksDisponibles.length === 0 ? (
+            <p className="text-sm text-slate-400">No hay carreras registradas en 'races' para esta fecha.</p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {hipodromos.map((h) => {
-                const isSelected = selectedHip === h.nomhip.trim();
+              {tracksDisponibles.map((trackName) => {
+                const isSelected = selectedTrack === trackName;
                 return (
                   <button
-                    key={h.idhip || h.nomhip}
-                    onClick={() => setSelectedHip(h.nomhip.trim())}
+                    key={trackName}
+                    onClick={() => setSelectedTrack(trackName)}
                     className={`p-4 rounded-xl border text-left font-extrabold transition-all text-base sm:text-lg flex items-center justify-between ${
                       isSelected
                         ? "bg-amber-500 text-black border-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.4)] scale-[1.02]"
@@ -258,7 +252,7 @@ function MonitorearRematesPage() {
                     }`}
                   >
                     <div>
-                      <span>{h.nomhip.trim()}</span>
+                      <span>{trackName}</span>
                       <span className="block text-[10px] opacity-80 mt-0.5">🔥 Módulo de Remates</span>
                     </div>
                     {isSelected && <span className="text-black font-black text-xl">✓</span>}
@@ -269,10 +263,10 @@ function MonitorearRematesPage() {
           )}
         </div>
 
-        {selectedHip && (
+        {selectedTrack && (
           <div className="rounded-2xl border border-orange-500/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(249,115,22,0.08)]">
             <span className="text-xs font-black uppercase tracking-wider text-amber-400 block mb-3">
-              3. Selecciona la Carrera — <span className="text-white">{nomHipodromo}</span>
+              3. Selecciona la Carrera — <span className="text-white">{selectedTrack}</span>
             </span>
             {carreras.length === 0 ? (
               <p className="text-sm text-slate-400">No hay carreras registradas para este hipódromo en esta fecha.</p>
@@ -315,7 +309,7 @@ function MonitorearRematesPage() {
           <div className="rounded-2xl border-2 border-orange-500 bg-[#060a08] p-4 sm:p-6 shadow-[0_0_30px_rgba(249,115,22,0.2)]">
             <div className="flex flex-wrap justify-between items-center mb-4 border-b border-orange-500/30 pb-3 gap-2">
               <h2 className="text-lg sm:text-xl font-black text-white">
-                🔥 GRID DE REMATES — <span className="text-orange-400">{selectedCarreraNum}ª CARRERA</span> ({nomHipodromo})
+                🔥 GRID DE REMATES — <span className="text-orange-400">{selectedCarreraNum}ª CARRERA</span> ({selectedTrack})
               </h2>
             </div>
 
@@ -350,7 +344,7 @@ function MonitorearRematesPage() {
                               remateId: rem.id,
                               numero: rem.numero,
                               nombre: rem.nombre,
-                              nomHipodromo,
+                              selectedTrack,
                               carreraNum: selectedCarreraNum,
                             })
                           }
@@ -525,7 +519,7 @@ function RemateJugadoresModal({
               <TicketIcon className="h-5 w-5" /> Compradores de Remate — #{modalInfo.numero} {modalInfo.nombre}
             </DialogTitle>
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1">
-              <span>{modalInfo.nomHipodromo} · {modalInfo.carreraNum}ª Carrera</span>
+              <span>{modalInfo.selectedTrack} · {modalInfo.carreraNum}ª Carrera</span>
             </div>
           </div>
         </DialogHeader>
