@@ -206,19 +206,7 @@ function AdminPage() {
             Monitorear
           </Link>
 
-          <Link
-            to="/carreras"
-            className="h-10 px-5 rounded-full font-bold text-xs bg-[#06180e] text-[#00ff66] border border-[#00ff66]/30 hover:border-[#00ff66] flex items-center justify-center shadow-[0_0_10px_rgba(0,255,102,0.1)]"
-          >
-            Carreras
-          </Link>
-
-          <Link
-            to="/admin"
-            className="h-10 px-5 rounded-full font-black text-sm bg-amber-500 text-black flex items-center justify-center shadow-[0_0_15px_rgba(245,158,11,0.4)]"
-          >
-            Mis banqueros
-          </Link>
+          
         </div>
 
         <div className="flex items-center justify-between mb-4">
