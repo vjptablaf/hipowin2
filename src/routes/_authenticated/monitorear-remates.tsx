@@ -213,7 +213,7 @@ function MonitorearRematesPage() {
         </Link>
 
         <Link
-          to="/monitorear"
+          to="/monitorear_TABLA_FIJA"
           className="h-12 px-4 rounded-xl border border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/10 font-bold text-sm flex items-center justify-center gap-2 transition-all"
         >
           <Tv className="h-5 w-5 text-[#00ff66]" />
