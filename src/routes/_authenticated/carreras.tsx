@@ -328,19 +328,7 @@ function CarrerasPage() {
               Monitorear
             </Link>
 
-            <Link
-              to="/carreras"
-              className="h-10 px-5 rounded-full font-black text-sm bg-amber-500 text-black flex items-center justify-center shadow-[0_0_15px_rgba(245,158,11,0.4)]"
-            >
-              Carreras
-            </Link>
-
-            <Link
-              to="/admin"
-              className="h-10 px-4 rounded-full font-bold text-xs bg-[#06180e] text-[#00ff66] border border-[#00ff66]/30 hover:border-[#00ff66] flex items-center justify-center"
-            >
-              Mis banqueros
-            </Link>
+            
           </div>
 
           {/* ACCESOS RÁPIDOS (BOTONERA PRINCIPAL): Limpios y ordenados */}
