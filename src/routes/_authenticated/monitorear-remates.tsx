@@ -90,7 +90,7 @@ function MonitorearRematesPage() {
       if (!racesData || racesData.length === 0) return [];
 
       // remates.carrera_id corresponde a programa.idprog (no a races.id)
-      const { data: hips } = await supabase.from("hipodromos").select("idhip, nomhip");
+      const { data: hips } = await supabase.from("hipodromos").select("idhip, nomhip, porc_ret_rem");
       const pista = selectedTrack.trim().toUpperCase();
       const idhips = (hips ?? [])
         .filter((h) => String(h.idhip).trim().toUpperCase() === pista || String(h.nomhip).trim().toUpperCase() === pista)
@@ -98,12 +98,16 @@ function MonitorearRematesPage() {
       if (!idhips.includes(selectedTrack)) idhips.push(selectedTrack);
       const { data: progs } = await supabase
         .from("programa")
-        .select("idprog, carrera")
+        .select("idprog, carrera, pote_casa")
         .in("idhip", idhips)
         .eq("fecha", fecha);
       const idprogPorCarrera = new Map<number, number>();
       (progs ?? []).forEach((p) => idprogPorCarrera.set(Number(p.carrera), Number(p.idprog)));
       const raceIds = Array.from(idprogPorCarrera.values());
+      const poteCasaPorCarrera = new Map<number, number>();
+      (progs ?? []).forEach((p: any) => poteCasaPorCarrera.set(Number(p.carrera), Number(p.pote_casa ?? 0)));
+      const hipSel = (hips ?? []).find((h: any) => idhips.includes(h.idhip));
+      const porcRetRem = Number((hipSel as any)?.porc_ret_rem ?? 0);
 
       const { data: rems } = await supabase
         .from("remates")
@@ -135,6 +139,8 @@ function MonitorearRematesPage() {
           carreraNum: r.race_number,
           idprog,
           vendido,
+          poteCasa: poteCasaPorCarrera.get(Number(r.race_number)) ?? 0,
+          porcRetRem,
         };
       });
 
@@ -190,6 +196,11 @@ function MonitorearRematesPage() {
   });
 
   const totalVendidoRemates = listaRemates.reduce((acc, r) => acc + r.montoVendido, 0);
+  const porcRetResumen = Number((carreraActualObj as any)?.porcRetRem ?? 0);
+  const retenidoResumen = Number((totalVendidoRemates * porcRetResumen / 100).toFixed(2));
+  const repartirResumen = totalVendidoRemates - retenidoResumen;
+  const quedoCasaResumen = Number((carreraActualObj as any)?.poteCasa ?? 0);
+  const gananciaResumen = retenidoResumen + quedoCasaResumen;
 
   return (
     <main className="min-h-screen bg-black text-orange-400 font-mono px-3 sm:px-5 pb-20">
@@ -376,6 +387,20 @@ function MonitorearRematesPage() {
                       </TableRow>
                     </TableFooter>
                   </Table>
+                </div>
+                <div className="mt-4 grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+                  {[
+                    { t: "JUGADO", v: totalVendidoRemates },
+                    { t: `RETENIDO (${porcRetResumen}%)`, v: retenidoResumen },
+                    { t: "REPARTIR", v: repartirResumen },
+                    { t: "QUEDÓ EN CASA", v: quedoCasaResumen },
+                    { t: "GANANCIA", v: gananciaResumen },
+                  ].map((x) => (
+                    <div key={x.t} className="rounded-lg border border-orange-500/40 bg-black/60 p-2">
+                      <span className="block text-[10px] uppercase text-slate-400 font-bold">{x.t}</span>
+                      <span className="font-black text-amber-400">{bs(x.v)}</span>
+                    </div>
+                  ))}
                 </div>
               </>
             )}
