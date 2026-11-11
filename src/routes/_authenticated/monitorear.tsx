@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, Eye, Save, X, Ticket as TicketIcon, Clock, Ban } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Eye, Save, X, Ticket as TicketIcon, Clock, Ban, Flame, Tv } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -161,7 +161,6 @@ function MonitorearPage() {
         const nroClean = String(ins.nroejem).trim();
         const estaRetirado = ins.ret_ok === true;
 
-        // Si está retirado, sus jugadas efectivas son 0
         const ejApuestas = (apuestasWin ?? []).filter(
           (a) => String(a.nroejem).trim() === nroClean && a.status !== "cancelled"
         );
@@ -219,13 +218,30 @@ function MonitorearPage() {
         </p>
       </div>
 
-      <div className="mx-auto max-w-6xl mb-6">
+      {/* BOTONES DE NAVEGACIÓN GRANDES Y VISIBLES PARA LOS VIEJITOS */}
+      <div className="mx-auto max-w-6xl mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Link
           to="/carreras"
-          className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#00ff66]/60 bg-black/80 px-4 font-bold text-xs text-[#00ff66] hover:bg-[#00ff66]/20 shadow-[0_0_12px_rgba(0,255,102,0.15)]"
+          className="h-12 px-4 rounded-xl border border-zinc-700 bg-black/90 text-zinc-300 hover:text-white hover:border-[#00ff66] font-extrabold text-sm flex items-center justify-center gap-2 shadow-md transition-all"
         >
           <ArrowLeft className="h-4 w-4" />
           <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
+        </Link>
+
+        <Link
+          to="/monitorear"
+          className="h-12 px-4 rounded-xl border-2 border-[#00ff66] bg-[#00ff66]/20 text-[#00ff66] font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(0,255,102,0.3)] transition-all scale-[1.02]"
+        >
+          <Tv className="h-5 w-5 text-[#00ff66]" />
+          <span className="uppercase tracking-wide">🟢 MONITOREAR TABLA FIJA</span>
+        </Link>
+
+        <Link
+          to="/monitorear-remates"
+          className="h-12 px-4 rounded-xl border-2 border-orange-500 bg-orange-500/20 text-orange-400 hover:bg-orange-500/30 font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(249,115,22,0.3)] transition-all"
+        >
+          <Flame className="h-5 w-5 text-orange-400" />
+          <span className="uppercase tracking-wide">🔥 MONITOREAR REMATES</span>
         </Link>
       </div>
 
