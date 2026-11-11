@@ -103,12 +103,13 @@ function leerResultadoOficial(texto: string, tipoHip: number) {
   const bloques = [...limpio.matchAll(/#\s*(\d+)\b([\s\S]*?)(?=#\s*\d+\b|$)/g)];
   
   if (tipoHip === 1) {
-    if (bloques.length !== 3) throw new Error("El resultado oficial internacional debe contener tres ejemplares con # y sus dividendos G, P y S.");
+    if (bloques.length !== 3) throw new Error("El resultado oficial internacional debe contener tres ejemplares con # y sus dividendos W/G, P y S.");
     const posiciones = bloques.map(b => {
       const valores: Record<string, string> = {};
-      for (const m of b[2].matchAll(/\b([GPS])\s*[:]\s*([0-9]+(?:[.,][0-9]+)?|[–—-])/gi)) {
-        if (valores[m[1].toUpperCase()] !== undefined) throw new Error("Hay dividendos repetidos en el resultado oficial.");
-        valores[m[1].toUpperCase()] = /^[–—-]$/.test(m[2]) ? "" : m[2].replace(",", ".");
+      for (const m of b[2].matchAll(/\b([WGPS])\s*:\s*\$?\s*([0-9]+(?:[.,][0-9]+)?|[–—-])/gi)) {
+        const modalidad = m[1].toUpperCase() === "W" ? "G" : m[1].toUpperCase();
+        if (valores[modalidad] !== undefined) throw new Error("Hay dividendos repetidos en el resultado oficial.");
+        valores[modalidad] = /^[–—-]$/.test(m[2]) ? "" : m[2].replace(",", ".");
       }
       return { caballo: String(Number(b[1])), valores };
     });
@@ -118,11 +119,12 @@ function leerResultadoOficial(texto: string, tipoHip: number) {
     if (new Set(posiciones.map(p => p.caballo)).size !== 3) throw new Error("Los tres ejemplares deben ser diferentes.");
     return { ganador: primero.caballo, win: primero.valores.G, place1: primero.valores.P, show1: primero.valores.S, segundo: segundo.caballo, place2: segundo.valores.P, show2: segundo.valores.S, tercero: tercero.caballo, show3: tercero.valores.S };
   } else {
-    if (bloques.length === 0) throw new Error("El resultado oficial nacional debe contener al menos el ejemplar ganador con su dividendo G.");
+    if (bloques.length === 0) throw new Error("El resultado oficial nacional debe contener al menos el ejemplar ganador con su dividendo W/G.");
     const primero = bloques[0];
     const valores: Record<string, string> = {};
-    for (const m of primero[2].matchAll(/\b([G])\s*[:]\s*([0-9]+(?:[.,][0-9]+)?|[–—-])/gi)) {
-      valores[m[1].toUpperCase()] = /^[–—-]$/.test(m[2]) ? "" : m[2].replace(",", ".");
+    for (const m of primero[2].matchAll(/\b([WG])\s*:\s*\$?\s*([0-9]+(?:[.,][0-9]+)?|[–—-])/gi)) {
+      if (valores.G !== undefined) throw new Error("Hay dividendos repetidos en el resultado oficial.");
+      valores.G = /^[–—-]$/.test(m[2]) ? "" : m[2].replace(",", ".");
     }
     const caballoGanador = String(Number(primero[1]));
     const divGanador = valores.G;
