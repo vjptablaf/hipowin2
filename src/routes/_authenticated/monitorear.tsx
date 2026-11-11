@@ -185,6 +185,9 @@ function MonitorearPage() {
           nroejem: ins.nroejem,
           nombreeje: ins.nombreeje,
           div_fijo: ins.div_fijo ?? 0,
+          divgan: ins.divgan ?? ins.div_gan ?? 0,
+          place: ins.place ?? ins.div_place ?? 0,
+          show: ins.show ?? ins.div_show ?? 0,
           ret_ok: estaRetirado,
           bloquea_ok: ins.bloquea_ok ?? false,
           jugadoWin,
@@ -415,6 +418,9 @@ function MonitorearPage() {
                               ejemplar: cab.nombreeje,
                               nomHipodromo,
                               horaCarrera,
+                              divgan: cab.divgan,
+                              place: cab.place,
+                              show: cab.show,
                             })
                           }
                         />
@@ -739,8 +745,24 @@ function CaballoJugadoresModal({
           </div>
         </DialogHeader>
 
+        {/* DIVIDENDOS DEL CABALLO EN LA PARTE SUPERIOR */}
+        <div className="grid grid-cols-3 gap-2 mt-3 p-3 rounded-xl border border-amber-500/40 bg-zinc-950 text-center text-xs sm:text-sm">
+          <div>
+            <span className="block text-[10px] uppercase text-slate-400 font-bold">Div. Ganador (DIVGAN)</span>
+            <span className="font-black text-amber-400 text-base">{modalInfo.divgan ?? 0}</span>
+          </div>
+          <div>
+            <span className="block text-[10px] uppercase text-slate-400 font-bold">Div. Place</span>
+            <span className="font-black text-cyan-300 text-base">{modalInfo.place ?? 0}</span>
+          </div>
+          <div>
+            <span className="block text-[10px] uppercase text-slate-400 font-bold">Div. Show</span>
+            <span className="font-black text-cyan-300 text-base">{modalInfo.show ?? 0}</span>
+          </div>
+        </div>
+
         {!ticketsQ.isLoading && !ticketsQ.isError && ticketsList.length > 0 && (
-          <div className="grid grid-cols-3 gap-2 mt-4 p-3 rounded-xl border border-cyan-500/30 bg-black text-center text-xs sm:text-sm">
+          <div className="grid grid-cols-3 gap-2 mt-3 p-3 rounded-xl border border-cyan-500/30 bg-black text-center text-xs sm:text-sm">
             <div>
               <span className="block text-[10px] uppercase text-slate-400 font-bold">Total Jugado</span>
               <span className="font-black text-amber-400 text-base">{bs(totalJugadoModal)}</span>
