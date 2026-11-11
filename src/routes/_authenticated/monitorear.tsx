@@ -83,7 +83,6 @@ function MonitorearPage() {
     setSelectedCarrera(null);
   }, [fecha]);
 
-  // Obtener carreras y calcular de una vez las apuestas totales por carrera para los botones
   const { data: carreras = [] } = useQuery({
     enabled: !!selectedHip,
     queryKey: ["monitorear-carreras-con-apuestas", selectedHip, fecha],
@@ -97,7 +96,6 @@ function MonitorearPage() {
 
       if (errProg) throw errProg;
 
-      // Obtener todas las apuestas de la fecha y hipódromo para calcular los totales por carrera de golpe
       const { data: apuestasData } = await supabase
         .from("apuestas_win")
         .select("carrera, monto, monto_pagar")
@@ -152,7 +150,7 @@ function MonitorearPage() {
 
       const { data: apuestasWin } = await supabase
         .from("apuestas_win")
-        .select("nroejem, monto, modalidad")
+        .select("nroejem, monto, monto_pagar, modalidad, status")
         .eq("idhip", strHip)
         .eq("fecha", fecha)
         .eq("carrera", nCarrera);
@@ -161,17 +159,21 @@ function MonitorearPage() {
         const nroClean = String(ins.nroejem).trim();
         const ejApuestas = (apuestasWin ?? []).filter((a) => String(a.nroejem).trim() === nroClean);
         
-        const jugadoWin = ejApuestas
-          .filter((a) => !a.modalidad || String(a.modalidad).toLowerCase() === "win")
-          .reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+        // Ventas y Pagos por modalidad para este ejemplar
+        const winApuestas = ejApuestas.filter((a) => !a.modalidad || String(a.modalidad).toLowerCase() === "win");
+        const jugadoWin = winApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+        const pagadoWin = winApuestas.filter((a) => String(a.status || "").toLowerCase() === "ganador" || String(a.status || "").toLowerCase() === "won").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
+        const saldoWin = jugadoWin - pagadoWin;
 
-        const jugadoPlace = ejApuestas
-          .filter((a) => String(a.modalidad).toLowerCase() === "place")
-          .reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+        const placeApuestas = ejApuestas.filter((a) => String(a.modalidad).toLowerCase() === "place");
+        const jugadoPlace = placeApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+        const pagadoPlace = placeApuestas.filter((a) => String(a.status || "").toLowerCase() === "ganador" || String(a.status || "").toLowerCase() === "won").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
+        const saldoPlace = jugadoPlace - pagadoPlace;
 
-        const jugadoShow = ejApuestas
-          .filter((a) => String(a.modalidad).toLowerCase() === "show")
-          .reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+        const showApuestas = ejApuestas.filter((a) => String(a.modalidad).toLowerCase() === "show");
+        const jugadoShow = showApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+        const pagadoShow = showApuestas.filter((a) => String(a.status || "").toLowerCase() === "ganador" || String(a.status || "").toLowerCase() === "won").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
+        const saldoShow = jugadoShow - pagadoShow;
 
         return {
           id: ins.id,
@@ -181,8 +183,11 @@ function MonitorearPage() {
           ret_ok: ins.ret_ok ?? false,
           bloquea_ok: ins.bloquea_ok ?? false,
           jugadoWin,
+          saldoWin,
           jugadoPlace,
+          saldoPlace,
           jugadoShow,
+          saldoShow,
         };
       });
 
@@ -300,7 +305,6 @@ function MonitorearPage() {
                         {c.bloquea_ok && <Lock className="w-4 h-4 text-rose-500 shrink-0" />}
                       </div>
 
-                      {/* TOTALES EN EL BOTÓN: JUGADO, PAGADO, SALDO (AZUL SI GANA LA CASA, ROJO SI PIERDE) */}
                       <div className={`grid grid-cols-3 gap-1 text-[11px] font-mono p-1.5 rounded-lg border ${
                         isSelected ? "bg-black/20 border-black/30 text-black" : "bg-zinc-950/80 border-zinc-800"
                       }`}>
@@ -473,6 +477,11 @@ function CaballoRowEditor({
     onError: (err: any) => toast.error(`Error al actualizar: ${err.message}`),
   });
 
+  // Colores de venta: Azul si saldo es positivo (ganancia casa), Rojo si saldo es negativo (pérdida casa)
+  const winColor = caballo.saldoWin > 0 ? "text-blue-400" : caballo.saldoWin < 0 ? "text-rose-500" : "text-slate-200";
+  const placeColor = caballo.saldoPlace > 0 ? "text-blue-400" : caballo.saldoPlace < 0 ? "text-rose-500" : "text-slate-300";
+  const showColor = caballo.saldoShow > 0 ? "text-blue-400" : caballo.saldoShow < 0 ? "text-rose-500" : "text-slate-300";
+
   return (
     <TableRow className={`hover:bg-[#00ff66]/5 transition-colors ${retOk ? "opacity-50 bg-rose-950/20" : ""}`}>
       <TableCell className="font-black text-white text-lg">#{caballo.nroejem}</TableCell>
@@ -502,11 +511,17 @@ function CaballoRowEditor({
         </div>
       </TableCell>
 
-      <TableCell className="text-right font-mono font-bold text-slate-200">{bs(caballo.jugadoWin)}</TableCell>
+      <TableCell className={`text-right font-mono font-bold ${winColor}`}>
+        {bs(caballo.jugadoWin)}
+      </TableCell>
       {!esSoloWin && (
         <>
-          <TableCell className="text-right font-mono font-bold text-slate-300">{bs(caballo.jugadoPlace)}</TableCell>
-          <TableCell className="text-right font-mono font-bold text-slate-300">{bs(caballo.jugadoShow)}</TableCell>
+          <TableCell className={`text-right font-mono font-bold ${placeColor}`}>
+            {bs(caballo.jugadoPlace)}
+          </TableCell>
+          <TableCell className={`text-right font-mono font-bold ${showColor}`}>
+            {bs(caballo.jugadoShow)}
+          </TableCell>
         </>
       )}
 
@@ -590,6 +605,12 @@ function CaballoJugadoresModal({
     },
   });
 
+  const ticketsList = ticketsQ.data ?? [];
+  const totalJugadoModal = ticketsList.reduce((sum, t) => sum + Number(t.monto || 0), 0);
+  const totalPagadoModal = ticketsList.reduce((sum, t) => sum + Number(t.monto_pagar || 0), 0);
+  const saldoModal = totalJugadoModal - totalPagadoModal;
+  const saldoModalNegativo = saldoModal < 0;
+
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto bg-[#060a08] border border-cyan-500/50 text-white font-mono">
@@ -606,6 +627,25 @@ function CaballoJugadoresModal({
             </div>
           </div>
         </DialogHeader>
+
+        {!ticketsQ.isLoading && !ticketsQ.isError && ticketsList.length > 0 && (
+          <div className="grid grid-cols-3 gap-2 mt-4 p-3 rounded-xl border border-cyan-500/30 bg-black text-center text-xs sm:text-sm">
+            <div>
+              <span className="block text-[10px] uppercase text-slate-400 font-bold">Total Jugado</span>
+              <span className="font-black text-amber-400 text-base">{bs(totalJugadoModal)}</span>
+            </div>
+            <div>
+              <span className="block text-[10px] uppercase text-slate-400 font-bold">Total Pagado</span>
+              <span className="font-black text-[#00ff66] text-base">{bs(totalPagadoModal)}</span>
+            </div>
+            <div>
+              <span className="block text-[10px] uppercase text-slate-400 font-bold">Saldo</span>
+              <span className={`font-black text-base ${saldoModalNegativo ? "text-rose-500" : "text-blue-400"}`}>
+                {bs(saldoModal)}
+              </span>
+            </div>
+          </div>
+        )}
 
         {ticketsQ.isLoading ? (
           <p className="py-8 text-center text-cyan-400 animate-pulse">Cargando jugadores que apostaron a este ejemplar...</p>
@@ -629,14 +669,14 @@ function CaballoJugadoresModal({
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-cyan-500/15 text-xs sm:text-sm">
-                {(ticketsQ.data ?? []).length === 0 ? (
+                {ticketsList.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} className="text-center py-8 text-slate-400">
                       No hay apuestas registradas para este ejemplar.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  (ticketsQ.data ?? []).map((t) => {
+                  ticketsList.map((t) => {
                     const player = players.find((p) => p.id === t.user_id);
                     const playerName = player?.display_name || player?.email || "Jugador Taquilla";
                     const modalidad = t.modalidad || t.tipo || "win";
