@@ -82,7 +82,7 @@ function AuthPage() {
       if (roles.includes("superadmin")) {
         navigate({ to: "/mantenimiento" as any });
       } else if (roles.includes("admin")) {
-        navigate({ to: "/panel" as any });
+        navigate({ to: "/monitorear" as any });
       } else if (roles.includes("banquero")) {
         navigate({ to: "/banquero" as any });
       } else {
