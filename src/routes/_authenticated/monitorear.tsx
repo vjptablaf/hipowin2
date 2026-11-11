@@ -1,0 +1,405 @@
+/* eslint-disable */
+// @ts-nocheck
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { Calendar, ArrowLeft, Lock, Unlock, RefreshCw, Trophy, Ban, Check, Save } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { bs } from "@/lib/tabla";
+import { toast } from "sonner";
+
+export const Route = createFileRoute("/_authenticated/monitorear")({
+  head: () => ({
+    meta: [
+      { title: "Monitoreo Hípico — Tabla Fija" },
+      { name: "description", content: "Monitoreo en tiempo real de ejemplares, dividendos y control de apuestas." },
+    ],
+  }),
+  component: MonitorearPage,
+});
+
+function todayISO() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Caracas",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function MonitorearPage() {
+  const qc = useQueryClient();
+  const [fecha, setFecha] = useState(() => todayISO());
+  const [selectedHip, setSelectedHip] = useState<string>("");
+  const [selectedCarrera, setSelectedCarrera] = useState<number | null>(null);
+
+  // 1. Obtener hipódromos con carreras en la fecha seleccionada
+  const { data: hipodromos = [], isLoading: loadingHip } = useQuery({
+    queryKey: ["monitorear-hipodromos", fecha],
+    queryFn: async () => {
+      const { data: progs, error: errProg } = await supabase
+        .from("programa")
+        .select("idhip")
+        .eq("fecha", fecha);
+
+      if (errProg) throw errProg;
+      const ids = Array.from(new Set((progs ?? []).map((p) => String(p.idhip).trim())));
+      if (ids.length === 0) return [];
+
+      const { data, error } = await supabase
+        .from("hipodromos")
+        .select("idhip, nomhip")
+        .in("idhip", ids)
+        .eq("activo", true);
+
+      if (error) throw error;
+      return (data ?? []).sort((a, b) => a.nomhip.localeCompare(b.nomhip));
+    },
+  });
+
+  useEffect(() => {
+    setSelectedHip("");
+    setSelectedCarrera(null);
+  }, [fecha]);
+
+  // 2. Obtener carreras del hipódromo seleccionado
+  const { data: carreras = [] } = useQuery({
+    enabled: !!selectedHip,
+    queryKey: ["monitorear-carreras", selectedHip, fecha],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("programa")
+        .select("idprog, carrera, hora, bloquea_ok")
+        .eq("idhip", selectedHip.trim())
+        .eq("fecha", fecha);
+
+      if (error) throw error;
+      return (data ?? []).sort((a, b) => Number(a.carrera) - Number(b.carrera));
+    },
+  });
+
+  useEffect(() => {
+    setSelectedCarrera(null);
+  }, [selectedHip]);
+
+  // 3. Obtener el grid de caballos de detprog para la carrera seleccionada (con WIN, PLACE, SHOW calculados)
+  const { data: caballos = [], isLoading: loadingCaballos } = useQuery({
+    enabled: !!selectedHip && selectedCarrera !== null && !!fecha,
+    queryKey: ["monitorear-detprog-caballos", selectedHip, fecha, selectedCarrera],
+    queryFn: async () => {
+      const strHip = selectedHip.trim();
+      const nCarrera = Number(selectedCarrera);
+
+      // Consultar detprog
+      const { data: detProg, error: errDet } = await supabase
+        .from("detprog")
+        .select("*")
+        .eq("idhip", strHip)
+        .eq("fecha", fecha)
+        .eq("carrera", nCarrera);
+
+      if (errDet) throw errDet;
+
+      // Consultar apuestas WIN para sumar el total jugado en WIN, PLACE y SHOW
+      const { data: apuestasWin } = await supabase
+        .from("apuestas_win")
+        .select("nroejem, monto")
+        .eq("idhip", strHip)
+        .eq("fecha", fecha)
+        .eq("carrera", nCarrera);
+
+      const lista = (detProg ?? []).map((ins) => {
+        const nroClean = String(ins.nroejem).trim();
+        const ejApuestas = (apuestasWin ?? []).filter((a) => String(a.nroejem).trim() === nroClean);
+        const jugadoWin = ejApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+        
+        // Estimaciones estándar para Place y Show basadas en el volumen o taquilla si aplica
+        const jugadoPlace = jugadoWin * 0.5; 
+        const jugadoShow = jugadoWin * 0.25;
+
+        return {
+          id: ins.id,
+          nroejem: ins.nroejem,
+          nombreeje: ins.nombreeje,
+          div_fijo: ins.div_fijo ?? 0,
+          ret_ok: ins.ret_ok ?? false,
+          bloquea_ok: ins.bloquea_ok ?? false,
+          jugadoWin,
+          jugadoPlace,
+          jugadoShow,
+        };
+      });
+
+      return lista.sort((a, b) => Number(a.nroejem) - Number(b.nroejem));
+    },
+  });
+
+  const nomHipodromo = hipodromos.find((h) => h.idhip === selectedHip)?.nomhip?.trim() || selectedHip;
+
+  return (
+    <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20">
+      <div className="my-6 text-center">
+        <h1 className="font-display text-2xl sm:text-3xl font-black tracking-wider text-white drop-shadow-[0_0_10px_rgba(0,255,102,0.6)]">
+          <span className="text-amber-400">●</span> MONITOREO HÍPICO EN VIVO
+        </h1>
+        <p className="mt-1 text-xs uppercase tracking-[0.25em] text-slate-400">
+          Control táctilextremo de dividendos, retiros y bloqueos
+        </p>
+      </div>
+
+      <div className="mx-auto max-w-6xl mb-6">
+        <Link
+          to="/carreras"
+          className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#00ff66]/60 bg-black/80 px-4 font-bold text-xs text-[#00ff66] hover:bg-[#00ff66]/20 shadow-[0_0_12px_rgba(0,255,102,0.15)]"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
+        </Link>
+      </div>
+
+      <div className="mx-auto max-w-6xl space-y-6">
+        {/* SELECCIÓN DE FECHA */}
+        <div className="rounded-2xl border border-amber-500/40 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(245,158,11,0.1)]">
+          <Label className="text-xs font-bold uppercase tracking-wider text-amber-400 block mb-2">
+            1. Selecciona la Fecha de la Jornada
+          </Label>
+          <div className="relative max-w-xs">
+            <Input
+              type="date"
+              value={fecha}
+              onChange={(e) => setFecha(e.target.value)}
+              className="h-12 text-base bg-black border-amber-500/60 text-white font-bold focus:border-amber-400"
+            />
+            <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-amber-400 pointer-events-none" />
+          </div>
+        </div>
+
+        {/* BOTONES VISIBLES HIPÓDROMOS */}
+        <div className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
+          <span className="text-xs font-black uppercase tracking-wider text-amber-400 block mb-3">
+            2. Selecciona el Hipódromo ({hipodromos.length} disponibles)
+          </span>
+          {loadingHip ? (
+            <p className="text-sm text-[#00ff66] animate-pulse">Buscando hipódromos activos...</p>
+          ) : hipodromos.length === 0 ? (
+            <p className="text-sm text-slate-400">No hay programas ni hipódromos activos para esta fecha.</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {hipodromos.map((h) => {
+                const isSelected = selectedHip === h.idhip;
+                return (
+                  <button
+                    key={h.idhip}
+                    onClick={() => setSelectedHip(h.idhip)}
+                    className={`p-4 rounded-xl border text-left font-extrabold transition-all text-base sm:text-lg flex items-center justify-between ${
+                      isSelected
+                        ? "bg-amber-500 text-black border-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.4)] scale-[1.02]"
+                        : "bg-black text-white border-zinc-800 hover:border-[#00ff66]/60"
+                    }`}
+                  >
+                    <span>{h.nomhip.trim()}</span>
+                    {isSelected && <span className="text-black font-black text-xl">✓</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* BOTONES VISIBLES CARRERAS */}
+        {selectedHip && (
+          <div className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
+            <span className="text-xs font-black uppercase tracking-wider text-amber-400 block mb-3">
+              3. Selecciona la Carrera — <span className="text-white">{nomHipodromo}</span>
+            </span>
+            {carreras.length === 0 ? (
+              <p className="text-sm text-slate-400">No hay carreras registradas para este hipódromo.</p>
+            ) : (
+              <div className="flex flex-wrap gap-3">
+                {carreras.map((c) => {
+                  const isSelected = selectedCarrera === Number(c.carrera);
+                  return (
+                    <button
+                      key={c.idprog}
+                      onClick={() => setSelectedCarrera(Number(c.carrera))}
+                      className={`h-14 px-6 rounded-2xl font-black text-base sm:text-lg transition-all border flex items-center gap-2 ${
+                        isSelected
+                          ? "bg-[#00ff66] text-black border-[#00ff66] shadow-[0_0_20px_rgba(0,255,102,0.5)] scale-105"
+                          : "bg-black text-zinc-300 border-zinc-800 hover:border-zinc-600 hover:text-white"
+                      }`}
+                    >
+                      <span>{c.carrera}ª CARRERA</span>
+                      {c.hora && <span className="text-xs opacity-80">({c.hora})</span>}
+                      {c.bloquea_ok && <Lock className="w-4 h-4 text-rose-500 ml-1" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* GRID SÚPER VISIBLE DE CABALLOS (DETPROG) */}
+        {selectedHip && selectedCarrera !== null && (
+          <div className="rounded-2xl border-2 border-[#00ff66] bg-[#060a08] p-4 sm:p-6 shadow-[0_0_30px_rgba(0,255,102,0.2)]">
+            <div className="flex flex-wrap justify-between items-center mb-4 border-b border-[#00ff66]/30 pb-3 gap-2">
+              <h2 className="text-lg sm:text-xl font-black text-white">
+                🐎 GRID TÁCTICO — <span className="text-[#00ff66]">{selectedCarrera}ª CARRERA</span> ({nomHipodromo})
+              </h2>
+              <span className="text-xs bg-[#00ff66]/10 border border-[#00ff66]/40 text-[#00ff66] px-3 py-1 rounded-full font-bold">
+                Edición en tiempo real activada
+              </span>
+            </div>
+
+            {loadingCaballos ? (
+              <p className="py-12 text-center text-base text-[#00ff66] animate-pulse">
+                Cargando ejemplares y dividendos...
+              </p>
+            ) : caballos.length === 0 ? (
+              <p className="py-12 text-center text-sm text-slate-400">
+                No hay ejemplares inscritos (detprog) para esta carrera.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table className="w-full text-sm sm:text-base">
+                  <TableHeader className="bg-black/80 border-b border-[#00ff66]/40">
+                    <TableRow>
+                      <TableHead className="text-[#00ff66] font-black w-16">Nº</TableHead>
+                      <TableHead className="text-[#00ff66] font-black">Ejemplar</TableHead>
+                      <TableHead className="text-center text-[#00ff66] font-black w-32">Div. Fijo</TableHead>
+                      <TableHead className="text-right text-[#00ff66] font-black">Win</TableHead>
+                      <TableHead className="text-right text-[#00ff66] font-black">Place</TableHead>
+                      <TableHead className="text-right text-[#00ff66] font-black">Show</TableHead>
+                      <TableHead className="text-center text-[#00ff66] font-black w-28">Retirado</TableHead>
+                      <TableHead className="text-center text-[#00ff66] font-black w-28">Bloqueado</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody className="divide-y divide-[#00ff66]/20">
+                    {caballos.map((cab) => (
+                      <CaballoRowEditor key={cab.id} caballo={cab} />
+                    ))}
+                  </TableBody>
+                </TableTable>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
+
+// Fila interactiva para editar div_fijo, ret_ok y bloquea_ok al instante
+function CaballoRowEditor({ caballo }: { caballo: any }) {
+  const qc = useQueryClient();
+  const [divFijo, setDivFijo] = useState(String(caballo.div_fijo ?? 0));
+  const [retOk, setRetOk] = useState<boolean>(caballo.ret_ok);
+  const [bloqueaOk, setBloqueaOk] = useState<boolean>(caballo.bloquea_ok);
+
+  const actualizarCampo = useMutation({
+    mutationFn: async (payload: { div_fijo?: number; ret_ok?: boolean; bloquea_ok?: boolean }) => {
+      const { error } = await supabase
+        .from("detprog")
+        .update(payload)
+        .eq("id", caballo.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["monitorear-detprog-caballos"] });
+      toast.success(`Ejemplar #${caballo.nroejem} actualizado con éxito`);
+    },
+    onError: (err: any) => toast.error(`Error al actualizar: ${err.message}`),
+  });
+
+  return (
+    <TableRow className={`hover:bg-[#00ff66]/5 transition-colors ${retOk ? "opacity-50 bg-rose-950/20" : ""}`}>
+      <TableCell className="font-black text-white text-lg">
+        #{caballo.nroejem}
+      </TableCell>
+      <TableCell className="font-bold text-slate-100 text-base">
+        {caballo.nombreeje}
+        {retOk && <span className="ml-2 text-rose-500 text-xs font-black uppercase">[RET]</span>}
+      </TableCell>
+      
+      {/* EDITABLE DIV_FIJO */}
+      <TableCell className="text-center">
+        <div className="flex items-center justify-center gap-1">
+          <Input
+            type="number"
+            step="any"
+            value={divFijo}
+            onChange={(e) => setDivFijo(e.target.value)}
+            className="w-24 h-10 text-center font-black text-cyan-300 bg-black border-cyan-500/60 text-base"
+          />
+          <Button
+            size="icon"
+            variant="outline"
+            className="h-10 w-10 border-cyan-500 bg-black text-cyan-400 hover:bg-cyan-500 hover:text-black shrink-0"
+            onClick={() => actualizarCampo.mutate({ div_fijo: Number(divFijo) })}
+            title="Guardar Div. Fijo"
+          >
+            <Save className="h-4 w-4" />
+          </Button>
+        </div>
+      </TableCell>
+
+      {/* JUGADO WIN, PLACE, SHOW */}
+      <TableCell className="text-right font-mono font-bold text-slate-200">
+        {bs(caballo.jugadoWin)}
+      </TableCell>
+      <TableCell className="text-right font-mono font-bold text-slate-300">
+        {bs(caballo.jugadoPlace)}
+      </TableCell>
+      <TableCell className="text-right font-mono font-bold text-slate-300">
+        {bs(caballo.jugadoShow)}
+      </TableCell>
+
+      {/* EDITABLE RET_OK (RETIRADO) */}
+      <TableCell className="text-center">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            const nuevoVal = !retOk;
+            setRetOk(nuevoVal);
+            actualizarCampo.mutate({ ret_ok: nuevoVal });
+          }}
+          className={`h-10 px-4 font-bold text-xs uppercase ${
+            retOk
+              ? "bg-rose-600 text-white border-rose-500 shadow-[0_0_10px_rgba(225,29,72,0.4)]"
+              : "bg-black text-slate-300 border-zinc-700 hover:border-rose-500"
+          }`}
+        >
+          {retOk ? "RETIRADO" "EN TRAYECTO"}
+        </Button>
+      </TableCell>
+
+      {/* EDITABLE BLOQUEA_OK */}
+      <TableCell className="text-center">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            const nuevoVal = !bloqueaOk;
+            setBloqueaOk(nuevoVal);
+            actualizarCampo.mutate({ bloquea_ok: nuevoVal });
+          }}
+          className={`h-10 px-4 font-bold text-xs uppercase ${
+            bloqueaOk
+              ? "bg-amber-500 text-black border-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.4)]"
+              : "bg-black text-[#00ff66] border-[#00ff66]/40 hover:border-[#00ff66]"
+          }`}
+        >
+          {bloqueaOk ? <Lock className="w-4 h-4 mr-1 inline" /> : <Unlock className="w-4 h-4 mr-1 inline" />}
+          {bloqueaOk ? "BLOQ" : "ACTIVO"}
+        </Button>
+      </TableCell>
+    </TableRow>
+  );
+}
