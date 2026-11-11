@@ -130,7 +130,6 @@ function CarrerasPage() {
   const allRaces = racesQ.data ?? [];
   const racesPorFecha = fecha ? allRaces.filter((r) => r.race_date === fecha) : allRaces;
 
-  // Hipódromos disponibles en la fecha seleccionada
   const hipodromosDisponibles = useMemo(() => {
     const map = new Map<string, { nombre: string; isNac: boolean; total: number }>();
     racesPorFecha.forEach((r) => {
@@ -145,7 +144,6 @@ function CarrerasPage() {
     return Array.from(map.values());
   }, [racesPorFecha]);
 
-  // Selección por defecto del primer hipódromo si no hay uno seleccionado
   useEffect(() => {
     if (hipodromosDisponibles.length > 0) {
       if (!hipodromoSeleccionado || !hipodromosDisponibles.some((h) => h.nombre === hipodromoSeleccionado)) {
@@ -156,7 +154,6 @@ function CarrerasPage() {
     }
   }, [hipodromosDisponibles, hipodromoSeleccionado]);
 
-  // Carreras filtradas por el hipódromo activo
   const races = useMemo(() => {
     if (!hipodromoSeleccionado) return racesPorFecha;
     return racesPorFecha
@@ -321,16 +318,16 @@ function CarrerasPage() {
         <div className="no-print">
           <AppNav title="Carreras" />
 
-          {/* Accesos rápidos con botón MONITOREAR */}
+          {/* Accesos rápidos con MONITOREAR a la izquierda en color Ámbar */}
           <div className="mb-3 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
             <Button
               asChild
               size="sm"
               variant="outline"
-              className="gap-1.5 font-bold text-xs h-10 border-[#00ff66]/40 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all shadow-[0_0_10px_rgba(0,255,102,0.15)]"
+              className="gap-1.5 font-black text-xs h-10 border-amber-500/60 bg-amber-500 text-black hover:bg-amber-400 hover:border-amber-400 active:scale-95 transition-all shadow-[0_0_15px_rgba(245,158,11,0.3)]"
             >
               <Link to="/monitorear">
-                <Tv className="h-4 w-4 text-[#00ff66]" />
+                <Tv className="h-4 w-4 text-black fill-black" />
                 MONITOREAR
               </Link>
             </Button>
@@ -471,44 +468,6 @@ function CarrerasPage() {
                     completa de las carreras, los ejemplares, el control de apuestas y
                     el balance financiero de tus banqueros en el sistema de Tabla Fija.
                   </p>
-                  <div className="space-y-2 border-t border-zinc-800 pt-3">
-                    <p className="font-bold text-white">¿Qué puedes hacer en esta pantalla?</p>
-                    <ul className="list-disc pl-5 space-y-1.5 text-zinc-400">
-                      <li>
-                        <strong className="text-white">Montar nueva carrera:</strong> Crea
-                        eventos hípicos especificando el hipódromo, número de carrera, fecha,
-                        hora límite de cierre y el premio base por tabla.
-                      </li>
-                      <li>
-                        <strong className="text-white">Gestión de Caballos:</strong> Agrega los
-                        ejemplares participantes, asigna sus factores multiplicadores y
-                        edítalos si aún no tienen jugadas registradas.
-                      </li>
-                      <li>
-                        <strong className="text-white">Bloqueos y Retiros:</strong> Bloquea
-                        temporalmente las apuestas a un caballo específico o retíralo de la
-                        competencia (lo cual anula sus jugadas y procesa el reintegro
-                        automático del dinero a los jugadores).
-                      </li>
-                      <li>
-                        <strong className="text-white">Cierre de Apuestas:</strong> Las
-                        apuestas se cierran automáticamente según la hora programada o de
-                        forma manual mediante el botón de cierre.
-                      </li>
-                      <li>
-                        <strong className="text-white">Cruce de la Raya (Ganador):</strong>{" "}
-                        Declara el ejemplar ganador de la carrera para que el sistema calcule
-                        de forma automática los pagos correspondientes y cierre la
-                        liquidación.
-                      </li>
-                      <li>
-                        <strong className="text-white">Balance General y por Banquero:</strong>{" "}
-                        Revisa en tiempo real el monto total vendido, lo pagado en premios y
-                        el balance neto, tanto de la carrera en curso como desglosado por cada
-                        banquero asociado.
-                      </li>
-                    </ul>
-                  </div>
                 </div>
                 <div className="mt-6 flex justify-end">
                   <Button
