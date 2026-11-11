@@ -229,7 +229,7 @@ function MonitorearPage() {
         </Link>
 
         <Link
-          to="/monitorear"
+          to="/monitorear_TABLA_FIJA"
           className="h-12 px-4 rounded-xl border-2 border-[#00ff66] bg-[#00ff66]/20 text-[#00ff66] font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(0,255,102,0.3)] transition-all scale-[1.02]"
         >
           <Tv className="h-5 w-5 text-[#00ff66]" />
