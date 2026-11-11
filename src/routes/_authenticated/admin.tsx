@@ -1,9 +1,9 @@
 // @ts-nocheck
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { HelpCircle, X, KeyRound, ShieldAlert, UserCheck } from "lucide-react";
+import { HelpCircle, X, KeyRound, ShieldAlert, UserCheck, Tv } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -193,6 +193,31 @@ function AdminPage() {
       </div>
 
       <div className="mx-auto w-full max-w-xl space-y-5 pt-4">
+        {/* Barra de accesos rápidos con MONITOREAR a la izquierda */}
+        <div className="mb-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="gap-1.5 font-black text-xs h-10 border-amber-500/60 bg-amber-500 text-black hover:bg-amber-400 hover:border-amber-400 active:scale-95 transition-all shadow-[0_0_15px_rgba(245,158,11,0.3)]"
+          >
+            <Link to="/monitorear">
+              <Tv className="h-4 w-4 text-black fill-black" />
+              MONITOREAR
+            </Link>
+          </Button>
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all"
+          >
+            <Link to="/carreras">
+              Carreras
+            </Link>
+          </Button>
+        </div>
+
         <div className="flex items-center justify-between mb-4">
           <AppNav title="Administración" subtitle="Administrador" />
           <Button
