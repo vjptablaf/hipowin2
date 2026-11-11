@@ -83,18 +83,44 @@ function MonitorearPage() {
     setSelectedCarrera(null);
   }, [fecha]);
 
+  // Obtener carreras y calcular de una vez las apuestas totales por carrera para los botones
   const { data: carreras = [] } = useQuery({
     enabled: !!selectedHip,
-    queryKey: ["monitorear-carreras", selectedHip, fecha],
+    queryKey: ["monitorear-carreras-con-apuestas", selectedHip, fecha],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const strHip = selectedHip.trim();
+      const { data: progData, error: errProg } = await supabase
         .from("programa")
         .select("idprog, carrera, hora, bloquea_ok")
-        .eq("idhip", selectedHip.trim())
+        .eq("idhip", strHip)
         .eq("fecha", fecha);
 
-      if (error) throw error;
-      return (data ?? []).sort((a, b) => Number(a.carrera) - Number(b.carrera));
+      if (errProg) throw errProg;
+
+      // Obtener todas las apuestas de la fecha y hipódromo para calcular los totales por carrera de golpe
+      const { data: apuestasData } = await supabase
+        .from("apuestas_win")
+        .select("carrera, monto, monto_pagar")
+        .eq("idhip", strHip)
+        .eq("fecha", fecha);
+
+      const carrerasConResumen = (progData ?? []).map((c) => {
+        const cNum = Number(c.carrera);
+        const apCarrera = (apuestasData ?? []).filter((a) => Number(a.carrera) === cNum);
+        const jugado = apCarrera.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+        const pagado = apCarrera.reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
+        const saldo = jugado - pagado;
+
+        return {
+          ...c,
+          carreraNum: cNum,
+          jugado,
+          pagado,
+          saldo,
+        };
+      });
+
+      return carrerasConResumen.sort((a, b) => a.carreraNum - b.carreraNum);
     },
   });
 
@@ -105,8 +131,7 @@ function MonitorearPage() {
   const hipodromoActual = hipodromos.find((h) => h.idhip.trim() === selectedHip.trim());
   const esSoloWin = Number(hipodromoActual?.tipo) === 0;
 
-  // Hora de la carrera seleccionada
-  const carreraActualObj = carreras.find((c) => Number(c.carrera) === Number(selectedCarrera));
+  const carreraActualObj = carreras.find((c) => Number(c.carreraNum) === Number(selectedCarrera));
   const horaCarrera = carreraActualObj?.hora || "N/D";
 
   const { data: caballos = [], isLoading: loadingCaballos } = useQuery({
@@ -254,22 +279,50 @@ function MonitorearPage() {
             {carreras.length === 0 ? (
               <p className="text-sm text-slate-400">No hay carreras registradas para este hipódromo.</p>
             ) : (
-              <div className="flex flex-wrap gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {carreras.map((c) => {
-                  const isSelected = selectedCarrera === Number(c.carrera);
+                  const isSelected = selectedCarrera === Number(c.carreraNum);
+                  const saldoEsNegativo = c.saldo < 0;
                   return (
                     <button
                       key={c.idprog}
-                      onClick={() => setSelectedCarrera(Number(c.carrera))}
-                      className={`h-14 px-6 rounded-2xl font-black text-base sm:text-lg transition-all border flex items-center gap-2 ${
+                      onClick={() => setSelectedCarrera(Number(c.carreraNum))}
+                      className={`p-3.5 rounded-2xl font-black transition-all border flex flex-col gap-1.5 text-left ${
                         isSelected
-                          ? "bg-[#00ff66] text-black border-[#00ff66] shadow-[0_0_20px_rgba(0,255,102,0.5)] scale-105"
-                          : "bg-black text-zinc-300 border-zinc-800 hover:border-zinc-600 hover:text-white"
+                          ? "bg-emerald-500 text-black border-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.5)] scale-[1.02]"
+                          : "bg-black text-white border-zinc-800 hover:border-zinc-600"
                       }`}
                     >
-                      <span>{c.carrera}ª CARRERA</span>
-                      {c.hora && <span className="text-xs opacity-80">({c.hora})</span>}
-                      {c.bloquea_ok && <Lock className="w-4 h-4 text-rose-500 ml-1" />}
+                      <div className="flex items-center justify-between w-full">
+                        <span className="text-base sm:text-lg font-black tracking-wide">
+                          {c.carreraNum}ª CARRERA {c.hora && <span className="text-xs opacity-80 font-normal">({c.hora})</span>}
+                        </span>
+                        {c.bloquea_ok && <Lock className="w-4 h-4 text-rose-500 shrink-0" />}
+                      </div>
+
+                      {/* TOTALES EN EL BOTÓN: JUGADO, PAGADO, SALDO (AZUL SI GANA LA CASA, ROJO SI PIERDE) */}
+                      <div className={`grid grid-cols-3 gap-1 text-[11px] font-mono p-1.5 rounded-lg border ${
+                        isSelected ? "bg-black/20 border-black/30 text-black" : "bg-zinc-950/80 border-zinc-800"
+                      }`}>
+                        <div>
+                          <span className="block opacity-70 text-[9px] uppercase">Jugado</span>
+                          <span className="font-bold">{bs(c.jugado)}</span>
+                        </div>
+                        <div>
+                          <span className="block opacity-70 text-[9px] uppercase">Pagado</span>
+                          <span className="font-bold">{bs(c.pagado)}</span>
+                        </div>
+                        <div>
+                          <span className="block opacity-70 text-[9px] uppercase">Saldo</span>
+                          <span className={`font-black ${
+                            isSelected 
+                              ? (saldoEsNegativo ? "text-rose-700" : "text-blue-900") 
+                              : (saldoEsNegativo ? "text-rose-500" : "text-cyan-400")
+                          }`}>
+                            {bs(c.saldo)}
+                          </span>
+                        </div>
+                      </div>
                     </button>
                   );
                 })}
