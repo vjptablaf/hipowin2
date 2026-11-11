@@ -193,37 +193,40 @@ function AdminPage() {
       </div>
 
       <div className="mx-auto w-full max-w-xl space-y-5 pt-4">
-        {/* Barra de accesos rápidos con MONITOREAR a la izquierda */}
-        <div className="mb-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <Button
-            asChild
-            size="sm"
-            variant="outline"
-            className="gap-1.5 font-black text-xs h-10 border-amber-500/60 bg-amber-500 text-black hover:bg-amber-400 hover:border-amber-400 active:scale-95 transition-all shadow-[0_0_15px_rgba(245,158,11,0.3)]"
+        {/* Componente estándar de navegación superior */}
+        <AppNav title="Administración" subtitle="Administrador" />
+
+        {/* BARRA SUPERIOR LIMPIA: Monitorear a la izquierda, Carreras y Mis banqueros */}
+        <div className="mb-4 flex flex-wrap items-center gap-2 pt-2">
+          <Link
+            to="/monitorear"
+            className="h-10 px-5 rounded-full font-black text-sm bg-amber-500 text-black hover:bg-amber-400 flex items-center gap-1.5 shadow-[0_0_15px_rgba(245,158,11,0.4)] transition-all"
           >
-            <Link to="/monitorear">
-              <Tv className="h-4 w-4 text-black fill-black" />
-              MONITOREAR
-            </Link>
-          </Button>
-          <Button
-            asChild
-            size="sm"
-            variant="outline"
-            className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all"
+            <Tv className="h-4 w-4 text-black fill-black" />
+            Monitorear
+          </Link>
+
+          <Link
+            to="/carreras"
+            className="h-10 px-5 rounded-full font-bold text-xs bg-[#06180e] text-[#00ff66] border border-[#00ff66]/30 hover:border-[#00ff66] flex items-center justify-center shadow-[0_0_10px_rgba(0,255,102,0.1)]"
           >
-            <Link to="/carreras">
-              Carreras
-            </Link>
-          </Button>
+            Carreras
+          </Link>
+
+          <Link
+            to="/admin"
+            className="h-10 px-5 rounded-full font-black text-sm bg-amber-500 text-black flex items-center justify-center shadow-[0_0_15px_rgba(245,158,11,0.4)]"
+          >
+            Mis banqueros
+          </Link>
         </div>
 
         <div className="flex items-center justify-between mb-4">
-          <AppNav title="Administración" subtitle="Administrador" />
+          <span className="text-xs text-zinc-400 font-bold uppercase tracking-wider">Gestión general del sistema</span>
           <Button
             variant="outline"
             size="sm"
-            className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/40 bg-black/60 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.1)] transition-all gap-1.5 mt-2"
+            className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/40 bg-black/60 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.1)] transition-all gap-1.5"
             onClick={() => setHelpOpen(true)}
           >
             <HelpCircle className="h-4 w-4" />
