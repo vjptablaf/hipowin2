@@ -111,7 +111,7 @@ function MonitorearRematesPage() {
 
       const { data: rems } = await supabase
         .from("remates")
-        .select("id, carrera_id, retirado")
+        .select("id, carrera_id, retirado, precio1, precio2, precio3, precio4")
         .in("carrera_id", raceIds.length ? raceIds : [-1]);
 
       const rematesData = rems ?? [];
@@ -132,7 +132,11 @@ function MonitorearRematesPage() {
         const remsIds = new Set(remsCarrera.map((rc) => rc.id));
         const detsCarrera = detRematesData.filter((d) => remsIds.has(d.remate_id));
         
-        const vendido = detsCarrera.reduce((sum, d) => sum + Number(d.monto ?? 0), 0);
+        const vendido = remsCarrera.reduce((sum, rc) => {
+          if ((rc as any).retirado === true) return sum;
+          const dets = detsCarrera.filter((d) => d.remate_id === rc.id);
+          return sum + (dets.length > 0 ? dets.reduce((s2, d) => s2 + Number(d.monto ?? 0), 0) : montoPujasRemate(rc));
+        }, 0);
 
         return {
           ...r,
@@ -182,7 +186,7 @@ function MonitorearRematesPage() {
       const resultado = (rematesData ?? []).map((rem) => {
         const estaRetirado = rem.retirado === true;
         const pujasRemate = detRemates.filter((d) => String(d.remate_id) === String(rem.id));
-        const montoVendido = estaRetirado ? 0 : pujasRemate.reduce((sum, d) => sum + Number(d.monto ?? 0), 0);
+        const montoVendido = estaRetirado ? 0 : (pujasRemate.length > 0 ? pujasRemate.reduce((sum, d) => sum + Number(d.monto ?? 0), 0) : montoPujasRemate(rem));
 
         return {
           ...rem,
@@ -524,6 +528,18 @@ function RemateRowEditor({
   );
 }
 
+// Mientras el remate está abierto, las pujas viven en remates.precio1..4 / apostador1..4.
+function montoPujasRemate(rem: any): number {
+  return [1, 2, 3, 4].reduce((sum, t) => sum + Number(rem?.[`precio${t}`] ?? 0), 0);
+}
+
+function pujasDesdeRemate(rem: any): any[] {
+  if (!rem) return [];
+  return [1, 2, 3, 4]
+    .filter((t) => Number(rem[`precio${t}`] ?? 0) > 0)
+    .map((t) => ({ id: `${rem.id}-p${t}`, player_id: null, apostador: rem[`apostador${t}`], tabla: `p${t}`, monto: Number(rem[`precio${t}`]), created_at: rem.created_at }));
+}
+
 function RemateJugadoresModal({
   modalInfo,
   players,
@@ -544,7 +560,9 @@ function RemateJugadoresModal({
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      return data ?? [];
+      if ((data ?? []).length > 0) return data ?? [];
+      const { data: rem } = await supabase.from("remates").select("*").eq("id", modalInfo.remateId).maybeSingle();
+      return pujasDesdeRemate(rem);
     },
   });
 
