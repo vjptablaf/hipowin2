@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, Eye, Save, X, Ticket as TicketIcon } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Eye, Save, X, Ticket as TicketIcon, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -104,6 +104,10 @@ function MonitorearPage() {
 
   const hipodromoActual = hipodromos.find((h) => h.idhip.trim() === selectedHip.trim());
   const esSoloWin = Number(hipodromoActual?.tipo) === 0;
+
+  // Hora de la carrera seleccionada
+  const carreraActualObj = carreras.find((c) => Number(c.carrera) === Number(selectedCarrera));
+  const horaCarrera = carreraActualObj?.hora || "N/D";
 
   const { data: caballos = [], isLoading: loadingCaballos } = useQuery({
     enabled: !!selectedHip && selectedCarrera !== null && !!fecha,
@@ -328,6 +332,7 @@ function MonitorearPage() {
                               nro: cab.nroejem,
                               ejemplar: cab.nombreeje,
                               nomHipodromo,
+                              horaCarrera,
                             })
                           }
                         />
@@ -540,9 +545,12 @@ function CaballoJugadoresModal({
             <DialogTitle className="text-lg font-black text-cyan-400 flex items-center gap-2">
               <TicketIcon className="h-5 w-5" /> Jugadores y Apuestas — #{modalInfo.nro} {modalInfo.ejemplar}
             </DialogTitle>
-            <p className="text-xs text-slate-400 mt-1">
-              {modalInfo.nomHipodromo} · {modalInfo.fecha} · {modalInfo.carrera}ª Carrera
-            </p>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1">
+              <span>{modalInfo.nomHipodromo} · {modalInfo.fecha} · {modalInfo.carrera}ª Carrera</span>
+              <span className="flex items-center gap-1 text-amber-400 font-bold bg-amber-950/40 px-2 py-0.5 rounded border border-amber-500/30">
+                <Clock className="w-3.5 h-3.5" /> Cierre: {modalInfo.horaCarrera}
+              </span>
+            </div>
           </div>
         </DialogHeader>
 
