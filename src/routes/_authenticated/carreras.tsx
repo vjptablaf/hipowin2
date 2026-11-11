@@ -318,8 +318,8 @@ function CarrerasPage() {
         <div className="no-print">
           <AppNav title="Carreras" />
 
-          {/* BARRA SUPERIOR DE PESTAÑAS: Monitorear a la izquierda de Carreras */}
-          <div className="mb-4 flex flex-wrap items-center gap-2">
+          {/* BARRA SUPERIOR LIMPIA: Monitorear a la izquierda de Carreras con tono Ámbar */}
+          <div className="mb-4 flex flex-wrap items-center gap-2 pt-2">
             <Link
               to="/monitorear"
               className="h-10 px-5 rounded-full font-black text-sm bg-amber-500 text-black hover:bg-amber-400 flex items-center gap-1.5 shadow-[0_0_15px_rgba(245,158,11,0.4)] transition-all"
@@ -336,32 +336,18 @@ function CarrerasPage() {
             </Link>
 
             <Link
-              to="/banqueros"
+              to="/admin"
               className="h-10 px-4 rounded-full font-bold text-xs bg-[#06180e] text-[#00ff66] border border-[#00ff66]/30 hover:border-[#00ff66] flex items-center justify-center"
             >
               Mis banqueros
             </Link>
-
-            <Link
-              to="/resumen"
-              className="h-10 px-4 rounded-full font-bold text-xs bg-[#06180e] text-[#00ff66] border border-[#00ff66]/30 hover:border-[#00ff66] flex items-center justify-center"
-            >
-              Resumen
-            </Link>
-
-            <Link
-              to="/tutorial"
-              className="h-10 px-4 rounded-full font-bold text-xs bg-[#06180e] text-[#00ff66] border border-[#00ff66]/30 hover:border-[#00ff66] flex items-center justify-center"
-            >
-              Tutorial
-            </Link>
           </div>
 
-          {/* ACCESOS RÁPIDOS (BOTONERA): Con flex-wrap para evitar superposición */}
+          {/* ACCESOS RÁPIDOS (BOTONERA PRINCIPAL): Limpios y ordenados */}
           <div className="mb-4 flex flex-wrap gap-2">
             <Link
               to="/panel"
-              className="h-10 px-3 rounded-xl border border-[#00ff66]/40 bg-[#060a08] text-white hover:border-[#00ff66] font-extrabold text-xs flex items-center gap-1.5"
+              className="h-10 px-3.5 rounded-xl border border-[#00ff66]/40 bg-[#060a08] text-white hover:border-[#00ff66] font-extrabold text-xs flex items-center gap-1.5 shadow-[0_0_10px_rgba(0,255,102,0.1)]"
             >
               <LayoutDashboard className="h-4 w-4 text-[#00ff66]" />
               AUDITORIA
@@ -369,7 +355,7 @@ function CarrerasPage() {
 
             <Link
               to="/apuestas-hipicas"
-              className="h-10 px-3 rounded-xl border border-[#00ff66]/40 bg-[#060a08] text-white hover:border-[#00ff66] font-extrabold text-xs flex items-center gap-1.5"
+              className="h-10 px-3.5 rounded-xl border border-[#00ff66]/40 bg-[#060a08] text-white hover:border-[#00ff66] font-extrabold text-xs flex items-center gap-1.5 shadow-[0_0_10px_rgba(0,255,102,0.1)]"
             >
               <TicketIcon className="h-4 w-4 text-[#00ff66]" />
               APOSTAR
@@ -377,7 +363,7 @@ function CarrerasPage() {
 
             <Link
               to="/remates"
-              className="h-10 px-3 rounded-xl border border-[#00ff66]/40 bg-[#060a08] text-white hover:border-[#00ff66] font-extrabold text-xs flex items-center gap-1.5"
+              className="h-10 px-3.5 rounded-xl border border-orange-500/40 bg-[#060a08] text-white hover:border-orange-500 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_0_10px_rgba(249,115,22,0.1)]"
             >
               <Flame className="h-4 w-4 text-orange-400" />
               REMATES
@@ -385,7 +371,7 @@ function CarrerasPage() {
 
             <Link
               to="/dividendos"
-              className="h-10 px-3 rounded-xl border border-[#00ff66]/40 bg-[#060a08] text-white hover:border-[#00ff66] font-extrabold text-xs flex items-center gap-1.5"
+              className="h-10 px-3.5 rounded-xl border border-amber-500/40 bg-[#060a08] text-white hover:border-amber-500 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_0_10px_rgba(245,158,11,0.1)]"
             >
               <Coins className="h-4 w-4 text-amber-400" />
               DIVIDENDOS
@@ -393,7 +379,7 @@ function CarrerasPage() {
 
             <Link
               to="/resultados"
-              className="h-10 px-3 rounded-xl border border-[#00ff66]/40 bg-[#060a08] text-white hover:border-[#00ff66] font-extrabold text-xs flex items-center gap-1.5"
+              className="h-10 px-3.5 rounded-xl border border-purple-500/40 bg-[#060a08] text-white hover:border-purple-500 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_0_10px_rgba(168,85,247,0.1)]"
             >
               <Trophy className="h-4 w-4 text-purple-400" />
               RESULTADOS
@@ -401,7 +387,7 @@ function CarrerasPage() {
 
             <Link
               to="/retrospectos"
-              className="h-10 px-3 rounded-xl border border-[#00ff66]/40 bg-[#060a08] text-white hover:border-[#00ff66] font-extrabold text-xs flex items-center gap-1.5"
+              className="h-10 px-3.5 rounded-xl border border-blue-500/40 bg-[#060a08] text-white hover:border-blue-500 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_0_10px_rgba(59,130,246,0.1)]"
             >
               <FileText className="h-4 w-4 text-blue-400" />
               RETROSPECTOS
