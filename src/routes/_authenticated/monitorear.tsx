@@ -83,9 +83,11 @@ function MonitorearPage() {
     setSelectedCarrera(null);
   }, [fecha]);
 
+  // Refresco automático cada 5 segundos para las carreras y sus totales
   const { data: carreras = [] } = useQuery({
     enabled: !!selectedHip,
     queryKey: ["monitorear-carreras-con-apuestas", selectedHip, fecha],
+    refetchInterval: 5000,
     queryFn: async () => {
       const strHip = selectedHip.trim();
       const { data: progData, error: errProg } = await supabase
@@ -132,9 +134,11 @@ function MonitorearPage() {
   const carreraActualObj = carreras.find((c) => Number(c.carreraNum) === Number(selectedCarrera));
   const horaCarrera = carreraActualObj?.hora || "N/D";
 
+  // Refresco automático cada 5 segundos para los caballos y ventas del grid táctico
   const { data: caballos = [], isLoading: loadingCaballos } = useQuery({
     enabled: !!selectedHip && selectedCarrera !== null && !!fecha,
     queryKey: ["monitorear-detprog-caballos", selectedHip, fecha, selectedCarrera],
+    refetchInterval: 5000,
     queryFn: async () => {
       const strHip = selectedHip.trim();
       const nCarrera = Number(selectedCarrera);
@@ -159,7 +163,6 @@ function MonitorearPage() {
         const nroClean = String(ins.nroejem).trim();
         const ejApuestas = (apuestasWin ?? []).filter((a) => String(a.nroejem).trim() === nroClean);
         
-        // Ventas y Pagos por modalidad para este ejemplar
         const winApuestas = ejApuestas.filter((a) => !a.modalidad || String(a.modalidad).toLowerCase() === "win");
         const jugadoWin = winApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
         const pagadoWin = winApuestas.filter((a) => String(a.status || "").toLowerCase() === "ganador" || String(a.status || "").toLowerCase() === "won").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
@@ -477,7 +480,6 @@ function CaballoRowEditor({
     onError: (err: any) => toast.error(`Error al actualizar: ${err.message}`),
   });
 
-  // Colores de venta: Azul si saldo es positivo (ganancia casa), Rojo si saldo es negativo (pérdida casa)
   const winColor = caballo.saldoWin > 0 ? "text-blue-400" : caballo.saldoWin < 0 ? "text-rose-500" : "text-slate-200";
   const placeColor = caballo.saldoPlace > 0 ? "text-blue-400" : caballo.saldoPlace < 0 ? "text-rose-500" : "text-slate-300";
   const showColor = caballo.saldoShow > 0 ? "text-blue-400" : caballo.saldoShow < 0 ? "text-rose-500" : "text-slate-300";
@@ -590,6 +592,7 @@ function CaballoJugadoresModal({
 }) {
   const ticketsQ = useQuery({
     queryKey: ["monitorear-jugadores-caballo", modalInfo.hip, modalInfo.fecha, modalInfo.carrera, modalInfo.nro],
+    refetchInterval: 5000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("apuestas_win")
