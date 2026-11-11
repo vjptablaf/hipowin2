@@ -46,7 +46,6 @@ function MonitorearPage() {
   const [selectedCarrera, setSelectedCarrera] = useState<number | null>(null);
   const [caballoTicketsModal, setCaballoTicketsModal] = useState<any>(null);
 
-  // Obtener todos los perfiles de jugadores para mostrar sus nombres en el modal
   const { data: allPlayers = [] } = useQuery({
     queryKey: ["monitorear-players"],
     queryFn: async () => {
@@ -56,7 +55,6 @@ function MonitorearPage() {
     },
   });
 
-  // Obtener hipódromos con carreras en la fecha seleccionada junto con su tipo
   const { data: hipodromos = [], isLoading: loadingHip } = useQuery({
     queryKey: ["monitorear-hipodromos", fecha],
     queryFn: async () => {
@@ -104,11 +102,9 @@ function MonitorearPage() {
     setSelectedCarrera(null);
   }, [selectedHip]);
 
-  // Datos del hipódromo actual para saber si es tipo 0 (Solo WIN)
   const hipodromoActual = hipodromos.find((h) => h.idhip.trim() === selectedHip.trim());
   const esSoloWin = Number(hipodromoActual?.tipo) === 0;
 
-  // Obtener el grid de caballos de detprog y sumar ventas reales de apuestas_win
   const { data: caballos = [], isLoading: loadingCaballos } = useQuery({
     enabled: !!selectedHip && selectedCarrera !== null && !!fecha,
     queryKey: ["monitorear-detprog-caballos", selectedHip, fecha, selectedCarrera],
@@ -136,7 +132,6 @@ function MonitorearPage() {
         const nroClean = String(ins.nroejem).trim();
         const ejApuestas = (apuestasWin ?? []).filter((a) => String(a.nroejem).trim() === nroClean);
         
-        // Sumatorias reales directas desde apuestas_win separadas por modalidad
         const jugadoWin = ejApuestas
           .filter((a) => !a.tipo || String(a.tipo).toLowerCase() === "win")
           .reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
@@ -332,7 +327,7 @@ function MonitorearPage() {
                       />
                     ))}
                   </TableBody>
-                </TableTable>
+                </Table>
               </div>
             )}
           </div>
@@ -452,7 +447,6 @@ function CaballoRowEditor({
         </Button>
       </TableCell>
 
-      {/* ICONO DE OJO PARA VER JUGADORES QUE HAN JUGADO ESTE CABALLO */}
       <TableCell className="text-center">
         <Button
           size="icon"
@@ -468,7 +462,6 @@ function CaballoRowEditor({
   );
 }
 
-// MODAL PARA VER LOS JUGADORES Y TICKETS DE APUESTAS_WIN DE ESTE CABALLO
 function CaballoJugadoresModal({
   modalInfo,
   players,
