@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, Lock, Unlock, Ban, HelpCircle, Zap, LayoutDashboard, Ticket as TicketIcon, Coins, FileText, Flame } from "lucide-react";
+import { RefreshCw, Printer, Clock, Trophy, Edit2, Check, X, Lock, Unlock, Ban, HelpCircle, Zap, LayoutDashboard, Ticket as TicketIcon, Coins, FileText, Flame, Activity } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -253,8 +253,8 @@ function CarrerasPage() {
         <div className="no-print">
           <AppNav title="Carreras" />
 
-          {/* Accesos rápidos */}
-          <div className="mb-3 grid grid-cols-2 sm:grid-cols-6 gap-2">
+          {/* Accesos rápidos (Con botón MONITOREAR agregado y estilo optimizado para los viejitos) */}
+          <div className="mb-3 grid grid-cols-2 sm:grid-cols-7 gap-2">
             <Button
               asChild
               size="sm"
@@ -319,6 +319,17 @@ function CarrerasPage() {
               <Link to="/retrospectos">
                 <FileText className="h-4 w-4 text-blue-400" />
                 RETROSPECTOS
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all"
+            >
+              <Link to="/monitor">
+                <Activity className="h-4 w-4 text-emerald-400" />
+                MONITOREAR
               </Link>
             </Button>
           </div>
@@ -546,7 +557,7 @@ function CarrerasPage() {
                       }`}
                       onClick={async () => {
                         const actionText = isWin
-                          ? `¿Desmarcar a ${h.number} · ${h.name} como ganador?`
+                          ? `¿Desmarcar al ${h.number} · ${h.name} como ganador?`
                           : `¿Declarar ganador al ejemplar ${h.number} · ${h.name}?`;
                         if (!window.confirm(actionText)) return;
 
@@ -752,7 +763,6 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
     const esFutura = closeAtIso ? new Date(closeAtIso).getTime() > new Date().getTime() : false;
     const nuevoEstado = esFutura ? "open" : race.status;
 
-    // Actualizar 'races' (El Trigger 'trg_sync_race_close_time' actualizará 'programa' automáticamente)
     const { error } = await supabase
       .from("races")
       .update({ 
@@ -761,7 +771,6 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
       })
       .eq("id", race.id);
 
-    // Sincronización explícita manual en 'programa' por respaldo
     const horaFormateada = hora ? new Date(`1970-01-01T${hora}:00`).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit", hour12: true }) : null;
     await supabase
       .from("programa")
@@ -1045,7 +1054,6 @@ function HorseRow({
     }
 
     try {
-      // Invocar la función almacenada completa en PostgreSQL
       const { error: rpcError } = await supabase.rpc("retirar_caballo_y_procesar_todo", {
         p_horse_id: horse.id,
       });
