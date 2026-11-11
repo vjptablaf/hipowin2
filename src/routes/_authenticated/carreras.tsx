@@ -394,50 +394,42 @@ function CarrerasPage() {
             </Link>
           </div>
 
-          <div className="mb-4 flex flex-wrap justify-between items-center gap-2">
-            <div className="flex items-center gap-2">
-              <NewRaceForm
-                onCreated={(newId) => {
-                  setRaceId(newId);
-                  refresh();
-                }}
-              />
-              <Button
-                asChild
-                size="sm"
-                variant="secondary"
-                className="gap-1.5 font-bold h-10 bg-[#00ff66] text-black hover:bg-[#00e65c] active:scale-95 transition-all shadow-[0_0_15px_rgba(0,255,102,0.2)]"
-              >
-                <Link to="/cargar-programa">
-                  <Zap className="h-4 w-4 text-black fill-black" />
-                  Cargar Programa
-                </Link>
-              </Button>
-            </div>
+          {/* BOTÓN "CARGAR PROGRAMA" GRANDE, SÚPER VISIBLE Y DESTACADO PARA LOS VIEJITOS */}
+          <div className="mb-4">
+            <Button
+              asChild
+              size="lg"
+              className="w-full h-14 bg-[#00ff66] text-black font-black text-base hover:bg-[#00e65c] active:scale-95 transition-all shadow-[0_0_25px_rgba(0,255,102,0.4)] rounded-2xl flex items-center justify-center gap-2 border-2 border-black/20"
+            >
+              <Link to="/cargar-programa">
+                <Zap className="h-6 w-6 text-black fill-black" />
+                CARGAR PROGRAMA HÍPICO
+              </Link>
+            </Button>
+          </div>
 
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5 border-[#00ff66]/30 bg-[#060a08] text-zinc-300 hover:text-white hover:border-[#00ff66]"
-                onClick={() => setHelpOpen(true)}
-              >
-                <HelpCircle className="h-4 w-4 text-[#00ff66]" />
-                Ayuda
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-2 border-[#00ff66]/30 bg-[#060a08] text-[#00ff66] hover:bg-[#00ff66]/10 hover:border-[#00ff66]"
-                disabled={isRefreshing}
-                onClick={handleRefresh}
-              >
-                <RefreshCw
-                  className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
-                />
-                {isRefreshing ? "Actualizando..." : "Actualizar"}
-              </Button>
-            </div>
+          <div className="mb-4 flex justify-end items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 border-[#00ff66]/30 bg-[#060a08] text-zinc-300 hover:text-white hover:border-[#00ff66]"
+              onClick={() => setHelpOpen(true)}
+            >
+              <HelpCircle className="h-4 w-4 text-[#00ff66]" />
+              Ayuda
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2 border-[#00ff66]/30 bg-[#060a08] text-[#00ff66] hover:bg-[#00ff66]/10 hover:border-[#00ff66]"
+              disabled={isRefreshing}
+              onClick={handleRefresh}
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
+              />
+              {isRefreshing ? "Actualizando..." : "Actualizar"}
+            </Button>
           </div>
 
           {helpOpen && (
@@ -1044,152 +1036,6 @@ function RaceCloseTimeEditor({ race, onUpdated }: { race: Race; onUpdated: () =>
       >
         <X className="h-4 w-4" />
       </Button>
-    </form>
-  );
-}
-
-function NewRaceForm({ onCreated }: { onCreated: (id: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [track, setTrack] = useState("La Rinconada");
-  const [number, setNumber] = useState("1");
-  const [date, setDate] = useState(() => todayISO());
-  const [horaCierre, setHoraCierre] = useState("14:30");
-  const [valorTicket, setValorTicket] = useState("1000.00");
-  const [saving, setSaving] = useState(false);
-
-  if (!open) {
-    return (
-      <Button
-        size="sm"
-        className="h-10 bg-[#00ff66] text-black font-extrabold hover:bg-[#00e65c] shadow-[0_0_15px_rgba(0,255,102,0.2)]"
-        onClick={() => setOpen(true)}
-      >
-        + Montar nueva carrera
-      </Button>
-    );
-  }
-
-  return (
-    <form
-      className="space-y-3 rounded-2xl border border-[#00ff66]/40 bg-[#060a08] p-5 absolute z-50 mt-12 shadow-[0_0_30px_rgba(0,255,102,0.2)] w-80"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setSaving(true);
-        const { data: auth } = await supabase.auth.getUser();
-
-        const closeAtIso = horaCierre
-          ? new Date(`${date}T${horaCierre}:00-04:00`).toISOString()
-          : null;
-
-        const { data, error } = await supabase
-          .from("races")
-          .insert({
-            owner_id: auth.user!.id,
-            track,
-            race_number: Number(number),
-            race_date: date,
-            close_at: closeAtIso,
-            premio_tabla: Number(valorTicket.replace(",", ".")),
-          })
-          .select()
-          .single();
-        setSaving(false);
-        if (error) {
-          toast.error(error.message);
-          return;
-        }
-        toast.success("Carrera montada");
-        setOpen(false);
-        onCreated(data.id as string);
-      }}
-    >
-      <h2 className="text-xl font-black text-white">Nueva carrera</h2>
-      <div className="space-y-1.5">
-        <Label htmlFor="track" className="text-xs font-bold text-zinc-300 uppercase">
-          Hipódromo
-        </Label>
-        <Input
-          id="track"
-          value={track}
-          onChange={(e) => setTrack(e.target.value)}
-          required
-          className="h-11 bg-black text-white border-zinc-700 focus:border-[#00ff66]"
-        />
-      </div>
-      <div className="grid grid-cols-3 gap-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="num" className="text-xs font-bold text-zinc-300 uppercase">
-            Nº
-          </Label>
-          <Input
-            id="num"
-            type="number"
-            min={1}
-            value={number}
-            onChange={(e) => setNumber(e.target.value)}
-            required
-            className="h-11 bg-black text-white border-zinc-700 focus:border-[#00ff66]"
-          />
-        </div>
-        <div className="space-y-1.5 col-span-2">
-          <Label htmlFor="valor" className="text-xs font-bold text-zinc-300 uppercase">
-            Premio Tabla (Bs)
-          </Label>
-          <Input
-            id="valor"
-            inputMode="decimal"
-            value={valorTicket}
-            onChange={(e) => setValorTicket(e.target.value)}
-            required
-            className="h-11 bg-black text-white border-zinc-700 focus:border-[#00ff66]"
-          />
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="date" className="text-xs font-bold text-zinc-300 uppercase">
-            Fecha
-          </Label>
-          <Input
-            id="date"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            required
-            className="h-11 bg-black text-white border-zinc-700 focus:border-[#00ff66]"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="horaCierre" className="text-xs font-bold text-zinc-300 uppercase">
-            Cierre
-          </Label>
-          <Input
-            id="horaCierre"
-            type="time"
-            value={horaCierre}
-            onChange={(e) => setHoraCierre(e.target.value)}
-            required
-            className="h-11 bg-black text-white border-zinc-700 focus:border-[#00ff66]"
-          />
-        </div>
-      </div>
-      <div className="flex gap-2 pt-2">
-        <Button
-          type="submit"
-          disabled={saving}
-          className="flex-1 h-11 bg-[#00ff66] text-black font-extrabold hover:bg-[#00e65c]"
-        >
-          Guardar
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-11 text-zinc-400 hover:text-white"
-          onClick={() => setOpen(false)}
-        >
-          Cancelar
-        </Button>
-      </div>
     </form>
   );
 }
