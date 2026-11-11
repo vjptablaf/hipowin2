@@ -43,7 +43,7 @@ type PlayerRow = {
 function MonitorearRematesPage() {
   const [fecha, setFecha] = useState(() => todayISO());
   const [selectedHip, setSelectedHip] = useState<string>("");
-  const [selectedCarreraId, setSelectedCarreraId] = useState<number | null>(null);
+  const [selectedCarreraNum, setSelectedCarreraNum] = useState<number | null>(null);
   const [remateJugadoresModal, setRemateJugadoresModal] = useState<any>(null);
 
   const { data: allPlayers = [] } = useQuery({
@@ -55,88 +55,74 @@ function MonitorearRematesPage() {
     },
   });
 
-  // Buscamos hipódromos disponibles a través de las carreras/programa o ricas de remates
   const { data: hipodromos = [], isLoading: loadingHip } = useQuery({
     queryKey: ["monitorear-remates-hipodromos", fecha],
     queryFn: async () => {
-      // Intentamos primero desde la tabla programa / races que tienen la fecha
-      const { data: racesData } = await supabase
+      const { data: racesData, error } = await supabase
         .from("races")
         .select("track")
         .eq("race_date", fecha);
 
-      const tracksFromRaces = (racesData ?? []).map((r) => String(r.track).trim());
+      if (error) throw error;
+      const tracks = Array.from(new Set((racesData ?? []).map((r) => String(r.track).trim())));
+      if (tracks.length === 0) return [];
 
-      const { data: progData } = await supabase
-        .from("programa")
-        .select("idhip")
-        .eq("fecha", fecha);
-
-      const tracksFromProg = (progData ?? []).map((p) => String(p.idhip).trim());
-
-      const ids = Array.from(new Set([...tracksFromRaces, ...tracksFromProg]));
-      if (ids.length === 0) return [];
-
-      const { data, error } = await supabase
+      const { data: hipData } = await supabase
         .from("hipodromos")
         .select("idhip, nomhip, tipo")
-        .or(`idhip.in.(${ids.map(i => `"${i}"`).join(',')}),nomhip.in.(${ids.map(i => `"${i}"`).join(',')})`)
         .eq("activo", true);
 
-      if (error) {
-        // Fallback si la consulta con .or da error: traer todos los activos
-        const { data: fallbackData } = await supabase.from("hipodromos").select("idhip, nomhip, tipo").eq("activo", true);
-        return fallbackData ?? [];
-      }
-      return (data ?? []).sort((a, b) => a.nomhip.localeCompare(b.nomhip));
+      const filtered = (hipData ?? []).filter((h) => 
+        tracks.some((t) => t.toLowerCase() === h.nomhip.trim().toLowerCase() || t.toLowerCase() === h.idhip.trim().toLowerCase())
+      );
+
+      return filtered.length > 0 ? filtered : (hipData ?? []);
     },
   });
 
   useEffect(() => {
     setSelectedHip("");
-    setSelectedCarreraId(null);
+    setSelectedCarreraNum(null);
   }, [fecha]);
 
   const hipodromoActual = hipodromos.find((h) => h.idhip.trim() === selectedHip.trim() || h.nomhip.trim() === selectedHip.trim());
   const nomHipodromo = hipodromoActual?.nomhip?.trim() || selectedHip;
 
-  // Carreras disponibles basadas en 'races' para el hipódromo y fecha
   const { data: carreras = [] } = useQuery({
     enabled: !!selectedHip,
-    queryKey: ["monitorear-remates-carreras", selectedHip, fecha],
+    queryKey: ["monitorear-remates-carreras", nomHipodromo, fecha],
     refetchInterval: 5000,
     queryFn: async () => {
       const { data: racesData, error: errRaces } = await supabase
         .from("races")
-        .select("id, race_number, status, close_at")
+        .select("id, race_number, status")
         .eq("track", nomHipodromo)
         .eq("race_date", fecha)
         .order("race_number", { ascending: true });
 
       if (errRaces) throw errRaces;
+      if (!racesData || racesData.length === 0) return [];
 
-      const raceIds = (racesData ?? []).map((r) => r.id);
-      let rematesData: any[] = [];
+      const raceIds = racesData.map((r) => r.id);
+
+      const { data: rems } = await supabase
+        .from("remates")
+        .select("id, carrera_id, retirado")
+        .in("carrera_id", raceIds);
+
+      const rematesData = rems ?? [];
+      const remateIds = rematesData.map((r) => r.id);
+
       let detRematesData: any[] = [];
-
-      if (raceIds.length > 0) {
-        const { data: rems } = await supabase
-          .from("remates")
-          .select("id, carrera_id, retirado")
-          .in("carrera_id", raceIds);
-        rematesData = rems ?? [];
-
-        const remateIds = rematesData.map((r) => r.id);
-        if (remateIds.length > 0) {
-          const { data: dets } = await supabase
-            .from("det_remate")
-            .select("remate_id, monto")
-            .in("remate_id", remateIds);
-          detRematesData = dets ?? [];
-        }
+      if (remateIds.length > 0) {
+        const { data: dets } = await supabase
+          .from("det_remate")
+          .select("remate_id, monto")
+          .in("remate_id", remateIds);
+        detRematesData = dets ?? [];
       }
 
-      const carrerasConResumen = (racesData ?? []).map((r) => {
+      const carrerasConResumen = racesData.map((r) => {
         const remsCarrera = rematesData.filter((rems) => Number(rems.carrera_id) === Number(r.id));
         const remsIds = new Set(remsCarrera.map((rc) => rc.id));
         const detsCarrera = detRematesData.filter((d) => remsIds.has(d.remate_id));
@@ -155,20 +141,22 @@ function MonitorearRematesPage() {
   });
 
   useEffect(() => {
-    setSelectedCarreraId(null);
+    setSelectedCarreraNum(null);
   }, [selectedHip]);
 
-  const carreraActualObj = carreras.find((c) => Number(c.id) === Number(selectedCarreraId));
+  const carreraActualObj = carreras.find((c) => Number(c.carreraNum) === Number(selectedCarreraNum));
 
   const { data: listaRemates = [], isLoading: loadingRemates } = useQuery({
-    enabled: selectedCarreraId !== null,
-    queryKey: ["monitorear-det-remates", selectedCarreraId],
+    enabled: selectedCarreraNum !== null && !!carreraActualObj,
+    queryKey: ["monitorear-det-remates", carreraActualObj?.id],
     refetchInterval: 5000,
     queryFn: async () => {
+      if (!carreraActualObj) return [];
+
       const { data: rematesData, error: errRem } = await supabase
         .from("remates")
         .select("*")
-        .eq("carrera_id", selectedCarreraId)
+        .eq("carrera_id", carreraActualObj.id)
         .order("numero", { ascending: true });
 
       if (errRem) throw errRem;
@@ -185,7 +173,7 @@ function MonitorearRematesPage() {
 
       const resultado = (rematesData ?? []).map((rem) => {
         const estaRetirado = rem.retirado === true;
-        const pujasRemate = detRemates.filter((d) => d.remate_id === rem.id);
+        const pujasRemate = detRemates.filter((d) => Number(d.remate_id) === Number(rem.id));
         const montoVendido = estaRetirado ? 0 : pujasRemate.reduce((sum, d) => sum + Number(d.monto ?? 0), 0);
 
         return {
@@ -213,7 +201,7 @@ function MonitorearRematesPage() {
       </div>
 
       {/* BOTONES DE NAVEGACIÓN SUPERIORES PARA LOS VIEJITOS */}
-      <div className="mx-auto max-w-6xl mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="mx-auto max-w-6xl mb-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Link
           to="/carreras"
           className="h-12 px-4 rounded-xl border border-zinc-700 bg-black/90 text-zinc-300 hover:text-white hover:border-orange-500 font-extrabold text-sm flex items-center justify-center gap-2 shadow-md transition-all"
@@ -224,18 +212,10 @@ function MonitorearRematesPage() {
 
         <Link
           to="/monitorear"
-          className="h-12 px-4 rounded-xl border border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/10 font-bold text-sm flex items-center justify-center gap-2 transition-all"
+          className="h-12 px-4 rounded-xl border-2 border-[#00ff66] bg-[#00ff66]/20 text-[#00ff66] font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(0,255,102,0.3)] transition-all"
         >
           <Tv className="h-5 w-5 text-[#00ff66]" />
-          <span className="uppercase tracking-wide">MONITOREAR TABLA FIJA</span>
-        </Link>
-
-        <Link
-          to="/monitorear-remates"
-          className="h-12 px-4 rounded-xl border-2 border-orange-500 bg-orange-500/20 text-orange-400 font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(249,115,22,0.3)] transition-all scale-[1.02]"
-        >
-          <Flame className="h-5 w-5 text-orange-400" />
-          <span className="uppercase tracking-wide">🔥 MONITOREAR REMATES</span>
+          <span className="uppercase tracking-wide">MONITOREAR WIN</span>
         </Link>
       </div>
 
@@ -266,7 +246,7 @@ function MonitorearRematesPage() {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {hipodromos.map((h) => {
-                const isSelected = selectedHip === h.idhip || selectedHip === h.nomhip;
+                const isSelected = selectedHip === h.nomhip.trim();
                 return (
                   <button
                     key={h.idhip || h.nomhip}
@@ -299,11 +279,11 @@ function MonitorearRematesPage() {
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {carreras.map((c) => {
-                  const isSelected = Number(selectedCarreraId) === Number(c.id);
+                  const isSelected = Number(selectedCarreraNum) === Number(c.carreraNum);
                   return (
                     <button
                       key={c.id}
-                      onClick={() => setSelectedCarreraId(Number(c.id))}
+                      onClick={() => setSelectedCarreraNum(Number(c.carreraNum))}
                       className={`p-3.5 rounded-2xl font-black transition-all border flex flex-col gap-1.5 text-left ${
                         isSelected
                           ? "bg-orange-500 text-black border-orange-400 shadow-[0_0_20px_rgba(249,115,22,0.5)] scale-[1.02]"
@@ -331,11 +311,11 @@ function MonitorearRematesPage() {
           </div>
         )}
 
-        {selectedCarreraId !== null && (
+        {selectedCarreraNum !== null && (
           <div className="rounded-2xl border-2 border-orange-500 bg-[#060a08] p-4 sm:p-6 shadow-[0_0_30px_rgba(249,115,22,0.2)]">
             <div className="flex flex-wrap justify-between items-center mb-4 border-b border-orange-500/30 pb-3 gap-2">
               <h2 className="text-lg sm:text-xl font-black text-white">
-                🔥 GRID DE REMATES — <span className="text-orange-400">{carreraActualObj?.carreraNum}ª CARRERA</span> ({nomHipodromo})
+                🔥 GRID DE REMATES — <span className="text-orange-400">{selectedCarreraNum}ª CARRERA</span> ({nomHipodromo})
               </h2>
             </div>
 
@@ -371,7 +351,7 @@ function MonitorearRematesPage() {
                               numero: rem.numero,
                               nombre: rem.nombre,
                               nomHipodromo,
-                              carreraNum: carreraActualObj?.carreraNum,
+                              carreraNum: selectedCarreraNum,
                             })
                           }
                         />
