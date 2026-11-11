@@ -4,10 +4,11 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, RefreshCw, Trophy, Ban, Check, Save } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Eye, Save, X, Ticket as TicketIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bs } from "@/lib/tabla";
 import { toast } from "sonner";
@@ -33,12 +34,29 @@ function todayISO() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+type PlayerRow = {
+  id: string;
+  display_name: string | null;
+  email: string | null;
+};
+
 function MonitorearPage() {
-  const qc = useQueryClient();
   const [fecha, setFecha] = useState(() => todayISO());
   const [selectedHip, setSelectedHip] = useState<string>("");
   const [selectedCarrera, setSelectedCarrera] = useState<number | null>(null);
+  const [caballoTicketsModal, setCaballoTicketsModal] = useState<any>(null);
 
+  // Obtener todos los perfiles de jugadores para mostrar sus nombres en el modal
+  const { data: allPlayers = [] } = useQuery({
+    queryKey: ["monitorear-players"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("profiles").select("id, display_name, email");
+      if (error) throw error;
+      return data as PlayerRow[];
+    },
+  });
+
+  // Obtener hipódromos con carreras en la fecha seleccionada junto con su tipo
   const { data: hipodromos = [], isLoading: loadingHip } = useQuery({
     queryKey: ["monitorear-hipodromos", fecha],
     queryFn: async () => {
@@ -53,7 +71,7 @@ function MonitorearPage() {
 
       const { data, error } = await supabase
         .from("hipodromos")
-        .select("idhip, nomhip")
+        .select("idhip, nomhip, tipo")
         .in("idhip", ids)
         .eq("activo", true);
 
@@ -86,6 +104,11 @@ function MonitorearPage() {
     setSelectedCarrera(null);
   }, [selectedHip]);
 
+  // Datos del hipódromo actual para saber si es tipo 0 (Solo WIN)
+  const hipodromoActual = hipodromos.find((h) => h.idhip.trim() === selectedHip.trim());
+  const esSoloWin = Number(hipodromoActual?.tipo) === 0;
+
+  // Obtener el grid de caballos de detprog y sumar ventas reales de apuestas_win
   const { data: caballos = [], isLoading: loadingCaballos } = useQuery({
     enabled: !!selectedHip && selectedCarrera !== null && !!fecha,
     queryKey: ["monitorear-detprog-caballos", selectedHip, fecha, selectedCarrera],
@@ -104,7 +127,7 @@ function MonitorearPage() {
 
       const { data: apuestasWin } = await supabase
         .from("apuestas_win")
-        .select("nroejem, monto")
+        .select("nroejem, monto, tipo")
         .eq("idhip", strHip)
         .eq("fecha", fecha)
         .eq("carrera", nCarrera);
@@ -112,10 +135,19 @@ function MonitorearPage() {
       const lista = (detProg ?? []).map((ins) => {
         const nroClean = String(ins.nroejem).trim();
         const ejApuestas = (apuestasWin ?? []).filter((a) => String(a.nroejem).trim() === nroClean);
-        const jugadoWin = ejApuestas.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
         
-        const jugadoPlace = jugadoWin * 0.5; 
-        const jugadoShow = jugadoWin * 0.25;
+        // Sumatorias reales directas desde apuestas_win separadas por modalidad
+        const jugadoWin = ejApuestas
+          .filter((a) => !a.tipo || String(a.tipo).toLowerCase() === "win")
+          .reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+
+        const jugadoPlace = ejApuestas
+          .filter((a) => String(a.tipo).toLowerCase() === "place")
+          .reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+
+        const jugadoShow = ejApuestas
+          .filter((a) => String(a.tipo).toLowerCase() === "show")
+          .reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
 
         return {
           id: ins.id,
@@ -134,7 +166,7 @@ function MonitorearPage() {
     },
   });
 
-  const nomHipodromo = hipodromos.find((h) => h.idhip === selectedHip)?.nomhip?.trim() || selectedHip;
+  const nomHipodromo = hipodromoActual?.nomhip?.trim() || selectedHip;
 
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20">
@@ -185,6 +217,7 @@ function MonitorearPage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {hipodromos.map((h) => {
                 const isSelected = selectedHip === h.idhip;
+                const isWinOnly = Number(h.tipo) === 0;
                 return (
                   <button
                     key={h.idhip}
@@ -195,7 +228,12 @@ function MonitorearPage() {
                         : "bg-black text-white border-zinc-800 hover:border-[#00ff66]/60"
                     }`}
                   >
-                    <span>{h.nomhip.trim()}</span>
+                    <div>
+                      <span>{h.nomhip.trim()}</span>
+                      <span className="block text-[10px] opacity-80 mt-0.5">
+                        {isWinOnly ? "⭐ Solo WIN (Tipo 0)" : "🏇 WIN / PLACE / SHOW"}
+                      </span>
+                    </div>
                     {isSelected && <span className="text-black font-black text-xl">✓</span>}
                   </button>
                 );
@@ -207,7 +245,7 @@ function MonitorearPage() {
         {selectedHip && (
           <div className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
             <span className="text-xs font-black uppercase tracking-wider text-amber-400 block mb-3">
-              3. Selecciona la Carrera — <span className="text-white">{nomHipodromo}</span>
+              3. Selecciona la Carrera — <span className="text-white">{nomHipodromo}</span> {esSoloWin && <span className="text-cyan-400 font-bold">[MODO SOLO WIN]</span>}
             </span>
             {carreras.length === 0 ? (
               <p className="text-sm text-slate-400">No hay carreras registradas para este hipódromo.</p>
@@ -243,13 +281,13 @@ function MonitorearPage() {
                 🐎 GRID TÁCTICO — <span className="text-[#00ff66]">{selectedCarrera}ª CARRERA</span> ({nomHipodromo})
               </h2>
               <span className="text-xs bg-[#00ff66]/10 border border-[#00ff66]/40 text-[#00ff66] px-3 py-1 rounded-full font-bold">
-                Edición en tiempo real activada
+                {esSoloWin ? "Modalidad: Solo WIN (tipo 0)" : "Modalidad: WIN / PLACE / SHOW"}
               </span>
             </div>
 
             {loadingCaballos ? (
               <p className="py-12 text-center text-base text-[#00ff66] animate-pulse">
-                Cargando ejemplares y dividendos...
+                Cargando ejemplares y ventas reales...
               </p>
             ) : caballos.length === 0 ? (
               <p className="py-12 text-center text-sm text-slate-400">
@@ -264,28 +302,63 @@ function MonitorearPage() {
                       <TableHead className="text-[#00ff66] font-black">Ejemplar</TableHead>
                       <TableHead className="text-center text-[#00ff66] font-black w-32">Div. Fijo</TableHead>
                       <TableHead className="text-right text-[#00ff66] font-black">Win</TableHead>
-                      <TableHead className="text-right text-[#00ff66] font-black">Place</TableHead>
-                      <TableHead className="text-right text-[#00ff66] font-black">Show</TableHead>
+                      {!esSoloWin && (
+                        <>
+                          <TableHead className="text-right text-[#00ff66] font-black">Place</TableHead>
+                          <TableHead className="text-right text-[#00ff66] font-black">Show</TableHead>
+                        </>
+                      )}
                       <TableHead className="text-center text-[#00ff66] font-black w-28">Retirado</TableHead>
                       <TableHead className="text-center text-[#00ff66] font-black w-28">Bloqueado</TableHead>
+                      <TableHead className="text-center text-[#00ff66] font-black w-16">Jugadores</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody className="divide-y divide-[#00ff66]/20">
                     {caballos.map((cab) => (
-                      <CaballoRowEditor key={cab.id} caballo={cab} />
+                      <CaballoRowEditor
+                        key={cab.id}
+                        caballo={cab}
+                        esSoloWin={esSoloWin}
+                        onVerJugadores={() =>
+                          setCaballoTicketsModal({
+                            hip: selectedHip.trim(),
+                            fecha,
+                            carrera: selectedCarrera,
+                            nro: cab.nroejem,
+                            ejemplar: cab.nombreeje,
+                            nomHipodromo,
+                          })
+                        }
+                      />
                     ))}
                   </TableBody>
-                </Table>
+                </TableTable>
               </div>
             )}
           </div>
         )}
       </div>
+
+      {caballoTicketsModal && (
+        <CaballoJugadoresModal
+          modalInfo={caballoTicketsModal}
+          players={allPlayers}
+          onClose={() => setCaballoTicketsModal(null)}
+        />
+      )}
     </main>
   );
 }
 
-function CaballoRowEditor({ caballo }: { caballo: any }) {
+function CaballoRowEditor({
+  caballo,
+  esSoloWin,
+  onVerJugadores,
+}: {
+  caballo: any;
+  esSoloWin: boolean;
+  onVerJugadores: () => void;
+}) {
   const qc = useQueryClient();
   const [divFijo, setDivFijo] = useState(String(caballo.div_fijo ?? 0));
   const [retOk, setRetOk] = useState<boolean>(caballo.ret_ok);
@@ -293,10 +366,7 @@ function CaballoRowEditor({ caballo }: { caballo: any }) {
 
   const actualizarCampo = useMutation({
     mutationFn: async (payload: { div_fijo?: number; ret_ok?: boolean; bloquea_ok?: boolean }) => {
-      const { error } = await supabase
-        .from("detprog")
-        .update(payload)
-        .eq("id", caballo.id);
+      const { error } = await supabase.from("detprog").update(payload).eq("id", caballo.id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -308,9 +378,7 @@ function CaballoRowEditor({ caballo }: { caballo: any }) {
 
   return (
     <TableRow className={`hover:bg-[#00ff66]/5 transition-colors ${retOk ? "opacity-50 bg-rose-950/20" : ""}`}>
-      <TableCell className="font-black text-white text-lg">
-        #{caballo.nroejem}
-      </TableCell>
+      <TableCell className="font-black text-white text-lg">#{caballo.nroejem}</TableCell>
       <TableCell className="font-bold text-slate-100 text-base">
         {caballo.nombreeje}
         {retOk && <span className="ml-2 text-rose-500 text-xs font-black uppercase">[RET]</span>}
@@ -337,15 +405,13 @@ function CaballoRowEditor({ caballo }: { caballo: any }) {
         </div>
       </TableCell>
 
-      <TableCell className="text-right font-mono font-bold text-slate-200">
-        {bs(caballo.jugadoWin)}
-      </TableCell>
-      <TableCell className="text-right font-mono font-bold text-slate-300">
-        {bs(caballo.jugadoPlace)}
-      </TableCell>
-      <TableCell className="text-right font-mono font-bold text-slate-300">
-        {bs(caballo.jugadoShow)}
-      </TableCell>
+      <TableCell className="text-right font-mono font-bold text-slate-200">{bs(caballo.jugadoWin)}</TableCell>
+      {!esSoloWin && (
+        <>
+          <TableCell className="text-right font-mono font-bold text-slate-300">{bs(caballo.jugadoPlace)}</TableCell>
+          <TableCell className="text-right font-mono font-bold text-slate-300">{bs(caballo.jugadoShow)}</TableCell>
+        </>
+      )}
 
       <TableCell className="text-center">
         <Button
@@ -385,6 +451,130 @@ function CaballoRowEditor({ caballo }: { caballo: any }) {
           {bloqueaOk ? "BLOQ" : "ACTIVO"}
         </Button>
       </TableCell>
+
+      {/* ICONO DE OJO PARA VER JUGADORES QUE HAN JUGADO ESTE CABALLO */}
+      <TableCell className="text-center">
+        <Button
+          size="icon"
+          variant="outline"
+          onClick={onVerJugadores}
+          className="h-10 w-10 border-cyan-500/50 bg-black text-cyan-400 hover:bg-cyan-500 hover:text-black shadow-[0_0_10px_rgba(6,182,212,0.2)]"
+          title="Ver jugadores que jugaron este ejemplar"
+        >
+          <Eye className="h-5 w-5" />
+        </Button>
+      </TableCell>
     </TableRow>
+  );
+}
+
+// MODAL PARA VER LOS JUGADORES Y TICKETS DE APUESTAS_WIN DE ESTE CABALLO
+function CaballoJugadoresModal({
+  modalInfo,
+  players,
+  onClose,
+}: {
+  modalInfo: any;
+  players: PlayerRow[];
+  onClose: () => void;
+}) {
+  const ticketsQ = useQuery({
+    queryKey: ["monitorear-jugadores-caballo", modalInfo.hip, modalInfo.fecha, modalInfo.carrera, modalInfo.nro],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("apuestas_win")
+        .select("*")
+        .eq("idhip", modalInfo.hip)
+        .eq("fecha", modalInfo.fecha)
+        .eq("carrera", modalInfo.carrera)
+        .eq("nroejem", modalInfo.nro)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto bg-[#060a08] border border-cyan-500/50 text-white font-mono">
+        <DialogHeader className="border-b border-cyan-500/30 pb-3 flex flex-row items-center justify-between">
+          <div>
+            <DialogTitle className="text-lg font-black text-cyan-400 flex items-center gap-2">
+              <TicketIcon className="h-5 w-5" /> Jugadores y Apuestas — #{modalInfo.nro} {modalInfo.ejemplar}
+            </DialogTitle>
+            <p className="text-xs text-slate-400 mt-1">
+              {modalInfo.nomHipodromo} · {modalInfo.fecha} · {modalInfo.carrera}ª Carrera
+            </p>
+          </div>
+        </DialogHeader>
+
+        {ticketsQ.isLoading ? (
+          <p className="py-8 text-center text-cyan-400 animate-pulse">Cargando jugadores que apostaron a este ejemplar...</p>
+        ) : ticketsQ.isError ? (
+          <div className="py-8 text-center text-rose-400 space-y-2">
+            <p>Error al cargar los datos: {ticketsQ.error.message}</p>
+            <Button variant="outline" onClick={() => void ticketsQ.refetch()}>Reintentar</Button>
+          </div>
+        ) : (
+          <div className="overflow-x-auto mt-4">
+            <Table>
+              <TableHeader className="bg-black/60 border-b border-cyan-500/30">
+                <TableRow>
+                  <TableHead className="text-cyan-400">Ticket #</TableHead>
+                  <TableHead className="text-cyan-400">Jugador</TableHead>
+                  <TableHead className="text-cyan-400 uppercase">Modalidad</TableHead>
+                  <TableHead className="text-right text-cyan-400">Monto Jugado</TableHead>
+                  <TableHead className="text-right text-cyan-400">Premio / Pagar</TableHead>
+                  <TableHead className="text-center text-cyan-400">Estado</TableHead>
+                  <TableHead className="text-cyan-400">Hora</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-cyan-500/15 text-xs sm:text-sm">
+                {(ticketsQ.data ?? []).length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center py-8 text-slate-400">
+                      No hay apuestas registradas para este ejemplar.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  (ticketsQ.data ?? []).map((t) => {
+                    const player = players.find((p) => p.id === t.user_id);
+                    const playerName = player?.display_name || player?.email || "Jugador Taquilla";
+                    const modalidad = t.tipo || "win";
+                    return (
+                      <TableRow key={t.id} className="hover:bg-cyan-500/5">
+                        <TableCell className="font-bold">#{t.nroticket}</TableCell>
+                        <TableCell className="text-slate-200">{playerName}</TableCell>
+                        <TableCell className="uppercase font-bold text-cyan-300">{modalidad}</TableCell>
+                        <TableCell className="text-right font-mono font-bold text-amber-400">{bs(Number(t.monto || 0))}</TableCell>
+                        <TableCell className="text-right font-mono font-bold text-[#00ff66]">{bs(Number(t.monto_pagar || 0))}</TableCell>
+                        <TableCell className="text-center uppercase font-bold">
+                          <span className={t.status === "ganador" || t.status === "won" ? "text-[#00ff66]" : "text-amber-400"}>
+                            {t.status}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-slate-400">
+                          {new Date(t.created_at).toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit" })}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+
+        <div className="border-t border-cyan-500/30 pt-4 flex justify-end">
+          <Button
+            onClick={onClose}
+            className="bg-cyan-500 hover:bg-cyan-600 text-black font-bold h-10 px-6"
+          >
+            Cerrar
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
