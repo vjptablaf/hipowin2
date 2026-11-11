@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, Eye, Save, X, Ticket as TicketIcon, Clock } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Eye, Save, X, Ticket as TicketIcon, Clock, Ban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -83,7 +83,6 @@ function MonitorearPage() {
     setSelectedCarrera(null);
   }, [fecha]);
 
-  // Refresco automático cada 5 segundos para las carreras y sus totales
   const { data: carreras = [] } = useQuery({
     enabled: !!selectedHip,
     queryKey: ["monitorear-carreras-con-apuestas", selectedHip, fecha],
@@ -134,7 +133,6 @@ function MonitorearPage() {
   const carreraActualObj = carreras.find((c) => Number(c.carreraNum) === Number(selectedCarrera));
   const horaCarrera = carreraActualObj?.hora || "N/D";
 
-  // Refresco automático cada 5 segundos para los caballos y ventas del grid táctico
   const { data: caballos = [], isLoading: loadingCaballos } = useQuery({
     enabled: !!selectedHip && selectedCarrera !== null && !!fecha,
     queryKey: ["monitorear-detprog-caballos", selectedHip, fecha, selectedCarrera],
@@ -383,6 +381,9 @@ function MonitorearPage() {
                         <CaballoRowEditor
                           key={cab.id}
                           caballo={cab}
+                          selectedHip={selectedHip}
+                          fecha={fecha}
+                          selectedCarrera={selectedCarrera}
                           esSoloWin={esSoloWin}
                           onVerJugadores={() =>
                             setCaballoTicketsModal({
@@ -456,10 +457,16 @@ function MonitorearPage() {
 
 function CaballoRowEditor({
   caballo,
+  selectedHip,
+  fecha,
+  selectedCarrera,
   esSoloWin,
   onVerJugadores,
 }: {
   caballo: any;
+  selectedHip: string;
+  fecha: string;
+  selectedCarrera: number;
   esSoloWin: boolean;
   onVerJugadores: () => void;
 }) {
@@ -479,6 +486,88 @@ function CaballoRowEditor({
     },
     onError: (err: any) => toast.error(`Error al actualizar: ${err.message}`),
   });
+
+  // Función robusta para retirar el caballo y reembolsar el saldo a los jugadores usando la tabla 'horses' o buscando por idhip/fecha/carrera/nroejem
+  async function handleRetirarConReembolso() {
+    if (
+      !window.confirm(
+        `¿Seguro que deseas retirar al ejemplar #${caballo.nroejem} · ${caballo.nombreeje}? Se anularán sus jugadas y se reembolsará el dinero a los jugadores.`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      // 1. Buscar si existe el registro correspondiente en la tabla 'horses' para usar la RPC estándar, o procesar directamente en 'detprog' y 'apuestas_win'
+      const { data: horseMatch } = await supabase
+        .from("horses")
+        .select("id")
+        .eq("number", Number(caballo.nroejem))
+        .maybeSingle();
+
+      if (horseMatch) {
+        const { error: rpcError } = await supabase.rpc(
+          "retirar_caballo_y_procesar_todo",
+          {
+            p_horse_id: horseMatch.id,
+          }
+        );
+        if (rpcError) throw rpcError;
+      } else {
+        // Fallback robusto por si el programa fue cargado directamente en detprog: marcar ret_ok y reembolsar con RPC o lógica directa
+        const { error: detErr } = await supabase
+          .from("detprog")
+          .update({ ret_ok: true })
+          .eq("id", caballo.id);
+        if (detErr) throw detErr;
+
+        // Buscar apuestas en apuestas_win para este ejemplar, fecha, hipódromo y carrera
+        const { data: apuestasRet } = await supabase
+          .from("apuestas_win")
+          .select("id, user_id, monto, status")
+          .eq("idhip", selectedHip.trim())
+          .eq("fecha", fecha)
+          .eq("carrera", selectedCarrera)
+          .eq("nroejem", String(caballo.nroejem).trim());
+
+        if (apuestasRet && apuestasRet.length > 0) {
+          for (const ap of apuestasRet) {
+            if (ap.status !== "cancelled" && ap.status !== "retirado") {
+              // Anular apuesta
+              await supabase
+                .from("apuestas_win")
+                .update({ status: "cancelled", monto_pagar: 0 })
+                .eq("id", ap.id);
+
+              // Reintegrar saldo al perfil del jugador
+              const { data: profileData } = await supabase
+                .from("profiles")
+                .select("balance")
+                .eq("id", ap.user_id)
+                .maybeSingle();
+
+              const saldoActual = Number(profileData?.balance ?? 0);
+              const nuevoSaldo = saldoActual + Number(ap.monto ?? 0);
+
+              await supabase
+                .from("profiles")
+                .update({ balance: nuevoSaldo })
+                .eq("id", ap.user_id);
+            }
+          }
+        }
+      }
+
+      setRetOk(true);
+      toast.success(
+        `Ejemplar #${caballo.nroejem} retirado con éxito. Se actualizaron las apuestas y se reembolsó el saldo a los jugadores.`
+      );
+      void qc.invalidateQueries({ queryKey: ["monitorear-detprog-caballos"] });
+      void qc.invalidateQueries({ queryKey: ["monitorear-carreras-con-apuestas"] });
+    } catch (err: any) {
+      toast.error("Error al procesar el retiro y reembolso: " + err.message);
+    }
+  }
 
   const winColor = caballo.saldoWin > 0 ? "text-blue-400" : caballo.saldoWin < 0 ? "text-rose-500" : "text-slate-200";
   const placeColor = caballo.saldoPlace > 0 ? "text-blue-400" : caballo.saldoPlace < 0 ? "text-rose-500" : "text-slate-300";
@@ -532,9 +621,13 @@ function CaballoRowEditor({
           size="sm"
           variant="outline"
           onClick={() => {
-            const nuevoVal = !retOk;
-            setRetOk(nuevoVal);
-            actualizarCampo.mutate({ ret_ok: nuevoVal });
+            if (!retOk) {
+              void handleRetirarConReembolso();
+            } else {
+              const nuevoVal = false;
+              setRetOk(nuevoVal);
+              actualizarCampo.mutate({ ret_ok: nuevoVal });
+            }
           }}
           className={`h-10 px-4 font-bold text-xs uppercase ${
             retOk
