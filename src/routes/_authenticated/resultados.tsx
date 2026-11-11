@@ -568,6 +568,24 @@ function AdminResultadosPage() {
           setLogs((prev) => [...prev, `> 🎯 PLACE y SHOW liquidados: ${countGPS} tickets ganadores abonados en saldo.`]);
         }
 
+      // DETPROG: guardar dividendos OFICIALES por caballo (DIVGAN, DIVPLACE, DIVSHOW)
+      {
+        const numOf = (v: any) => { const n = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : 0; };
+        const limpio = (n: any) => String(n ?? "").trim().replace(/^0+/, "");
+        const oficiales = [
+          { nro: limpio(g1), divgan: numOf(rawDiv), divplace: numOf(extras.place1), divshow: numOf(extras.show1) },
+          { nro: limpio(extras.segundo), divgan: 0, divplace: numOf(extras.place2), divshow: numOf(extras.show2) },
+          { nro: limpio(extras.tercero), divgan: 0, divplace: 0, divshow: numOf(extras.show3) },
+        ].filter(o => o.nro);
+        const { error: errDetReset } = await supabase.from("detprog").update({ divgan: 0, divplace: 0, divshow: 0 }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera);
+        if (errDetReset) throw new Error(`Error al actualizar detprog: ${errDetReset.message}`);
+        for (const o of oficiales) {
+          const { error: errDet } = await supabase.from("detprog").update({ divgan: o.divgan, divplace: o.divplace, divshow: o.divshow }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).in("nroejem", [o.nro, o.nro.padStart(2, "0")]);
+          if (errDet) throw new Error(`Error al actualizar detprog #${o.nro}: ${errDet.message}`);
+        }
+        setLogs((prev) => [...prev, `> 📋 detprog actualizado con dividendos oficiales: ${oficiales.map(o => `#${o.nro} W:${o.divgan} P:${o.divplace} S:${o.divshow}`).join(" | ")}`]);
+      }
+
       await supabase.from("programa").update({ ...camposAdicionales, div_oficial: rawDiv, regla_dividendo: reglaCompleta }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera);
 
       setLogs((prev) => [...prev, `> ✨ Proceso finalizado exitosamente.`, `═══════════════════════════════════════════════════════════════`]);
