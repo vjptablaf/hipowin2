@@ -130,7 +130,7 @@ function MonitorearTablaFijaPage() {
 
       const { data: horsesData, error: errHorses } = await supabase
         .from("horses")
-        .select("id, number, name, scratch")
+        .select("id, number, name, retired")
         .eq("race_id", carreraActualObj.id)
         .order("number", { ascending: true });
 
@@ -138,13 +138,13 @@ function MonitorearTablaFijaPage() {
 
       const { data: ticketsData } = await supabase
         .from("tickets")
-        .select("id, race_id, horse_id, user_id, amount, bet_type, status, created_at, tabla")
+        .select("id, race_id, horse_id, player_id, player_name, code, amount, multiplier, status, created_at")
         .eq("race_id", carreraActualObj.id);
 
       const ticketsList = ticketsData ?? [];
 
       const resultado = (horsesData ?? []).map((horse) => {
-        const estaRetirado = horse.scratch === true;
+        const estaRetirado = horse.retired === true;
         const ticketsHorse = ticketsList.filter(
           (t) => String(t.horse_id) === String(horse.id) && t.status !== "cancelled" && t.status !== "anulado"
         );
@@ -393,7 +393,7 @@ function HorseRowEditor({
     try {
       const { error: errUpd } = await supabase
         .from("horses")
-        .update({ scratch: nuevoVal })
+        .update({ retired: nuevoVal })
         .eq("id", horse.id);
 
       if (errUpd) throw errUpd;
@@ -528,12 +528,12 @@ function TicketDetalleModal({
                   </TableRow>
                 ) : (
                   ticketsList.map((t) => {
-                    const player = players.find((pl) => pl.id === t.user_id);
-                    const playerName = player?.display_name || player?.email || t.apostador || "Apostador Taquilla";
+                    const player = players.find((pl) => pl.id === t.player_id);
+                    const playerName = player?.display_name || player?.email || t.player_name || "Apostador Taquilla";
                     return (
                       <TableRow key={t.id} className="hover:bg-[#00ff66]/5">
                         <TableCell className="font-bold text-slate-200">{playerName}</TableCell>
-                        <TableCell className="text-[#00ff66]">{t.tabla || "N/D"}</TableCell>
+                        <TableCell className="text-[#00ff66]">{t.code || "N/D"}</TableCell>
                         <TableCell className="text-right font-mono font-bold text-amber-400">{bs(Number(t.amount || 0))}</TableCell>
                         <TableCell className="text-slate-400">
                           {t.created_at ? new Date(t.created_at).toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit" }) : "N/D"}
