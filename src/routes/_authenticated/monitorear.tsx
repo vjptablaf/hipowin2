@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
 import { bs } from "@/lib/tabla";
 import { toast } from "sonner";
 
@@ -161,6 +161,11 @@ function MonitorearPage() {
     },
   });
 
+  const totalJugadoWin = caballos.reduce((acc, c) => acc + c.jugadoWin, 0);
+  const totalJugadoPlace = caballos.reduce((acc, c) => acc + c.jugadoPlace, 0);
+  const totalJugadoShow = caballos.reduce((acc, c) => acc + c.jugadoShow, 0);
+  const totalGeneralCarrera = totalJugadoWin + totalJugadoPlace + totalJugadoShow;
+
   const nomHipodromo = hipodromoActual?.nomhip?.trim() || selectedHip;
 
   return (
@@ -289,46 +294,87 @@ function MonitorearPage() {
                 No hay ejemplares inscritos (detprog) para esta carrera.
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <Table className="w-full text-sm sm:text-base">
-                  <TableHeader className="bg-black/80 border-b border-[#00ff66]/40">
-                    <TableRow>
-                      <TableHead className="text-[#00ff66] font-black w-16">Nº</TableHead>
-                      <TableHead className="text-[#00ff66] font-black">Ejemplar</TableHead>
-                      <TableHead className="text-center text-[#00ff66] font-black w-32">Div. Fijo</TableHead>
-                      <TableHead className="text-right text-[#00ff66] font-black">Win</TableHead>
-                      {!esSoloWin && (
-                        <>
-                          <TableHead className="text-right text-[#00ff66] font-black">Place</TableHead>
-                          <TableHead className="text-right text-[#00ff66] font-black">Show</TableHead>
-                        </>
-                      )}
-                      <TableHead className="text-center text-[#00ff66] font-black w-28">Retirado</TableHead>
-                      <TableHead className="text-center text-[#00ff66] font-black w-28">Bloqueado</TableHead>
-                      <TableHead className="text-center text-[#00ff66] font-black w-16">Jugadores</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody className="divide-y divide-[#00ff66]/20">
-                    {caballos.map((cab) => (
-                      <CaballoRowEditor
-                        key={cab.id}
-                        caballo={cab}
-                        esSoloWin={esSoloWin}
-                        onVerJugadores={() =>
-                          setCaballoTicketsModal({
-                            hip: selectedHip.trim(),
-                            fecha,
-                            carrera: selectedCarrera,
-                            nro: cab.nroejem,
-                            ejemplar: cab.nombreeje,
-                            nomHipodromo,
-                          })
-                        }
-                      />
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+              <>
+                <div className="overflow-x-auto">
+                  <Table className="w-full text-sm sm:text-base">
+                    <TableHeader className="bg-black/80 border-b border-[#00ff66]/40">
+                      <TableRow>
+                        <TableHead className="text-[#00ff66] font-black w-16">Nº</TableHead>
+                        <TableHead className="text-[#00ff66] font-black">Ejemplar</TableHead>
+                        <TableHead className="text-center text-[#00ff66] font-black w-32">Div. Fijo</TableHead>
+                        <TableHead className="text-right text-[#00ff66] font-black">Win</TableHead>
+                        {!esSoloWin && (
+                          <>
+                            <TableHead className="text-right text-[#00ff66] font-black">Place</TableHead>
+                            <TableHead className="text-right text-[#00ff66] font-black">Show</TableHead>
+                          </>
+                        )}
+                        <TableHead className="text-center text-[#00ff66] font-black w-28">Retirado</TableHead>
+                        <TableHead className="text-center text-[#00ff66] font-black w-28">Bloqueado</TableHead>
+                        <TableHead className="text-center text-[#00ff66] font-black w-16">Jugadores</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody className="divide-y divide-[#00ff66]/20">
+                      {caballos.map((cab) => (
+                        <CaballoRowEditor
+                          key={cab.id}
+                          caballo={cab}
+                          esSoloWin={esSoloWin}
+                          onVerJugadores={() =>
+                            setCaballoTicketsModal({
+                              hip: selectedHip.trim(),
+                              fecha,
+                              carrera: selectedCarrera,
+                              nro: cab.nroejem,
+                              ejemplar: cab.nombreeje,
+                              nomHipodromo,
+                            })
+                          }
+                        />
+                      ))}
+                    </TableBody>
+                    
+                    {/* SUMATORIA INFERIOR EN EL GRID */}
+                    <TableFooter className="bg-black/90 border-t-2 border-[#00ff66]/60 text-white font-mono font-black text-sm sm:text-base">
+                      <TableRow>
+                        <TableCell colSpan={3} className="uppercase text-[#00ff66]">TOTALES DE VENTAS:</TableCell>
+                        <TableCell className="text-right text-amber-400">{bs(totalJugadoWin)}</TableCell>
+                        {!esSoloWin && (
+                          <>
+                            <TableCell className="text-right text-cyan-300">{bs(totalJugadoPlace)}</TableCell>
+                            <TableCell className="text-right text-cyan-300">{bs(totalJugadoShow)}</TableCell>
+                          </>
+                        )}
+                        <TableCell colSpan={3} className="text-right text-xs text-slate-400"></TableCell>
+                      </TableRow>
+                    </TableFooter>
+                  </Table>
+                </div>
+
+                {/* RESUMEN TOTAL DE VENTAS ABAJO */}
+                <div className="mt-5 rounded-xl border border-cyan-500/40 bg-black p-4 grid grid-cols-2 sm:grid-cols-4 gap-4 text-center font-mono">
+                  <div className="rounded-lg border border-cyan-500/20 bg-zinc-950 p-3">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Win</span>
+                    <span className="text-base sm:text-lg font-black text-amber-400 mt-1 block">{bs(totalJugadoWin)}</span>
+                  </div>
+                  {!esSoloWin && (
+                    <>
+                      <div className="rounded-lg border border-cyan-500/20 bg-zinc-950 p-3">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Place</span>
+                        <span className="text-base sm:text-lg font-black text-cyan-300 mt-1 block">{bs(totalJugadoPlace)}</span>
+                      </div>
+                      <div className="rounded-lg border border-cyan-500/20 bg-zinc-950 p-3">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Show</span>
+                        <span className="text-base sm:text-lg font-black text-cyan-300 mt-1 block">{bs(totalJugadoShow)}</span>
+                      </div>
+                    </>
+                  )}
+                  <div className="rounded-lg border border-[#00ff66]/40 bg-emerald-950/30 p-3 col-span-2 sm:col-span-1">
+                    <span className="text-[10px] uppercase font-bold text-[#00ff66] block">Gran Total Carrera</span>
+                    <span className="text-base sm:text-lg font-black text-white mt-1 block">{bs(totalGeneralCarrera)}</span>
+                  </div>
+                </div>
+              </>
             )}
           </div>
         )}
@@ -462,6 +508,7 @@ function CaballoRowEditor({
   );
 }
 
+// MODAL ACTUALIZADO: MUESTRA WIN, PLACE Y SHOW DE ESTE CABALLO SIN FILTRAR SOLO WIN
 function CaballoJugadoresModal({
   modalInfo,
   players,
