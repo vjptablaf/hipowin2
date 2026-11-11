@@ -318,88 +318,97 @@ function CarrerasPage() {
         <div className="no-print">
           <AppNav title="Carreras" />
 
-          {/* Accesos rápidos con MONITOREAR a la izquierda en color Ámbar */}
-          <div className="mb-3 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
-            <Button
-              asChild
-              size="sm"
-              variant="outline"
-              className="gap-1.5 font-black text-xs h-10 border-amber-500/60 bg-amber-500 text-black hover:bg-amber-400 hover:border-amber-400 active:scale-95 transition-all shadow-[0_0_15px_rgba(245,158,11,0.3)]"
+          {/* BARRA SUPERIOR DE PESTAÑAS: Monitorear a la izquierda de Carreras */}
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <Link
+              to="/monitorear"
+              className="h-10 px-5 rounded-full font-black text-sm bg-amber-500 text-black hover:bg-amber-400 flex items-center gap-1.5 shadow-[0_0_15px_rgba(245,158,11,0.4)] transition-all"
             >
-              <Link to="/monitorear">
-                <Tv className="h-4 w-4 text-black fill-black" />
-                MONITOREAR
-              </Link>
-            </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="outline"
-              className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all"
+              <Tv className="h-4 w-4 text-black fill-black" />
+              Monitorear
+            </Link>
+
+            <Link
+              to="/carreras"
+              className="h-10 px-5 rounded-full font-black text-sm bg-amber-500 text-black flex items-center justify-center shadow-[0_0_15px_rgba(245,158,11,0.4)]"
             >
-              <Link to="/panel">
-                <LayoutDashboard className="h-4 w-4 text-[#00ff66]" />
-                AUDITORIA
-              </Link>
-            </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="outline"
-              className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all"
+              Carreras
+            </Link>
+
+            <Link
+              to="/banqueros"
+              className="h-10 px-4 rounded-full font-bold text-xs bg-[#06180e] text-[#00ff66] border border-[#00ff66]/30 hover:border-[#00ff66] flex items-center justify-center"
             >
-              <Link to="/apuestas-hipicas">
-                <TicketIcon className="h-4 w-4 text-[#00ff66]" />
-                APOSTAR
-              </Link>
-            </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="outline"
-              className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all"
+              Mis banqueros
+            </Link>
+
+            <Link
+              to="/resumen"
+              className="h-10 px-4 rounded-full font-bold text-xs bg-[#06180e] text-[#00ff66] border border-[#00ff66]/30 hover:border-[#00ff66] flex items-center justify-center"
             >
-              <Link to="/remates">
-                <Flame className="h-4 w-4 text-orange-400" />
-                REMATES
-              </Link>
-            </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="outline"
-              className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all"
+              Resumen
+            </Link>
+
+            <Link
+              to="/tutorial"
+              className="h-10 px-4 rounded-full font-bold text-xs bg-[#06180e] text-[#00ff66] border border-[#00ff66]/30 hover:border-[#00ff66] flex items-center justify-center"
             >
-              <Link to="/dividendos">
-                <Coins className="h-4 w-4 text-amber-400" />
-                DIVIDENDOS
-              </Link>
-            </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="outline"
-              className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all"
-            >
-              <Link to="/resultados">
-                <Trophy className="h-4 w-4 text-purple-400" />
-                RESULTADOS
-              </Link>
-            </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="outline"
-              className="gap-1.5 font-semibold text-xs h-10 border-[#00ff66]/30 bg-[#060a08] text-white hover:bg-zinc-900 hover:border-[#00ff66] active:scale-95 transition-all"
-            >
-              <Link to="/retrospectos">
-                <FileText className="h-4 w-4 text-blue-400" />
-                RETROSPECTOS
-              </Link>
-            </Button>
+              Tutorial
+            </Link>
           </div>
 
-          <div className="mb-4 flex justify-between items-center gap-2">
+          {/* ACCESOS RÁPIDOS (BOTONERA): Con flex-wrap para evitar superposición */}
+          <div className="mb-4 flex flex-wrap gap-2">
+            <Link
+              to="/panel"
+              className="h-10 px-3 rounded-xl border border-[#00ff66]/40 bg-[#060a08] text-white hover:border-[#00ff66] font-extrabold text-xs flex items-center gap-1.5"
+            >
+              <LayoutDashboard className="h-4 w-4 text-[#00ff66]" />
+              AUDITORIA
+            </Link>
+
+            <Link
+              to="/apuestas-hipicas"
+              className="h-10 px-3 rounded-xl border border-[#00ff66]/40 bg-[#060a08] text-white hover:border-[#00ff66] font-extrabold text-xs flex items-center gap-1.5"
+            >
+              <TicketIcon className="h-4 w-4 text-[#00ff66]" />
+              APOSTAR
+            </Link>
+
+            <Link
+              to="/remates"
+              className="h-10 px-3 rounded-xl border border-[#00ff66]/40 bg-[#060a08] text-white hover:border-[#00ff66] font-extrabold text-xs flex items-center gap-1.5"
+            >
+              <Flame className="h-4 w-4 text-orange-400" />
+              REMATES
+            </Link>
+
+            <Link
+              to="/dividendos"
+              className="h-10 px-3 rounded-xl border border-[#00ff66]/40 bg-[#060a08] text-white hover:border-[#00ff66] font-extrabold text-xs flex items-center gap-1.5"
+            >
+              <Coins className="h-4 w-4 text-amber-400" />
+              DIVIDENDOS
+            </Link>
+
+            <Link
+              to="/resultados"
+              className="h-10 px-3 rounded-xl border border-[#00ff66]/40 bg-[#060a08] text-white hover:border-[#00ff66] font-extrabold text-xs flex items-center gap-1.5"
+            >
+              <Trophy className="h-4 w-4 text-purple-400" />
+              RESULTADOS
+            </Link>
+
+            <Link
+              to="/retrospectos"
+              className="h-10 px-3 rounded-xl border border-[#00ff66]/40 bg-[#060a08] text-white hover:border-[#00ff66] font-extrabold text-xs flex items-center gap-1.5"
+            >
+              <FileText className="h-4 w-4 text-blue-400" />
+              RETROSPECTOS
+            </Link>
+          </div>
+
+          <div className="mb-4 flex flex-wrap justify-between items-center gap-2">
             <div className="flex items-center gap-2">
               <NewRaceForm
                 onCreated={(newId) => {
@@ -486,7 +495,7 @@ function CarrerasPage() {
             <RaceDateFilter value={fecha} onChange={setFecha} count={racesPorFecha.length} />
           </div>
 
-          {/* Selección de Hipódromo tipo Botón Grande */}
+          {/* Selección de Hipódromo */}
           {hipodromosDisponibles.length > 0 && (
             <div className="mt-4 space-y-2">
               <span className="text-xs font-black uppercase tracking-wider text-amber-400 block">
@@ -532,7 +541,7 @@ function CarrerasPage() {
             </div>
           )}
 
-          {/* Selección de Carrera Horizontal (Botonera C1, C2, C3...) */}
+          {/* Selección de Carrera (C1, C2, C3...) */}
           {races.length > 0 && (
             <div className="mt-4 space-y-1.5">
               <span className="text-xs font-black uppercase tracking-wider text-amber-400 block">
