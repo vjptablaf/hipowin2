@@ -180,14 +180,19 @@ function MonitorearPage() {
         const pagadoShow = estaRetirado ? 0 : showApuestas.filter((a) => String(a.status || "").toLowerCase() === "ganador" || String(a.status || "").toLowerCase() === "won").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
         const saldoShow = jugadoShow - pagadoShow;
 
+        // Búsqueda de dividendos directa considerando todas las variaciones de nombres de campo
+        const divganVal = ins.divgan ?? ins.div_gan ?? ins.div_ganador ?? ins.div_fijo ?? 0;
+        const divplaceVal = ins.divplace ?? ins.div_place ?? ins.place ?? 0;
+        const divshowVal = ins.divshow ?? ins.div_show ?? ins.show ?? 0;
+
         return {
           id: ins.id,
           nroejem: ins.nroejem,
           nombreeje: ins.nombreeje,
           div_fijo: ins.div_fijo ?? 0,
-          divgan: ins.divgan ?? ins.div_gan ?? 0,
-          place: ins.place ?? ins.div_place ?? 0,
-          show: ins.show ?? ins.div_show ?? 0,
+          divgan: divganVal,
+          divplace: divplaceVal,
+          divshow: divshowVal,
           ret_ok: estaRetirado,
           bloquea_ok: ins.bloquea_ok ?? false,
           jugadoWin,
@@ -221,7 +226,7 @@ function MonitorearPage() {
         </p>
       </div>
 
-      {/* BOTONES DE NAVEGACIÓN GRANDES Y VISIBLES PARA LOS VIEJITOS */}
+      {/* BOTONES DE NAVEGACIÓN */}
       <div className="mx-auto max-w-6xl mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Link
           to="/carreras"
@@ -419,8 +424,8 @@ function MonitorearPage() {
                               nomHipodromo,
                               horaCarrera,
                               divgan: cab.divgan,
-                              place: cab.place,
-                              show: cab.show,
+                              divplace: cab.divplace,
+                              divshow: cab.divshow,
                             })
                           }
                         />
@@ -745,19 +750,19 @@ function CaballoJugadoresModal({
           </div>
         </DialogHeader>
 
-        {/* DIVIDENDOS DEL CABALLO EN LA PARTE SUPERIOR */}
+        {/* CONTENEDOR DE DIVIDENDOS OFICIALES DEL CABALLO */}
         <div className="grid grid-cols-3 gap-2 mt-3 p-3 rounded-xl border border-amber-500/40 bg-zinc-950 text-center text-xs sm:text-sm">
           <div>
-            <span className="block text-[10px] uppercase text-slate-400 font-bold">Div. Ganador (DIVGAN)</span>
-            <span className="font-black text-amber-400 text-base">{modalInfo.divgan ?? 0}</span>
+            <span className="block text-[10px] uppercase text-slate-400 font-bold">Div. Ganador</span>
+            <span className="font-black text-amber-400 text-base">{modalInfo.divgan ? bs(Number(modalInfo.divgan)) : "0.00"}</span>
           </div>
           <div>
             <span className="block text-[10px] uppercase text-slate-400 font-bold">Div. Place</span>
-            <span className="font-black text-cyan-300 text-base">{modalInfo.place ?? 0}</span>
+            <span className="font-black text-cyan-300 text-base">{modalInfo.divplace ? bs(Number(modalInfo.divplace)) : "0.00"}</span>
           </div>
           <div>
             <span className="block text-[10px] uppercase text-slate-400 font-bold">Div. Show</span>
-            <span className="font-black text-cyan-300 text-base">{modalInfo.show ?? 0}</span>
+            <span className="font-black text-cyan-300 text-base">{modalInfo.divshow ? bs(Number(modalInfo.divshow)) : "0.00"}</span>
           </div>
         </div>
 
