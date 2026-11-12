@@ -83,7 +83,6 @@ function MonitorearRematesView() {
     setTouchStartY(0);
   };
 
-  // DICCIONARIO DE TRADUCCIÓN UUID -> NOMBRE / CORREO
   const perfilesQ = useQuery({
     queryKey: ["all-profiles-map"],
     queryFn: async () => {
@@ -173,6 +172,7 @@ function MonitorearRematesView() {
   const hipSeleccionado = hipodromos.find((h) => h.idhip === hip);
   const porcRetRem = Math.min(100, Math.max(0, Number((hipSeleccionado as any)?.porc_ret_rem) || 0));
   const carreraSeleccionada = carreras.find((c) => String(c.id) === String(raceId));
+  const remateCerrado = (carreraSeleccionada as any)?.remate_cerrado === true;
   const remateGanador: string | null = (carreraSeleccionada as any)?.remate_ganador ?? null;
 
   useEffect(() => {
@@ -200,10 +200,14 @@ function MonitorearRematesView() {
   const isAdmin = rolQ.data?.isAdmin === true;
   const saldoActualUsuario = rolQ.data?.saldoActual ?? 0;
 
-  // MUTACIÓN DE RETIRO ADMINISTRATIVO LIBRE (REEMBOLSA AL SALDO AUTOMÁTICAMENTE)
+  // MUTACIÓN DE RETIRO IDÉNTICA A REMATES.TSX (REEMBOLSA SOLO SI EL REMATE ESTÁ CERRADO)
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
-      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se reembolsará el dinero al apostador.`)) return null;
+      const msg = remateCerrado
+        ? `¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se reembolsará el dinero al apostador.`
+        : `¿Retirar al ejemplar #${r.numero} ${r.nombre}? (Remate abierto: no se ha debitado saldo aún).`;
+
+      if (!window.confirm(msg)) return null;
 
       const precioOriginal = Number(r.precio1) || 0;
       const rawApostador = (r.apostador1 || "").trim();
@@ -221,7 +225,8 @@ function MonitorearRematesView() {
 
       let reembolsadoOk = false;
 
-      if (precioOriginal > 0 && rawApostador && rawApostador.toUpperCase() !== "CASA") {
+      // SOLO reembolsamos si el remate estaba cerrado (que fue cuando se le debitó al usuario)
+      if (remateCerrado && precioOriginal > 0 && rawApostador && rawApostador.toUpperCase() !== "CASA") {
         const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
         const upperKey = rawApostador.toUpperCase();
 
@@ -377,7 +382,6 @@ function MonitorearRematesView() {
 
         <AppNav title="Monitor de Remates en Vivo" />
 
-        {/* BOTONES DE NAVEGACIÓN SUPERIORES */}
         <div className="my-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Link
             to="/carreras"
