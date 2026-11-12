@@ -200,11 +200,11 @@ function MonitorearRematesView() {
   const isAdmin = rolQ.data?.isAdmin === true;
   const saldoActualUsuario = rolQ.data?.saldoActual ?? 0;
 
-  // MUTACIÓN DE RETIRO BUSCANDO EL ID Y ACREDITANDO AL SALDO SI ESTÁ CERRADO
+  // MUTACIÓN DE RETIRO ROBUSTA (IGUAL AL MOTOR DE PREMIOS)
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       const msg = remateCerrado
-        ? `¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se reembolsará el dinero al apostador.`
+        ? `¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se reembolsará el monto jugado al saldo del apostador.`
         : `¿Retirar al ejemplar #${r.numero} ${r.nombre}? (Remate abierto).`;
 
       if (!window.confirm(msg)) return null;
@@ -212,6 +212,7 @@ function MonitorearRematesView() {
       const precioOriginal = Number(r.precio1) || 0;
       const rawApostador = (r.apostador1 || "").trim();
 
+      // 1. Actualizamos el ejemplar a retirado en la tabla remates
       const { error: retErr } = await supabase
         .from("remates")
         .update({
@@ -224,7 +225,7 @@ function MonitorearRematesView() {
 
       let reembolsadoOk = false;
 
-      // Si el remate está cerrado, busca el ID del apostador y le acredita el saldo
+      // 2. Si el remate está cerrado y hay un monto y apostador válido, acreditamos como en el módulo de premios
       if (remateCerrado && precioOriginal > 0 && rawApostador && rawApostador.toUpperCase() !== "CASA") {
         const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
         const upperKey = rawApostador.toUpperCase();
@@ -237,15 +238,19 @@ function MonitorearRematesView() {
           return pId === upperKey || pEmail === upperKey || pName === upperKey || pPrefijo === upperKey;
         });
 
-        const targetId = resolvedProfile ? resolvedProfile.id : null;
-
-        if (targetId) {
-          const { data: freshProf } = await supabase.from("profiles").select("balance").eq("id", targetId).single();
-          const saldoActual = Number(freshProf?.balance) || 0;
+        if (resolvedProfile) {
+          const targetId = resolvedProfile.id;
+          const saldoActual = Number(resolvedProfile.balance) || 0;
           const nuevoBalance = saldoActual + precioOriginal;
 
-          const { error: upErr } = await supabase.from("profiles").update({ balance: nuevoBalance }).eq("id", targetId);
-          if (upErr) throw upErr;
+          console.log(`💰 [REEMBOLSO RETIRO] ID: ${targetId} | Saldo anterior: ${saldoActual} | Monto Reembolso: ${precioOriginal} | Nuevo Balance: ${nuevoBalance}`);
+
+          const { error: upBalErr } = await supabase
+            .from("profiles")
+            .update({ balance: nuevoBalance })
+            .eq("id", targetId);
+
+          if (upBalErr) throw upBalErr;
 
           try {
             await supabase.from("movimientos").insert({
@@ -256,10 +261,12 @@ function MonitorearRematesView() {
               created_at: new Date().toISOString(),
             });
           } catch (mErr) {
-            console.warn("⚠️ No se pudo registrar el movimiento de reembolso:", mErr);
+            console.warn("⚠️ Advertencia al registrar movimiento de reembolso:", mErr);
           }
 
           reembolsadoOk = true;
+        } else {
+          console.warn(`⚠️ No se encontró perfil de usuario para reembolsar al apostador: "${rawApostador}"`);
         }
       }
 
