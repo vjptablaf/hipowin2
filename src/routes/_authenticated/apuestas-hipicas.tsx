@@ -1,7 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/useSession";
@@ -108,6 +108,9 @@ function ApuestasHipicasPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { data: session, isLoading: sessionLoading } = useSession();
+
+  // Referencia para hacer focus automático en el botón de confirmar ticket
+  const confirmarBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const rawRole = 
     session?.role || 
@@ -530,6 +533,14 @@ function ApuestasHipicasPage() {
     setCaballoSeleccionadoModal(null);
     setMontosPorTipo({ win: "", place: "", show: "" });
     toast.success("¡Ejemplar y combinaciones agregadas al ticket!");
+
+    // ENFOQUE Y SCROLL AUTOMÁTICO HACIA EL BOTÓN CONFIRMAR TICKET
+    setTimeout(() => {
+      if (confirmarBtnRef.current) {
+        confirmarBtnRef.current.focus();
+        confirmarBtnRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }, 150);
   }
 
   const procesarTicketMutation = useMutation({
@@ -1127,7 +1138,9 @@ function ApuestasHipicasPage() {
                 </span>
               </div>
 
+              {/* BOTÓN CON LA REFERENCIA REF PARA HACER FOCUS AUTOMÁTICO */}
               <Button
+                ref={confirmarBtnRef}
                 size="lg"
                 className="w-full h-15 bg-amber-500 hover:bg-amber-400 text-black font-black uppercase text-base tracking-wider shadow-[0_0_25px_rgba(245,158,11,0.6)] rounded-2xl transition-all disabled:opacity-40"
                 disabled={ticket.length === 0 || procesarTicketMutation.isPending || !saldoVerificado || (!isBanquero && !isAdmin && total > saldoDisponible)}
