@@ -1,6 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
@@ -201,11 +201,14 @@ function MonitorearRematesView() {
   const isAdmin = rolQ.data?.isAdmin === true;
   const saldoActualUsuario = rolQ.data?.saldoActual ?? 0;
 
-  // MUTACIÓN DE RETIRO DE EJEMPLAR
+  // MUTACIÓN DE RETIRO CON REEMBOLSO OBLIGATORIO AL JUGADOR SI EL REMATE ESTÁ CERRADO
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
-      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se reembolsará el dinero si el remate ya estaba cerrado.`)) return null;
+      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se reembolsará el dinero al apostador.`)) return null;
+
+      const precioOriginal = Number(r.precio1) || 0;
+      const rawApostador = (r.apostador1 || "").trim();
 
       const { error: retErr } = await supabase
         .from("remates")
@@ -218,59 +221,62 @@ function MonitorearRematesView() {
 
       if (retErr) throw retErr;
 
-      let reembolsosContador = 0;
+      let reembolsadoOk = false;
 
-      if (remateCerrado) {
-        const precio = Number(r.precio1) || 0;
-        const rawKey = (r.apostador1 || "").trim();
+      // Si hay un precio mayor a 0 y un apostador válido distinto de la casa, acreditamos el saldo
+      if (precioOriginal > 0 && rawApostador && rawApostador.toUpperCase() !== "CASA") {
+        const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
+        const upperKey = rawApostador.toUpperCase();
 
-        if (precio > 0 && rawKey && rawKey.toUpperCase() !== "CASA") {
-          const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
-          const upperKey = rawKey.toUpperCase();
+        let resolvedProfile = (perfilesList || []).find((p: any) => {
+          const pId = String(p.id || "").trim().toUpperCase();
+          const pEmail = String(p.email || "").trim().toUpperCase();
+          const pName = String(p.display_name || "").trim().toUpperCase();
+          const pPrefijo = pEmail.split("@")[0].trim().toUpperCase();
+          return pId === upperKey || pEmail === upperKey || pName === upperKey || pPrefijo === upperKey;
+        });
 
-          let resolvedProfile = (perfilesList || []).find((p: any) => {
-            const pId = String(p.id || "").trim().toUpperCase();
-            const pEmail = String(p.email || "").trim().toUpperCase();
-            const pName = String(p.display_name || "").trim().toUpperCase();
-            return pId === upperKey || pEmail === upperKey || pName === upperKey;
-          });
+        const targetId = resolvedProfile ? resolvedProfile.id : null;
 
-          const targetId = resolvedProfile ? resolvedProfile.id : null;
+        if (targetId) {
+          const { data: freshProf } = await supabase.from("profiles").select("balance").eq("id", targetId).single();
+          const saldoActual = Number(freshProf?.balance) || 0;
+          const nuevoBalance = saldoActual + precioOriginal;
 
-          if (targetId) {
-            const { data: freshProf } = await supabase.from("profiles").select("balance").eq("id", targetId).single();
-            const saldoActual = Number(freshProf?.balance) || 0;
-            const nuevoBalance = saldoActual + precio;
+          const { error: upErr } = await supabase.from("profiles").update({ balance: nuevoBalance }).eq("id", targetId);
+          if (upErr) throw upErr;
 
-            await supabase.from("profiles").update({ balance: nuevoBalance }).eq("id", targetId);
-
-            try {
-              await supabase.from("movimientos").insert({
-                player_id: targetId,
-                tipo: "reembolso",
-                monto: precio,
-                descripcion: `Reembolso por retiro de ejemplar #${r.numero} ${r.nombre}`,
-                created_at: new Date().toISOString(),
-              });
-            } catch (e) {
-              console.warn("⚠️ No se insertó reembolso en movimientos:", e);
-            }
-
-            reembolsosContador++;
+          try {
+            await supabase.from("movimientos").insert({
+              player_id: targetId,
+              tipo: "reembolso",
+              monto: precioOriginal,
+              descripcion: `Reembolso por retiro de ejemplar #${r.numero} ${r.nombre}`,
+              created_at: new Date().toISOString(),
+            });
+          } catch (mErr) {
+            console.warn("⚠️ No se pudo registrar el movimiento de reembolso:", mErr);
           }
+
+          reembolsadoOk = true;
         }
       }
 
-      return { r, reembolsos: reembolsosContador };
+      return { r, reembolsadoOk, montoReembolsado: precioOriginal };
     },
     onSuccess: (res) => {
       if (!res) return;
-      const { r, reembolsos } = res;
-      toast.success(remateCerrado ? `Ejemplar #${r.numero} retirado con ${reembolsos} reembolso.` : `Ejemplar #${r.numero} retirado.`);
+      const { r, reembolsadoOk, montoReembolsado } = res;
+      if (reembolsadoOk) {
+        toast.success(`Ejemplar #${r.numero} retirado. Se reembolsaron Bs. ${montoReembolsado.toLocaleString("es-VE")} al saldo del apostador.`);
+      } else {
+        toast.success(`Ejemplar #${r.numero} retirado correctamente.`);
+      }
       queryClient.invalidateQueries({ queryKey: ["remates-monitor"] });
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
       queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
       queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
+      queryClient.invalidateQueries({ queryKey: ["all-profiles-map"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
