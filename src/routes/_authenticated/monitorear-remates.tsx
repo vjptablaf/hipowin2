@@ -1,6 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
@@ -223,7 +223,6 @@ function MonitorearRematesView() {
 
       let reembolsadoOk = false;
 
-      // Si hay un precio mayor a 0 y un apostador válido distinto de la casa, acreditamos el saldo
       if (precioOriginal > 0 && rawApostador && rawApostador.toUpperCase() !== "CASA") {
         const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
         const upperKey = rawApostador.toUpperCase();
