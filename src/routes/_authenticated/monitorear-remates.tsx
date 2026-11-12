@@ -60,7 +60,16 @@ function MonitorearRematesPage() {
     },
   });
 
-  // 1. Misma fuente de hipódromos que remates.tsx (desde programa + hipodromos activos)
+  const perfilesMap = new Map(allPlayers.map((p) => [p.id, p.display_name || p.email?.split("@")[0] || p.email || p.id]));
+
+  function obtenerNombreApostador(raw: string | undefined) {
+    if (!raw) return "CASA";
+    const clean = raw.trim();
+    if (clean.toUpperCase() === "CASA") return "CASA";
+    return perfilesMap.get(clean) || clean;
+  }
+
+  // 1. Carga de hipódromos desde programa + hipodromos activos (Idéntico a remates.tsx)
   const { data: hipodromosDisponibles = [], isLoading: loadingHips } = useQuery({
     queryKey: ["monitorear-remates-hips", fecha],
     queryFn: async () => {
@@ -93,7 +102,7 @@ function MonitorearRematesPage() {
   const hipSelObj = hipodromosDisponibles.find((h) => String(h.idhip) === String(selectedHip));
   const selectedTrackName = hipSelObj ? String(hipSelObj.nomhip).trim() : "";
 
-  // 2. Misma fuente de carreras que remates.tsx (programa.idprog = remates.carrera_id)
+  // 2. Carga de carreras desde programa (idprog)
   const { data: carreras = [], refetch: refetchCarreras } = useQuery({
     enabled: !!selectedHip,
     queryKey: ["monitorear-remates-carreras", selectedHip, fecha],
@@ -116,34 +125,20 @@ function MonitorearRematesPage() {
 
       const { data: rems, error: errRems } = await supabase
         .from("remates")
-        .select("id, carrera_id, retirado, precio1, apostador1, precio2, precio3, precio4")
+        .select("id, carrera_id, retirado, precio1, apostador1")
         .in("carrera_id", raceIds);
 
       if (errRems) throw errRems;
       const rematesData = rems ?? [];
-      const remateIds = rematesData.map((r) => r.id);
-
-      let detRematesData: any[] = [];
-      if (remateIds.length > 0) {
-        const { data: dets, error: errDets } = await supabase
-          .from("det_remate")
-          .select("remate_id, monto")
-          .in("remate_id", remateIds);
-        if (errDets) throw errDets;
-        detRematesData = dets ?? [];
-      }
 
       return progs.map((p: any) => {
         const strIdProg = String(p.idprog);
         const remsCarrera = rematesData.filter((rc) => String(rc.carrera_id) === strIdProg);
-        const remsIds = new Set(remsCarrera.map((rc) => rc.id));
-        const detsCarrera = detRematesData.filter((d) => remsIds.has(d.remate_id));
         const cerrada = p.remate_cerrado === true;
 
         const vendido = remsCarrera.reduce((sum, rc) => {
           if (rc.retirado === true) return sum;
-          const dets = detsCarrera.filter((d) => d.remate_id === rc.id);
-          return sum + montoRemate(rc, dets, cerrada);
+          return sum + Number(rc.precio1 ?? 0);
         }, 0);
 
         return {
@@ -167,10 +162,10 @@ function MonitorearRematesPage() {
 
   const carreraActualObj = carreras.find((c) => String(c.id) === String(selectedIdProg));
 
-  // 3. Consulta de remates usando exactamente carrera_id = String(idprog)
+  // 3. Carga de remates y pujas directas desde la tabla remates (columnas precio1 y apostador1)
   const { data: listaRemates = [], isLoading: loadingRemates, isFetching: fetchingRemates, refetch: refetchRemates } = useQuery({
     enabled: !!selectedIdProg && !!carreraActualObj,
-    queryKey: ["monitorear-det-remates", selectedIdProg, carreraActualObj?.remateCerrado],
+    queryKey: ["monitorear-det-remates", selectedIdProg],
     refetchInterval: 3000,
     refetchIntervalInBackground: true,
     staleTime: 0,
@@ -185,26 +180,13 @@ function MonitorearRematesPage() {
 
       if (errRem) throw errRem;
 
-      const remateIds = (rematesData ?? []).map((r) => r.id);
-      let detRemates: any[] = [];
-      if (remateIds.length > 0) {
-        const { data: dets, error: errDets } = await supabase
-          .from("det_remate")
-          .select("*")
-          .in("remate_id", remateIds);
-        if (errDets) throw errDets;
-        detRemates = dets ?? [];
-      }
-
       return (rematesData ?? []).map((rem) => {
-        const detalles = detRemates.filter((d) => String(d.remate_id) === String(rem.id));
-        const pujasRemate = pujasVigentes(rem, detalles, carreraActualObj.remateCerrado);
-        const montoVendido = montoRemate(rem, detalles, carreraActualObj.remateCerrado);
-
+        const montoVendido = rem.retirado === true ? 0 : Number(rem.precio1 ?? 0);
         return {
           ...rem,
           montoVendido,
-          pujasCount: pujasRemate.length,
+          apostadorLabel: obtenerNombreApostador(rem.apostador1),
+          pujasCount: montoVendido > 0 ? 1 : 0,
         };
       });
     },
@@ -228,7 +210,6 @@ function MonitorearRematesPage() {
         </p>
       </div>
 
-      {/* BOTONES DE NAVEGACIÓN SUPERIORES */}
       <div className="mx-auto max-w-6xl mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Link
           to="/carreras"
@@ -471,7 +452,7 @@ function RemateRowEditor({
     setRetirado(remate.retirado === true);
   }, [remate.retirado]);
 
-  // Mismo proceso exacto que remates.tsx al retirar un ejemplar
+  // Proceso idéntico a remates.tsx al retirar un ejemplar
   async function handleRetirarRemate() {
     const nuevoVal = !retirado;
     const msg = nuevoVal
@@ -530,7 +511,6 @@ function RemateRowEditor({
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["monitorear-det-remates"] }),
         qc.invalidateQueries({ queryKey: ["monitorear-remates-carreras"] }),
-        qc.invalidateQueries({ queryKey: ["monitorear-det-remate-pujas"] }),
         qc.invalidateQueries({ queryKey: ["remates-admin"] }),
         qc.invalidateQueries({ queryKey: ["remates-carreras"] }),
         qc.invalidateQueries({ queryKey: ["remates-rol"] }),
@@ -539,18 +519,6 @@ function RemateRowEditor({
       toast.error("Error al actualizar el remate: " + err.message);
     }
   }
-
-  const apostadorRaw = String(remate.apostador1 || "").trim();
-  const apostadorObj = players.find(
-    (p) =>
-      String(p.id).trim().toUpperCase() === apostadorRaw.toUpperCase() ||
-      String(p.email || "").trim().toUpperCase() === apostadorRaw.toUpperCase() ||
-      String(p.display_name || "").trim().toUpperCase() === apostadorRaw.toUpperCase()
-  );
-  const apostadorLabel =
-    !apostadorRaw || apostadorRaw.toUpperCase() === "CASA"
-      ? "CASA"
-      : apostadorObj?.display_name || apostadorObj?.email || apostadorRaw;
 
   const montoColor = remate.montoVendido > 0 ? "text-amber-400" : "text-slate-300";
 
@@ -564,7 +532,7 @@ function RemateRowEditor({
         </div>
         {!retirado && remate.montoVendido > 0 && (
           <span className="block text-xs font-mono text-emerald-400 mt-0.5">
-            Apostador: {apostadorLabel}
+            Apostador: {remate.apostadorLabel}
           </span>
         )}
       </TableCell>
@@ -594,29 +562,13 @@ function RemateRowEditor({
           variant="outline"
           onClick={onVerJugadores}
           className="h-10 w-10 border-orange-500/50 bg-black text-orange-400 hover:bg-orange-500 hover:text-black shadow-[0_0_10px_rgba(249,115,22,0.2)]"
-          title="Ver compradores / pujas de este remate"
+          title="Ver comprador de este remate"
         >
           <Eye className="h-5 w-5" />
         </Button>
       </TableCell>
     </TableRow>
   );
-}
-
-function pujasDesdeRemate(rem: any): any[] {
-  if (!rem) return [];
-  return [1, 2, 3, 4]
-    .filter((t) => Number(rem[`precio${t}`] ?? 0) > 0)
-    .map((t) => ({ id: `${rem.id}-p${t}`, player_id: null, apostador: rem[`apostador${t}`], tabla: `p${t}`, monto: Number(rem[`precio${t}`]), created_at: rem.created_at }));
-}
-
-function pujasVigentes(rem: any, detalles: any[], cerrado: boolean): any[] {
-  if (rem?.retirado === true) return [];
-  return cerrado && detalles.length > 0 ? detalles : pujasDesdeRemate(rem);
-}
-
-function montoRemate(rem: any, detalles: any[], cerrado: boolean): number {
-  return pujasVigentes(rem, detalles, cerrado).reduce((sum, p) => sum + Number(p.monto ?? 0), 0);
 }
 
 function RemateJugadoresModal({
@@ -629,34 +581,39 @@ function RemateJugadoresModal({
   onClose: () => void;
 }) {
   const pujasQ = useQuery({
-    queryKey: ["monitorear-det-remate-pujas", modalInfo.remateId, modalInfo.remateCerrado],
+    queryKey: ["monitorear-remate-detalle-modal", modalInfo.remateId],
     refetchInterval: 3000,
-    refetchIntervalInBackground: true,
-    staleTime: 0,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("det_remate")
+        .from("remates")
         .select("*")
-        .eq("remate_id", modalInfo.remateId)
-        .order("created_at", { ascending: false });
+        .eq("id", modalInfo.remateId)
+        .maybeSingle();
 
       if (error) throw error;
-      const { data: rem, error: errRem } = await supabase.from("remates").select("*").eq("id", modalInfo.remateId).maybeSingle();
-      if (errRem) throw errRem;
-      return pujasVigentes(rem, data ?? [], modalInfo.remateCerrado === true);
+      return data;
     },
   });
 
-  const pujasList = pujasQ.data ?? [];
-  const totalRecaudadoRemate = pujasList.reduce((sum, p) => sum + Number(p.monto || 0), 0);
+  const remateData = pujasQ.data;
+  const monto = remateData?.retirado ? 0 : Number(remateData?.precio1 || 0);
+  const apostadorRaw = String(remateData?.apostador1 || "").trim();
+
+  const playerObj = players.find(
+    (pl) =>
+      String(pl.id).toUpperCase() === apostadorRaw.toUpperCase() ||
+      String(pl.email || "").toUpperCase() === apostadorRaw.toUpperCase() ||
+      String(pl.display_name || "").toUpperCase() === apostadorRaw.toUpperCase()
+  );
+  const nombreComprador = !apostadorRaw || apostadorRaw.toUpperCase() === "CASA" ? "CASA" : playerObj?.display_name || playerObj?.email || apostadorRaw;
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto bg-[#060a08] border border-orange-500/50 text-white font-mono">
+      <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto bg-[#060a08] border border-orange-500/50 text-white font-mono">
         <DialogHeader className="border-b border-orange-500/30 pb-3 flex flex-row items-center justify-between">
           <div>
             <DialogTitle className="text-lg font-black text-orange-400 flex items-center gap-2">
-              <TicketIcon className="h-5 w-5" /> Compradores de Remate — #{modalInfo.numero} {modalInfo.nombre}
+              <TicketIcon className="h-5 w-5" /> Comprador del Remate — #{modalInfo.numero} {modalInfo.nombre}
             </DialogTitle>
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1">
               <span>{modalInfo.selectedTrack} · {modalInfo.carreraNum}ª Carrera</span>
@@ -664,20 +621,15 @@ function RemateJugadoresModal({
           </div>
         </DialogHeader>
 
-        {!pujasQ.isLoading && !pujasQ.isError && pujasList.length > 0 && (
+        {!pujasQ.isLoading && monto > 0 && (
           <div className="mt-4 p-3 rounded-xl border border-orange-500/30 bg-black text-center text-xs sm:text-sm">
-            <span className="block text-[10px] uppercase text-slate-400 font-bold">Total Recaudado en este Remate</span>
-            <span className="font-black text-amber-400 text-lg">{bs(totalRecaudadoRemate)}</span>
+            <span className="block text-[10px] uppercase text-slate-400 font-bold">Monto Actual en la Tabla</span>
+            <span className="font-black text-amber-400 text-lg">{bs(monto)}</span>
           </div>
         )}
 
         {pujasQ.isLoading ? (
-          <p className="py-8 text-center text-orange-400 animate-pulse">Cargando compradores de este remate...</p>
-        ) : pujasQ.isError ? (
-          <div className="py-8 text-center text-rose-400 space-y-2">
-            <p>Error al cargar los datos: {pujasQ.error.message}</p>
-            <Button variant="outline" onClick={() => void pujasQ.refetch()}>Reintentar</Button>
-          </div>
+          <p className="py-8 text-center text-orange-400 animate-pulse">Cargando comprador...</p>
         ) : (
           <div className="overflow-x-auto mt-4">
             <Table>
@@ -686,37 +638,21 @@ function RemateJugadoresModal({
                   <TableHead className="text-orange-400">Comprador / Apostador</TableHead>
                   <TableHead className="text-orange-400">Tabla</TableHead>
                   <TableHead className="text-right text-orange-400">Monto</TableHead>
-                  <TableHead className="text-orange-400">Hora</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-orange-500/15 text-xs sm:text-sm">
-                {pujasList.length === 0 ? (
+                {monto === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={4} className="text-center py-8 text-slate-400">
-                      No hay compradores registrados para este remate.
+                    <TableCell colSpan={3} className="text-center py-8 text-slate-400">
+                      Este remate no tiene compradores activos actualmente.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  pujasList.map((p) => {
-                    const player = players.find(
-                      (pl) =>
-                        pl.id === p.player_id ||
-                        String(pl.id).toUpperCase() === String(p.apostador || "").trim().toUpperCase() ||
-                        String(pl.email || "").toUpperCase() === String(p.apostador || "").trim().toUpperCase() ||
-                        String(pl.display_name || "").toUpperCase() === String(p.apostador || "").trim().toUpperCase()
-                    );
-                    const playerName = player?.display_name || player?.email || p.apostador || "Comprador Taquilla";
-                    return (
-                      <TableRow key={p.id} className="hover:bg-orange-500/5">
-                        <TableCell className="font-bold text-slate-200">{playerName}</TableCell>
-                        <TableCell className="text-orange-300">{p.tabla || "N/D"}</TableCell>
-                        <TableCell className="text-right font-mono font-bold text-amber-400">{bs(Number(p.monto || 0))}</TableCell>
-                        <TableCell className="text-slate-400">
-                          {p.created_at ? new Date(p.created_at).toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit" }) : "N/D"}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
+                  <TableRow className="hover:bg-orange-500/5">
+                    <TableCell className="font-bold text-slate-200">{nombreComprador}</TableCell>
+                    <TableCell className="text-orange-300">Tabla 1</TableCell>
+                    <TableCell className="text-right font-mono font-bold text-amber-400">{bs(monto)}</TableCell>
+                  </TableRow>
                 )}
               </TableBody>
             </Table>
