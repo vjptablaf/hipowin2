@@ -5,7 +5,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -212,7 +211,6 @@ function MonitorearRematesView() {
       const precioOriginal = Number(r.precio1) || 0;
       const rawApostador = (r.apostador1 || "").trim();
 
-      // Llamamos a la función RPC que se encarga de todo en el servidor sin bloqueos
       const { error: rpcErr } = await supabase.rpc("retirar_ejemplar_admin", {
         p_remate_id: r.id,
         p_carrera_id: Number(r.carrera_id),
@@ -334,14 +332,12 @@ function MonitorearRematesView() {
         }
       `}</style>
 
-      <div className="mx-auto w-full max-w-4xl px-2 sm:px-4 pt-2">
+      <div className="mx-auto w-full max-w-4xl px-2 sm:px-4 pt-4">
         {pulling && (
           <div className="py-2 text-center text-xs font-mono text-[#00ff66] animate-pulse bg-emerald-950/40 rounded-lg mb-2">
             ↓ Suelta para actualizar monitor...
           </div>
         )}
-
-        <AppNav title="Monitor de Remates en Vivo" />
 
         <div className="my-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Link
@@ -360,12 +356,13 @@ function MonitorearRematesView() {
             <span className="uppercase tracking-wide">MONITOREAR TABLA FIJA</span>
           </Link>
 
+          {/* BOTÓN LLAMATIVO PREMIAR REMATE */}
           <Link
-            to="/monitorear"
-            className="h-12 px-4 rounded-xl border-2 border-[#00ff66] bg-[#00ff66]/20 text-[#00ff66] font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(0,255,102,0.3)] transition-all"
+            to="/remates"
+            className="h-12 px-4 rounded-xl border-2 border-amber-400 bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(251,191,36,0.4)] hover:scale-[1.02] transition-all"
           >
-            <Tv className="h-5 w-5 text-[#00ff66]" />
-            <span className="uppercase tracking-wide">MONITOREAR WIN</span>
+            <Trophy className="h-5 w-5 text-black animate-bounce" />
+            <span className="uppercase tracking-wide">🏆 PREMIAR REMATE</span>
           </Link>
         </div>
 
