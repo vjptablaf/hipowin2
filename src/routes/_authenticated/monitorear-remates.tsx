@@ -172,7 +172,6 @@ function MonitorearRematesView() {
   const hipSeleccionado = hipodromos.find((h) => h.idhip === hip);
   const porcRetRem = Math.min(100, Math.max(0, Number((hipSeleccionado as any)?.porc_ret_rem) || 0));
   const carreraSeleccionada = carreras.find((c) => String(c.id) === String(raceId));
-  const remateCerrado = (carreraSeleccionada as any)?.remate_cerrado === true;
   const remateGanador: string | null = (carreraSeleccionada as any)?.remate_ganador ?? null;
 
   useEffect(() => {
@@ -200,18 +199,15 @@ function MonitorearRematesView() {
   const isAdmin = rolQ.data?.isAdmin === true;
   const saldoActualUsuario = rolQ.data?.saldoActual ?? 0;
 
-  // MUTACIÓN DE RETIRO IDÉNTICA A REMATES.TSX (REEMBOLSA SOLO SI EL REMATE ESTÁ CERRADO)
+  // MUTACIÓN DE RETIRO LIBRE: IGNORA CUALQUIER RESTRICCIÓN DE CIERRE Y REEMBOLSA AL SALDO
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
-      const msg = remateCerrado
-        ? `¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se reembolsará el dinero al apostador.`
-        : `¿Retirar al ejemplar #${r.numero} ${r.nombre}? (Remate abierto: no se ha debitado saldo aún).`;
-
-      if (!window.confirm(msg)) return null;
+      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y si tenía precio se reembolsará el dinero al apostador.`)) return null;
 
       const precioOriginal = Number(r.precio1) || 0;
       const rawApostador = (r.apostador1 || "").trim();
 
+      // 1. Marcar el ejemplar como retirado en la base de datos sin importar si el remate estaba cerrado
       const { error: retErr } = await supabase
         .from("remates")
         .update({
@@ -225,8 +221,8 @@ function MonitorearRematesView() {
 
       let reembolsadoOk = false;
 
-      // SOLO reembolsamos si el remate estaba cerrado (que fue cuando se le debitó al usuario)
-      if (remateCerrado && precioOriginal > 0 && rawApostador && rawApostador.toUpperCase() !== "CASA") {
+      // 2. Acreditar el saldo al apostador siempre que tenga precio mayor a 0 y no sea la casa
+      if (precioOriginal > 0 && rawApostador && rawApostador.toUpperCase() !== "CASA") {
         const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
         const upperKey = rawApostador.toUpperCase();
 
@@ -253,7 +249,7 @@ function MonitorearRematesView() {
               player_id: targetId,
               tipo: "reembolso",
               monto: precioOriginal,
-              descripcion: `Reembolso por retiro de ejemplar #${r.numero} ${r.nombre}`,
+              descripcion: `Reembolso por retiro administrativo de ejemplar #${r.numero} ${r.nombre}`,
               created_at: new Date().toISOString(),
             });
           } catch (mErr) {
@@ -270,7 +266,7 @@ function MonitorearRematesView() {
       if (!res) return;
       const { r, reembolsadoOk, montoReembolsado } = res;
       if (reembolsadoOk) {
-        toast.success(`Ejemplar #${r.numero} retirado. Se reembolsaron Bs. ${montoReembolsado.toLocaleString("es-VE")} al saldo del apostador.`);
+        toast.success(`Ejemplar #${r.numero} retirado con éxito. Se reembolsaron Bs. ${montoReembolsado.toLocaleString("es-VE")} al apostador.`);
       } else {
         toast.success(`Ejemplar #${r.numero} retirado correctamente.`);
       }
@@ -596,7 +592,7 @@ function MonitorearRematesView() {
                       </div>
                     </div>
 
-                    {/* Botón de retiro directo para el Administrador */}
+                    {/* Botón de retiro libre para el Administrador */}
                     {isAdmin && !r.retirado && (
                       <button
                         type="button"
