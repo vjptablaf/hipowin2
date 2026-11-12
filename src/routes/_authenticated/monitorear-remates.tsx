@@ -200,7 +200,7 @@ function MonitorearRematesView() {
   const isAdmin = rolQ.data?.isAdmin === true;
   const saldoActualUsuario = rolQ.data?.saldoActual ?? 0;
 
-  // MUTACIÓN DE RETIRO IDÉNTICA AL MÓDULO DE PREMIOS (ACTUALIZACIÓN SEGURA Y REEMBOLSO)
+  // MUTACIÓN DE RETIRO CON CAPTURA EXacta DEL ERROR DE BASE DE DATOS
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       const msg = remateCerrado
@@ -212,21 +212,29 @@ function MonitorearRematesView() {
       const precioOriginal = Number(r.precio1) || 0;
       const rawApostador = (r.apostador1 || "").trim();
 
-      // 1. Actualización limpia idéntica al código funcional de remates.tsx
-      const { error: retErr } = await supabase
+      console.log("🔍 Intentando retirar ejemplar ID:", r.id, "Carrera ID:", r.carrera_id);
+
+      // 1. Intentamos actualizar la tabla remates
+      const { data: updateData, error: retErr } = await supabase
         .from("remates")
         .update({
           retirado: true,
           precio1: 0,
           apostador1: "CASA",
         })
-        .eq("id", r.id);
+        .eq("id", r.id)
+        .select();
 
-      if (retErr) throw retErr;
+      if (retErr) {
+        console.error("❌ Error devuelto por Supabase al hacer PATCH en remates:", retErr);
+        throw new Error(retErr.message || "La base de datos rechazó el retiro del ejemplar.");
+      }
+
+      console.log("✅ Ejemplar actualizado con éxito en Supabase:", updateData);
 
       let reembolsadoOk = false;
 
-      // 2. Si el remate está cerrado, acreditamos el saldo exactamente igual que los premios
+      // 2. Si el remate está cerrado, acreditamos el saldo al apostador
       if (remateCerrado && precioOriginal > 0 && rawApostador && rawApostador.toUpperCase() !== "CASA") {
         const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
         const upperKey = rawApostador.toUpperCase();
@@ -284,7 +292,7 @@ function MonitorearRematesView() {
       queryClient.invalidateQueries({ queryKey: ["all-profiles-map"] });
     },
     onError: (e: Error) => {
-      console.error("❌ Error en retiro:", e.message);
+      console.error("❌ Error detallado en mutación de retiro:", e);
       toast.error(e.message);
     },
   });
