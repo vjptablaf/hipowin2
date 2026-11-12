@@ -95,7 +95,6 @@ function MonitorearRematesPage() {
       if (errRaces) throw errRaces;
       if (!racesData || racesData.length === 0) return [];
 
-      // remates.carrera_id corresponde a programa.idprog (no a races.id)
       const { data: hips, error: errHips } = await supabase.from("hipodromos").select("idhip, nomhip, porc_ret_rem");
       if (errHips) throw errHips;
       const pista = selectedTrack.trim().toUpperCase();
@@ -120,7 +119,7 @@ function MonitorearRematesPage() {
 
       const { data: rems, error: errRems } = await supabase
         .from("remates")
-        .select("id, carrera_id, retirado, precio1, precio2, precio3, precio4")
+        .select("id, carrera_id, retirado, precio1, apostador1, precio2, precio3, precio4")
         .in("carrera_id", raceIds.length ? raceIds : [-1]);
 
       if (errRems) throw errRems;
@@ -457,7 +456,7 @@ function RemateRowEditor({
     setRetirado(remate.retirado === true);
   }, [remate.retirado]);
 
-  // Mismo proceso que remates.tsx al retirar un ejemplar
+  // Proceso exacto e idéntico al de remates.tsx al retirar un ejemplar
   async function handleRetirarRemate() {
     const nuevoVal = !retirado;
     const msg = nuevoVal
@@ -567,7 +566,6 @@ function RemateRowEditor({
   );
 }
 
-// Mientras el remate está abierto, las pujas viven en remates.precio1..4 / apostador1..4.
 function montoPujasRemate(rem: any): number {
   return [1, 2, 3, 4].reduce((sum, t) => sum + Number(rem?.[`precio${t}`] ?? 0), 0);
 }
@@ -579,7 +577,6 @@ function pujasDesdeRemate(rem: any): any[] {
     .map((t) => ({ id: `${rem.id}-p${t}`, player_id: null, apostador: rem[`apostador${t}`], tabla: `p${t}`, monto: Number(rem[`precio${t}`]), created_at: rem.created_at }));
 }
 
-// El detalle histórico no debe reemplazar las pujas actuales mientras el remate esté abierto.
 function pujasVigentes(rem: any, detalles: any[], cerrado: boolean): any[] {
   if (rem?.retirado === true) return [];
   return cerrado && detalles.length > 0 ? detalles : pujasDesdeRemate(rem);
