@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { 
   ShieldAlert, KeyRound, UserX, Database, RefreshCw, 
-  Search, Lock, ShieldCheck, Wrench, Trash2, Download 
+  Search, Lock, ShieldCheck, Wrench, Trash2, Download, CheckSquare, Square, DollarSign 
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -43,12 +43,18 @@ function MantenimientoPage() {
   const [updatingPass, setUpdatingPass] = useState(false);
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
 
+  // Estados para selección de usuarios y reseteo de saldo
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [resettingBalance, setResettingBalance] = useState(false);
+
   // Estados para mantenimiento de tablas seleccionadas
   const [selectedTable, setSelectedTable] = useState("apuestas_win");
   const [loadingTableAction, setLoadingTableAction] = useState(false);
   const [exportingDBF, setExportingDBF] = useState(false);
 
   const tablasDisponibles = [
+    { id: "remates", label: "Pizarra de Remates (remates)" },
+    { id: "det_remate", label: "Detalles de Remates (det_remate)" },
     { id: "apuestas_win", label: "Apuestas Hípicas (apuestas_win)" },
     { id: "tickets", label: "Tickets Emitidos (tickets)" },
     { id: "movimientos", label: "Historial de Movimientos (movimientos)" },
@@ -86,6 +92,82 @@ function MantenimientoPage() {
       }));
     },
   });
+
+  const usuariosFiltrados = usuarios.filter(
+    (u) =>
+      u.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      u.display_name?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  // Manejar selección individual de usuario
+  const toggleSelectUser = (id: string) => {
+    if (selectedUserIds.includes(id)) {
+      setSelectedUserIds(selectedUserIds.filter((item) => item !== id));
+    } else {
+      setSelectedUserIds([...selectedUserIds, id]);
+    }
+  };
+
+  // Seleccionar o deseleccionar todos los visibles
+  const toggleSelectAll = () => {
+    if (selectedUserIds.length === usuariosFiltrados.length) {
+      setSelectedUserIds([]);
+    } else {
+      setSelectedUserIds(usuariosFiltrados.map((u) => u.id));
+    }
+  };
+
+  // Poner balance en 0 a los usuarios seleccionados
+  async function handleResetBalanceSelected() {
+    if (selectedUserIds.length === 0) {
+      toast.error("Selecciona al menos un usuario.");
+      return;
+    }
+    if (!confirm(`⚠️ ¿Estás seguro de llevar a 0.00 el saldo de los ${selectedUserIds.length} usuarios seleccionados?`)) {
+      return;
+    }
+
+    setResettingBalance(true);
+    try {
+      const { error } = await supabase
+        .from("profiles")
+        .update({ balance: 0 })
+        .in("id", selectedUserIds);
+
+      if (error) throw error;
+      toast.success(`¡Saldos actualizados a 0 para ${selectedUserIds.length} usuarios!`);
+      setSelectedUserIds([]);
+      refetch();
+    } catch (err: any) {
+      toast.error(err.message || "Error al actualizar saldos.");
+    } finally {
+      setResettingBalance(false);
+    }
+  }
+
+  // Poner balance en 0 a TODOS los usuarios de la base de datos
+  async function handleResetBalanceAll() {
+    if (!confirm("⚠️ ¡ADVERTENCIA EXTREMA! ¿Estás seguro de colocar el SALDO A 0.00 A TODOS LOS USUARIOS de la plataforma?")) {
+      return;
+    }
+
+    setResettingBalance(true);
+    try {
+      const { error } = await supabase
+        .from("profiles")
+        .update({ balance: 0 })
+        .neq("id", "00000000-0000-0000-0000-000000000000"); // Actualiza todos
+
+      if (error) throw error;
+      toast.success("¡Todos los saldos de los usuarios fueron reiniciados a 0.00 con éxito!");
+      setSelectedUserIds([]);
+      refetch();
+    } catch (err: any) {
+      toast.error(err.message || "Error al reiniciar todos los saldos.");
+    } finally {
+      setResettingBalance(false);
+    }
+  }
 
   // Cambiar clave de cualquier usuario
   async function handleChangePassword(e: React.FormEvent) {
@@ -179,11 +261,9 @@ function MantenimientoPage() {
         return;
       }
 
-      // 1. Obtener encabezados de la tabla
       const headers = Object.keys(data[0]);
       let csvContent = headers.join(",") + "\r\n";
 
-      // 2. Construir filas con escapado estándar CSV
       data.forEach((row) => {
         const line = headers.map((header) => {
           let val = row[header];
@@ -199,7 +279,6 @@ function MantenimientoPage() {
         csvContent += line + "\r\n";
       });
 
-      // 3. Generar descarga como .CSV (Formato nativo que entiende FoxPro)
       const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -217,12 +296,6 @@ function MantenimientoPage() {
     }
   }
 
-  const usuariosFiltrados = usuarios.filter(
-    (u) =>
-      u.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      u.display_name?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20">
       <div className="mx-auto w-full max-w-5xl space-y-6 pt-4">
@@ -237,7 +310,7 @@ function MantenimientoPage() {
               Mantenimiento de Base de Datos
             </h1>
             <p className="text-xs text-slate-400 mt-1">
-              Control total del sistema: restablecimiento de claves, exportación a Visual FoxPro, tablas y gestión de usuarios.
+              Control total del sistema: restablecimiento de claves, exportación a Visual FoxPro, tablas (remates, det_remate) y saldos.
             </p>
           </div>
 
@@ -354,7 +427,6 @@ function MantenimientoPage() {
               </Button>
             </div>
 
-            {/* NOTA CON EL COMANDO EXACTO PARA USAR EN VISUAL FOXPRO */}
             <div className="rounded-lg border border-[#00ff66]/30 bg-black/60 p-3 text-xs text-slate-300 space-y-1">
               <span className="text-[#00ff66] font-bold block">💡 ¿Cómo abrir el archivo descargado en Visual FoxPro?</span>
               <p className="font-mono text-[11px] text-slate-400">
@@ -373,21 +445,41 @@ function MantenimientoPage() {
           </CardContent>
         </Card>
 
-        {/* TARJETA 3: GESTIÓN Y ELIMINACIÓN DE USUARIOS */}
+        {/* TARJETA 3: GESTIÓN DE SALDOS Y USUARIOS */}
         <Card className="bg-[#060a08] border border-[#00ff66]/40 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
-          <CardHeader className="border-b border-[#00ff66]/20 pb-3 flex flex-row items-center justify-between">
+          <CardHeader className="border-b border-[#00ff66]/20 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <CardTitle className="text-base font-bold text-[#00ff66] flex items-center gap-2">
-              <Database className="h-5 w-5 text-[#00ff66]" /> Usuarios Registrados ({usuarios.length})
+              <Database className="h-5 w-5 text-[#00ff66]" /> Usuarios y Saldos ({usuarios.length})
             </CardTitle>
 
-            <div className="relative w-48 sm:w-64">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <Input
-                placeholder="Buscar por correo o nombre..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="h-9 pl-9 bg-black border-[#00ff66]/30 text-xs text-white focus:border-[#00ff66]"
-              />
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                size="sm"
+                className="h-9 bg-amber-600 hover:bg-amber-500 text-black font-black uppercase text-xs"
+                disabled={resettingBalance || selectedUserIds.length === 0}
+                onClick={handleResetBalanceSelected}
+              >
+                <DollarSign className="h-3.5 w-3.5 mr-1" /> Saldo 0 ({selectedUserIds.length} Sel.)
+              </Button>
+
+              <Button
+                size="sm"
+                className="h-9 bg-red-700 hover:bg-red-600 text-white font-black uppercase text-xs"
+                disabled={resettingBalance}
+                onClick={handleResetBalanceAll}
+              >
+                <Trash2 className="h-3.5 w-3.5 mr-1" /> Saldo 0 (TODOS)
+              </Button>
+
+              <div className="relative w-44 sm:w-56">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Input
+                  placeholder="Buscar usuario..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="h-9 pl-9 bg-black border-[#00ff66]/30 text-xs text-white focus:border-[#00ff66]"
+                />
+              </div>
             </div>
           </CardHeader>
           <CardContent className="pt-4">
@@ -400,6 +492,15 @@ function MantenimientoPage() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-[#00ff66]/30 text-left text-xs uppercase tracking-wider text-[#00ff66]/80">
+                      <th className="py-2.5 px-3 w-10 text-center">
+                        <button type="button" onClick={toggleSelectAll} className="text-[#00ff66] hover:text-white">
+                          {selectedUserIds.length === usuariosFiltrados.length && usuariosFiltrados.length > 0 ? (
+                            <CheckSquare className="h-4 w-4" />
+                          ) : (
+                            <Square className="h-4 w-4" />
+                          )}
+                        </button>
+                      </th>
                       <th className="py-2.5 px-3">Usuario / Correo</th>
                       <th className="py-2.5 px-3">Rol</th>
                       <th className="py-2.5 px-3 text-right">Saldo (Bs.)</th>
@@ -411,9 +512,15 @@ function MantenimientoPage() {
                       const isSuper = u.roles.includes("superadmin");
                       const isAdmin = u.roles.includes("admin");
                       const isBanquero = u.roles.includes("banquero");
+                      const isSelected = selectedUserIds.includes(u.id);
 
                       return (
                         <tr key={u.id} className="hover:bg-[#00ff66]/5 transition-colors font-mono">
+                          <td className="py-3 px-3 text-center">
+                            <button type="button" onClick={() => toggleSelectUser(u.id)} className="text-[#00ff66] hover:text-white">
+                              {isSelected ? <CheckSquare className="h-4 w-4 text-[#00ff66]" /> : <Square className="h-4 w-4 text-slate-500" />}
+                            </button>
+                          </td>
                           <td className="py-3 px-3">
                             <div className="font-bold text-white">{u.display_name || "Sin Nombre"}</div>
                             <div className="text-xs text-slate-400">{u.email}</div>
