@@ -200,7 +200,7 @@ function MonitorearRematesView() {
   const isAdmin = rolQ.data?.isAdmin === true;
   const saldoActualUsuario = rolQ.data?.saldoActual ?? 0;
 
-  // MUTACIÓN DE RETIRO QUE EVITA EL TRIGGER DE CIERRE CONFIGURANDO LA SESIÓN DE POSTGRES
+  // MUTACIÓN DE RETIRO USANDO LA FUNCIÓN RPC DE SUPABASE
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       const msg = remateCerrado
@@ -212,66 +212,17 @@ function MonitorearRematesView() {
       const precioOriginal = Number(r.precio1) || 0;
       const rawApostador = (r.apostador1 || "").trim();
 
-      // 1. Activamos la variable de sesión para saltarnos el remates_guard y actualizamos
-      await supabase.rpc('set_config', { setting_name: 'app.remate_cierre', new_value: 'on', is_local: true });
+      // Llamamos a la función RPC que se encarga de todo en el servidor sin bloqueos
+      const { error: rpcErr } = await supabase.rpc("retirar_ejemplar_admin", {
+        p_remate_id: r.id,
+        p_carrera_id: Number(r.carrera_id),
+        p_monto_reembolso: remateCerrado ? precioOriginal : 0,
+        p_apostador: rawApostador,
+      });
 
-      const { error: retErr } = await supabase
-        .from("remates")
-        .update({
-          retirado: true,
-          precio1: 0,
-          apostador1: "CASA",
-        })
-        .eq("id", r.id);
+      if (rpcErr) throw new Error(rpcErr.message);
 
-      if (retErr) {
-        throw new Error(retErr.message || "La base de datos rechazó el retiro del ejemplar.");
-      }
-
-      let reembolsadoOk = false;
-
-      // 2. Si el remate está cerrado, acreditamos el saldo al apostador exactamente como en premios
-      if (remateCerrado && precioOriginal > 0 && rawApostador && rawApostador.toUpperCase() !== "CASA") {
-        const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
-        const upperKey = rawApostador.toUpperCase();
-
-        let resolvedProfile = (perfilesList || []).find((p: any) => {
-          const pId = String(p.id || "").trim().toUpperCase();
-          const pEmail = String(p.email || "").trim().toUpperCase();
-          const pName = String(p.display_name || "").trim().toUpperCase();
-          const pPrefijo = pEmail.split("@")[0].trim().toUpperCase();
-          return pId === upperKey || pEmail === upperKey || pName === upperKey || pPrefijo === upperKey;
-        });
-
-        if (resolvedProfile) {
-          const targetId = resolvedProfile.id;
-          const saldoActual = Number(resolvedProfile.balance) || 0;
-          const nuevoBalance = saldoActual + precioOriginal;
-
-          const { error: upBalErr } = await supabase
-            .from("profiles")
-            .update({ balance: nuevoBalance })
-            .eq("id", targetId);
-
-          if (upBalErr) throw upBalErr;
-
-          try {
-            await supabase.from("movimientos").insert({
-              player_id: targetId,
-              tipo: "reembolso",
-              monto: precioOriginal,
-              descripcion: `Reembolso por retiro de ejemplar #${r.numero} ${r.nombre}`,
-              created_at: new Date().toISOString(),
-            });
-          } catch (mErr) {
-            console.warn("⚠️ Advertencia al registrar movimiento de reembolso:", mErr);
-          }
-
-          reembolsadoOk = true;
-        }
-      }
-
-      return { r, reembolsadoOk, montoReembolsado: precioOriginal };
+      return { r, reembolsadoOk: remateCerrado && precioOriginal > 0, montoReembolsado: precioOriginal };
     },
     onSuccess: (res) => {
       if (!res) return;
