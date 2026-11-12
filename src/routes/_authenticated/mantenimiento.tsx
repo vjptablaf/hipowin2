@@ -156,7 +156,7 @@ function MantenimientoPage() {
       const { error } = await supabase
         .from("profiles")
         .update({ balance: 0 })
-        .neq("id", "00000000-0000-0000-0000-000000000000"); // Actualiza todos
+        .neq("id", "00000000-0000-0000-0000-000000000000");
 
       if (error) throw error;
       toast.success("¡Todos los saldos de los usuarios fueron reiniciados a 0.00 con éxito!");
@@ -173,7 +173,7 @@ function MantenimientoPage() {
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
     if (!targetEmail.trim() || !newPassword.trim()) {
-      toast.error("Ingresa el correo y la nueva contraseña.");
+      toast.error("Selecciona un usuario e ingresa la nueva contraseña.");
       return;
     }
     if (newPassword.length < 6) {
@@ -323,28 +323,33 @@ function MantenimientoPage() {
           </Button>
         </div>
 
-        {/* TARJETA 1: CAMBIO DIRECTO DE CLAVES */}
+        {/* TARJETA 1: CAMBIO DIRECTO DE CLAVES CON MENÚ DESPLEGABLE DE USUARIOS */}
         <Card className="bg-[#060a08] border border-[#00ff66]/40 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
           <CardHeader className="border-b border-[#00ff66]/20 pb-3">
             <CardTitle className="text-base font-bold text-[#00ff66] flex items-center gap-2">
-              <KeyRound className="h-5 w-5 text-[#00ff66]" /> Cambiar Clave de Acceso (Admin / Superadmin / Jugador)
+              <KeyRound className="h-5 w-5 text-[#00ff66]" /> Cambiar Clave de Acceso (Selecciona el usuario)
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4">
             <form onSubmit={handleChangePassword} className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
               <div className="space-y-1.5">
                 <Label htmlFor="target-email" className="text-xs uppercase font-bold text-slate-300">
-                  Correo del Usuario / Admin
+                  Seleccionar Usuario
                 </Label>
-                <Input
+                <select
                   id="target-email"
-                  type="email"
-                  placeholder="admin@solutorres.com"
                   value={targetEmail}
                   onChange={(e) => setTargetEmail(e.target.value)}
-                  className="h-11 bg-black border-[#00ff66]/40 text-white font-mono text-sm focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+                  className="w-full h-11 bg-black border border-[#00ff66]/40 text-[#00ff66] font-mono text-sm rounded-lg px-3 focus:border-[#00ff66] focus:outline-none"
                   required
-                />
+                >
+                  <option value="" className="bg-zinc-950 text-slate-400">-- Selecciona un usuario --</option>
+                  {usuarios.map((u) => (
+                    <option key={u.id} value={u.email} className="bg-zinc-950 text-[#00ff66]">
+                      {u.display_name ? `${u.display_name} (${u.email})` : u.email}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="space-y-1.5">
