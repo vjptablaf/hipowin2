@@ -200,7 +200,7 @@ function MonitorearRematesView() {
   const isAdmin = rolQ.data?.isAdmin === true;
   const saldoActualUsuario = rolQ.data?.saldoActual ?? 0;
 
-  // MUTACIÓN DE RETIRO LIBRE Y DIRECTA CON ACREDITACIÓN AL ESTILO PREMIOS
+  // MUTACIÓN DE RETIRO IDÉNTICA AL MÓDULO DE PREMIOS (ACTUALIZACIÓN SEGURA Y REEMBOLSO)
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       const msg = remateCerrado
@@ -212,11 +212,13 @@ function MonitorearRematesView() {
       const precioOriginal = Number(r.precio1) || 0;
       const rawApostador = (r.apostador1 || "").trim();
 
+      // 1. Actualización limpia idéntica al código funcional de remates.tsx
       const { error: retErr } = await supabase
         .from("remates")
         .update({
           retirado: true,
           precio1: 0,
+          apostador1: "CASA",
         })
         .eq("id", r.id);
 
@@ -224,6 +226,7 @@ function MonitorearRematesView() {
 
       let reembolsadoOk = false;
 
+      // 2. Si el remate está cerrado, acreditamos el saldo exactamente igual que los premios
       if (remateCerrado && precioOriginal > 0 && rawApostador && rawApostador.toUpperCase() !== "CASA") {
         const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
         const upperKey = rawApostador.toUpperCase();
@@ -280,7 +283,10 @@ function MonitorearRematesView() {
       queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
       queryClient.invalidateQueries({ queryKey: ["all-profiles-map"] });
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => {
+      console.error("❌ Error en retiro:", e.message);
+      toast.error(e.message);
+    },
   });
 
   const rematesQ = useQuery({
