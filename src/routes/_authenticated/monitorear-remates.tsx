@@ -173,7 +173,6 @@ function MonitorearRematesView() {
   const hipSeleccionado = hipodromos.find((h) => h.idhip === hip);
   const porcRetRem = Math.min(100, Math.max(0, Number((hipSeleccionado as any)?.porc_ret_rem) || 0));
   const carreraSeleccionada = carreras.find((c) => String(c.id) === String(raceId));
-  const remateCerrado = (carreraSeleccionada as any)?.remate_cerrado === true;
   const remateGanador: string | null = (carreraSeleccionada as any)?.remate_ganador ?? null;
 
   useEffect(() => {
@@ -201,10 +200,9 @@ function MonitorearRematesView() {
   const isAdmin = rolQ.data?.isAdmin === true;
   const saldoActualUsuario = rolQ.data?.saldoActual ?? 0;
 
-  // MUTACIÓN DE RETIRO CON REEMBOLSO OBLIGATORIO AL JUGADOR SI EL REMATE ESTÁ CERRADO
+  // MUTACIÓN DE RETIRO ADMINISTRATIVO LIBRE (REEMBOLSA AL SALDO AUTOMÁTICAMENTE)
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
-      if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
       if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se reembolsará el dinero al apostador.`)) return null;
 
       const precioOriginal = Number(r.precio1) || 0;
@@ -594,13 +592,14 @@ function MonitorearRematesView() {
                       </div>
                     </div>
 
+                    {/* Botón de retiro directo para el Administrador */}
                     {isAdmin && !r.retirado && (
                       <button
                         type="button"
                         title="Retirar Ejemplar"
                         disabled={retirarEjemplarMutation.isPending}
                         onClick={() => retirarEjemplarMutation.mutate(r)}
-                        className="shrink-0 rounded-lg border border-rose-500/80 p-2 text-rose-400 hover:bg-rose-950/60 transition-colors"
+                        className="shrink-0 rounded-lg border-2 border-rose-500 bg-rose-950/40 p-2.5 text-rose-400 hover:bg-rose-900 hover:text-white transition-all shadow-[0_0_10px_rgba(244,63,94,0.3)] cursor-pointer"
                       >
                         <Ban className="h-5 w-5" />
                       </button>
