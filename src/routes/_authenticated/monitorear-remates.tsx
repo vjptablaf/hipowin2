@@ -82,6 +82,8 @@ function MonitorearRematesPage() {
     enabled: !!selectedTrack,
     queryKey: ["monitorear-remates-carreras", selectedTrack, fecha],
     refetchInterval: 5000,
+    refetchIntervalInBackground: true,
+    staleTime: 0,
     queryFn: async () => {
       const { data: racesData, error: errRaces } = await supabase
         .from("races")
@@ -172,6 +174,8 @@ function MonitorearRematesPage() {
     enabled: selectedCarreraNum !== null && !!carreraActualObj,
     queryKey: ["monitorear-det-remates", carreraActualObj?.idprog, carreraActualObj?.remateCerrado],
     refetchInterval: 5000,
+    refetchIntervalInBackground: true,
+    staleTime: 0,
     queryFn: async () => {
       if (!carreraActualObj || carreraActualObj.idprog == null) return [];
 
@@ -382,6 +386,7 @@ function MonitorearRematesPage() {
                         <RemateRowEditor
                           key={rem.id}
                           remate={rem}
+                          remateCerrado={carreraActualObj?.remateCerrado === true}
                           onVerJugadores={() =>
                             setRemateJugadoresModal({
                               remateId: rem.id,
@@ -438,60 +443,81 @@ function MonitorearRematesPage() {
 
 function RemateRowEditor({
   remate,
+  remateCerrado,
   onVerJugadores,
 }: {
   remate: any;
+  remateCerrado: boolean;
   onVerJugadores: () => void;
 }) {
   const qc = useQueryClient();
   const [retirado, setRetirado] = useState<boolean>(remate.retirado);
 
+  useEffect(() => {
+    setRetirado(remate.retirado === true);
+  }, [remate.retirado]);
+
+  // Mismo proceso que remates.tsx al retirar un ejemplar
   async function handleRetirarRemate() {
     const nuevoVal = !retirado;
-    if (
-      !window.confirm(
-        `¿Seguro que deseas ${nuevoVal ? "retirar" : "activar"} el remate #${remate.numero} · ${remate.nombre}? Si se retira, se reembolsará el dinero a los compradores en 'det_remate'.`
-      )
-    ) {
-      return;
-    }
+    const msg = nuevoVal
+      ? `¿Retirar al ejemplar #${remate.numero} ${remate.nombre}? Su tabla quedará en 0 y se reembolsará el dinero si el remate ya estaba cerrado.`
+      : `¿Seguro que deseas activar el remate #${remate.numero} · ${remate.nombre}?`;
+    if (!window.confirm(msg)) return;
 
     try {
-      const { error: errUpd } = await supabase
-        .from("remates")
-        .update({ retirado: nuevoVal })
-        .eq("id", remate.id);
+      if (!nuevoVal) {
+        const { error } = await supabase.from("remates").update({ retirado: false }).eq("id", remate.id);
+        if (error) throw error;
+        setRetirado(false);
+        toast.success(`Remate #${remate.numero} actualizado correctamente`);
+      } else {
+        const { error: retErr } = await supabase
+          .from("remates")
+          .update({ retirado: true, precio1: 0, apostador1: "CASA" })
+          .eq("id", remate.id);
+        if (retErr) throw retErr;
 
-      if (errUpd) throw errUpd;
-
-      if (nuevoVal) {
-        const { data: dets, error: errDets } = await supabase
-          .from("det_remate")
-          .select("id, player_id, monto")
-          .eq("remate_id", remate.id);
-
-        if (dets && dets.length > 0) {
-          for (const d of dets) {
-            if (d.player_id && Number(d.monto) > 0) {
-              const { data: prof } = await supabase
-                .from("profiles")
-                .select("balance")
-                .eq("id", d.player_id)
-                .maybeSingle();
-
-              const saldoActual = Number(prof?.balance ?? 0);
-              await supabase
-                .from("profiles")
-                .update({ balance: saldoActual + Number(d.monto) })
-                .eq("id", d.player_id);
+        let reembolsos = 0;
+        if (remateCerrado) {
+          const precio = Number(remate.precio1) || 0;
+          const rawKey = String(remate.apostador1 || "").trim();
+          if (precio > 0 && rawKey && rawKey.toUpperCase() !== "CASA") {
+            const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
+            const upperKey = rawKey.toUpperCase();
+            const resolved = (perfilesList || []).find((p: any) =>
+              String(p.id || "").trim().toUpperCase() === upperKey ||
+              String(p.email || "").trim().toUpperCase() === upperKey ||
+              String(p.display_name || "").trim().toUpperCase() === upperKey
+            );
+            if (resolved) {
+              const { data: freshProf } = await supabase.from("profiles").select("balance").eq("id", resolved.id).single();
+              const saldoActual = Number(freshProf?.balance) || 0;
+              await supabase.from("profiles").update({ balance: saldoActual + precio }).eq("id", resolved.id);
+              try {
+                await supabase.from("movimientos").insert({
+                  player_id: resolved.id,
+                  tipo: "reembolso",
+                  monto: precio,
+                  descripcion: `Reembolso por retiro de ejemplar #${remate.numero} ${remate.nombre}`,
+                  created_at: new Date().toISOString(),
+                } as any);
+              } catch (e) {
+                console.warn("No se insertó reembolso en movimientos:", e);
+              }
+              reembolsos++;
             }
           }
         }
+        setRetirado(true);
+        toast.success(remateCerrado ? `Ejemplar #${remate.numero} retirado con ${reembolsos} reembolso.` : `Ejemplar #${remate.numero} retirado.`);
       }
-
-      setRetirado(nuevoVal);
-      toast.success(`Remate #${remate.numero} actualizado correctamente`);
       void qc.invalidateQueries({ queryKey: ["monitorear-det-remates"] });
+      void qc.invalidateQueries({ queryKey: ["monitorear-remates-carreras"] });
+      void qc.invalidateQueries({ queryKey: ["monitorear-det-remate-pujas"] });
+      void qc.invalidateQueries({ queryKey: ["remates-admin"] });
+      void qc.invalidateQueries({ queryKey: ["remates-carreras"] });
+      void qc.invalidateQueries({ queryKey: ["remates-rol"] });
     } catch (err: any) {
       toast.error("Error al actualizar el remate: " + err.message);
     }
@@ -575,6 +601,8 @@ function RemateJugadoresModal({
   const pujasQ = useQuery({
     queryKey: ["monitorear-det-remate-pujas", modalInfo.remateId, modalInfo.remateCerrado],
     refetchInterval: 5000,
+    refetchIntervalInBackground: true,
+    staleTime: 0,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("det_remate")
