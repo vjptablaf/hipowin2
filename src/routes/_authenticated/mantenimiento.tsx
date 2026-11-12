@@ -67,29 +67,20 @@ function MantenimientoPage() {
     { id: "races", label: "Carreras (races)" },
   ];
 
-  // Consulta de usuarios registrados con sus roles y perfiles
+  // Consulta de TODOS los usuarios usando la función RPC segura (omite restricciones RLS)
   const { data: usuarios = [], isLoading, refetch } = useQuery({
     queryKey: ["superadmin-users-mantenimiento"],
     queryFn: async () => {
-      const [{ data: profs, error: pErr }, { data: roles, error: rErr }] = await Promise.all([
-        supabase.from("profiles").select("id, email, display_name, balance, created_at").order("created_at", { ascending: false }),
-        supabase.from("user_roles").select("user_id, role"),
-      ]);
-
-      if (pErr) throw pErr;
-      if (rErr) throw rErr;
-
-      const rolesMap = new Map();
-      (roles ?? []).forEach((r) => {
-        const arr = rolesMap.get(r.user_id) || [];
-        arr.push(r.role);
-        rolesMap.set(r.user_id, arr);
-      });
-
-      return (profs ?? []).map((u) => ({
-        ...u,
-        roles: rolesMap.get(u.id) || ["jugador"],
-      }));
+      const { data, error } = await supabase.rpc("superadmin_get_all_users");
+      if (error) throw error;
+      return (data || []) as Array<{
+        id: string;
+        email: string;
+        display_name: string;
+        balance: number;
+        created_at: string;
+        roles: string[];
+      }>;
     },
   });
 
