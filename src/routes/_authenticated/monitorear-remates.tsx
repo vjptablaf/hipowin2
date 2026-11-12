@@ -18,6 +18,10 @@ export const Route = createFileRoute("/_authenticated/monitorear-remates")({
     meta: [
       { title: "Monitoreo de Remates — Tabla Fija" },
       { name: "description", content: "Monitoreo en tiempo real de remates, pujas y control de subastas hípicas." },
+      { property: "og:title", content: "Monitoreo de Remates — Tabla Fija" },
+      { property: "og:description", content: "Remates, pujas y totales por carrera." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: MonitorearRematesPage,
@@ -90,17 +94,20 @@ function MonitorearRematesPage() {
       if (!racesData || racesData.length === 0) return [];
 
       // remates.carrera_id corresponde a programa.idprog (no a races.id)
-      const { data: hips } = await supabase.from("hipodromos").select("idhip, nomhip, porc_ret_rem");
+      const { data: hips, error: errHips } = await supabase.from("hipodromos").select("idhip, nomhip, porc_ret_rem");
+      if (errHips) throw errHips;
       const pista = selectedTrack.trim().toUpperCase();
       const idhips = (hips ?? [])
         .filter((h) => String(h.idhip).trim().toUpperCase() === pista || String(h.nomhip).trim().toUpperCase() === pista)
         .map((h) => h.idhip);
       if (!idhips.includes(selectedTrack)) idhips.push(selectedTrack);
-      const { data: progs } = await supabase
+      const { data: progs, error: errProgs } = await supabase
         .from("programa")
-        .select("idprog, carrera, pote_casa")
+        .select("idprog, carrera, pote_casa, remate_cerrado")
         .in("idhip", idhips)
         .eq("fecha", fecha);
+      if (errProgs) throw errProgs;
+      const cerradaPorCarrera = new Map((progs ?? []).map((p) => [Number(p.carrera), p.remate_cerrado === true]));
       const idprogPorCarrera = new Map<number, number>();
       (progs ?? []).forEach((p) => idprogPorCarrera.set(Number(p.carrera), Number(p.idprog)));
       const raceIds = Array.from(idprogPorCarrera.values());
@@ -109,20 +116,22 @@ function MonitorearRematesPage() {
       const hipSel = (hips ?? []).find((h: any) => idhips.includes(h.idhip));
       const porcRetRem = Number((hipSel as any)?.porc_ret_rem ?? 0);
 
-      const { data: rems } = await supabase
+      const { data: rems, error: errRems } = await supabase
         .from("remates")
         .select("id, carrera_id, retirado, precio1, precio2, precio3, precio4")
         .in("carrera_id", raceIds.length ? raceIds : [-1]);
 
+      if (errRems) throw errRems;
       const rematesData = rems ?? [];
       const remateIds = rematesData.map((r) => r.id);
 
       let detRematesData: any[] = [];
       if (remateIds.length > 0) {
-        const { data: dets } = await supabase
+        const { data: dets, error: errDets } = await supabase
           .from("det_remate")
           .select("remate_id, monto")
           .in("remate_id", remateIds);
+        if (errDets) throw errDets;
         detRematesData = dets ?? [];
       }
 
@@ -135,13 +144,14 @@ function MonitorearRematesPage() {
         const vendido = remsCarrera.reduce((sum, rc) => {
           if ((rc as any).retirado === true) return sum;
           const dets = detsCarrera.filter((d) => d.remate_id === rc.id);
-          return sum + (dets.length > 0 ? dets.reduce((s2, d) => s2 + Number(d.monto ?? 0), 0) : montoPujasRemate(rc));
+          return sum + montoRemate(rc, dets, cerradaPorCarrera.get(Number(r.race_number)) === true);
         }, 0);
 
         return {
           ...r,
           carreraNum: r.race_number,
           idprog,
+          remateCerrado: cerradaPorCarrera.get(Number(r.race_number)) === true,
           vendido,
           poteCasa: poteCasaPorCarrera.get(Number(r.race_number)) ?? 0,
           porcRetRem,
@@ -160,7 +170,7 @@ function MonitorearRematesPage() {
 
   const { data: listaRemates = [], isLoading: loadingRemates } = useQuery({
     enabled: selectedCarreraNum !== null && !!carreraActualObj,
-    queryKey: ["monitorear-det-remates", carreraActualObj?.idprog],
+    queryKey: ["monitorear-det-remates", carreraActualObj?.idprog, carreraActualObj?.remateCerrado],
     refetchInterval: 5000,
     queryFn: async () => {
       if (!carreraActualObj || carreraActualObj.idprog == null) return [];
@@ -176,17 +186,19 @@ function MonitorearRematesPage() {
       const remateIds = (rematesData ?? []).map((r) => r.id);
       let detRemates: any[] = [];
       if (remateIds.length > 0) {
-        const { data: dets } = await supabase
+        const { data: dets, error: errDets } = await supabase
           .from("det_remate")
           .select("*")
           .in("remate_id", remateIds);
+        if (errDets) throw errDets;
         detRemates = dets ?? [];
       }
 
       const resultado = (rematesData ?? []).map((rem) => {
         const estaRetirado = rem.retirado === true;
-        const pujasRemate = detRemates.filter((d) => String(d.remate_id) === String(rem.id));
-        const montoVendido = estaRetirado ? 0 : (pujasRemate.length > 0 ? pujasRemate.reduce((sum, d) => sum + Number(d.monto ?? 0), 0) : montoPujasRemate(rem));
+        const detalles = detRemates.filter((d) => String(d.remate_id) === String(rem.id));
+        const pujasRemate = pujasVigentes(rem, detalles, carreraActualObj.remateCerrado);
+        const montoVendido = montoRemate(rem, detalles, carreraActualObj.remateCerrado);
 
         return {
           ...rem,
@@ -377,6 +389,7 @@ function MonitorearRematesPage() {
                               nombre: rem.nombre,
                               selectedTrack,
                               carreraNum: selectedCarreraNum,
+                              remateCerrado: carreraActualObj?.remateCerrado === true,
                             })
                           }
                         />
@@ -452,7 +465,7 @@ function RemateRowEditor({
       if (errUpd) throw errUpd;
 
       if (nuevoVal) {
-        const { data: dets } = await supabase
+        const { data: dets, error: errDets } = await supabase
           .from("det_remate")
           .select("id, player_id, monto")
           .eq("remate_id", remate.id);
@@ -540,6 +553,16 @@ function pujasDesdeRemate(rem: any): any[] {
     .map((t) => ({ id: `${rem.id}-p${t}`, player_id: null, apostador: rem[`apostador${t}`], tabla: `p${t}`, monto: Number(rem[`precio${t}`]), created_at: rem.created_at }));
 }
 
+// El detalle histórico no debe reemplazar las pujas actuales mientras el remate esté abierto.
+function pujasVigentes(rem: any, detalles: any[], cerrado: boolean): any[] {
+  if (rem?.retirado === true) return [];
+  return cerrado && detalles.length > 0 ? detalles : pujasDesdeRemate(rem);
+}
+
+function montoRemate(rem: any, detalles: any[], cerrado: boolean): number {
+  return pujasVigentes(rem, detalles, cerrado).reduce((sum, p) => sum + Number(p.monto ?? 0), 0);
+}
+
 function RemateJugadoresModal({
   modalInfo,
   players,
@@ -550,7 +573,7 @@ function RemateJugadoresModal({
   onClose: () => void;
 }) {
   const pujasQ = useQuery({
-    queryKey: ["monitorear-det-remate-pujas", modalInfo.remateId],
+    queryKey: ["monitorear-det-remate-pujas", modalInfo.remateId, modalInfo.remateCerrado],
     refetchInterval: 5000,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -560,9 +583,9 @@ function RemateJugadoresModal({
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      if ((data ?? []).length > 0) return data ?? [];
-      const { data: rem } = await supabase.from("remates").select("*").eq("id", modalInfo.remateId).maybeSingle();
-      return pujasDesdeRemate(rem);
+      const { data: rem, error: errRem } = await supabase.from("remates").select("*").eq("id", modalInfo.remateId).maybeSingle();
+      if (errRem) throw errRem;
+      return pujasVigentes(rem, data ?? [], modalInfo.remateCerrado === true);
     },
   });
 
