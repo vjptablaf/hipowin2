@@ -1,7 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -9,14 +9,14 @@ import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Award, Share2, Sparkles, Eye } from "lucide-react";
+import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Award, Share2, Sparkles, Eye, Ban } from "lucide-react";
 import type { Race } from "@/lib/tabla";
 
 export const Route = createFileRoute("/_authenticated/monitorear-remates")({
   head: () => ({
     meta: [
       { title: "Monitor de Remates Hípicos" },
-      { name: "description", content: "Vista de solo lectura para monitorear remates de Tabla Fija en tiempo real." },
+      { name: "description", content: "Vista para monitorear remates de Tabla Fija en tiempo real y gestionar retiros." },
     ],
   }),
   component: MonitorearRematesView,
@@ -173,6 +173,7 @@ function MonitorearRematesView() {
   const hipSeleccionado = hipodromos.find((h) => h.idhip === hip);
   const porcRetRem = Math.min(100, Math.max(0, Number((hipSeleccionado as any)?.porc_ret_rem) || 0));
   const carreraSeleccionada = carreras.find((c) => String(c.id) === String(raceId));
+  const remateCerrado = (carreraSeleccionada as any)?.remate_cerrado === true;
   const remateGanador: string | null = (carreraSeleccionada as any)?.remate_ganador ?? null;
 
   useEffect(() => {
@@ -199,6 +200,80 @@ function MonitorearRematesView() {
   
   const isAdmin = rolQ.data?.isAdmin === true;
   const saldoActualUsuario = rolQ.data?.saldoActual ?? 0;
+
+  // MISMA MUTACIÓN DE RETIRO DE REMATES.TSX
+  const retirarEjemplarMutation = useMutation({
+    mutationFn: async (r: RemateRow) => {
+      if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
+      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se reembolsará el dinero si el remate ya estaba cerrado.`)) return null;
+
+      const { error: retErr } = await supabase
+        .from("remates")
+        .update({
+          retirado: true,
+          precio1: 0,
+          apostador1: "CASA",
+        })
+        .eq("id", r.id);
+
+      if (retErr) throw retErr;
+
+      let reembolsosContador = 0;
+
+      if (remateCerrado) {
+        const precio = Number(r.precio1) || 0;
+        const rawKey = (r.apostador1 || "").trim();
+
+        if (precio > 0 && rawKey && rawKey.toUpperCase() !== "CASA") {
+          const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
+          const upperKey = rawKey.toUpperCase();
+
+          let resolvedProfile = (perfilesList || []).find((p: any) => {
+            const pId = String(p.id || "").trim().toUpperCase();
+            const pEmail = String(p.email || "").trim().toUpperCase();
+            const pName = String(p.display_name || "").trim().toUpperCase();
+            return pId === upperKey || pEmail === upperKey || pName === upperKey;
+          });
+
+          const targetId = resolvedProfile ? resolvedProfile.id : null;
+
+          if (targetId) {
+            const { data: freshProf } = await supabase.from("profiles").select("balance").eq("id", targetId).single();
+            const saldoActual = Number(freshProf?.balance) || 0;
+            const nuevoBalance = saldoActual + precio;
+
+            await supabase.from("profiles").update({ balance: nuevoBalance }).eq("id", targetId);
+
+            try {
+              await supabase.from("movimientos").insert({
+                player_id: targetId,
+                tipo: "reembolso",
+                monto: precio,
+                descripcion: `Reembolso por retiro de ejemplar #${r.numero} ${r.nombre}`,
+                created_at: new Date().toISOString(),
+              });
+            } catch (e) {
+              console.warn("⚠️ No se insertó reembolso en movimientos:", e);
+            }
+
+            reembolsosContador++;
+          }
+        }
+      }
+
+      return { r, reembolsos: reembolsosContador };
+    },
+    onSuccess: (res) => {
+      if (!res) return;
+      const { r, reembolsos } = res;
+      toast.success(remateCerrado ? `Ejemplar #${r.numero} retirado con ${reembolsos} reembolso.` : `Ejemplar #${r.numero} retirado.`);
+      queryClient.invalidateQueries({ queryKey: ["remates-monitor"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   const rematesQ = useQuery({
     queryKey: ["remates-monitor", hip, fecha, raceId],
@@ -303,7 +378,7 @@ function MonitorearRematesView() {
           <div className="text-base font-mono text-slate-300 truncate flex items-center gap-3 flex-wrap">
             <div className="flex items-center gap-1.5 bg-blue-950/40 border border-blue-500/50 px-2.5 py-1 rounded-full text-blue-400">
               <Eye className="h-4 w-4" />
-              <span className="text-xs uppercase font-bold">Solo Lectura</span>
+              <span className="text-xs uppercase font-bold">Monitor</span>
             </div>
             <div>
               Usuario: <strong className="text-[#00ff66] text-lg">{userName}</strong> {isAdmin && <span className="text-amber-400 font-bold ml-1 text-sm">(ADMIN)</span>}
@@ -468,22 +543,36 @@ function MonitorearRematesView() {
 
               return (
                 <div key={r.id} className="rounded-2xl border-2 border-emerald-500/40 bg-black p-4 flex flex-col justify-between shadow-[0_4px_15px_rgba(0,0,0,0.5)]">
-                  <div className="flex items-center gap-3 border-b border-zinc-800 pb-3 mb-3">
-                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl font-mono text-xl font-black bg-emerald-500 text-black border-2 border-emerald-400 shadow-[0_0_10px_rgba(0,255,102,0.3)]">
-                      {r.numero}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-black text-lg uppercase truncate text-white leading-tight">{r.nombre}</p>
-                      {r.retirado ? (
-                        <span className="text-[10px] font-black text-rose-400 bg-rose-950/50 px-2 py-0.5 rounded border border-rose-500 mt-1 inline-block">
-                          RETIRADO
-                        </span>
-                      ) : remateGanador === r.id ? (
-                        <span className="text-[10px] font-black text-yellow-900 bg-yellow-400 px-2 py-0.5 rounded mt-1 inline-flex items-center gap-1">
-                          <Award className="w-3 h-3" /> GANADOR OFICIAL
-                        </span>
-                      ) : null}
+                  <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-3 mb-3">
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl font-mono text-xl font-black bg-emerald-500 text-black border-2 border-emerald-400 shadow-[0_0_10px_rgba(0,255,102,0.3)]">
+                        {r.numero}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-black text-lg uppercase truncate text-white leading-tight">{r.nombre}</p>
+                        {r.retirado ? (
+                          <span className="text-[10px] font-black text-rose-400 bg-rose-950/50 px-2 py-0.5 rounded border border-rose-500 mt-1 inline-block">
+                            RETIRADO
+                          </span>
+                        ) : remateGanador === r.id ? (
+                          <span className="text-[10px] font-black text-yellow-900 bg-yellow-400 px-2 py-0.5 rounded mt-1 inline-flex items-center gap-1">
+                            <Award className="w-3 h-3" /> GANADOR OFICIAL
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
+
+                    {isAdmin && !r.retirado && (
+                      <button
+                        type="button"
+                        title="Retirar Ejemplar"
+                        disabled={retirarEjemplarMutation.isPending}
+                        onClick={() => retirarEjemplarMutation.mutate(r)}
+                        className="shrink-0 rounded-lg border border-rose-500/80 p-2 text-rose-400 hover:bg-rose-950/60 transition-colors"
+                      >
+                        <Ban className="h-5 w-5" />
+                      </button>
+                    )}
                   </div>
 
                   <div className="rounded-xl bg-zinc-950 border-2 border-amber-500/30 p-3 text-center">
