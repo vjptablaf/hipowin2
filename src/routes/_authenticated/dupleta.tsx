@@ -71,23 +71,27 @@ function DupletaView() {
   const dupletaConfig = configQuery.data;
   const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
 
-  // Extraer y limpiar los idprog estrictamente como enteros
   const rawId1 = dupletaConfig?.idprog_1;
   const rawId2 = dupletaConfig?.idprog_2;
-  const idProg1 = rawId1 ? Number(String(rawId1).split(":")[0]) : null;
-  const idProg2 = rawId2 ? Number(String(rawId2).split(":")[0]) : null;
+  const idProg1 = rawId1 ? Number(String(rawId1).replace(/:.+$/, "")) : null;
+  const idProg2 = rawId2 ? Number(String(rawId2).replace(/:.+$/, "")) : null;
 
-  // 3. Consultar detprog usando únicamente enteros limpios (con depuración por consola)
+  // 3. Consultar detprog en una sola llamada usando .in() para evitar que el cliente se confunda con índices
   const horsesQuery = useQuery({
     enabled: !!idProg1 && !!idProg2 && !isNaN(idProg1) && !isNaN(idProg2),
-    queryKey: ["dupleta-horses-detprog-limpio", idProg1, idProg2],
+    queryKey: ["dupleta-horses-unificada", idProg1, idProg2],
     queryFn: async () => {
-      console.log("🔍 [DETPROG QUERY] Buscando caballos para idprog_1:", idProg1, "e idprog_2:", idProg2);
+      console.log("🔍 [DETPROG UNIFICADO] Buscando idprog 1:", idProg1, "y 2:", idProg2);
 
-      const [res1, res2] = await Promise.all([
-        supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg1),
-        supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg2),
-      ]);
+      const { data: allHorses, error } = await supabase
+        .from("detprog")
+        .select("idprog, numero, ejemplar, retirado")
+        .in("idprog", [idProg1, idProg2]);
+
+      if (error) {
+        console.error("Error en detprog unificado:", error);
+        return { caballosC1: [], caballosC2: [] };
+      }
 
       const formatHorses = (list: any[]) =>
         (list ?? [])
@@ -98,9 +102,12 @@ function DupletaView() {
           }))
           .sort((a, b) => a.numero - b.numero);
 
+      const lista1 = (allHorses ?? []).filter((h) => Number(h.idprog) === Number(idProg1));
+      const lista2 = (allHorses ?? []).filter((h) => Number(h.idprog) === Number(idProg2));
+
       return {
-        caballosC1: formatHorses(res1.data ?? []),
-        caballosC2: formatHorses(res2.data ?? []),
+        caballosC1: formatHorses(lista1),
+        caballosC2: formatHorses(lista2),
       };
     },
   });
@@ -213,14 +220,6 @@ function DupletaView() {
       if (!dupletaConfig?.id) throw new Error("El administrador debe abrir esta dupleta primero.");
       if (saldoActual < precioDupletaActivo) throw new Error("Saldo insuficiente para jugar.");
 
-      console.log("🎲 [APUESTA] Insertando en dupletas_apuestas:", {
-        dupleta_id: dupletaConfig.id,
-        user_id: userId,
-        caballo_c1: num1,
-        caballo_c2: num2,
-        monto: precioDupletaActivo,
-      });
-
       const { error: errA } = await supabase.from("dupletas_apuestas").insert({
         dupleta_id: dupletaConfig.id,
         user_id: userId,
@@ -326,7 +325,7 @@ function DupletaView() {
         {/* MATRIZ / GRID DE DUPLETA */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1">
-            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) — Blindado y Limpio</span>
+            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) — Consulta Unificada .in()</span>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border-2 border-emerald-500/40 bg-black p-2">
