@@ -8,7 +8,7 @@ import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Trophy, Calendar, DollarSign, Shield, RefreshCw, ArrowLeft, Printer, MessageCircle, Award, CheckCircle } from "lucide-react";
+import { Trophy, Calendar, DollarSign, Shield, RefreshCw, ArrowLeft, Printer, MessageCircle, Award, CheckCircle, Lock } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dupleta")({
   component: DupletaView,
@@ -74,26 +74,30 @@ function DupletaView() {
     queryFn: async () => {
       const { data: progList, error } = await supabase
         .from("programa")
-        .select("idprog, carrera")
+        .select("idprog, carrera, hora, bloquea_ok")
         .eq("idhip", hip)
         .eq("fecha", fecha)
         .in("carrera", [Number(c1), Number(c2)]);
 
-      if (error || !progList) return { idProg1: null, idProg2: null };
+      if (error || !progList) return { idProg1: null, idProg2: null, carreraCerrada: false };
 
       const progMap: Record<number, number> = {};
+      let cerrada = false;
+
       progList.forEach((p) => {
         progMap[Number(p.carrera)] = Number(p.idprog);
+        if (p.bloquea_ok) cerrada = true;
       });
 
       return {
         idProg1: progMap[Number(c1)] ? Number(progMap[Number(c1)]) : null,
         idProg2: progMap[Number(c2)] ? Number(progMap[Number(c2)]) : null,
+        carreraCerrada: cerrada,
       };
     },
   });
 
-  const { idProg1, idProg2 } = progIdsQuery.data || { idProg1: null, idProg2: null };
+  const { idProg1, idProg2, carreraCerrada } = progIdsQuery.data || { idProg1: null, idProg2: null, carreraCerrada: false };
 
   // 3. Consultar caballos de detprog
   const horsesQuery = useQuery({
@@ -151,14 +155,14 @@ function DupletaView() {
   const dupletaConfig = configQuery.data;
   const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
 
-  // Apuestas realizadas (consulta segura y limpia)
+  // Apuestas realizadas con perfiles de usuario para obtener correos
   const apuestasQuery = useQuery({
     enabled: !!dupletaConfig?.id,
-    queryKey: ["dupleta-apuestas-lista", dupletaConfig?.id],
+    queryKey: ["dupleta-apuestas-lista-con-profiles", dupletaConfig?.id],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("dupletas_apuestas")
-        .select("*")
+        .select("*, profiles:user_id(email, display_name)")
         .eq("dupleta_id", dupletaConfig.id);
       if (error) {
         console.error("Error cargando apuestas:", error);
@@ -228,9 +232,27 @@ function DupletaView() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  // RUTINA DE APUESTA (SIN CAMPO "ESTADO" EN MOVIMIENTOS)
+  // MUTACIÓN PARA CERRAR CARRERAS / DUPLICAR BLOQUEO
+  const cerrarDupletaMutation = useMutation({
+    mutationFn: async () => {
+      if (!idProg1 || !idProg2) throw new Error("Programas no encontrados.");
+      const { error } = await supabase
+        .from("programa")
+        .update({ bloquea_ok: true })
+        .in("idprog", [idProg1, idProg2]);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("🔒 ¡Dupleta cerrada correctamente!");
+      queryClient.invalidateQueries({ queryKey: ["dupleta-prog-ids-direct"] });
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+
+  // RUTINA DE APUESTA
   const apostarMutation = useMutation({
     mutationFn: async ({ num1, num2, retirado, nom1, nom2 }: { num1: number; num2: number; retirado: boolean; nom1: string; nom2: string }) => {
+      if (carreraCerrada) throw new Error("Esta dupleta ya se encuentra cerrada.");
       if (retirado) throw new Error("Este ejemplar o combinación está retirada.");
       if (!dupletaConfig?.id) throw new Error("El administrador debe abrir/guardar esta dupleta primero.");
       
@@ -272,7 +294,7 @@ function DupletaView() {
     },
     onSuccess: (data) => {
       toast.success(`¡Dupleta comprada con éxito! Bs. ${precioDupletaActivo.toFixed(2)} debitados.`);
-      queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas-lista"] });
+      queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas-lista-con-profiles"] });
       queryClient.invalidateQueries({ queryKey: ["user-saldo-dupleta"] });
       setTicketModal(data);
     },
@@ -281,7 +303,7 @@ function DupletaView() {
     },
   });
 
-  // MUTACIÓN PARA ACREDITAR PREMIO AL GANADOR (SIN CAMPO "ESTADO" EN MOVIMIENTOS)
+  // MUTACIÓN PARA ACREDITAR PREMIO AL GANADOR
   const acreditarPremioMutation = useMutation({
     mutationFn: async ({ ganadorUserId, montoPremio }: { ganadorUserId: string; montoPremio: number }) => {
       const { data: profileData } = await supabase.from("profiles").select("balance").eq("id", ganadorUserId).single();
@@ -341,6 +363,15 @@ function DupletaView() {
             <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
           </Link>
           <div className="flex items-center gap-2">
+            {isAdmin && (
+              <Button
+                onClick={() => cerrarDupletaMutation.mutate()}
+                disabled={carreraCerrada || cerrarDupletaMutation.isPending}
+                className={`font-black text-xs h-12 px-4 shadow-md ${carreraCerrada ? 'bg-red-950 text-red-300 border border-red-500' : 'bg-rose-600 hover:bg-rose-500 text-white'}`}
+              >
+                <Lock className="h-4 w-4 mr-1" /> {carreraCerrada ? "DUPLETA CERRADA" : "CERRAR REMATE"}
+              </Button>
+            )}
             {isAdmin && ganadorC1 !== null && ganadorC2 !== null && (
               <Button
                 onClick={() => setShowPremiacionModal(true)}
@@ -453,7 +484,7 @@ function DupletaView() {
                     return (
                       <th 
                         key={h2.numero} 
-                        className={`p-2 border border-emerald-900 text-center min-w-[90px] ${h2.retirado ? 'bg-rose-950/90 text-rose-300' : esGanador2 ? 'bg-amber-950/80 border-amber-500' : 'bg-emerald-950/40'}`}
+                        className={`p-2 border border-emerald-900 text-center min-w-[90px] ${h2.retirado ? 'bg-rose-950/90 text-rose-300' : esGanador2 ? 'bg-amber-900/80 border-amber-400 text-amber-300 animate-pulse' : 'bg-emerald-950/40'}`}
                       >
                         <div className={`font-black text-sm ${h2.retirado ? 'text-rose-400 line-through' : 'text-amber-400'}`}>#{h2.numero}</div>
                         <div 
@@ -479,7 +510,7 @@ function DupletaView() {
                   return (
                     <tr key={h1.numero}>
                       <td 
-                        className={`p-2 border border-emerald-900 font-bold ${h1.retirado ? 'bg-rose-950/90 text-rose-300' : esGanador1 ? 'bg-amber-950/80 border-amber-500' : 'bg-emerald-950/40'}`}
+                        className={`p-2 border border-emerald-900 font-bold ${h1.retirado ? 'bg-rose-950/90 text-rose-300' : esGanador1 ? 'bg-amber-900/80 border-amber-400 text-amber-300 animate-pulse' : 'bg-emerald-950/40'}`}
                       >
                         <div className={`font-black text-sm ${h1.retirado ? 'text-rose-400 line-through' : 'text-amber-400'}`}>#{h1.numero}</div>
                         <div 
@@ -500,30 +531,46 @@ function DupletaView() {
                         const miApuesta = apuestas.find((a) => Number(a.caballo_c1) === h1.numero && Number(a.caballo_c2) === h2.numero && a.user_id === userId);
                         const alguienJugo = apuestas.find((a) => Number(a.caballo_c1) === h1.numero && Number(a.caballo_c2) === h2.numero);
 
+                        const esFilaGanadora = ganadorC1 === h1.numero;
+                        const esColumnaGanadora = ganadorC2 === h2.numero;
+                        const esCeldaGanadora = esFilaGanadora && esColumnaGanadora;
+
                         let cellBg = "bg-zinc-950 hover:bg-zinc-900 text-slate-300";
                         let cellText = `#${h1.numero}-${h2.numero}`;
+                        let subText = `Bs. ${precioDupletaActivo}`;
 
                         if (isRetirado) {
                           cellBg = "bg-rose-950/90 border-rose-600 text-rose-300 cursor-not-allowed";
                           cellText = "RETIRADO";
+                          subText = "";
+                        } else if (esCeldaGanadora) {
+                          cellBg = "bg-amber-500 text-black shadow-[0_0_20px_rgba(245,158,11,0.8)] font-black animate-pulse";
+                          cellText = "GANADOR";
+                          subText = alguienJugo?.profiles?.email || "";
                         } else if (miApuesta) {
                           cellBg = "bg-blue-600 text-white shadow-[0_0_12px_rgba(37,99,235,0.7)] font-black";
                           cellText = "COMPRADO (TÚ)";
+                          subText = "";
                         } else if (alguienJugo) {
                           cellBg = "bg-emerald-900/60 text-emerald-300 cursor-not-allowed";
                           cellText = "OCUPADO";
+                          subText = isAdmin ? (alguienJugo.profiles?.email || "Ocupado") : "";
                         }
 
                         return (
-                          <td key={h2.numero} className="p-1 border border-emerald-900/50 text-center">
+                          <td 
+                            key={h2.numero} 
+                            className={`p-1 border text-center ${esFilaGanadora || esColumnaGanadora ? 'border-amber-400 bg-amber-950/30' : 'border-emerald-900/50'}`}
+                          >
                             <button
                               type="button"
-                              disabled={isRetirado || !!alguienJugo || apostarMutation.isPending}
+                              disabled={carreraCerrada || isRetirado || !!alguienJugo || apostarMutation.isPending}
                               onClick={() => apostarMutation.mutate({ num1: h1.numero, num2: h2.numero, retirado: isRetirado, nom1: h1.nombre, nom2: h2.nombre })}
                               className={`w-full h-14 rounded-xl border flex flex-col items-center justify-center p-1 transition-all ${cellBg}`}
                             >
-                              <span className="text-[10px] font-bold uppercase">{cellText}</span>
-                              {!miApuesta && !isRetirado && !alguienJugo && <span className="text-[9px] opacity-70">Bs. {precioDupletaActivo}</span>}
+                              <span className="text-[10px] font-bold uppercase truncate max-w-[85px]">{cellText}</span>
+                              {subText && <span className="text-[8px] truncate max-w-[85px] font-bold opacity-90">{subText}</span>}
+                              {!miApuesta && !isRetirado && !alguienJugo && !esCeldaGanadora && <span className="text-[9px] opacity-70">Bs. {precioDupletaActivo}</span>}
                             </button>
                           </td>
                         );
@@ -606,15 +653,16 @@ function DupletaView() {
                   </div>
                 ) : (
                   apuestasGanadoras.map((ap) => {
+                    const correoJugador = ap.profiles?.email || ap.profiles?.display_name || "Usuario ID: " + ap.user_id.slice(0, 8);
                     return (
                       <div key={ap.id} className="bg-zinc-950 p-3 rounded-xl border border-emerald-500/50 flex items-center justify-between gap-2">
                         <div>
-                          <p className="font-black text-white text-sm">Jugador ID: {ap.user_id.slice(0, 8)}...</p>
+                          <p className="font-black text-amber-400 text-sm animate-pulse">GANADOR: {correoJugador}</p>
                           <p className="text-[10px] text-zinc-400">Jugó: Bs. {Number(ap.monto).toFixed(2)}</p>
                         </div>
                         <Button
                           onClick={() => {
-                            if (confirm(`¿Confirma acreditar el premio de Bs. ${premioTotal.toFixed(2)} a este jugador?`)) {
+                            if (confirm(`¿Confirma acreditar el premio de Bs. ${premioTotal.toFixed(2)} a ${correoJugador}?`)) {
                               acreditarPremioMutation.mutate({ ganadorUserId: ap.user_id, montoPremio: premioTotal });
                             }
                           }}
