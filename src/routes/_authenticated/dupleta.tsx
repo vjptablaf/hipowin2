@@ -150,15 +150,19 @@ function DupletaView() {
   const dupletaConfig = configQuery.data;
   const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
 
-  // Apuestas realizadas (con perfiles de usuario si es posible para mostrar nombres)
+  // Apuestas realizadas (consulta segura y limpia)
   const apuestasQuery = useQuery({
     enabled: !!dupletaConfig?.id,
     queryKey: ["dupleta-apuestas-lista", dupletaConfig?.id],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("dupletas_apuestas")
-        .select("*, profiles:user_id(display_name, email)")
+        .select("*")
         .eq("dupleta_id", dupletaConfig.id);
+      if (error) {
+        console.error("Error cargando apuestas:", error);
+        return [];
+      }
       return data ?? [];
     },
   });
@@ -274,18 +278,15 @@ function DupletaView() {
   // MUTACIÓN PARA ACREDITAR PREMIO AL GANADOR
   const acreditarPremioMutation = useMutation({
     mutationFn: async ({ ganadorUserId, montoPremio }: { ganadorUserId: string; montoPremio: number }) => {
-      // 1. Obtener saldo actual del ganador
       const { data: profileData } = await supabase.from("profiles").select("balance").eq("id", ganadorUserId).single();
       const saldoGanador = Number(profileData?.balance) || 0;
 
-      // 2. Acreditar saldo en profiles
       const { error: errBal } = await supabase
         .from("profiles")
         .update({ balance: saldoGanador + montoPremio })
         .eq("id", ganadorUserId);
       if (errBal) throw errBal;
 
-      // 3. Registrar en movimientos
       const { error: errMov } = await supabase.from("movimientos").insert({
         user_id: ganadorUserId,
         tipo: "PREMIO DUPLETA",
@@ -597,16 +598,15 @@ function DupletaView() {
                   </div>
                 ) : (
                   apuestasGanadoras.map((ap) => {
-                    const nombreJugador = ap.profiles?.display_name || ap.profiles?.email || "Usuario ID: " + ap.user_id.slice(0, 8);
                     return (
                       <div key={ap.id} className="bg-zinc-950 p-3 rounded-xl border border-emerald-500/50 flex items-center justify-between gap-2">
                         <div>
-                          <p className="font-black text-white text-sm">{nombreJugador}</p>
+                          <p className="font-black text-white text-sm">Jugador ID: {ap.user_id.slice(0, 8)}...</p>
                           <p className="text-[10px] text-zinc-400">Jugó: Bs. {Number(ap.monto).toFixed(2)}</p>
                         </div>
                         <Button
                           onClick={() => {
-                            if (confirm(`¿Confirma acreditar el premio de Bs. ${premioTotal.toFixed(2)} a ${nombreJugador}?`)) {
+                            if (confirm(`¿Confirma acreditar el premio de Bs. ${premioTotal.toFixed(2)} a este jugador?`)) {
                               acreditarPremioMutation.mutate({ ganadorUserId: ap.user_id, montoPremio: premioTotal });
                             }
                           }}
