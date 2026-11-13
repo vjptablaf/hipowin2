@@ -28,8 +28,8 @@ function DupletaView() {
 
   const [fecha, setFecha] = useState(todayISO);
   const [hip, setHip] = useState("GP");
-  const [c1, setC1] = useState<number>(5);
-  const [c2, setC2] = useState<number>(8);
+  const [c1, setC1] = useState<number>(2);
+  const [c2, setC2] = useState<number>(3);
   const [precioFijo, setPrecioFijo] = useState<number>(100);
   const [ticketModal, setTicketModal] = useState<any | null>(null);
 
@@ -40,8 +40,8 @@ function DupletaView() {
     queryKey: ["dupleta-hips", fecha],
     queryFn: async () => {
       const { data: progs } = await supabase.from("programa").select("idhip").eq("fecha", fecha);
-      const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
-      if (!ids.length) return [{ idhip: "GP", nomhip: "GULFSTREAM PARK" }];
+      const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip?.trim())));
+      if (!ids.length) return [{ idhip: "DEL", nomhip: "DELTA DOWNS" }];
       return ids.map((id) => ({ idhip: id, nomhip: id }));
     },
   });
@@ -72,7 +72,7 @@ function DupletaView() {
       const { data } = await supabase
         .from("dupletas_config")
         .select("*")
-        .eq("idhip", hip)
+        .eq("idhip", hip.trim())
         .eq("fecha", fecha)
         .eq("carrera_1", c1)
         .eq("carrera_2", c2)
@@ -87,24 +87,26 @@ function DupletaView() {
   const ganadorC1 = dupletaConfig?.caballo_ganador_1 !== null && dupletaConfig?.caballo_ganador_1 !== undefined ? Number(dupletaConfig.caballo_ganador_1) : null;
   const ganadorC2 = dupletaConfig?.caballo_ganador_2 !== null && dupletaConfig?.caballo_ganador_2 !== undefined ? Number(dupletaConfig.caballo_ganador_2) : null;
 
-  // 2. Buscar IDs de programa y estado de bloqueo (CONSULTA DIRECTA Y LIMPIA)
+  // 2. Buscar IDs de programa y estado de bloqueo (SUPER ROBUSTO)
   const progIdsQuery = useQuery({
     enabled: !!hip && !!fecha && !!c1 && !!c2,
     queryKey: ["dupleta-prog-ids-direct", hip, fecha, c1, c2],
     queryFn: async () => {
       const { data: progList, error } = await supabase
         .from("programa")
-        .select("idprog, carrera, hora, bloquea_ok")
-        .eq("idhip", hip)
+        .select("idprog, carrera, hora, bloquea_ok, idhip")
         .eq("fecha", fecha)
         .in("carrera", [Number(c1), Number(c2)]);
 
       if (error || !progList) return { idProg1: null, idProg2: null, carreraCerrada: false };
 
+      // Filtramos por hipódromo ignorando espacios o mayúsculas
+      const progFiltrados = progList.filter((p) => p.idhip?.trim().toUpperCase() === hip.trim().toUpperCase());
+
       const progMap: Record<number, number> = {};
       let cerrada = false;
 
-      progList.forEach((p) => {
+      progFiltrados.forEach((p) => {
         progMap[Number(p.carrera)] = Number(p.idprog);
         if (p.bloquea_ok) cerrada = true;
       });
@@ -279,7 +281,7 @@ function DupletaView() {
       const { data: existing } = await supabase
         .from("dupletas_config")
         .select("id")
-        .eq("idhip", hip)
+        .eq("idhip", hip.trim())
         .eq("fecha", fecha)
         .eq("carrera_1", c1)
         .eq("carrera_2", c2)
@@ -299,7 +301,7 @@ function DupletaView() {
       } else {
         const { error } = await supabase.from("dupletas_config").insert({
           fecha,
-          idhip: hip,
+          idhip: hip.trim(),
           carrera_1: c1,
           carrera_2: c2,
           precio_dupleta: precioFijo,
