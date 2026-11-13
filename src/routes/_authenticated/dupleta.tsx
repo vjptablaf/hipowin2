@@ -41,6 +41,7 @@ function DupletaView() {
     queryFn: async () => {
       const { data: progs } = await supabase.from("programa").select("idhip").eq("fecha", fecha);
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip?.trim())));
+      console.log("🔍 Hipódromos detectados en programa para fecha", fecha, ":", ids);
       if (!ids.length) return [{ idhip: "DEL", nomhip: "DELTA DOWNS" }];
       return ids.map((id) => ({ idhip: id, nomhip: id }));
     },
@@ -77,6 +78,7 @@ function DupletaView() {
         .eq("carrera_1", c1)
         .eq("carrera_2", c2)
         .maybeSingle();
+      console.log("⚙️ Configuración dupleta encontrada:", data);
       return data;
     },
   });
@@ -87,21 +89,28 @@ function DupletaView() {
   const ganadorC1 = dupletaConfig?.caballo_ganador_1 !== null && dupletaConfig?.caballo_ganador_1 !== undefined ? Number(dupletaConfig.caballo_ganador_1) : null;
   const ganadorC2 = dupletaConfig?.caballo_ganador_2 !== null && dupletaConfig?.caballo_ganador_2 !== undefined ? Number(dupletaConfig.caballo_ganador_2) : null;
 
-  // 2. Buscar IDs de programa y estado de bloqueo (SUPER ROBUSTO)
+  // 2. Buscar IDs de programa y estado de bloqueo (CON LOGS DE CONSOLA)
   const progIdsQuery = useQuery({
     enabled: !!hip && !!fecha && !!c1 && !!c2,
     queryKey: ["dupleta-prog-ids-direct", hip, fecha, c1, c2],
     queryFn: async () => {
+      console.log(`🔎 Buscando programas para Fecha: [${fecha}], Hipódromo: [${hip}], Carreras: C1(${c1}), C2(${c2})`);
+      
       const { data: progList, error } = await supabase
         .from("programa")
         .select("idprog, carrera, hora, bloquea_ok, idhip")
         .eq("fecha", fecha)
         .in("carrera", [Number(c1), Number(c2)]);
 
-      if (error || !progList) return { idProg1: null, idProg2: null, carreraCerrada: false };
+      if (error) {
+        console.error("❌ Error en consulta de programa:", error);
+        return { idProg1: null, idProg2: null, carreraCerrada: false };
+      }
 
-      // Filtramos por hipódromo ignorando espacios o mayúsculas
-      const progFiltrados = progList.filter((p) => p.idhip?.trim().toUpperCase() === hip.trim().toUpperCase());
+      console.log("📋 Programas devueltos por Supabase (sin filtrar hipódromo):", progList);
+
+      const progFiltrados = (progList ?? []).filter((p) => p.idhip?.trim().toUpperCase() === hip.trim().toUpperCase());
+      console.log("🎯 Programas filtrados por hipódromo [", hip, "]:", progFiltrados);
 
       const progMap: Record<number, number> = {};
       let cerrada = false;
@@ -111,9 +120,14 @@ function DupletaView() {
         if (p.bloquea_ok) cerrada = true;
       });
 
+      const id1 = progMap[Number(c1)] ? Number(progMap[Number(c1)]) : null;
+      const id2 = progMap[Number(c2)] ? Number(progMap[Number(c2)]) : null;
+
+      console.log(`✨ IDs resueltos -> idProg1: ${id1}, idProg2: ${id2}`);
+
       return {
-        idProg1: progMap[Number(c1)] ? Number(progMap[Number(c1)]) : null,
-        idProg2: progMap[Number(c2)] ? Number(progMap[Number(c2)]) : null,
+        idProg1: id1,
+        idProg2: id2,
         carreraCerrada: cerrada,
       };
     },
@@ -130,15 +144,18 @@ function DupletaView() {
     enabled: !!idProg1 && !!idProg2,
     queryKey: ["dupleta-horses-unificada-v2", idProg1, idProg2],
     queryFn: async () => {
+      console.log(`🐎 Consultando caballos en detprog para idProg1(${idProg1}) y idProg2(${idProg2})`);
       const { data: allHorses, error } = await supabase
         .from("detprog")
         .select("idprog, numero:nroejem, ejemplar:nombreeje, retirado:ret_ok")
         .in("idprog", [idProg1, idProg2]);
 
       if (error) {
-        console.error("Error en detprog unificado:", error);
+        console.error("❌ Error en detprog unificado:", error);
         return { caballosC1: [], caballosC2: [] };
       }
+
+      console.log("🐎 Caballos crudos devueltos:", allHorses);
 
       const formatHorses = (list: any[]) =>
         (list ?? [])
