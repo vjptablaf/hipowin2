@@ -8,7 +8,7 @@ import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Trophy, Calendar, DollarSign, Shield, RefreshCw, ArrowLeft } from "lucide-react";
+import { Trophy, Calendar, DollarSign, Shield, RefreshCw, ArrowLeft, Printer, MessageCircle } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dupleta")({
   component: DupletaView,
@@ -30,6 +30,7 @@ function DupletaView() {
   const [c1, setC1] = useState<number>(5);
   const [c2, setC2] = useState<number>(8);
   const [precioFijo, setPrecioFijo] = useState<number>(100);
+  const [ticketModal, setTicketModal] = useState<any | null>(null);
 
   // 1. Cargar hipódromos disponibles
   const hipQuery = useQuery({
@@ -48,6 +49,17 @@ function DupletaView() {
   }, [hip, hipodromos]);
 
   const porcRet = 15;
+
+  // Rol de admin
+  const rolQuery = useQuery({
+    enabled: !!userId,
+    queryKey: ["user-rol-dupleta", userId],
+    queryFn: async () => {
+      const { data } = await supabase.from("user_roles").select("role").eq("user_id", userId);
+      return (data ?? []).some((r) => r.role === "admin" || r.role === "superadmin");
+    },
+  });
+  const isAdmin = rolQuery.role === true || rolQuery.data === true;
 
   // 2. Buscar IDs de programa
   const progIdsQuery = useQuery({
@@ -158,17 +170,6 @@ function DupletaView() {
   });
   const saldoActual = userSaldoQuery.data || 0;
 
-  // Rol de admin
-  const rolQuery = useQuery({
-    enabled: !!userId,
-    queryKey: ["user-rol-dupleta", userId],
-    queryFn: async () => {
-      const { data } = await supabase.from("user_roles").select("role").eq("user_id", userId);
-      return (data ?? []).some((r) => r.role === "admin" || r.role === "superadmin");
-    },
-  });
-  const isAdmin = rolQuery.role === true || rolQuery.data === true;
-
   // Botón Admin: Guardar Configuración
   const guardarConfigMutation = useMutation({
     mutationFn: async () => {
@@ -217,13 +218,12 @@ function DupletaView() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  // RUTINA DE APUESTA: Validación de celda única (el primero que compra se la queda)
+  // RUTINA DE APUESTA: Inserta en dupletas_apuestas, movimientos y descuenta saldo
   const apostarMutation = useMutation({
-    mutationFn: async ({ num1, num2, retirado }: { num1: number; num2: number; retirado: boolean }) => {
+    mutationFn: async ({ num1, num2, retirado, nom1, nom2 }: { num1: number; num2: number; retirado: boolean; nom1: string; nom2: string }) => {
       if (retirado) throw new Error("Este ejemplar o combinación está retirada.");
       if (!dupletaConfig?.id) throw new Error("El administrador debe abrir/guardar esta dupleta primero.");
       
-      // Verificar si alguien más ya compró esta exacta combinación
       const yaOcupada = apuestas.some((a) => Number(a.caballo_c1) === Number(num1) && Number(a.caballo_c2) === Number(num2));
       if (yaOcupada) {
         throw new Error("¡Esta combinación ya fue comprada por otro jugador!");
@@ -231,6 +231,7 @@ function DupletaView() {
 
       if (saldoActual < precioDupletaActivo) throw new Error("Saldo insuficiente para jugar.");
 
+      // 1. Insertar apuesta
       const { error: errA } = await supabase.from("dupletas_apuestas").insert({
         dupleta_id: dupletaConfig.id,
         user_id: userId,
@@ -240,16 +241,28 @@ function DupletaView() {
       });
       if (errA) throw errA;
 
+      // 2. Registrar en tabla movimientos
+      await supabase.from("movimientos").insert({
+        user_id: userId,
+        tipo: "DUPLETA",
+        monto: precioDupletaActivo,
+        descripcion: `Compra Dupleta C${c1}(#${num1}) x C${c2}(#${num2}) [${hip} - ${fecha}]`,
+      });
+
+      // 3. Descontar saldo
       const { error: errBal } = await supabase
         .from("profiles")
         .update({ balance: saldoActual - precioDupletaActivo })
         .eq("id", userId);
       if (errBal) throw errBal;
+
+      return { num1, num2, nom1, nom2, monto: precioDupletaActivo };
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       toast.success(`¡Dupleta comprada con éxito! Bs. ${precioDupletaActivo.toFixed(2)} debitados.`);
       queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas-lista"] });
       queryClient.invalidateQueries({ queryKey: ["user-saldo-dupleta"] });
+      setTicketModal(data);
     },
     onError: (e: any) => {
       toast.error(e.message);
@@ -268,12 +281,15 @@ function DupletaView() {
         <div className="flex items-center justify-between gap-2">
           <Link
             to="/carreras"
-            className="h-10 px-4 rounded-xl border border-zinc-700 bg-black/90 text-zinc-300 hover:text-white hover:border-emerald-500 font-extrabold text-xs flex items-center gap-2 shadow-md transition-all"
+            className="h-12 px-5 rounded-xl border border-zinc-700 bg-black/90 text-zinc-200 hover:text-white hover:border-emerald-500 font-extrabold text-sm flex items-center gap-2 shadow-md transition-all"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-5 w-5" />
             <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
           </Link>
-          <span className="text-xs font-bold text-[#00ff66]">SALDO: Bs. {saldoActual.toLocaleString("es-VE")}</span>
+          <div className="bg-emerald-950/60 border border-emerald-500/50 px-4 py-2 rounded-xl text-right">
+            <span className="text-[10px] uppercase text-emerald-400 block font-bold">SALDO DISPONIBLE</span>
+            <span className="text-lg font-black text-[#00ff66]">Bs. {saldoActual.toLocaleString("es-VE")}</span>
+          </div>
         </div>
 
         {/* MARCADORES */}
@@ -292,42 +308,65 @@ function DupletaView() {
           </div>
         </div>
 
-        {/* CONTROLES */}
-        <div className="bg-[#060a08] border border-emerald-500/30 p-3 rounded-2xl grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
+        {/* CONTROLES (Visión de los viejitos: grandes y deshabilitados para jugadores) */}
+        <div className="bg-[#060a08] border border-emerald-500/30 p-4 rounded-2xl grid grid-cols-1 sm:grid-cols-4 gap-3 items-center">
           <div>
-            <label className="text-[10px] uppercase text-slate-400 font-bold block">Fecha</label>
-            <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="bg-black border-emerald-500/40 text-[#00ff66] h-10 text-xs font-bold" />
+            <label className="text-xs uppercase text-emerald-400 font-black block mb-1">Fecha</label>
+            <Input 
+              type="date" 
+              value={fecha} 
+              disabled={!isAdmin} 
+              onChange={(e) => setFecha(e.target.value)} 
+              className="bg-black border-emerald-500/60 text-[#00ff66] h-12 text-sm font-black disabled:opacity-90 disabled:cursor-not-allowed" 
+            />
           </div>
           <div>
-            <label className="text-[10px] uppercase text-slate-400 font-bold block">Hipódromo</label>
-            <select value={hip} onChange={(e) => setHip(e.target.value)} className="w-full bg-black border border-emerald-500/40 text-[#00ff66] h-10 rounded-md px-2 text-xs font-bold">
+            <label className="text-xs uppercase text-emerald-400 font-black block mb-1">Hipódromo</label>
+            <select 
+              value={hip} 
+              disabled={!isAdmin} 
+              onChange={(e) => setHip(e.target.value)} 
+              className="w-full bg-black border border-emerald-500/60 text-[#00ff66] h-12 rounded-md px-3 text-sm font-black disabled:opacity-90 disabled:cursor-not-allowed"
+            >
               {hipodromos.map((h) => (
                 <option key={h.idhip} value={h.idhip}>{h.nomhip.trim()}</option>
               ))}
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-1">
+          <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-[10px] uppercase text-slate-400 font-bold block">1ra Válida (Filas)</label>
-              <Input type="number" value={c1} onChange={(e) => setC1(Number(e.target.value))} className="bg-black border-emerald-500/40 text-[#00ff66] h-10 text-xs text-center font-bold" />
+              <label className="text-xs uppercase text-emerald-400 font-black block mb-1">1ra Válida</label>
+              <Input 
+                type="number" 
+                value={c1} 
+                disabled={!isAdmin} 
+                onChange={(e) => setC1(Number(e.target.value))} 
+                className="bg-black border-emerald-500/60 text-[#00ff66] h-12 text-base text-center font-black disabled:opacity-90 disabled:cursor-not-allowed" 
+              />
             </div>
             <div>
-              <label className="text-[10px] uppercase text-slate-400 font-bold block">2da Válida (Cols)</label>
-              <Input type="number" value={c2} onChange={(e) => setC2(Number(e.target.value))} className="bg-black border-emerald-500/40 text-[#00ff66] h-10 text-xs text-center font-bold" />
+              <label className="text-xs uppercase text-emerald-400 font-black block mb-1">2da Válida</label>
+              <Input 
+                type="number" 
+                value={c2} 
+                disabled={!isAdmin} 
+                onChange={(e) => setC2(Number(e.target.value))} 
+                className="bg-black border-emerald-500/60 text-[#00ff66] h-12 text-base text-center font-black disabled:opacity-90 disabled:cursor-not-allowed" 
+              />
             </div>
           </div>
           {isAdmin ? (
             <div className="space-y-1">
-              <label className="text-[10px] uppercase text-amber-400 font-bold block">Precio Dupleta (Bs.)</label>
-              <div className="flex gap-1">
-                <Input type="number" value={precioFijo} onChange={(e) => setPrecioFijo(Number(e.target.value))} className="bg-black border-amber-400 text-amber-300 h-10 text-xs font-bold" />
-                <Button onClick={() => guardarConfigMutation.mutate()} className="bg-amber-500 text-black font-black text-xs h-10">Abrir / Guardar</Button>
+              <label className="text-xs uppercase text-amber-400 font-black block mb-1">Precio Dupleta (Bs.)</label>
+              <div className="flex gap-2">
+                <Input type="number" value={precioFijo} onChange={(e) => setPrecioFijo(Number(e.target.value))} className="bg-black border-amber-400 text-amber-300 h-12 text-sm font-black" />
+                <Button onClick={() => guardarConfigMutation.mutate()} className="bg-amber-500 text-black font-black text-xs h-12 px-4">Abrir / Guardar</Button>
               </div>
             </div>
           ) : (
-            <div className="text-center bg-black/60 p-2 rounded-xl border border-amber-400/40">
+            <div className="text-center bg-black/80 p-3 rounded-xl border border-amber-400/50">
               <span className="text-[10px] uppercase text-amber-400 font-bold block">PRECIO DUPLETA</span>
-              <span className="text-lg font-black text-amber-300">Bs. {precioDupletaActivo.toLocaleString("es-VE")}</span>
+              <span className="text-xl font-black text-amber-300">Bs. {precioDupletaActivo.toLocaleString("es-VE")}</span>
             </div>
           )}
         </div>
@@ -391,7 +430,7 @@ function DupletaView() {
                           <button
                             type="button"
                             disabled={isRetirado || !!alguienJugo || apostarMutation.isPending}
-                            onClick={() => apostarMutation.mutate({ num1: h1.numero, num2: h2.numero, retirado: isRetirado })}
+                            onClick={() => apostarMutation.mutate({ num1: h1.numero, num2: h2.numero, retirado: isRetirado, nom1: h1.nombre, nom2: h2.nombre })}
                             className={`w-full h-14 rounded-xl border flex flex-col items-center justify-center p-1 transition-all ${cellBg}`}
                           >
                             <span className="text-[10px] font-bold uppercase">{cellText}</span>
@@ -408,6 +447,48 @@ function DupletaView() {
         </div>
 
       </div>
+
+      {/* MODAL DE TICKET COMPRADO (Imprimir / WhatsApp) */}
+      {ticketModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#060a08] border-2 border-[#00ff66] p-6 rounded-2xl max-w-sm w-full space-y-4 text-center shadow-[0_0_25px_rgba(0,255,102,0.4)]">
+            <h3 className="text-lg font-black text-[#00ff66] uppercase">🎟️ TICKET DE DUPLETA</h3>
+            <div className="bg-black p-4 rounded-xl border border-emerald-500/40 text-xs text-left space-y-2 font-mono">
+              <p className="text-zinc-300"><strong>Fecha:</strong> {fecha}</p>
+              <p className="text-zinc-300"><strong>Hipódromo:</strong> {hip}</p>
+              <p className="text-amber-400"><strong>1ra Válida (C{c1}):</strong> #{ticketModal.num1} - {ticketModal.nom1}</p>
+              <p className="text-amber-400"><strong>2da Válida (C{c2}):</strong> #{ticketModal.num2} - {ticketModal.nom2}</p>
+              <p className="text-[#00ff66] font-black text-sm"><strong>Monto:</strong> Bs. {ticketModal.monto.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button 
+                onClick={() => {
+                  window.print();
+                }} 
+                className="bg-emerald-600 hover:bg-emerald-500 text-black font-black text-xs flex items-center justify-center gap-2 h-10"
+              >
+                <Printer className="h-4 w-4" /> Imprimir
+              </Button>
+              <Button 
+                onClick={() => {
+                  const texto = encodeURIComponent(`🎟️ *TICKET DE DUPLETA* 🎟️\n📅 Fecha: ${fecha}\n🏟️ Hipódromo: ${hip}\n🐎 C${c1}: #${ticketModal.num1} (${ticketModal.nom1})\n🐎 C${c2}: #${ticketModal.num2} (${ticketModal.nom2})\n💰 Monto: Bs. ${ticketModal.monto}`);
+                  window.open(`https://wa.me/?text=${texto}`, '_blank');
+                }} 
+                className="bg-[#25D366] hover:bg-[#20ba5a] text-black font-black text-xs flex items-center justify-center gap-2 h-10"
+              >
+                <MessageCircle className="h-4 w-4" /> WhatsApp
+              </Button>
+            </div>
+            <Button 
+              onClick={() => setTicketModal(null)} 
+              variant="outline" 
+              className="w-full border-zinc-700 text-zinc-300 hover:text-white h-10 text-xs font-bold"
+            >
+              Cerrar
+            </Button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
