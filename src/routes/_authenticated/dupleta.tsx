@@ -8,7 +8,7 @@ import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Trophy, Calendar, DollarSign, Shield, RefreshCw, ArrowLeft, Printer, MessageCircle, Award, CheckCircle, Lock } from "lucide-react";
+import { Trophy, ArrowLeft, Printer, MessageCircle, Award, CheckCircle, Lock, Edit3, DollarSign } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dupleta")({
   component: DupletaView,
@@ -32,8 +32,12 @@ function DupletaView() {
   const [c2, setC2] = useState<number>(3);
   const [precioFijo, setPrecioFijo] = useState<number>(100);
   const [ticketModal, setTicketModal] = useState<any | null>(null);
-
   const [showPremiacionModal, setShowPremiacionModal] = useState(false);
+
+  // Estados para edición de precios por combinación (Admin)
+  const [modoEditarPrecios, setModoEditarPrecios] = useState(false);
+  const [celdaEditando, setCeldaEditando] = useState<{ num1: number; num2: number; nom1: string; nom2: string; precioActual: number } | null>(null);
+  const [nuevoPrecioCelda, setNuevoPrecioCelda] = useState<string>("");
 
   // 1. Cargar hipódromos disponibles
   const hipQuery = useQuery({
@@ -47,7 +51,6 @@ function DupletaView() {
   });
   const hipodromos = hipQuery.data ?? [];
 
-  // Autoseleccionar el primer hipódromo disponible apenas carguen
   useEffect(() => {
     if (!hip && hipodromos.length > 0) {
       setHip(hipodromos[0].idhip);
@@ -68,7 +71,7 @@ function DupletaView() {
   });
   const isAdmin = rolQuery.role === true || rolQuery.data === true;
 
-  // 4. Configuración de dupleta
+  // Configuración de dupleta
   const configQuery = useQuery({
     enabled: !!hipActual && !!fecha,
     queryKey: ["dupleta-config-exact", hipActual, fecha, c1, c2],
@@ -86,12 +89,38 @@ function DupletaView() {
   });
 
   const dupletaConfig = configQuery.data;
-  const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
+  const precioDupletaBase = Number(dupletaConfig?.precio_dupleta) || precioFijo;
+
+  // Consultar precios especiales por combinación
+  const preciosEspecialesQuery = useQuery({
+    enabled: !!dupletaConfig?.id,
+    queryKey: ["dupleta-precios-especiales", dupletaConfig?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("dupletas_precios")
+        .select("*")
+        .eq("dupleta_id", dupletaConfig.id);
+      if (error) {
+        console.error("Error cargando precios especiales:", error);
+        return [];
+      }
+      return data ?? [];
+    },
+  });
+  const preciosEspeciales = preciosEspecialesQuery.data || [];
+
+  // Helper para obtener el precio exacto de una celda
+  const getPrecioCelda = (num1: number, num2: number) => {
+    const especial = preciosEspeciales.find(
+      (p) => Number(p.caballo_c1) === Number(num1) && Number(p.caballo_c2) === Number(num2)
+    );
+    return especial ? { monto: Number(especial.precio), esEspecial: true } : { monto: precioDupletaBase, esEspecial: false };
+  };
 
   const ganadorC1 = dupletaConfig?.caballo_ganador_1 !== null && dupletaConfig?.caballo_ganador_1 !== undefined ? Number(dupletaConfig.caballo_ganador_1) : null;
   const ganadorC2 = dupletaConfig?.caballo_ganador_2 !== null && dupletaConfig?.caballo_ganador_2 !== undefined ? Number(dupletaConfig.caballo_ganador_2) : null;
 
-  // 2. Buscar IDs de programa y estado de bloqueo (SINCRONIZADO CON hipActual)
+  // Buscar IDs de programa y estado de bloqueo
   const progIdsQuery = useQuery({
     enabled: !!hipActual && !!fecha && !!c1 && !!c2,
     queryKey: ["dupleta-prog-ids-direct", hipActual, fecha, c1, c2],
@@ -128,7 +157,7 @@ function DupletaView() {
     carreraCerrada: false 
   };
 
-  // 3. Consultar caballos de detprog
+  // Consultar caballos de detprog
   const horsesQuery = useQuery({
     enabled: !!idProg1 && !!idProg2,
     queryKey: ["dupleta-horses-unificada-v2", idProg1, idProg2],
@@ -203,6 +232,9 @@ function DupletaView() {
       .on("postgres_changes", { event: "*", schema: "public", table: "dupletas_config" }, () => {
         queryClient.invalidateQueries({ queryKey: ["dupleta-config-exact"] });
       })
+      .on("postgres_changes", { event: "*", schema: "public", table: "dupletas_precios" }, () => {
+        queryClient.invalidateQueries({ queryKey: ["dupleta-precios-especiales"] });
+      })
       .on("postgres_changes", { event: "*", schema: "public", table: "programa" }, () => {
         queryClient.invalidateQueries({ queryKey: ["dupleta-prog-ids-direct"] });
       })
@@ -256,6 +288,43 @@ function DupletaView() {
 
     procesarRetirados();
   }, [apuestas, caballosC1, caballosC2]);
+
+  // Guardar / Eliminar precio especial de combinación
+  const guardarPrecioEspecialMutation = useMutation({
+    mutationFn: async ({ num1, num2, monto }: { num1: number; num2: number; monto: number | null }) => {
+      if (!dupletaConfig?.id) throw new Error("Primero debes hacer clic en 'Abrir / Guardar' la dupleta.");
+
+      if (!monto || monto <= 0 || monto === precioDupletaBase) {
+        // Si es 0, vacío o igual al base, eliminamos el registro especial para que tome el precio general
+        const { error } = await supabase
+          .from("dupletas_precios")
+          .delete()
+          .eq("dupleta_id", dupletaConfig.id)
+          .eq("caballo_c1", num1)
+          .eq("caballo_c2", num2);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from("dupletas_precios")
+          .upsert(
+            {
+              dupleta_id: dupletaConfig.id,
+              caballo_c1: num1,
+              caballo_c2: num2,
+              precio: monto,
+            },
+            { onConflict: "dupleta_id,caballo_c1,caballo_c2" }
+          );
+        if (error) throw error;
+      }
+    },
+    onSuccess: () => {
+      toast.success("✅ Precio de combinación actualizado.");
+      setCeldaEditando(null);
+      queryClient.invalidateQueries({ queryKey: ["dupleta-precios-especiales"] });
+    },
+    onError: (e: any) => toast.error("Error al guardar precio: " + e.message),
+  });
 
   const actualizarGanadoresMutation = useMutation({
     mutationFn: async ({ g1, g2 }: { g1: number | null; g2: number | null }) => {
@@ -339,7 +408,7 @@ function DupletaView() {
   });
 
   const apostarMutation = useMutation({
-    mutationFn: async ({ num1, num2, retirado, nom1, nom2 }: { num1: number; num2: number; retirado: boolean; nom1: string; nom2: string }) => {
+    mutationFn: async ({ num1, num2, retirado, nom1, nom2, montoCelda }: { num1: number; num2: number; retirado: boolean; nom1: string; nom2: string; montoCelda: number }) => {
       if (carreraCerrada) throw new Error("Esta dupleta ya se encuentra cerrada.");
       if (retirado) throw new Error("Este ejemplar o combinación está retirada.");
       if (!dupletaConfig?.id) throw new Error("El administrador debe abrir/guardar esta dupleta primero.");
@@ -349,14 +418,14 @@ function DupletaView() {
         throw new Error("¡Esta combinación ya fue comprada por otro jugador!");
       }
 
-      if (saldoActual < precioDupletaActivo) throw new Error("Saldo insuficiente para jugar.");
+      if (saldoActual < montoCelda) throw new Error("Saldo insuficiente para jugar.");
 
       const { error: errA } = await supabase.from("dupletas_apuestas").insert({
         dupleta_id: dupletaConfig.id,
         user_id: userId,
         caballo_c1: num1,
         caballo_c2: num2,
-        monto: precioDupletaActivo,
+        monto: montoCelda,
       });
       if (errA) throw errA;
 
@@ -364,21 +433,21 @@ function DupletaView() {
         player_id: userId,
         banquero_id: banqueroIdUsuario || null,
         tipo: "jugada",
-        monto: precioDupletaActivo,
+        monto: montoCelda,
         descripcion: `Compra Dupleta C${c1}(#${num1}) x C${c2}(#${num2}) [${hipActual} - ${fecha}]`,
         created_at: new Date().toISOString(),
       });
 
       const { error: errBal } = await supabase
         .from("profiles")
-        .update({ balance: saldoActual - precioDupletaActivo })
+        .update({ balance: saldoActual - montoCelda })
         .eq("id", userId);
       if (errBal) throw errBal;
 
-      return { num1, num2, nom1, nom2, monto: precioDupletaActivo };
+      return { num1, num2, nom1, nom2, monto: montoCelda };
     },
     onSuccess: (data) => {
-      toast.success(`¡Dupleta comprada con éxito! Bs. ${precioDupletaActivo.toFixed(2)} debitados.`);
+      toast.success(`¡Dupleta comprada con éxito! Bs. ${data.monto.toFixed(2)} debitados.`);
       queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas-lista-limpia"] });
       queryClient.invalidateQueries({ queryKey: ["user-saldo-dupleta"] });
       setTicketModal(data);
@@ -446,7 +515,7 @@ function DupletaView() {
           ⚠️ <strong className="text-amber-400">NOTA IMPORTANTE:</strong> Caballo ganador es el que pase la raya en 1er lugar y se acredita el premio al aceptar los ganadores en las dos válidas.
         </div>
 
-        {/* BARRA SUPERIOR: VOLVER, BOTÓN GANADORES AL LADO Y SALDO */}
+        {/* BARRA SUPERIOR */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap">
             <Link
@@ -457,7 +526,6 @@ function DupletaView() {
               <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
             </Link>
 
-            {/* BOTÓN DE GANADORES UBICADO AL LADO DE VOLVER A CARRERAS */}
             {ganadorC1 !== null && ganadorC2 !== null && (
               <Button
                 onClick={() => setShowPremiacionModal(true)}
@@ -468,15 +536,34 @@ function DupletaView() {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {isAdmin && (
-              <Button
-                onClick={() => cerrarDupletaMutation.mutate()}
-                disabled={carreraCerrada || cerrarDupletaMutation.isPending}
-                className={`font-black text-xs h-12 px-4 shadow-md ${carreraCerrada ? 'bg-red-950 text-red-300 border border-red-500' : 'bg-rose-600 hover:bg-rose-500 text-white'}`}
-              >
-                <Lock className="h-4 w-4 mr-1" /> {carreraCerrada ? "DUPLETA CERRADA" : "CERRAR REMATE"}
-              </Button>
+              <>
+                <Button
+                  onClick={() => {
+                    if (!dupletaConfig?.id) {
+                      toast.error("Primero haz clic en 'Abrir / Guardar' para habilitar la edición de precios.");
+                      return;
+                    }
+                    setModoEditarPrecios(!modoEditarPrecios);
+                  }}
+                  className={`font-black text-xs h-12 px-4 shadow-md transition-all ${
+                    modoEditarPrecios
+                      ? "bg-purple-600 hover:bg-purple-500 text-white border-2 border-purple-300 animate-pulse"
+                      : "bg-zinc-900 hover:bg-zinc-800 text-purple-300 border border-purple-500/60"
+                  }`}
+                >
+                  <Edit3 className="h-4 w-4 mr-1" /> {modoEditarPrecios ? "TERMINAR EDICIÓN PRECIOS" : "EDITAR PRECIOS COMBINACIONES"}
+                </Button>
+
+                <Button
+                  onClick={() => cerrarDupletaMutation.mutate()}
+                  disabled={carreraCerrada || cerrarDupletaMutation.isPending}
+                  className={`font-black text-xs h-12 px-4 shadow-md ${carreraCerrada ? 'bg-red-950 text-red-300 border border-red-500' : 'bg-rose-600 hover:bg-rose-500 text-white'}`}
+                >
+                  <Lock className="h-4 w-4 mr-1" /> {carreraCerrada ? "DUPLETA CERRADA" : "CERRAR REMATE"}
+                </Button>
+              </>
             )}
             <div className="bg-emerald-950/60 border border-emerald-500/50 px-4 py-2 rounded-xl text-right">
               <span className="text-[10px] uppercase text-emerald-400 block font-bold">SALDO DISPONIBLE</span>
@@ -484,6 +571,13 @@ function DupletaView() {
             </div>
           </div>
         </div>
+
+        {/* AVISO DE MODO EDICIÓN ACTIVO */}
+        {modoEditarPrecios && (
+          <div className="bg-purple-950/70 border-2 border-purple-400 p-3 rounded-2xl text-purple-200 text-xs font-bold text-center shadow-[0_0_15px_rgba(168,85,247,0.4)]">
+            ✏️ <strong>MODO EDICIÓN DE PRECIOS ACTIVO:</strong> Haz clic sobre cualquier combinación de la tabla para asignarle un precio especial (Ej. favoritos más caros). Las celdas personalizadas se marcarán en morado.
+          </div>
+        )}
 
         {/* MARCADORES */}
         <div className="grid grid-cols-3 gap-2 bg-[#060a08] border-2 border-emerald-500/40 p-3 rounded-2xl text-center shadow-lg">
@@ -550,7 +644,7 @@ function DupletaView() {
           </div>
           {isAdmin ? (
             <div className="space-y-1">
-              <label className="text-xs uppercase text-amber-400 font-black block mb-1">Precio Dupleta (Bs.)</label>
+              <label className="text-xs uppercase text-amber-400 font-black block mb-1">Precio Base (Bs.)</label>
               <div className="flex gap-2">
                 <Input type="number" value={precioFijo} onChange={(e) => setPrecioFijo(Number(e.target.value))} className="bg-black border-amber-400 text-amber-300 h-12 text-sm font-black" />
                 <Button onClick={() => guardarConfigMutation.mutate()} className="bg-amber-500 text-black font-black text-xs h-12 px-4">Abrir / Guardar</Button>
@@ -558,16 +652,19 @@ function DupletaView() {
             </div>
           ) : (
             <div className="text-center bg-black/80 p-3 rounded-xl border border-amber-400/50">
-              <span className="text-[10px] uppercase text-amber-400 font-bold block">PRECIO DUPLETA</span>
-              <span className="text-xl font-black text-amber-300">Bs. {precioDupletaActivo.toLocaleString("es-VE")}</span>
+              <span className="text-[10px] uppercase text-amber-400 font-bold block">PRECIO BASE DUPLETA</span>
+              <span className="text-xl font-black text-amber-300">Bs. {precioDupletaBase.toLocaleString("es-VE")}</span>
             </div>
           )}
         </div>
 
         {/* MATRIZ / GRID DE DUPLETA */}
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1">
-            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin ? "— [ADMIN: Haz clic en el nombre para asignar 🏆 Ganador]" : carreraCerrada ? "— 🔒 [CARRERA CERRADA]" : ""}</span>
+          <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1 flex-wrap gap-2">
+            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin ? "— [ADMIN: Clic en nombre = 🏆 Ganador]" : carreraCerrada ? "— 🔒 [CARRERA CERRADA]" : ""}</span>
+            {preciosEspeciales.length > 0 && (
+              <span className="text-purple-400 text-[11px]">🟣 Combinaciones con precio especial ajustado</span>
+            )}
           </div>
 
           <div className="overflow-x-auto rounded-2xl border-2 border-emerald-500/40 bg-black p-2">
@@ -630,14 +727,17 @@ function DupletaView() {
                         const isRetirado = h1.retirado || h2.retirado;
                         const miApuesta = apuestas.find((a) => Number(a.caballo_c1) === h1.numero && Number(a.caballo_c2) === h2.numero && a.user_id === userId);
                         const alguienJugo = apuestas.find((a) => Number(a.caballo_c1) === h1.numero && Number(a.caballo_c2) === h2.numero);
+                        const { monto: precioCelda, esEspecial } = getPrecioCelda(h1.numero, h2.numero);
 
                         const esFilaGanadora = ganadorC1 === h1.numero;
                         const esColumnaGanadora = ganadorC2 === h2.numero;
                         const esCeldaGanadora = esFilaGanadora && esColumnaGanadora;
 
-                        let cellBg = "bg-zinc-950 hover:bg-zinc-900 text-slate-300";
+                        let cellBg = esEspecial
+                          ? "bg-purple-950/70 border-purple-500 hover:bg-purple-900/80 text-purple-200"
+                          : "bg-zinc-950 hover:bg-zinc-900 text-slate-300";
                         let cellText = `#${h1.numero}-${h2.numero}`;
-                        let subText = `Bs. ${precioDupletaActivo.toLocaleString("es-VE")}`;
+                        let subText = `Bs. ${precioCelda.toLocaleString("es-VE")}`;
 
                         if (isRetirado) {
                           cellBg = "bg-rose-950/90 border-rose-600 text-rose-300 cursor-not-allowed";
@@ -657,6 +757,11 @@ function DupletaView() {
                           subText = `Bs. ${Number(alguienJugo.monto).toLocaleString("es-VE")}`;
                         }
 
+                        // En modo edición de precios, permitimos hacer clic aunque esté libre
+                        const isDisabled = modoEditarPrecios
+                          ? isRetirado || !!alguienJugo
+                          : carreraCerrada || isRetirado || !!alguienJugo || apostarMutation.isPending;
+
                         return (
                           <td 
                             key={h2.numero} 
@@ -664,12 +769,38 @@ function DupletaView() {
                           >
                             <button
                               type="button"
-                              disabled={carreraCerrada || isRetirado || !!alguienJugo || apostarMutation.isPending}
-                              onClick={() => apostarMutation.mutate({ num1: h1.numero, num2: h2.numero, retirado: isRetirado, nom1: h1.nombre, nom2: h2.nombre })}
-                              className={`w-full h-14 rounded-xl border flex flex-col items-center justify-center p-1 transition-all ${cellBg}`}
+                              disabled={isDisabled}
+                              onClick={() => {
+                                if (modoEditarPrecios && isAdmin) {
+                                  setCeldaEditando({
+                                    num1: h1.numero,
+                                    num2: h2.numero,
+                                    nom1: h1.nombre,
+                                    nom2: h2.nombre,
+                                    precioActual: precioCelda,
+                                  });
+                                  setNuevoPrecioCelda(String(precioCelda));
+                                } else {
+                                  apostarMutation.mutate({
+                                    num1: h1.numero,
+                                    num2: h2.numero,
+                                    retirado: isRetirado,
+                                    nom1: h1.nombre,
+                                    nom2: h2.nombre,
+                                    montoCelda: precioCelda,
+                                  });
+                                }
+                              }}
+                              className={`w-full h-14 rounded-xl border flex flex-col items-center justify-center p-1 transition-all ${cellBg} ${
+                                modoEditarPrecios && !isRetirado && !alguienJugo ? "ring-2 ring-purple-400 cursor-pointer" : ""
+                              }`}
                             >
                               <span className="text-[10px] font-bold uppercase truncate max-w-[85px]">{cellText}</span>
-                              {subText && <span className="text-[8px] truncate max-w-[85px] font-bold opacity-90">{subText}</span>}
+                              {subText && (
+                                <span className={`text-[9px] truncate max-w-[85px] font-black ${esEspecial && !alguienJugo ? "text-purple-300" : "opacity-90"}`}>
+                                  {subText}
+                                </span>
+                              )}
                             </button>
                           </td>
                         );
@@ -683,6 +814,64 @@ function DupletaView() {
         </div>
 
       </div>
+
+      {/* MODAL EDITAR PRECIO DE COMBINACIÓN (ADMIN) */}
+      {celdaEditando && (
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
+          <div className="bg-[#060a08] border-2 border-purple-500 p-6 rounded-2xl max-w-sm w-full space-y-4 shadow-[0_0_30px_rgba(168,85,247,0.5)]">
+            <div className="flex items-center justify-between border-b border-purple-500/40 pb-3">
+              <h3 className="text-base font-black text-purple-300 uppercase flex items-center gap-2">
+                <DollarSign className="h-5 w-5 text-purple-400" /> Precio Combinación
+              </h3>
+              <button onClick={() => setCeldaEditando(null)} className="text-zinc-400 hover:text-white font-bold text-sm">✕</button>
+            </div>
+
+            <div className="bg-black p-3 rounded-xl border border-purple-500/30 text-xs space-y-1">
+              <p className="text-amber-400 font-bold">1ra Válida (C{c1}): #{celdaEditando.num1} - {celdaEditando.nom1}</p>
+              <p className="text-amber-400 font-bold">2da Válida (C{c2}): #{celdaEditando.num2} - {celdaEditando.nom2}</p>
+              <p className="text-zinc-400 pt-1">Precio Base General: Bs. {precioDupletaBase.toLocaleString("es-VE")}</p>
+            </div>
+
+            <div>
+              <label className="text-xs uppercase text-purple-300 font-black block mb-1">Nuevo Precio Especial (Bs.)</label>
+              <Input
+                type="number"
+                autoFocus
+                value={nuevoPrecioCelda}
+                onChange={(e) => setNuevoPrecioCelda(e.target.value)}
+                placeholder="Ej. 300"
+                className="bg-black border-purple-400 text-white h-12 text-lg font-black text-center"
+              />
+              <span className="text-[10px] text-zinc-400 block mt-1">
+                * Si pones 0 o el mismo precio base ({precioDupletaBase}), volverá al precio normal.
+              </span>
+            </div>
+
+            <div className="flex gap-2">
+              <Button
+                onClick={() =>
+                  guardarPrecioEspecialMutation.mutate({
+                    num1: celdaEditando.num1,
+                    num2: celdaEditando.num2,
+                    monto: Number(nuevoPrecioCelda),
+                  })
+                }
+                disabled={guardarPrecioEspecialMutation.isPending}
+                className="flex-1 bg-purple-600 hover:bg-purple-500 text-white font-black text-xs h-11"
+              >
+                Guardar Precio
+              </Button>
+              <Button
+                onClick={() => setCeldaEditando(null)}
+                variant="outline"
+                className="border-zinc-700 text-zinc-300 hover:text-white h-11 text-xs font-bold"
+              >
+                Cancelar
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL TICKET */}
       {ticketModal && (
@@ -780,7 +969,7 @@ function DupletaView() {
             <Button 
               onClick={() => setShowPremiacionModal(false)} 
               variant="outline" 
-              className="w-full border-zinc-700 text-zinc-300 hover:text-white h-10 text-xs font-bold"
+              className="w-full border-zinc-700 text-zinc-300 hover:text-white h-10 text-xs font-bold mt-2"
             >
               Cerrar Ventana
             </Button>
