@@ -27,7 +27,7 @@ function DupletaView() {
   const banqueroIdUsuario = session?.profile?.banquero_id || null;
 
   const [fecha, setFecha] = useState(todayISO);
-  const [hip, setHip] = useState("GP");
+  const [hip, setHip] = useState("");
   const [c1, setC1] = useState<number>(2);
   const [c2, setC2] = useState<number>(3);
   const [precioFijo, setPrecioFijo] = useState<number>(100);
@@ -41,17 +41,20 @@ function DupletaView() {
     queryFn: async () => {
       const { data: progs } = await supabase.from("programa").select("idhip").eq("fecha", fecha);
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip?.trim())));
-      console.log("🔍 Hipódromos detectados en programa para fecha", fecha, ":", ids);
       if (!ids.length) return [{ idhip: "DEL", nomhip: "DELTA DOWNS" }];
       return ids.map((id) => ({ idhip: id, nomhip: id }));
     },
   });
   const hipodromos = hipQuery.data ?? [];
 
+  // Autoseleccionar el primer hipódromo disponible apenas carguen
   useEffect(() => {
-    if (!hip && hipodromos.length > 0) setHip(hipodromos[0].idhip);
-  }, [hip, hipodromos]);
+    if (!hip && hipodromos.length > 0) {
+      setHip(hipodromos[0].idhip);
+    }
+  }, [hipodromos, hip]);
 
+  const hipActual = hip || hipodromos[0]?.idhip || "DEL";
   const porcRet = 15;
 
   // Rol de admin
@@ -67,18 +70,17 @@ function DupletaView() {
 
   // 4. Configuración de dupleta
   const configQuery = useQuery({
-    enabled: !!hip && !!fecha,
-    queryKey: ["dupleta-config-exact", hip, fecha, c1, c2],
+    enabled: !!hipActual && !!fecha,
+    queryKey: ["dupleta-config-exact", hipActual, fecha, c1, c2],
     queryFn: async () => {
       const { data } = await supabase
         .from("dupletas_config")
         .select("*")
-        .eq("idhip", hip.trim())
+        .eq("idhip", hipActual.trim())
         .eq("fecha", fecha)
         .eq("carrera_1", c1)
         .eq("carrera_2", c2)
         .maybeSingle();
-      console.log("⚙️ Configuración dupleta encontrada:", data);
       return data;
     },
   });
@@ -89,28 +91,20 @@ function DupletaView() {
   const ganadorC1 = dupletaConfig?.caballo_ganador_1 !== null && dupletaConfig?.caballo_ganador_1 !== undefined ? Number(dupletaConfig.caballo_ganador_1) : null;
   const ganadorC2 = dupletaConfig?.caballo_ganador_2 !== null && dupletaConfig?.caballo_ganador_2 !== undefined ? Number(dupletaConfig.caballo_ganador_2) : null;
 
-  // 2. Buscar IDs de programa y estado de bloqueo (CON LOGS DE CONSOLA)
+  // 2. Buscar IDs de programa y estado de bloqueo (SINCRONIZADO CON hipActual)
   const progIdsQuery = useQuery({
-    enabled: !!hip && !!fecha && !!c1 && !!c2,
-    queryKey: ["dupleta-prog-ids-direct", hip, fecha, c1, c2],
+    enabled: !!hipActual && !!fecha && !!c1 && !!c2,
+    queryKey: ["dupleta-prog-ids-direct", hipActual, fecha, c1, c2],
     queryFn: async () => {
-      console.log(`🔎 Buscando programas para Fecha: [${fecha}], Hipódromo: [${hip}], Carreras: C1(${c1}), C2(${c2})`);
-      
       const { data: progList, error } = await supabase
         .from("programa")
         .select("idprog, carrera, hora, bloquea_ok, idhip")
         .eq("fecha", fecha)
         .in("carrera", [Number(c1), Number(c2)]);
 
-      if (error) {
-        console.error("❌ Error en consulta de programa:", error);
-        return { idProg1: null, idProg2: null, carreraCerrada: false };
-      }
+      if (error || !progList) return { idProg1: null, idProg2: null, carreraCerrada: false };
 
-      console.log("📋 Programas devueltos por Supabase (sin filtrar hipódromo):", progList);
-
-      const progFiltrados = (progList ?? []).filter((p) => p.idhip?.trim().toUpperCase() === hip.trim().toUpperCase());
-      console.log("🎯 Programas filtrados por hipódromo [", hip, "]:", progFiltrados);
+      const progFiltrados = progList.filter((p) => p.idhip?.trim().toUpperCase() === hipActual.trim().toUpperCase());
 
       const progMap: Record<number, number> = {};
       let cerrada = false;
@@ -120,14 +114,9 @@ function DupletaView() {
         if (p.bloquea_ok) cerrada = true;
       });
 
-      const id1 = progMap[Number(c1)] ? Number(progMap[Number(c1)]) : null;
-      const id2 = progMap[Number(c2)] ? Number(progMap[Number(c2)]) : null;
-
-      console.log(`✨ IDs resueltos -> idProg1: ${id1}, idProg2: ${id2}`);
-
       return {
-        idProg1: id1,
-        idProg2: id2,
+        idProg1: progMap[Number(c1)] ? Number(progMap[Number(c1)]) : null,
+        idProg2: progMap[Number(c2)] ? Number(progMap[Number(c2)]) : null,
         carreraCerrada: cerrada,
       };
     },
@@ -144,18 +133,15 @@ function DupletaView() {
     enabled: !!idProg1 && !!idProg2,
     queryKey: ["dupleta-horses-unificada-v2", idProg1, idProg2],
     queryFn: async () => {
-      console.log(`🐎 Consultando caballos en detprog para idProg1(${idProg1}) y idProg2(${idProg2})`);
       const { data: allHorses, error } = await supabase
         .from("detprog")
         .select("idprog, numero:nroejem, ejemplar:nombreeje, retirado:ret_ok")
         .in("idprog", [idProg1, idProg2]);
 
       if (error) {
-        console.error("❌ Error en detprog unificado:", error);
+        console.error("Error en detprog unificado:", error);
         return { caballosC1: [], caballosC2: [] };
       }
-
-      console.log("🐎 Caballos crudos devueltos:", allHorses);
 
       const formatHorses = (list: any[]) =>
         (list ?? [])
@@ -257,7 +243,7 @@ function DupletaView() {
             banquero_id: banqueroIdUsuario || null,
             tipo: "reembolso",
             monto: montoReembolso,
-            descripcion: `Reembolso Dupleta por Retirado C${c1}(#${ap.caballo_c1}) x C${c2}(#${ap.caballo_c2}) [${hip} - ${fecha}]`,
+            descripcion: `Reembolso Dupleta por Retirado C${c1}(#${ap.caballo_c1}) x C${c2}(#${ap.caballo_c2}) [${hipActual} - ${fecha}]`,
             created_at: new Date().toISOString(),
           });
 
@@ -298,7 +284,7 @@ function DupletaView() {
       const { data: existing } = await supabase
         .from("dupletas_config")
         .select("id")
-        .eq("idhip", hip.trim())
+        .eq("idhip", hipActual.trim())
         .eq("fecha", fecha)
         .eq("carrera_1", c1)
         .eq("carrera_2", c2)
@@ -318,7 +304,7 @@ function DupletaView() {
       } else {
         const { error } = await supabase.from("dupletas_config").insert({
           fecha,
-          idhip: hip.trim(),
+          idhip: hipActual.trim(),
           carrera_1: c1,
           carrera_2: c2,
           precio_dupleta: precioFijo,
@@ -379,7 +365,7 @@ function DupletaView() {
         banquero_id: banqueroIdUsuario || null,
         tipo: "jugada",
         monto: precioDupletaActivo,
-        descripcion: `Compra Dupleta C${c1}(#${num1}) x C${c2}(#${num2}) [${hip} - ${fecha}]`,
+        descripcion: `Compra Dupleta C${c1}(#${num1}) x C${c2}(#${num2}) [${hipActual} - ${fecha}]`,
         created_at: new Date().toISOString(),
       });
 
@@ -418,7 +404,7 @@ function DupletaView() {
         banquero_id: banqueroIdUsuario || null,
         tipo: "premio",
         monto: montoPremio,
-        descripcion: `Premio Acertado Dupleta C${c1}xC${c2} [${hip} - ${fecha}]`,
+        descripcion: `Premio Acertado Dupleta C${c1}xC${c2} [${hipActual} - ${fecha}]`,
         created_at: new Date().toISOString(),
       });
       if (errMov) {
@@ -427,7 +413,7 @@ function DupletaView() {
           banquero_id: banqueroIdUsuario || null,
           tipo: "reembolso",
           monto: montoPremio,
-          descripcion: `Premio Acertado Dupleta C${c1}xC${c2} [${hip} - ${fecha}]`,
+          descripcion: `Premio Acertado Dupleta C${c1}xC${c2} [${hipActual} - ${fecha}]`,
           created_at: new Date().toISOString(),
         });
       }
@@ -530,7 +516,7 @@ function DupletaView() {
           <div>
             <label className="text-xs uppercase text-emerald-400 font-black block mb-1">Hipódromo</label>
             <select 
-              value={hip} 
+              value={hipActual} 
               disabled={!isAdmin} 
               onChange={(e) => setHip(e.target.value)} 
               className="w-full bg-black border border-emerald-500/60 text-[#00ff66] h-12 rounded-md px-3 text-sm font-black disabled:opacity-90 disabled:cursor-not-allowed"
@@ -705,7 +691,7 @@ function DupletaView() {
             <h3 className="text-lg font-black text-[#00ff66] uppercase">🎟️ TICKET DE DUPLETA</h3>
             <div className="bg-black p-4 rounded-xl border border-emerald-500/40 text-xs text-left space-y-2 font-mono">
               <p className="text-zinc-300"><strong>Fecha:</strong> {fecha}</p>
-              <p className="text-zinc-300"><strong>Hipódromo:</strong> {hip}</p>
+              <p className="text-zinc-300"><strong>Hipódromo:</strong> {hipActual}</p>
               <p className="text-amber-400"><strong>1ra Válida (C{c1}):</strong> #{ticketModal.num1} - {ticketModal.nom1}</p>
               <p className="text-amber-400"><strong>2da Válida (C{c2}):</strong> #{ticketModal.num2} - {ticketModal.nom2}</p>
               <p className="text-[#00ff66] font-black text-sm"><strong>Monto:</strong> Bs. {ticketModal.monto.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</p>
@@ -719,7 +705,7 @@ function DupletaView() {
               </Button>
               <Button 
                 onClick={() => {
-                  const texto = encodeURIComponent(`🎟️ *TICKET DE DUPLETA* 🎟️\n📅 Fecha: ${fecha}\n🏟️ Hipódromo: ${hip}\n🐎 C${c1}: #${ticketModal.num1} (${ticketModal.nom1})\n🐎 C${c2}: #${ticketModal.num2} (${ticketModal.nom2})\n💰 Monto: Bs. ${ticketModal.monto}`);
+                  const texto = encodeURIComponent(`🎟️ *TICKET DE DUPLETA* 🎟️\n📅 Fecha: ${fecha}\n🏟️ Hipódromo: ${hipActual}\n🐎 C${c1}: #${ticketModal.num1} (${ticketModal.nom1})\n🐎 C${c2}: #${ticketModal.num2} (${ticketModal.nom2})\n💰 Monto: Bs. ${ticketModal.monto}`);
                   window.open(`https://wa.me/?text=${texto}`, '_blank');
                 }} 
                 className="bg-[#25D366] hover:bg-[#20ba5a] text-black font-black text-xs flex items-center justify-center gap-2 h-10"
@@ -794,7 +780,7 @@ function DupletaView() {
             <Button 
               onClick={() => setShowPremiacionModal(false)} 
               variant="outline" 
-              className="w-full border-zinc-700 text-zinc-300 hover:text-white h-10 text-xs font-bold mt-2"
+              className="w-full border-zinc-700 text-zinc-300 hover:text-white h-10 text-xs font-bold"
             >
               Cerrar Ventana
             </Button>
