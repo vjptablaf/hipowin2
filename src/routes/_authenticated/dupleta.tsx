@@ -184,6 +184,53 @@ function DupletaView() {
   });
   const saldoActual = userSaldoQuery.data || 0;
 
+  // EFECTO PARA REEMBOLSAR AUTOMÁTICAMENTE APUESTAS CON CABALLOS RETIRADOS
+  useEffect(() => {
+    if (!apuestas.length || (!caballosC1.length && !caballosC2.length)) return;
+
+    const procesarRetirados = async () => {
+      const retiradosC1Set = new Set(caballosC1.filter(h => h.retirado).map(h => h.numero));
+      const retiradosC2Set = new Set(caballosC2.filter(h => h.retirado).map(h => h.numero));
+
+      for (const ap of apuestas) {
+        const esRetirado1 = retiradosC1Set.has(Number(ap.caballo_c1));
+        const esRetirado2 = retiradosC2Set.has(Number(ap.caballo_c2));
+
+        if (esRetirado1 || esRetirado2) {
+          console.log(`Reembolsando apuesta retirada ID: ${ap.id} por caballo C1(#${ap.caballo_c1}) o C2(#${ap.caballo_c2})`);
+          
+          // 1. Eliminar la apuesta
+          const { error: errDel } = await supabase.from("dupletas_apuestas").delete().eq("id", ap.id);
+          if (errDel) continue;
+
+          // 2. Consultar saldo actual del dueño de la apuesta
+          const { data: profData } = await supabase.from("profiles").select("balance").eq("id", ap.user_id).single();
+          const saldoAnterior = Number(profData?.balance) || 0;
+          const montoReembolso = Number(ap.monto);
+
+          // 3. Acreditar saldo de vuelta
+          await supabase.from("profiles").update({ balance: saldoAnterior + montoReembolso }).eq("id", ap.user_id);
+
+          // 4. Registrar en movimientos
+          await supabase.from("movimientos").insert({
+            player_id: ap.user_id,
+            banquero_id: banqueroIdUsuario || null,
+            tipo: "reembolso",
+            monto: montoReembolso,
+            descripcion: `Reembolso Dupleta por Retirado C${c1}(#${ap.caballo_c1}) x C${c2}(#${ap.caballo_c2}) [${hip} - ${fecha}]`,
+            created_at: new Date().toISOString(),
+          });
+
+          toast.info(`Se reembolsó Bs. ${montoReembolso} por ejemplar retirado en Dupleta.`);
+          queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas-lista-limpia"] });
+          queryClient.invalidateQueries({ queryKey: ["user-saldo-dupleta"] });
+        }
+      }
+    };
+
+    procesarRetirados();
+  }, [apuestas, caballosC1, caballosC2]);
+
   // Botón Admin: Guardar Configuración
   const guardarConfigMutation = useMutation({
     mutationFn: async () => {
