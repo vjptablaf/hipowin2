@@ -87,7 +87,7 @@ function DupletaView() {
   const ganadorC1 = dupletaConfig?.caballo_ganador_1 !== null && dupletaConfig?.caballo_ganador_1 !== undefined ? Number(dupletaConfig.caballo_ganador_1) : null;
   const ganadorC2 = dupletaConfig?.caballo_ganador_2 !== null && dupletaConfig?.caballo_ganador_2 !== undefined ? Number(dupletaConfig.caballo_ganador_2) : null;
 
-  // 2. Buscar IDs de programa y estado de bloqueo (CORREGIDO PARA EVITAR IDS OBSOLETOS)
+  // 2. Buscar IDs de programa y estado de bloqueo (CONSULTA DIRECTA Y LIMPIA)
   const progIdsQuery = useQuery({
     enabled: !!hip && !!fecha && !!c1 && !!c2,
     queryKey: ["dupleta-prog-ids-direct", hip, fecha, c1, c2],
@@ -452,6 +452,7 @@ function DupletaView() {
               <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
             </Link>
 
+            {/* BOTÓN DE GANADORES UBICADO AL LADO DE VOLVER A CARRERAS */}
             {ganadorC1 !== null && ganadorC2 !== null && (
               <Button
                 onClick={() => setShowPremiacionModal(true)}
