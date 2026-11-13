@@ -49,10 +49,10 @@ function DupletaView() {
 
   const porcRet = 15;
 
-  // 2. Consultar ejemplares usando programa_id en detprog
+  // 2. Consultar ejemplares usando idprog en detprog
   const horsesQ = useQuery({
     enabled: !!hip && !!fecha,
-    queryKey: ["dupleta-horses-detprog-programa_id", hip, fecha, c1, c2],
+    queryKey: ["dupleta-horses-detprog-idprog", hip, fecha, c1, c2],
     queryFn: async () => {
       const { data: progList, error: progErr } = await supabase
         .from("programa")
@@ -74,8 +74,8 @@ function DupletaView() {
       const idProg2 = progMap[Number(c2)];
 
       const [res1, res2] = await Promise.all([
-        idProg1 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("programa_id", idProg1) : Promise.resolve({ data: [] }),
-        idProg2 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("programa_id", idProg2) : Promise.resolve({ data: [] }),
+        idProg1 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg1) : Promise.resolve({ data: [] }),
+        idProg2 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg2) : Promise.resolve({ data: [] }),
       ]);
 
       const formatHorses = (list: any[]) =>
@@ -152,7 +152,7 @@ function DupletaView() {
   });
   const isAdmin = rolQ.data === true;
 
-  // Guardar o actualizar configuración admin
+  // Guardar configuración admin
   const guardarConfigMutation = useMutation({
     mutationFn: async () => {
       const { data: existing } = await supabase
