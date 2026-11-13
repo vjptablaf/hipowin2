@@ -8,7 +8,7 @@ import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Trophy, Calendar, DollarSign, Shield, RefreshCw, ArrowLeft, Printer, MessageCircle } from "lucide-react";
+import { Trophy, Calendar, DollarSign, Shield, RefreshCw, ArrowLeft, Printer, MessageCircle, Award, CheckCircle } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dupleta")({
   component: DupletaView,
@@ -31,6 +31,11 @@ function DupletaView() {
   const [c2, setC2] = useState<number>(8);
   const [precioFijo, setPrecioFijo] = useState<number>(100);
   const [ticketModal, setTicketModal] = useState<any | null>(null);
+
+  // Estados para el Admin marcar ganadores oficiales de cada válida
+  const [ganadorC1, setGanadorC1] = useState<number | null>(null);
+  const [ganadorC2, setGanadorC2] = useState<number | null>(null);
+  const [showPremiacionModal, setShowPremiacionModal] = useState(false);
 
   // 1. Cargar hipódromos disponibles
   const hipQuery = useQuery({
@@ -145,14 +150,14 @@ function DupletaView() {
   const dupletaConfig = configQuery.data;
   const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
 
-  // Apuestas realizadas
+  // Apuestas realizadas (con perfiles de usuario si es posible para mostrar nombres)
   const apuestasQuery = useQuery({
     enabled: !!dupletaConfig?.id,
     queryKey: ["dupleta-apuestas-lista", dupletaConfig?.id],
     queryFn: async () => {
       const { data } = await supabase
         .from("dupletas_apuestas")
-        .select("*")
+        .select("*, profiles:user_id(display_name, email)")
         .eq("dupleta_id", dupletaConfig.id);
       return data ?? [];
     },
@@ -218,7 +223,7 @@ function DupletaView() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  // RUTINA DE APUESTA: Inserta en dupletas_apuestas, movimientos y descuenta saldo
+  // RUTINA DE APUESTA
   const apostarMutation = useMutation({
     mutationFn: async ({ num1, num2, retirado, nom1, nom2 }: { num1: number; num2: number; retirado: boolean; nom1: string; nom2: string }) => {
       if (retirado) throw new Error("Este ejemplar o combinación está retirada.");
@@ -231,7 +236,6 @@ function DupletaView() {
 
       if (saldoActual < precioDupletaActivo) throw new Error("Saldo insuficiente para jugar.");
 
-      // 1. Insertar apuesta
       const { error: errA } = await supabase.from("dupletas_apuestas").insert({
         dupleta_id: dupletaConfig.id,
         user_id: userId,
@@ -241,7 +245,6 @@ function DupletaView() {
       });
       if (errA) throw errA;
 
-      // 2. Registrar en tabla movimientos
       await supabase.from("movimientos").insert({
         user_id: userId,
         tipo: "DUPLETA",
@@ -249,7 +252,6 @@ function DupletaView() {
         descripcion: `Compra Dupleta C${c1}(#${num1}) x C${c2}(#${num2}) [${hip} - ${fecha}]`,
       });
 
-      // 3. Descontar saldo
       const { error: errBal } = await supabase
         .from("profiles")
         .update({ balance: saldoActual - precioDupletaActivo })
@@ -269,14 +271,57 @@ function DupletaView() {
     },
   });
 
+  // MUTACIÓN PARA ACREDITAR PREMIO AL GANADOR
+  const acreditarPremioMutation = useMutation({
+    mutationFn: async ({ ganadorUserId, montoPremio }: { ganadorUserId: string; montoPremio: number }) => {
+      // 1. Obtener saldo actual del ganador
+      const { data: profileData } = await supabase.from("profiles").select("balance").eq("id", ganadorUserId).single();
+      const saldoGanador = Number(profileData?.balance) || 0;
+
+      // 2. Acreditar saldo en profiles
+      const { error: errBal } = await supabase
+        .from("profiles")
+        .update({ balance: saldoGanador + montoPremio })
+        .eq("id", ganadorUserId);
+      if (errBal) throw errBal;
+
+      // 3. Registrar en movimientos
+      const { error: errMov } = await supabase.from("movimientos").insert({
+        user_id: ganadorUserId,
+        tipo: "PREMIO DUPLETA",
+        monto: montoPremio,
+        descripcion: `Premio Acertado Dupleta C${c1}xC${c2} [${hip} - ${fecha}]`,
+      });
+      if (errMov) throw errMov;
+    },
+    onSuccess: () => {
+      toast.success("¡Premio acreditado exitosamente al jugador ganador!");
+      setShowPremiacionModal(false);
+      queryClient.invalidateQueries({ queryKey: ["user-saldo-dupleta"] });
+    },
+    onError: (e: any) => {
+      toast.error("Error al acreditar premio: " + e.message);
+    },
+  });
+
   const montoTotalJugado = apuestas.reduce((acc, a) => acc + Number(a.monto), 0);
   const montoRetenido = (montoTotalJugado * porcRet) / 100;
   const premioTotal = montoTotalJugado - montoRetenido;
+
+  // Filtrar jugadores ganadores si el admin marcó ambos ganadores
+  const apuestasGanadoras = (ganadorC1 !== null && ganadorC2 !== null)
+    ? apuestas.filter((a) => Number(a.caballo_c1) === Number(ganadorC1) && Number(a.caballo_c2) === Number(ganadorC2))
+    : [];
 
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-2 sm:px-4 pb-24">
       <div className="mx-auto w-full max-w-6xl space-y-4 pt-4">
         
+        {/* NOTA INFORMATIVA PARA TODOS LOS USUARIOS */}
+        <div className="bg-amber-950/40 border-2 border-amber-500/60 p-3 rounded-2xl text-amber-300 text-xs font-bold text-center shadow-md">
+          ⚠️ <strong className="text-amber-400">NOTA IMPORTANTE:</strong> Caballo ganador es el que pase la raya en 1er lugar y se acredita el premio al aceptar los ganadores en las dos válidas.
+        </div>
+
         {/* BOTÓN VOLVER Y SALDO */}
         <div className="flex items-center justify-between gap-2">
           <Link
@@ -286,9 +331,19 @@ function DupletaView() {
             <ArrowLeft className="h-5 w-5" />
             <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
           </Link>
-          <div className="bg-emerald-950/60 border border-emerald-500/50 px-4 py-2 rounded-xl text-right">
-            <span className="text-[10px] uppercase text-emerald-400 block font-bold">SALDO DISPONIBLE</span>
-            <span className="text-lg font-black text-[#00ff66]">Bs. {saldoActual.toLocaleString("es-VE")}</span>
+          <div className="flex items-center gap-2">
+            {isAdmin && ganadorC1 !== null && ganadorC2 !== null && (
+              <Button
+                onClick={() => setShowPremiacionModal(true)}
+                className="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs h-12 px-4 shadow-[0_0_15px_rgba(245,158,11,0.5)] animate-pulse"
+              >
+                <Award className="h-5 w-5 mr-1" /> Ver Ganadores / Acreditar
+              </Button>
+            )}
+            <div className="bg-emerald-950/60 border border-emerald-500/50 px-4 py-2 rounded-xl text-right">
+              <span className="text-[10px] uppercase text-emerald-400 block font-bold">SALDO DISPONIBLE</span>
+              <span className="text-lg font-black text-[#00ff66]">Bs. {saldoActual.toLocaleString("es-VE")}</span>
+            </div>
           </div>
         </div>
 
@@ -374,7 +429,7 @@ function DupletaView() {
         {/* MATRIZ / GRID DE DUPLETA */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1">
-            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) — Control de Retirados y Exclusividad</span>
+            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin && "— [ADMIN: Haz clic en el nombre para asignar 🏆 Ganador]"}</span>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border-2 border-emerald-500/40 bg-black p-2">
@@ -384,63 +439,89 @@ function DupletaView() {
                   <th className="p-2 border border-emerald-900 bg-emerald-950/60 text-[#00ff66] font-black uppercase w-28 text-left">
                     C{c1} \ C{c2}
                   </th>
-                  {caballosC2.map((h2) => (
-                    <th 
-                      key={h2.numero} 
-                      className={`p-2 border border-emerald-900 text-center min-w-[90px] ${h2.retirado ? 'bg-rose-950/90 text-rose-300' : 'bg-emerald-950/40'}`}
-                    >
-                      <div className={`font-black text-sm ${h2.retirado ? 'text-rose-400 line-through' : 'text-amber-400'}`}>#{h2.numero}</div>
-                      <div className={`text-[10px] font-bold truncate max-w-[90px] ${h2.retirado ? 'text-rose-200' : 'text-slate-100'}`}>
-                        {h2.retirado ? 'RETIRADO' : h2.nombre}
-                      </div>
-                    </th>
-                  ))}
+                  {caballosC2.map((h2) => {
+                    const esGanador2 = ganadorC2 === h2.numero;
+                    return (
+                      <th 
+                        key={h2.numero} 
+                        className={`p-2 border border-emerald-900 text-center min-w-[90px] ${h2.retirado ? 'bg-rose-950/90 text-rose-300' : esGanador2 ? 'bg-amber-950/80 border-amber-500' : 'bg-emerald-950/40'}`}
+                      >
+                        <div className={`font-black text-sm ${h2.retirado ? 'text-rose-400 line-through' : 'text-amber-400'}`}>#{h2.numero}</div>
+                        <div 
+                          onClick={() => {
+                            if (isAdmin && !h2.retirado) {
+                              setGanadorC2(esGanador2 ? null : h2.numero);
+                              toast.success(esGanador2 ? `Se quitó el trofeo de C${c2}` : `🏆 ¡Caballo #${h2.numero} marcado como GANADOR en C${c2}!`);
+                            }
+                          }}
+                          className={`text-[10px] font-bold truncate max-w-[90px] cursor-pointer hover:underline ${h2.retirado ? 'text-rose-200' : esGanador2 ? 'text-amber-300 font-black text-xs' : 'text-slate-100'}`}
+                          title={isAdmin ? "Haz clic para marcar/desmarcar ganador" : ""}
+                        >
+                          {h2.retirado ? 'RETIRADO' : `${esGanador2 ? '🏆 ' : ''}${h2.nombre}`}
+                        </div>
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>
-                {caballosC1.map((h1) => (
-                  <tr key={h1.numero}>
-                    <td className={`p-2 border border-emerald-900 font-bold ${h1.retirado ? 'bg-rose-950/90 text-rose-300' : 'bg-emerald-950/40'}`}>
-                      <div className={`font-black text-sm ${h1.retirado ? 'text-rose-400 line-through' : 'text-amber-400'}`}>#{h1.numero}</div>
-                      <div className={`text-[10px] font-bold truncate max-w-[110px] ${h1.retirado ? 'text-rose-200' : 'text-slate-100'}`}>
-                        {h1.retirado ? 'RETIRADO' : h1.nombre}
-                      </div>
-                    </td>
-                    {caballosC2.map((h2) => {
-                      const isRetirado = h1.retirado || h2.retirado;
-                      const miApuesta = apuestas.find((a) => Number(a.caballo_c1) === h1.numero && Number(a.caballo_c2) === h2.numero && a.user_id === userId);
-                      const alguienJugo = apuestas.find((a) => Number(a.caballo_c1) === h1.numero && Number(a.caballo_c2) === h2.numero);
+                {caballosC1.map((h1) => {
+                  const esGanador1 = ganadorC1 === h1.numero;
+                  return (
+                    <tr key={h1.numero}>
+                      <td 
+                        className={`p-2 border border-emerald-900 font-bold ${h1.retirado ? 'bg-rose-950/90 text-rose-300' : esGanador1 ? 'bg-amber-950/80 border-amber-500' : 'bg-emerald-950/40'}`}
+                      >
+                        <div className={`font-black text-sm ${h1.retirado ? 'text-rose-400 line-through' : 'text-amber-400'}`}>#{h1.numero}</div>
+                        <div 
+                          onClick={() => {
+                            if (isAdmin && !h1.retirado) {
+                              setGanadorC1(esGanador1 ? null : h1.numero);
+                              toast.success(esGanador1 ? `Se quitó el trofeo de C${c1}` : `🏆 ¡Caballo #${h1.numero} marcado como GANADOR en C${c1}!`);
+                            }
+                          }}
+                          className={`text-[10px] font-bold truncate max-w-[110px] cursor-pointer hover:underline ${h1.retirado ? 'text-rose-200' : esGanador1 ? 'text-amber-300 font-black text-xs' : 'text-slate-100'}`}
+                          title={isAdmin ? "Haz clic para marcar/desmarcar ganador" : ""}
+                        >
+                          {h1.retirado ? 'RETIRADO' : `${esGanador1 ? '🏆 ' : ''}${h1.nombre}`}
+                        </div>
+                      </td>
+                      {caballosC2.map((h2) => {
+                        const isRetirado = h1.retirado || h2.retirado;
+                        const miApuesta = apuestas.find((a) => Number(a.caballo_c1) === h1.numero && Number(a.caballo_c2) === h2.numero && a.user_id === userId);
+                        const alguienJugo = apuestas.find((a) => Number(a.caballo_c1) === h1.numero && Number(a.caballo_c2) === h2.numero);
 
-                      let cellBg = "bg-zinc-950 hover:bg-zinc-900 text-slate-300";
-                      let cellText = `#${h1.numero}-${h2.numero}`;
+                        let cellBg = "bg-zinc-950 hover:bg-zinc-900 text-slate-300";
+                        let cellText = `#${h1.numero}-${h2.numero}`;
 
-                      if (isRetirado) {
-                        cellBg = "bg-rose-950/90 border-rose-600 text-rose-300 cursor-not-allowed";
-                        cellText = "RETIRADO";
-                      } else if (miApuesta) {
-                        cellBg = "bg-blue-600 text-white shadow-[0_0_12px_rgba(37,99,235,0.7)] font-black";
-                        cellText = "COMPRADO (TÚ)";
-                      } else if (alguienJugo) {
-                        cellBg = "bg-emerald-900/60 text-emerald-300 cursor-not-allowed";
-                        cellText = "OCUPADO";
-                      }
+                        if (isRetirado) {
+                          cellBg = "bg-rose-950/90 border-rose-600 text-rose-300 cursor-not-allowed";
+                          cellText = "RETIRADO";
+                        } else if (miApuesta) {
+                          cellBg = "bg-blue-600 text-white shadow-[0_0_12px_rgba(37,99,235,0.7)] font-black";
+                          cellText = "COMPRADO (TÚ)";
+                        } else if (alguienJugo) {
+                          cellBg = "bg-emerald-900/60 text-emerald-300 cursor-not-allowed";
+                          cellText = "OCUPADO";
+                        }
 
-                      return (
-                        <td key={h2.numero} className="p-1 border border-emerald-900/50 text-center">
-                          <button
-                            type="button"
-                            disabled={isRetirado || !!alguienJugo || apostarMutation.isPending}
-                            onClick={() => apostarMutation.mutate({ num1: h1.numero, num2: h2.numero, retirado: isRetirado, nom1: h1.nombre, nom2: h2.nombre })}
-                            className={`w-full h-14 rounded-xl border flex flex-col items-center justify-center p-1 transition-all ${cellBg}`}
-                          >
-                            <span className="text-[10px] font-bold uppercase">{cellText}</span>
-                            {!miApuesta && !isRetirado && !alguienJugo && <span className="text-[9px] opacity-70">Bs. {precioDupletaActivo}</span>}
-                          </button>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
+                        return (
+                          <td key={h2.numero} className="p-1 border border-emerald-900/50 text-center">
+                            <button
+                              type="button"
+                              disabled={isRetirado || !!alguienJugo || apostarMutation.isPending}
+                              onClick={() => apostarMutation.mutate({ num1: h1.numero, num2: h2.numero, retirado: isRetirado, nom1: h1.nombre, nom2: h2.nombre })}
+                              className={`w-full h-14 rounded-xl border flex flex-col items-center justify-center p-1 transition-all ${cellBg}`}
+                            >
+                              <span className="text-[10px] font-bold uppercase">{cellText}</span>
+                              {!miApuesta && !isRetirado && !alguienJugo && <span className="text-[9px] opacity-70">Bs. {precioDupletaActivo}</span>}
+                            </button>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -485,6 +566,68 @@ function DupletaView() {
               className="w-full border-zinc-700 text-zinc-300 hover:text-white h-10 text-xs font-bold"
             >
               Cerrar
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE PREMIACIÓN Y ACREDITACIÓN PARA EL ADMIN */}
+      {showPremiacionModal && (
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
+          <div className="bg-[#060a08] border-2 border-amber-500 p-6 rounded-2xl max-w-lg w-full space-y-4 shadow-[0_0_30px_rgba(245,158,11,0.5)]">
+            <div className="flex items-center justify-between border-b border-amber-500/40 pb-3">
+              <h3 className="text-base font-black text-amber-400 uppercase flex items-center gap-2">
+                <Trophy className="h-5 w-5 text-amber-400" /> Resultados y Premiación Dupleta
+              </h3>
+              <button onClick={() => setShowPremiacionModal(false)} className="text-zinc-400 hover:text-white font-bold text-sm">✕</button>
+            </div>
+
+            <div className="space-y-2 text-xs font-mono">
+              <div className="bg-black p-3 rounded-xl border border-amber-500/30">
+                <p className="text-amber-300 font-bold">🏆 Ganador 1ra Válida (C{c1}): #{ganadorC1}</p>
+                <p className="text-amber-300 font-bold">🏆 Ganador 2da Válida (C{c2}): #{ganadorC2}</p>
+                <p className="text-[#00ff66] font-bold mt-1">💰 Pozo / Premio Estimado: Bs. {premioTotal.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</p>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-[11px] uppercase text-zinc-400 font-bold block">Jugadores Acertados (Ganadores):</span>
+                {apuestasGanadoras.length === 0 ? (
+                  <div className="p-4 text-center text-rose-400 bg-rose-950/40 rounded-xl border border-rose-800 font-bold">
+                    No hay apuestas registradas para esta combinación ganadora.
+                  </div>
+                ) : (
+                  apuestasGanadoras.map((ap) => {
+                    const nombreJugador = ap.profiles?.display_name || ap.profiles?.email || "Usuario ID: " + ap.user_id.slice(0, 8);
+                    return (
+                      <div key={ap.id} className="bg-zinc-950 p-3 rounded-xl border border-emerald-500/50 flex items-center justify-between gap-2">
+                        <div>
+                          <p className="font-black text-white text-sm">{nombreJugador}</p>
+                          <p className="text-[10px] text-zinc-400">Jugó: Bs. {Number(ap.monto).toFixed(2)}</p>
+                        </div>
+                        <Button
+                          onClick={() => {
+                            if (confirm(`¿Confirma acreditar el premio de Bs. ${premioTotal.toFixed(2)} a ${nombreJugador}?`)) {
+                              acreditarPremioMutation.mutate({ ganadorUserId: ap.user_id, montoPremio: premioTotal });
+                            }
+                          }}
+                          disabled={acreditarPremioMutation.isPending}
+                          className="bg-[#00ff66] hover:bg-emerald-400 text-black font-black text-xs px-4 h-10"
+                        >
+                          <CheckCircle className="h-4 w-4 mr-1" /> Acreditar Premio
+                        </Button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            <Button 
+              onClick={() => setShowPremiacionModal(false)} 
+              variant="outline" 
+              className="w-full border-zinc-700 text-zinc-300 hover:text-white h-10 text-xs font-bold mt-2"
+            >
+              Cerrar Ventana
             </Button>
           </div>
         </div>
