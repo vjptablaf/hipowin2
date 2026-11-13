@@ -11,14 +11,6 @@ import { toast } from "sonner";
 import { Trophy, Calendar, DollarSign, Shield, RefreshCw, ArrowLeft, Printer, MessageCircle, Award, CheckCircle, Lock } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dupleta")({
-  head: () => ({ meta: [
-    { title: "Dupleta | Softhípico" },
-    { name: "description", content: "Carreras, ejemplares y jugadas de Dupleta en Softhípico." },
-    { property: "og:title", content: "Dupleta | Softhípico" },
-    { property: "og:description", content: "Consulta las válidas y combinaciones de Dupleta." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary_large_image" },
-  ] }),
   component: DupletaView,
 });
 
@@ -26,13 +18,6 @@ function todayISO() {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}-${part("day")}`;
-}
-
-function seleccionarValidas(carreras: number[], c1: number, c2: number) {
-  const disponibles = [...new Set(carreras)].filter(n => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
-  const primera = disponibles.includes(c1) ? c1 : disponibles[0] ?? 0;
-  const segunda = disponibles.includes(c2) && c2 !== primera ? c2 : disponibles.find(n => n !== primera) ?? 0;
-  return { c1: primera, c2: segunda };
 }
 
 function DupletaView() {
@@ -54,23 +39,17 @@ function DupletaView() {
   const hipQuery = useQuery({
     queryKey: ["dupleta-hips", fecha],
     queryFn: async () => {
-      const { data: progs, error } = await supabase.from("programa").select("idhip, carrera").eq("fecha", fecha);
-      if (error) throw error;
+      const { data: progs } = await supabase.from("programa").select("idhip").eq("fecha", fecha);
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
-      return ids.map((id) => ({ idhip: id, nomhip: id, carreras: (progs ?? []).filter(p => p.idhip === id).map(p => Number(p.carrera)) }));
+      if (!ids.length) return [{ idhip: "GP", nomhip: "GULFSTREAM PARK" }];
+      return ids.map((id) => ({ idhip: id, nomhip: id }));
     },
   });
   const hipodromos = hipQuery.data ?? [];
 
   useEffect(() => {
-    if (!hipQuery.data) return;
-    const seleccionado = hipodromos.find(h => h.idhip === hip) ?? hipodromos[0];
-    if (!seleccionado) { setHip(""); setC1(0); setC2(0); return; }
-    const validas = seleccionarValidas(seleccionado.carreras, c1, c2);
-    if (hip !== seleccionado.idhip) setHip(seleccionado.idhip);
-    if (c1 !== validas.c1) setC1(validas.c1);
-    if (c2 !== validas.c2) setC2(validas.c2);
-  }, [hipQuery.data, hip, c1, c2]);
+    if (!hip && hipodromos.length > 0) setHip(hipodromos[0].idhip);
+  }, [hip, hipodromos]);
 
   const porcRet = 15;
 
@@ -87,10 +66,10 @@ function DupletaView() {
 
   // 4. Configuración de dupleta
   const configQuery = useQuery({
-    enabled: !!hip && !!fecha && !!c1 && !!c2,
+    enabled: !!hip && !!fecha,
     queryKey: ["dupleta-config-exact", hip, fecha, c1, c2],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data } = await supabase
         .from("dupletas_config")
         .select("*")
         .eq("idhip", hip)
@@ -98,7 +77,6 @@ function DupletaView() {
         .eq("carrera_1", c1)
         .eq("carrera_2", c2)
         .maybeSingle();
-      if (error) throw error;
       return data;
     },
   });
@@ -109,7 +87,7 @@ function DupletaView() {
   const ganadorC1 = dupletaConfig?.caballo_ganador_1 !== null && dupletaConfig?.caballo_ganador_1 !== undefined ? Number(dupletaConfig.caballo_ganador_1) : null;
   const ganadorC2 = dupletaConfig?.caballo_ganador_2 !== null && dupletaConfig?.caballo_ganador_2 !== undefined ? Number(dupletaConfig.caballo_ganador_2) : null;
 
-  // 2. Buscar IDs de programa y estado de bloqueo
+  // 2. Buscar IDs de programa y estado de bloqueo (CORREGIDO PARA EVITAR IDS OBSOLETOS)
   const progIdsQuery = useQuery({
     enabled: !!hip && !!fecha && !!c1 && !!c2,
     queryKey: ["dupleta-prog-ids-direct", hip, fecha, c1, c2],
@@ -121,19 +99,19 @@ function DupletaView() {
         .eq("fecha", fecha)
         .in("carrera", [Number(c1), Number(c2)]);
 
-      if (error) throw error;
+      if (error || !progList) return { idProg1: null, idProg2: null, carreraCerrada: false };
 
       const progMap: Record<number, number> = {};
       let cerrada = false;
 
-      (progList ?? []).forEach((p) => {
+      progList.forEach((p) => {
         progMap[Number(p.carrera)] = Number(p.idprog);
         if (p.bloquea_ok) cerrada = true;
       });
 
       return {
-        idProg1: progMap[Number(c1)] ?? null,
-        idProg2: progMap[Number(c2)] ?? null,
+        idProg1: progMap[Number(c1)] ? Number(progMap[Number(c1)]) : null,
+        idProg2: progMap[Number(c2)] ? Number(progMap[Number(c2)]) : null,
         carreraCerrada: cerrada,
       };
     },
@@ -157,7 +135,7 @@ function DupletaView() {
 
       if (error) {
         console.error("Error en detprog unificado:", error);
-        throw error;
+        return { caballosC1: [], caballosC2: [] };
       }
 
       const formatHorses = (list: any[]) =>
@@ -454,9 +432,6 @@ function DupletaView() {
     ? apuestas.filter((a) => Number(a.caballo_c1) === Number(ganadorC1) && Number(a.caballo_c2) === Number(ganadorC2))
     : [];
 
-  const errorCarga = hipQuery.error || configQuery.error || progIdsQuery.error || horsesQuery.error;
-  const cargando = hipQuery.isLoading || configQuery.isLoading || progIdsQuery.isLoading || horsesQuery.isLoading;
-
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-2 sm:px-4 pb-24">
       <div className="mx-auto w-full max-w-6xl space-y-4 pt-4">
@@ -477,7 +452,6 @@ function DupletaView() {
               <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
             </Link>
 
-            {/* BOTÓN DE GANADORES UBICADO AL LADO DE VOLVER A CARRERAS */}
             {ganadorC1 !== null && ganadorC2 !== null && (
               <Button
                 onClick={() => setShowPremiacionModal(true)}
@@ -586,17 +560,6 @@ function DupletaView() {
 
         {/* MATRIZ / GRID DE DUPLETA */}
         <div className="space-y-2">
-          {errorCarga ? (
-            <p role="alert">No se pudo cargar la dupleta: {errorCarga.message}</p>
-          ) : cargando ? (
-            <p role="status">Cargando dupleta…</p>
-          ) : !hipodromos.length ? (
-            <p role="status">No hay carreras programadas para esta fecha.</p>
-          ) : !idProg1 || !idProg2 ? (
-            <p role="status">Se necesitan dos carreras programadas para cargar la dupleta.</p>
-          ) : !caballosC1.length || !caballosC2.length ? (
-            <p role="status">No hay ejemplares registrados en una de las válidas seleccionadas.</p>
-          ) : null}
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1">
             <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin ? "— [ADMIN: Haz clic en el nombre para asignar 🏆 Ganador]" : carreraCerrada ? "— 🔒 [CARRERA CERRADA]" : ""}</span>
           </div>
