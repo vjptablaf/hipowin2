@@ -1,6 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -8,7 +8,7 @@ import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Trophy, Calendar, DollarSign, Shield, RefreshCw } from "lucide-react";
+import { Trophy, Calendar, DollarSign, Shield, RefreshCw, ArrowLeft } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dupleta")({
   component: DupletaView,
@@ -28,10 +28,10 @@ function DupletaView() {
   const [fecha, setFecha] = useState(todayISO);
   const [hip, setHip] = useState("");
   const [c1, setC1] = useState<number>(5);
-  const [c2, setC2] = useState<number>(6);
-  const [precioFijo, setPrecioFijo] = useState<number>(10);
+  const [c2, setC2] = useState<number>(8);
+  const [precioFijo, setPrecioFijo] = useState<number>(100);
 
-  // Consultar hipódromos
+  // Consultar hipódromos desde programa
   const hipQuery = useQuery({
     queryKey: ["dupleta-hips", fecha],
     queryFn: async () => {
@@ -51,34 +51,45 @@ function DupletaView() {
   const hipSel = hipodromos.find((h) => h.idhip === hip);
   const porcRet = Number(hipSel?.porc_ret_rem) || 0;
 
-  // Consultar caballos de carrera 1 y carrera 2
+  // Consultar caballos alimentados desde PROGRAMA y DETPROG
   const horsesQ = useQuery({
     enabled: !!hip && !!fecha,
-    queryKey: ["dupleta-horses", hip, fecha, c1, c2],
+    queryKey: ["dupleta-horses-detprog", hip, fecha, c1, c2],
     queryFn: async () => {
-      const { data: prog } = await supabase
+      // 1. Buscar los idprog en programa para la fecha, hipódromo y las carreras c1 y c2
+      const { data: progList, error: progErr } = await supabase
         .from("programa")
         .select("idprog, carrera")
         .eq("idhip", hip)
         .eq("fecha", fecha)
-        .in("carrera", [c1, c2]);
+        .in("carrera", [Number(c1), Number(c2)]);
 
-      if (!prog || prog.length === 0) return { caballosC1: [], caballosC2: [] };
+      if (progErr || !progList || progList.length === 0) return { caballosC1: [], caballosC2: [] };
 
-      const progMap: Record<number, string> = {};
-      prog.forEach((p) => { progMap[p.carrera] = p.idprog; });
+      const progMap: Record<number, number> = {};
+      progList.forEach((p) => {
+        progMap[Number(p.carrera)] = Number(p.idprog);
+      });
 
-      const idProg1 = progMap[c1];
-      const idProg2 = progMap[c2];
+      const idProg1 = progMap[Number(c1)];
+      const idProg2 = progMap[Number(c2)];
 
+      // 2. Consultar detprog para obtener los ejemplares oficiales
       const [res1, res2] = await Promise.all([
-        idProg1 ? supabase.from("remates").select("numero, nombre, retirado").eq("carrera_id", idProg1).order("numero") : Promise.resolve({ data: [] }),
-        idProg2 ? supabase.from("remates").select("numero, nombre, retirado").eq("carrera_id", idProg2).order("numero") : Promise.resolve({ data: [] }),
+        idProg1 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg1).order("numero") : Promise.resolve({ data: [] }),
+        idProg2 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg2).order("numero") : Promise.resolve({ data: [] }),
       ]);
 
+      const formatHorses = (list: any[]) =>
+        (list ?? []).map((item) => ({
+          numero: Number(item.numero),
+          nombre: item.ejemplar || "SIN NOMBRE",
+          retirado: !!item.retirado,
+        }));
+
       return {
-        caballosC1: res1.data ?? [],
-        caballosC2: res2.data ?? [],
+        caballosC1: formatHorses(res1.data ?? []),
+        caballosC2: formatHorses(res2.data ?? []),
       };
     },
   });
@@ -141,7 +152,7 @@ function DupletaView() {
   });
   const isAdmin = rolQ.data === true;
 
-  // Mutation para crear/guardar config admin
+  // Guardar configuración admin
   const guardarConfigMutation = useMutation({
     mutationFn: async () => {
       const { error } = await supabase.from("dupletas_config").upsert({
@@ -161,7 +172,7 @@ function DupletaView() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  // Mutation para apostar cuadro
+  // Apostar cuadro
   const apostarMutation = useMutation({
     mutationFn: async ({ num1, num2, retirado }: { num1: number; num2: number; retirado: boolean }) => {
       if (retirado) {
@@ -174,7 +185,6 @@ function DupletaView() {
         throw new Error("Saldo insuficiente para jugar esta dupleta.");
       }
 
-      // Descontar saldo y registrar apuesta
       const { error: errA } = await supabase.from("dupletas_apuestas").insert({
         dupleta_id: dupletaConfig.id,
         user_id: userId,
@@ -198,7 +208,6 @@ function DupletaView() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  // Totales
   const montoTotalJugado = apuestas.reduce((acc, a) => acc + Number(a.monto), 0);
   const montoRetenido = (montoTotalJugado * porcRet) / 100;
   const premioTotal = montoTotalJugado - montoRetenido;
@@ -207,7 +216,19 @@ function DupletaView() {
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-2 sm:px-4 pb-24">
       <div className="mx-auto w-full max-w-6xl space-y-4 pt-4">
         
-        {/* ENCABEZADO Y MARCADORES */}
+        {/* BOTÓN VOLVER Y SALDO */}
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            to="/carreras"
+            className="h-10 px-4 rounded-xl border border-zinc-700 bg-black/90 text-zinc-300 hover:text-white hover:border-emerald-500 font-extrabold text-xs flex items-center gap-2 shadow-md transition-all"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
+          </Link>
+          <span className="text-xs font-bold text-[#00ff66]">SALDO: Bs. {saldoActual.toLocaleString("es-VE")}</span>
+        </div>
+
+        {/* MARCADORES */}
         <div className="grid grid-cols-3 gap-2 bg-[#060a08] border-2 border-emerald-500/40 p-3 rounded-2xl text-center shadow-lg">
           <div>
             <span className="text-[10px] uppercase text-slate-400 block font-bold">MONTO JUGADO</span>
@@ -223,7 +244,7 @@ function DupletaView() {
           </div>
         </div>
 
-        {/* CONTROLES DE FECHA E HIPÓDROMO */}
+        {/* CONTROLES */}
         <div className="bg-[#060a08] border border-emerald-500/30 p-3 rounded-2xl grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
           <div>
             <label className="text-[10px] uppercase text-slate-400 font-bold block">Fecha</label>
@@ -263,11 +284,10 @@ function DupletaView() {
           )}
         </div>
 
-        {/* MATRIZ / GRID DE DUPLETA (ESTILO EXCEL / MÓVIL GIGANTE) */}
+        {/* MATRIZ / GRID DE DUPLETA */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1">
-            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas)</span>
-            <span className="text-[#00ff66]">Saldo: Bs. {saldoActual.toLocaleString("es-VE")}</span>
+            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) - (Desde Programa / Detprog)</span>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border-2 border-emerald-500/40 bg-black p-2">
