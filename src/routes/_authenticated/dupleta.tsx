@@ -85,7 +85,7 @@ function DupletaView() {
 
       const { data: allHorses, error } = await supabase
         .from("detprog")
-        .select("idprog, numero, ejemplar, retirado")
+        .select("idprog, numero:nroejem, ejemplar:nombreeje, retirado:ret_ok")
         .in("idprog", [idProg1, idProg2]);
 
       if (error) {
