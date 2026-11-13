@@ -228,7 +228,7 @@ function DupletaView() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  // RUTINA DE APUESTA (CORREGIDO EL INSERT EN MOVIMIENTOS IGUAL A APUESTAS-HIPICAS)
+  // RUTINA DE APUESTA (SIN CAMPO "ESTADO" EN MOVIMIENTOS)
   const apostarMutation = useMutation({
     mutationFn: async ({ num1, num2, retirado, nom1, nom2 }: { num1: number; num2: number; retirado: boolean; nom1: string; nom2: string }) => {
       if (retirado) throw new Error("Este ejemplar o combinación está retirada.");
@@ -256,7 +256,6 @@ function DupletaView() {
         tipo: "jugada",
         monto: precioDupletaActivo,
         descripcion: `Compra Dupleta C${c1}(#${num1}) x C${c2}(#${num2}) [${hip} - ${fecha}]`,
-        estado: "completado",
         created_at: new Date().toISOString(),
       });
       if (movErr) {
@@ -282,7 +281,7 @@ function DupletaView() {
     },
   });
 
-  // MUTACIÓN PARA ACREDITAR PREMIO AL GANADOR
+  // MUTACIÓN PARA ACREDITAR PREMIO AL GANADOR (SIN CAMPO "ESTADO" EN MOVIMIENTOS)
   const acreditarPremioMutation = useMutation({
     mutationFn: async ({ ganadorUserId, montoPremio }: { ganadorUserId: string; montoPremio: number }) => {
       const { data: profileData } = await supabase.from("profiles").select("balance").eq("id", ganadorUserId).single();
@@ -300,7 +299,6 @@ function DupletaView() {
         tipo: "reembolso",
         monto: montoPremio,
         descripcion: `Premio Acertado Dupleta C${c1}xC${c2} [${hip} - ${fecha}]`,
-        estado: "completado",
         created_at: new Date().toISOString(),
       });
       if (errMov) throw errMov;
