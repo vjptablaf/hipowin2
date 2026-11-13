@@ -49,40 +49,39 @@ function DupletaView() {
 
   const porcRet = 15;
 
-  // 2. Buscar en dupletas_config el registro exacto
-  const configQuery = useQuery({
-    enabled: !!hip && !!fecha,
-    queryKey: ["dupleta-config-exact", hip, fecha, c1, c2],
+  // 2. Buscar IDs de programa
+  const progIdsQuery = useQuery({
+    enabled: !!hip && !!fecha && !!c1 && !!c2,
+    queryKey: ["dupleta-prog-ids-direct", hip, fecha, c1, c2],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("dupletas_config")
-        .select("*")
+      const { data: progList, error } = await supabase
+        .from("programa")
+        .select("idprog, carrera")
         .eq("idhip", hip)
         .eq("fecha", fecha)
-        .eq("carrera_1", c1)
-        .eq("carrera_2", c2)
-        .maybeSingle();
+        .in("carrera", [Number(c1), Number(c2)]);
 
-      if (error) console.error("Error consultando config:", error);
-      return data;
+      if (error || !progList) return { idProg1: null, idProg2: null };
+
+      const progMap: Record<number, number> = {};
+      progList.forEach((p) => {
+        progMap[Number(p.carrera)] = Number(p.idprog);
+      });
+
+      return {
+        idProg1: progMap[Number(c1)] ? Number(progMap[Number(c1)]) : null,
+        idProg2: progMap[Number(c2)] ? Number(progMap[Number(c2)]) : null,
+      };
     },
   });
 
-  const dupletaConfig = configQuery.data;
-  const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
+  const { idProg1, idProg2 } = progIdsQuery.data || { idProg1: null, idProg2: null };
 
-  const rawId1 = dupletaConfig?.idprog_1;
-  const rawId2 = dupletaConfig?.idprog_2;
-  const idProg1 = rawId1 ? Number(String(rawId1).replace(/:.+$/, "")) : null;
-  const idProg2 = rawId2 ? Number(String(rawId2).replace(/:.+$/, "")) : null;
-
-  // 3. Consultar detprog en una sola llamada usando .in() para evitar que el cliente se confunda con índices
+  // 3. Consultar caballos de detprog
   const horsesQuery = useQuery({
-    enabled: !!idProg1 && !!idProg2 && !isNaN(idProg1) && !isNaN(idProg2),
-    queryKey: ["dupleta-horses-unificada", idProg1, idProg2],
+    enabled: !!idProg1 && !!idProg2,
+    queryKey: ["dupleta-horses-unificada-v2", idProg1, idProg2],
     queryFn: async () => {
-      console.log("🔍 [DETPROG UNIFICADO] Buscando idprog 1:", idProg1, "y 2:", idProg2);
-
       const { data: allHorses, error } = await supabase
         .from("detprog")
         .select("idprog, numero:nroejem, ejemplar:nombreeje, retirado:ret_ok")
@@ -98,7 +97,7 @@ function DupletaView() {
           .map((item) => ({
             numero: Number(item.numero),
             nombre: item.ejemplar || "SIN NOMBRE",
-            retirado: !!item.retirado,
+            retirado: Boolean(item.retirado),
           }))
           .sort((a, b) => a.numero - b.numero);
 
@@ -113,6 +112,26 @@ function DupletaView() {
   });
 
   const { caballosC1, caballosC2 } = horsesQuery.data || { caballosC1: [], caballosC2: [] };
+
+  // 4. Configuración de dupleta
+  const configQuery = useQuery({
+    enabled: !!hip && !!fecha,
+    queryKey: ["dupleta-config-exact", hip, fecha, c1, c2],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("dupletas_config")
+        .select("*")
+        .eq("idhip", hip)
+        .eq("fecha", fecha)
+        .eq("carrera_1", c1)
+        .eq("carrera_2", c2)
+        .maybeSingle();
+      return data;
+    },
+  });
+
+  const dupletaConfig = configQuery.data;
+  const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
 
   // Apuestas realizadas
   const apuestasQuery = useQuery({
@@ -148,29 +167,14 @@ function DupletaView() {
       return (data ?? []).some((r) => r.role === "admin" || r.role === "superadmin");
     },
   });
-  const isAdmin = rolQuery.data === true;
+  const isAdmin = rolQuery.role === true || rolQuery.data === true;
 
-  // Botón Admin: Guardar Configuración y calcular idprog automáticamente
+  // Botón Admin: Guardar Configuración
   const guardarConfigMutation = useMutation({
     mutationFn: async () => {
-      const { data: progList, error: progErr } = await supabase
-        .from("programa")
-        .select("idprog, carrera")
-        .eq("idhip", hip)
-        .eq("fecha", fecha)
-        .in("carrera", [Number(c1), Number(c2)]);
-
-      if (progErr || !progList || progList.length < 2) {
-        throw new Error("No se encontraron los IDs de programa para estas dos carreras.");
+      if (!idProg1 || !idProg2) {
+        throw new Error("No se pudieron resolver los IDs de programa para guardar la configuración.");
       }
-
-      const progMap: Record<number, number> = {};
-      progList.forEach((p) => {
-        progMap[Number(p.carrera)] = Number(p.idprog);
-      });
-
-      const foundId1 = Number(progMap[Number(c1)]);
-      const foundId2 = Number(progMap[Number(c2)]);
 
       const { data: existing } = await supabase
         .from("dupletas_config")
@@ -187,8 +191,8 @@ function DupletaView() {
           .update({
             precio_dupleta: precioFijo,
             porc_retencion: porcRet,
-            idprog_1: foundId1,
-            idprog_2: foundId2,
+            idprog_1: idProg1,
+            idprog_2: idProg2,
           })
           .eq("id", existing.id);
         if (error) throw error;
@@ -200,24 +204,31 @@ function DupletaView() {
           carrera_2: c2,
           precio_dupleta: precioFijo,
           porc_retencion: porcRet,
-          idprog_1: foundId1,
-          idprog_2: foundId2,
+          idprog_1: idProg1,
+          idprog_2: idProg2,
         });
         if (error) throw error;
       }
     },
     onSuccess: () => {
-      toast.success("¡Dupleta abierta y vinculada con éxito!");
+      toast.success("¡Dupleta abierta y guardada con éxito!");
       queryClient.invalidateQueries({ queryKey: ["dupleta-config-exact"] });
     },
     onError: (e: any) => toast.error(e.message),
   });
 
-  // RUTINA DE APUESTA: Inserta en dupletas_apuestas y debita saldo en profiles
+  // RUTINA DE APUESTA: Validación de celda única (el primero que compra se la queda)
   const apostarMutation = useMutation({
     mutationFn: async ({ num1, num2, retirado }: { num1: number; num2: number; retirado: boolean }) => {
-      if (retirado) throw new Error("Este ejemplar está retirado.");
-      if (!dupletaConfig?.id) throw new Error("El administrador debe abrir esta dupleta primero.");
+      if (retirado) throw new Error("Este ejemplar o combinación está retirada.");
+      if (!dupletaConfig?.id) throw new Error("El administrador debe abrir/guardar esta dupleta primero.");
+      
+      // Verificar si alguien más ya compró esta exacta combinación
+      const yaOcupada = apuestas.some((a) => Number(a.caballo_c1) === Number(num1) && Number(a.caballo_c2) === Number(num2));
+      if (yaOcupada) {
+        throw new Error("¡Esta combinación ya fue comprada por otro jugador!");
+      }
+
       if (saldoActual < precioDupletaActivo) throw new Error("Saldo insuficiente para jugar.");
 
       const { error: errA } = await supabase.from("dupletas_apuestas").insert({
@@ -236,12 +247,11 @@ function DupletaView() {
       if (errBal) throw errBal;
     },
     onSuccess: () => {
-      toast.success(`¡Dupleta jugada con éxito! Bs. ${precioDupletaActivo.toFixed(2)} debitados.`);
+      toast.success(`¡Dupleta comprada con éxito! Bs. ${precioDupletaActivo.toFixed(2)} debitados.`);
       queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas-lista"] });
       queryClient.invalidateQueries({ queryKey: ["user-saldo-dupleta"] });
     },
     onError: (e: any) => {
-      console.error("❌ [ERROR APUESTA]:", e);
       toast.error(e.message);
     },
   });
@@ -325,7 +335,7 @@ function DupletaView() {
         {/* MATRIZ / GRID DE DUPLETA */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1">
-            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) — Consulta Unificada .in()</span>
+            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) — Control de Retirados y Exclusividad</span>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border-2 border-emerald-500/40 bg-black p-2">
@@ -336,9 +346,14 @@ function DupletaView() {
                     C{c1} \ C{c2}
                   </th>
                   {caballosC2.map((h2) => (
-                    <th key={h2.numero} className="p-2 border border-emerald-900 bg-emerald-950/40 text-center min-w-[90px]">
-                      <div className="font-black text-amber-400 text-sm">#{h2.numero}</div>
-                      <div className="text-[10px] font-bold truncate text-slate-100 max-w-[90px]">{h2.nombre}</div>
+                    <th 
+                      key={h2.numero} 
+                      className={`p-2 border border-emerald-900 text-center min-w-[90px] ${h2.retirado ? 'bg-rose-950/90 text-rose-300' : 'bg-emerald-950/40'}`}
+                    >
+                      <div className={`font-black text-sm ${h2.retirado ? 'text-rose-400 line-through' : 'text-amber-400'}`}>#{h2.numero}</div>
+                      <div className={`text-[10px] font-bold truncate max-w-[90px] ${h2.retirado ? 'text-rose-200' : 'text-slate-100'}`}>
+                        {h2.retirado ? 'RETIRADO' : h2.nombre}
+                      </div>
                     </th>
                   ))}
                 </tr>
@@ -346,26 +361,28 @@ function DupletaView() {
               <tbody>
                 {caballosC1.map((h1) => (
                   <tr key={h1.numero}>
-                    <td className="p-2 border border-emerald-900 bg-emerald-950/40 font-bold">
-                      <div className="font-black text-amber-400 text-sm">#{h1.numero}</div>
-                      <div className="text-[10px] font-bold truncate text-slate-100 max-w-[110px]">{h1.nombre}</div>
+                    <td className={`p-2 border border-emerald-900 font-bold ${h1.retirado ? 'bg-rose-950/90 text-rose-300' : 'bg-emerald-950/40'}`}>
+                      <div className={`font-black text-sm ${h1.retirado ? 'text-rose-400 line-through' : 'text-amber-400'}`}>#{h1.numero}</div>
+                      <div className={`text-[10px] font-bold truncate max-w-[110px] ${h1.retirado ? 'text-rose-200' : 'text-slate-100'}`}>
+                        {h1.retirado ? 'RETIRADO' : h1.nombre}
+                      </div>
                     </td>
                     {caballosC2.map((h2) => {
                       const isRetirado = h1.retirado || h2.retirado;
-                      const miApuesta = apuestas.find((a) => a.caballo_c1 === h1.numero && a.caballo_c2 === h2.numero && a.user_id === userId);
-                      const alguienJugo = apuestas.find((a) => a.caballo_c1 === h1.numero && a.caballo_c2 === h2.numero);
+                      const miApuesta = apuestas.find((a) => Number(a.caballo_c1) === h1.numero && Number(a.caballo_c2) === h2.numero && a.user_id === userId);
+                      const alguienJugo = apuestas.find((a) => Number(a.caballo_c1) === h1.numero && Number(a.caballo_c2) === h2.numero);
 
                       let cellBg = "bg-zinc-950 hover:bg-zinc-900 text-slate-300";
                       let cellText = `#${h1.numero}-${h2.numero}`;
 
                       if (isRetirado) {
-                        cellBg = "bg-rose-950/80 border-rose-600 text-rose-300 cursor-not-allowed";
+                        cellBg = "bg-rose-950/90 border-rose-600 text-rose-300 cursor-not-allowed";
                         cellText = "RETIRADO";
                       } else if (miApuesta) {
                         cellBg = "bg-blue-600 text-white shadow-[0_0_12px_rgba(37,99,235,0.7)] font-black";
-                        cellText = session?.profile?.display_name?.split(" ")[0] || "TÚ";
+                        cellText = "COMPRADO (TÚ)";
                       } else if (alguienJugo) {
-                        cellBg = "bg-emerald-900/60 text-emerald-300";
+                        cellBg = "bg-emerald-900/60 text-emerald-300 cursor-not-allowed";
                         cellText = "OCUPADO";
                       }
 
@@ -373,12 +390,12 @@ function DupletaView() {
                         <td key={h2.numero} className="p-1 border border-emerald-900/50 text-center">
                           <button
                             type="button"
-                            disabled={isRetirado || apostarMutation.isPending}
+                            disabled={isRetirado || !!alguienJugo || apostarMutation.isPending}
                             onClick={() => apostarMutation.mutate({ num1: h1.numero, num2: h2.numero, retirado: isRetirado })}
                             className={`w-full h-14 rounded-xl border flex flex-col items-center justify-center p-1 transition-all ${cellBg}`}
                           >
                             <span className="text-[10px] font-bold uppercase">{cellText}</span>
-                            {!miApuesta && !isRetirado && <span className="text-[9px] opacity-70">Bs. {precioDupletaActivo}</span>}
+                            {!miApuesta && !isRetirado && !alguienJugo && <span className="text-[9px] opacity-70">Bs. {precioDupletaActivo}</span>}
                           </button>
                         </td>
                       );
