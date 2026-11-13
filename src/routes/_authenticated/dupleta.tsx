@@ -64,7 +64,7 @@ function DupletaView() {
   });
   const isAdmin = rolQuery.role === true || rolQuery.data === true;
 
-  // 4. Configuración de dupleta (Se carga primero para obtener ganadores guardados y IDs de programa)
+  // 4. Configuración de dupleta
   const configQuery = useQuery({
     enabled: !!hip && !!fecha,
     queryKey: ["dupleta-config-exact", hip, fecha, c1, c2],
@@ -84,7 +84,6 @@ function DupletaView() {
   const dupletaConfig = configQuery.data;
   const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
 
-  // Sincronizar ganadores guardados en la config de dupleta al cargar
   const ganadorC1 = dupletaConfig?.caballo_ganador_1 !== null && dupletaConfig?.caballo_ganador_1 !== undefined ? Number(dupletaConfig.caballo_ganador_1) : null;
   const ganadorC2 = dupletaConfig?.caballo_ganador_2 !== null && dupletaConfig?.caballo_ganador_2 !== undefined ? Number(dupletaConfig.caballo_ganador_2) : null;
 
@@ -189,7 +188,7 @@ function DupletaView() {
   });
   const saldoActual = userSaldoQuery.data || 0;
 
-  // SUSCRIPCIÓN EN TIEMPO REAL PARA REFRESCAR SESIÓN, SALDO, CONFIG Y APUESTAS AL INSTANTE
+  // SUSCRIPCIÓN EN TIEMPO REAL
   useEffect(() => {
     const channel = supabase
       .channel("dupleta-realtime-changes")
@@ -212,7 +211,7 @@ function DupletaView() {
     };
   }, [queryClient]);
 
-  // EFECTO PARA REEMBOLSAR AUTOMÁTICAMENTE APUESTAS CON CABALLOS RETIRADOS
+  // REEMBOLSO AUTOMÁTICO RETIRADOS
   useEffect(() => {
     if (!apuestas.length || (!caballosC1.length && !caballosC2.length)) return;
 
@@ -253,7 +252,6 @@ function DupletaView() {
     procesarRetirados();
   }, [apuestas, caballosC1, caballosC2]);
 
-  // Mutación para guardar configuración y ganadores en dupletas_config
   const actualizarGanadoresMutation = useMutation({
     mutationFn: async ({ g1, g2 }: { g1: number | null; g2: number | null }) => {
       if (!dupletaConfig?.id) throw new Error("No hay configuración de dupleta guardada.");
@@ -272,7 +270,6 @@ function DupletaView() {
     onError: (e: any) => toast.error("Error al guardar ganador: " + e.message),
   });
 
-  // Botón Admin: Guardar Configuración
   const guardarConfigMutation = useMutation({
     mutationFn: async () => {
       if (!idProg1 || !idProg2) {
@@ -320,7 +317,6 @@ function DupletaView() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  // MUTACIÓN PARA CERRAR CARRERAS
   const cerrarDupletaMutation = useMutation({
     mutationFn: async () => {
       if (!idProg1 || !idProg2) throw new Error("Programas no encontrados.");
@@ -337,7 +333,6 @@ function DupletaView() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  // RUTINA DE APUESTA
   const apostarMutation = useMutation({
     mutationFn: async ({ num1, num2, retirado, nom1, nom2 }: { num1: number; num2: number; retirado: boolean; nom1: string; nom2: string }) => {
       if (carreraCerrada) throw new Error("Esta dupleta ya se encuentra cerrada.");
@@ -388,7 +383,6 @@ function DupletaView() {
     },
   });
 
-  // MUTACIÓN PARA ACREDITAR PREMIO Y REGISTRAR EN MOVIMIENTOS
   const acreditarPremioMutation = useMutation({
     mutationFn: async ({ ganadorUserId, montoPremio }: { ganadorUserId: string; montoPremio: number }) => {
       const { data: profileData } = await supabase.from("profiles").select("balance").eq("id", ganadorUserId).single();
@@ -447,15 +441,28 @@ function DupletaView() {
           ⚠️ <strong className="text-amber-400">NOTA IMPORTANTE:</strong> Caballo ganador es el que pase la raya en 1er lugar y se acredita el premio al aceptar los ganadores en las dos válidas.
         </div>
 
-        {/* BOTÓN VOLVER Y SALDO */}
-        <div className="flex items-center justify-between gap-2">
-          <Link
-            to="/carreras"
-            className="h-12 px-5 rounded-xl border border-zinc-700 bg-black/90 text-zinc-200 hover:text-white hover:border-emerald-500 font-extrabold text-sm flex items-center gap-2 shadow-md transition-all"
-          >
-            <ArrowLeft className="h-5 w-5" />
-            <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
-          </Link>
+        {/* BARRA SUPERIOR: VOLVER, BOTÓN GANADORES AL LADO Y SALDO */}
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Link
+              to="/carreras"
+              className="h-12 px-5 rounded-xl border border-zinc-700 bg-black/90 text-zinc-200 hover:text-white hover:border-emerald-500 font-extrabold text-sm flex items-center gap-2 shadow-md transition-all"
+            >
+              <ArrowLeft className="h-5 w-5" />
+              <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
+            </Link>
+
+            {/* BOTÓN DE GANADORES UBICADO AL LADO DE VOLVER A CARRERAS */}
+            {ganadorC1 !== null && ganadorC2 !== null && (
+              <Button
+                onClick={() => setShowPremiacionModal(true)}
+                className="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs h-12 px-4 shadow-[0_0_15px_rgba(245,158,11,0.5)] animate-pulse"
+              >
+                <Award className="h-5 w-5 mr-1" /> {isAdmin ? "Ver Ganadores / Acreditar" : "🏆 Ver Ganadores"}
+              </Button>
+            )}
+          </div>
+
           <div className="flex items-center gap-2">
             {isAdmin && (
               <Button
@@ -464,14 +471,6 @@ function DupletaView() {
                 className={`font-black text-xs h-12 px-4 shadow-md ${carreraCerrada ? 'bg-red-950 text-red-300 border border-red-500' : 'bg-rose-600 hover:bg-rose-500 text-white'}`}
               >
                 <Lock className="h-4 w-4 mr-1" /> {carreraCerrada ? "DUPLETA CERRADA" : "CERRAR REMATE"}
-              </Button>
-            )}
-            {ganadorC1 !== null && ganadorC2 !== null && (
-              <Button
-                onClick={() => setShowPremiacionModal(true)}
-                className="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs h-12 px-4 shadow-[0_0_15px_rgba(245,158,11,0.5)] animate-pulse"
-              >
-                <Award className="h-5 w-5 mr-1" /> {isAdmin ? "Ver Ganadores / Acreditar" : "🏆 Ver Ganadores"}
               </Button>
             )}
             <div className="bg-emerald-950/60 border border-emerald-500/50 px-4 py-2 rounded-xl text-right">
@@ -680,7 +679,7 @@ function DupletaView() {
 
       </div>
 
-      {/* MODAL DE TICKET COMPRADO */}
+      {/* MODAL TICKET */}
       {ticketModal && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="bg-[#060a08] border-2 border-[#00ff66] p-6 rounded-2xl max-w-sm w-full space-y-4 text-center shadow-[0_0_25px_rgba(0,255,102,0.4)]">
@@ -720,7 +719,7 @@ function DupletaView() {
         </div>
       )}
 
-      {/* MODAL DE PREMIACIÓN Y ACREDITACIÓN */}
+      {/* MODAL DE PREMIACIÓN */}
       {showPremiacionModal && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
           <div className="bg-[#060a08] border-2 border-amber-500 p-6 rounded-2xl max-w-lg w-full space-y-4 shadow-[0_0_30px_rgba(245,158,11,0.5)]">
