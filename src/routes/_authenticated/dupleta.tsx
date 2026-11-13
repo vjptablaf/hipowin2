@@ -31,9 +31,9 @@ function DupletaView() {
   const [c2, setC2] = useState<number>(8);
   const [precioFijo, setPrecioFijo] = useState<number>(100);
 
-  // 1. Consultar hipódromos desde 'programa'
+  // 1. Cargar hipódromos disponibles
   const hipQuery = useQuery({
-    queryKey: ["dupleta-hips-programa", fecha],
+    queryKey: ["dupleta-hips", fecha],
     queryFn: async () => {
       const { data: progs } = await supabase.from("programa").select("idhip").eq("fecha", fecha);
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
@@ -49,42 +49,42 @@ function DupletaView() {
 
   const porcRet = 15;
 
-  // 2. Obtener los idprog exactos de programa para c1 y c2
-  const progIdsQuery = useQuery({
+  // PASO 1 TUYO: Buscar primero en dupletas_config el registro activo para esta fecha, hipódromo y carreras
+  const configQuery = useQuery({
     enabled: !!hip && !!fecha,
-    queryKey: ["dupleta-prog-ids", hip, fecha, c1, c2],
+    queryKey: ["dupleta-config-exact", hip, fecha, c1, c2],
     queryFn: async () => {
-      const { data: progList } = await supabase
-        .from("programa")
-        .select("idprog, carrera")
+      const { data, error } = await supabase
+        .from("dupletas_config")
+        .select("*")
         .eq("idhip", hip)
         .eq("fecha", fecha)
-        .in("carrera", [Number(c1), Number(c2)]);
+        .eq("carrera_1", c1)
+        .eq("carrera_2", c2)
+        .maybeSingle();
 
-      if (!progList || progList.length === 0) return { idProg1: null, idProg2: null };
-
-      const progMap: Record<number, number> = {};
-      progList.forEach((p) => {
-        progMap[Number(p.carrera)] = Number(p.idprog);
-      });
-
-      return {
-        idProg1: progMap[Number(c1)] ? Number(progMap[Number(c1)]) : null,
-        idProg2: progMap[Number(c2)] ? Number(progMap[Number(c2)]) : null,
-      };
+      if (error) console.error("Error consultando config:", error);
+      return data;
     },
   });
 
-  const { idProg1, idProg2 } = progIdsQuery.data || { idProg1: null, idProg2: null };
+  const dupletaConfig = configQuery.data;
+  const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
 
-  // 3. Consultar detprog usando estrictamente los IDs enteros limpios
-  const horsesQ = useQuery({
-    enabled: !!idProg1 || !!idProg2,
-    queryKey: ["dupleta-horses-detprog-final", idProg1, idProg2],
+  // PASO 2 TUYO: Usar dupletas_config.idprog_1 y dupletas_config.idprog_2 para buscar en detprog
+  const horsesQuery = useQuery({
+    enabled: !!dupletaConfig?.idprog_1 || !!dupletaConfig?.idprog_2,
+    queryKey: ["dupleta-horses-detprog-directo", dupletaConfig?.idprog_1, dupletaConfig?.idprog_2],
     queryFn: async () => {
+      const id1 = Number(dupletaConfig?.idprog_1);
+      const id2 = Number(dupletaConfig?.idprog_2);
+
+      if (!id1 || !id2) return { caballosC1: [], caballosC2: [] };
+
+      // Consultas limpias y exactas a detprog
       const [res1, res2] = await Promise.all([
-        idProg1 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg1) : Promise.resolve({ data: [] }),
-        idProg2 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg2) : Promise.resolve({ data: [] }),
+        supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", id1),
+        supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", id2),
       ]);
 
       const formatHorses = (list: any[]) =>
@@ -103,32 +103,12 @@ function DupletaView() {
     },
   });
 
-  const { caballosC1, caballosC2 } = horsesQ.data || { caballosC1: [], caballosC2: [] };
+  const { caballosC1, caballosC2 } = horsesQuery.data || { caballosC1: [], caballosC2: [] };
 
-  // 4. Configuración de la dupleta
-  const configQ = useQuery({
-    enabled: !!hip && !!fecha,
-    queryKey: ["dupleta-config", hip, fecha, c1, c2],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("dupletas_config")
-        .select("*")
-        .eq("idhip", hip)
-        .eq("fecha", fecha)
-        .eq("carrera_1", c1)
-        .eq("carrera_2", c2)
-        .maybeSingle();
-      return data;
-    },
-  });
-
-  const dupletaConfig = configQ.data;
-  const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
-
-  // Apuestas del usuario
-  const apuestasQ = useQuery({
+  // Apuestas realizadas de esta dupleta
+  const apuestasQuery = useQuery({
     enabled: !!dupletaConfig?.id,
-    queryKey: ["dupleta-apuestas", dupletaConfig?.id],
+    queryKey: ["dupleta-apuestas-lista", dupletaConfig?.id],
     queryFn: async () => {
       const { data } = await supabase
         .from("dupletas_apuestas")
@@ -137,38 +117,59 @@ function DupletaView() {
       return data ?? [];
     },
   });
-  const apuestas = apuestasQ.data || [];
+  const apuestas = apuestasQuery.data || [];
 
-  // Saldo usuario
-  const userSaldoQ = useQuery({
+  // Saldo del usuario actual
+  const userSaldoQuery = useQuery({
     enabled: !!userId,
-    queryKey: ["user-saldo", userId],
+    queryKey: ["user-saldo-dupleta", userId],
     queryFn: async () => {
       const { data } = await supabase.from("profiles").select("balance").eq("id", userId).single();
       return Number(data?.balance) || 0;
     },
   });
-  const saldoActual = userSaldoQ.data || 0;
+  const saldoActual = userSaldoQuery.data || 0;
 
-  // Rol admin
-  const rolQ = useQuery({
+  // Rol de admin
+  const rolQuery = useQuery({
     enabled: !!userId,
-    queryKey: ["user-rol", userId],
+    queryKey: ["user-rol-dupleta", userId],
     queryFn: async () => {
       const { data } = await supabase.from("user_roles").select("role").eq("user_id", userId);
       return (data ?? []).some((r) => r.role === "admin" || r.role === "superadmin");
     },
   });
-  const isAdmin = rolQ.data === true;
+  const isAdmin = rolQuery.data === true;
 
-  // Guardar configuración admin
+  // Botón Admin: Abrir / Guardar Configuración buscando los idprog de la tabla programa automáticamente
   const guardarConfigMutation = useMutation({
     mutationFn: async () => {
+      // Buscamos los idprog en la tabla programa para las carreras c1 y c2
+      const { data: progList, error: progErr } = await supabase
+        .from("programa")
+        .select("idprog, carrera")
+        .eq("idhip", hip)
+        .eq("fecha", fecha)
+        .in("carrera", [Number(c1), Number(c2)]);
+
+      if (progErr || !progList || progList.length < 2) {
+        throw new Error("No se encontraron los IDs de programa para estas dos carreras.");
+      }
+
+      const progMap: Record<number, number> = {};
+      progList.forEach((p) => {
+        progMap[Number(p.carrera)] = Number(p.idprog);
+      });
+
+      const idProg1 = progMap[Number(c1)];
+      const idProg2 = progMap[Number(c2)];
+
+      // Vemos si ya existe en dupletas_config
       const { data: existing } = await supabase
         .from("dupletas_config")
         .select("id")
-        .eq("fecha", fecha)
         .eq("idhip", hip)
+        .eq("fecha", fecha)
         .eq("carrera_1", c1)
         .eq("carrera_2", c2)
         .maybeSingle();
@@ -199,18 +200,18 @@ function DupletaView() {
       }
     },
     onSuccess: () => {
-      toast.success("¡Dupleta configurada y abierta con éxito!");
-      queryClient.invalidateQueries({ queryKey: ["dupleta-config"] });
+      toast.success("¡Dupleta abierta y vinculada con éxito!");
+      queryClient.invalidateQueries({ queryKey: ["dupleta-config-exact"] });
     },
     onError: (e: any) => toast.error(e.message),
   });
 
-  // Apostar cuadro
+  // PASO 3 TUYO: Al hacer clic en un cuadro, alimentar dupletas_apuestas y debitar saldo
   const apostarMutation = useMutation({
     mutationFn: async ({ num1, num2, retirado }: { num1: number; num2: number; retirado: boolean }) => {
       if (retirado) throw new Error("Este ejemplar está retirado.");
-      if (!dupletaConfig?.id) throw new Error("El Administrador debe abrir/guardar esta dupleta primero.");
-      if (saldoActual < precioDupletaActivo) throw new Error("Saldo insuficiente.");
+      if (!dupletaConfig?.id) throw new Error("El administrador debe abrir esta dupleta primero.");
+      if (saldoActual < precioDupletaActivo) throw new Error("Saldo insuficiente para jugar.");
 
       const { error: errA } = await supabase.from("dupletas_apuestas").insert({
         dupleta_id: dupletaConfig.id,
@@ -228,9 +229,9 @@ function DupletaView() {
       if (errBal) throw errBal;
     },
     onSuccess: () => {
-      toast.success(`¡Dupleta jugada! Bs. ${precioDupletaActivo.toFixed(2)} debitados.`);
-      queryClient.invalidateQueries({ queryKey: ["dupletas-apuestas"] });
-      queryClient.invalidateQueries({ queryKey: ["user-saldo"] });
+      toast.success(`¡Dupleta jugada con éxito! Bs. ${precioDupletaActivo.toFixed(2)} debitados.`);
+      queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas-lista"] });
+      queryClient.invalidateQueries({ queryKey: ["user-saldo-dupleta"] });
     },
     onError: (e: any) => toast.error(e.message),
   });
@@ -314,7 +315,7 @@ function DupletaView() {
         {/* MATRIZ / GRID DE DUPLETA */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1">
-            <span>🏁 CARRERA {c1}ª (Filas: Caballos) vs CARRERA {c2}ª (Columnas: Caballos)</span>
+            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) — Conectado por idprog_1 y idprog_2</span>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border-2 border-emerald-500/40 bg-black p-2">
