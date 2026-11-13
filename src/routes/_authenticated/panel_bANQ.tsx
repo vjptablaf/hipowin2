@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, DollarSign, CheckCircle2, X } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Printer, Share2, DollarSign, CheckCircle2, X, Trophy, Grid } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -394,34 +394,54 @@ function PanelPage() {
         </p>
       </div>
 
-      {/* BOTONES DE NAVEGACIÓN Y PAGAR CORREGIDOS CON <Link> */}
+      {/* BARRA DE NAVEGACIÓN SUPERIOR ADAPTADA PARA LOS VIEJITOS (BOTONES GRANDES Y CLAROS) */}
       <div className="mx-auto max-w-6xl mb-6 print:hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-[#060a08] border border-[#00ff66]/40 p-3 sm:p-4 rounded-xl shadow-[0_0_20px_rgba(0,255,102,0.1)]">
+          
           <Link
             to="/carreras"
-            className="group flex h-10 items-center gap-2 rounded-lg border border-[#00ff66]/60 bg-black/80 px-4 font-bold text-xs text-[#00ff66] transition-all duration-200 hover:bg-[#00ff66]/20 hover:border-[#00ff66] shadow-[0_0_12px_rgba(0,255,102,0.15)] active:scale-[0.98]"
+            className="group flex h-12 items-center gap-2 rounded-xl border border-zinc-700 bg-black px-4 font-black text-xs sm:text-sm text-zinc-300 transition-all duration-200 hover:text-white hover:border-[#00ff66] shadow-md active:scale-[0.98]"
           >
-            <ArrowLeft className="h-4 w-4 shrink-0 transition-transform group-hover:-translate-x-1 text-[#00ff66]" />
-            <span className="tracking-wide uppercase">VOLVER A CARRERAS</span>
+            <ArrowLeft className="h-5 w-5 shrink-0 transition-transform group-hover:-translate-x-1 text-[#00ff66]" />
+            <span className="tracking-wide uppercase">VOLVER</span>
           </Link>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            {/* BOTÓN NUEVO: DUPLETAS */}
+            <Link
+              to="/dupleta"
+              className="flex h-12 items-center gap-2 rounded-xl border border-amber-500/60 bg-amber-950/40 px-4 sm:px-5 font-black text-xs sm:text-sm text-amber-300 transition-all duration-200 hover:bg-amber-500 hover:text-black shadow-[0_0_15px_rgba(245,158,11,0.3)] active:scale-[0.98]"
+            >
+              <Trophy className="h-5 w-5 shrink-0 text-amber-400 group-hover:text-black" />
+              <span className="tracking-wide uppercase">DUPLETAS</span>
+            </Link>
+
+            {/* BOTÓN NUEVO: REMATES */}
+            <Link
+              to="/remate"
+              className="flex h-12 items-center gap-2 rounded-xl border border-cyan-500/60 bg-cyan-950/40 px-4 sm:px-5 font-black text-xs sm:text-sm text-cyan-300 transition-all duration-200 hover:bg-cyan-500 hover:text-black shadow-[0_0_15px_rgba(6,182,212,0.3)] active:scale-[0.98]"
+            >
+              <Grid className="h-5 w-5 shrink-0 text-cyan-400" />
+              <span className="tracking-wide uppercase">REMATES</span>
+            </Link>
+
             <Button
               onClick={() => setIsPagosModalOpen(true)}
-              className="group flex h-10 items-center gap-2 rounded-lg border border-amber-400 bg-amber-500/20 px-5 font-bold text-xs text-amber-300 transition-all duration-200 hover:bg-amber-500 hover:text-black shadow-[0_0_15px_rgba(251,191,36,0.3)] active:scale-[0.98]"
+              className="flex h-12 items-center gap-2 rounded-xl border border-amber-400 bg-amber-500/20 px-4 sm:px-5 font-black text-xs sm:text-sm text-amber-300 transition-all duration-200 hover:bg-amber-500 hover:text-black shadow-[0_0_15px_rgba(251,191,36,0.3)] active:scale-[0.98]"
             >
-              <DollarSign className="h-4 w-4 shrink-0" />
+              <DollarSign className="h-5 w-5 shrink-0" />
               <span className="tracking-wide uppercase">PAGAR GANADORES</span>
             </Button>
 
             <Link
               to="/apuestas-hipicas"
-              className="group flex h-10 items-center gap-2 rounded-lg border border-[#00ff66] bg-[#00ff66] px-5 font-bold text-xs text-black transition-all duration-200 hover:bg-[#00e65c] shadow-[0_0_15px_rgba(0,255,102,0.4)] active:scale-[0.98]"
+              className="flex h-12 items-center gap-2 rounded-xl border border-[#00ff66] bg-[#00ff66] px-4 sm:px-5 font-black text-xs sm:text-sm text-black transition-all duration-200 hover:bg-[#00e65c] shadow-[0_0_15px_rgba(0,255,102,0.4)] active:scale-[0.98]"
             >
-              <DollarSign className="h-4 w-4 shrink-0 text-black" />
+              <DollarSign className="h-5 w-5 shrink-0 text-black" />
               <span className="tracking-wide uppercase">VENDER GANADORES</span>
             </Link>
           </div>
+
         </div>
       </div>
 
