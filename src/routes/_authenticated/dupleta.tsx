@@ -1,0 +1,338 @@
+/* eslint-disable */
+// @ts-nocheck
+import { createFileRoute } from "@tanstack/react-router";
+import { useState, useEffect } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useSession } from "@/hooks/useSession";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { toast } from "sonner";
+import { Trophy, Calendar, DollarSign, Shield, RefreshCw } from "lucide-react";
+
+export const Route = createFileRoute("/_authenticated/dupleta")({
+  component: DupletaView,
+});
+
+function todayISO() {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function DupletaView() {
+  const { data: session } = useSession();
+  const queryClient = useQueryClient();
+  const userId = session?.userId || session?.profile?.id;
+
+  const [fecha, setFecha] = useState(todayISO);
+  const [hip, setHip] = useState("");
+  const [c1, setC1] = useState<number>(5);
+  const [c2, setC2] = useState<number>(6);
+  const [precioFijo, setPrecioFijo] = useState<number>(10);
+
+  // Consultar hipódromos
+  const hipQuery = useQuery({
+    queryKey: ["dupleta-hips", fecha],
+    queryFn: async () => {
+      const { data: progs } = await supabase.from("programa").select("idhip").eq("fecha", fecha);
+      const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
+      if (!ids.length) return [];
+      const { data } = await supabase.from("hipodromos").select("idhip, nomhip, porc_ret_rem").in("idhip", ids).eq("activo", true);
+      return data ?? [];
+    },
+  });
+  const hipodromos = hipQuery.data ?? [];
+
+  useEffect(() => {
+    if (!hip && hipodromos.length > 0) setHip(hipodromos[0].idhip);
+  }, [hip, hipodromos]);
+
+  const hipSel = hipodromos.find((h) => h.idhip === hip);
+  const porcRet = Number(hipSel?.porc_ret_rem) || 0;
+
+  // Consultar caballos de carrera 1 y carrera 2
+  const horsesQ = useQuery({
+    enabled: !!hip && !!fecha,
+    queryKey: ["dupleta-horses", hip, fecha, c1, c2],
+    queryFn: async () => {
+      const { data: prog } = await supabase
+        .from("programa")
+        .select("idprog, carrera")
+        .eq("idhip", hip)
+        .eq("fecha", fecha)
+        .in("carrera", [c1, c2]);
+
+      if (!prog || prog.length === 0) return { caballosC1: [], caballosC2: [] };
+
+      const progMap: Record<number, string> = {};
+      prog.forEach((p) => { progMap[p.carrera] = p.idprog; });
+
+      const idProg1 = progMap[c1];
+      const idProg2 = progMap[c2];
+
+      const [res1, res2] = await Promise.all([
+        idProg1 ? supabase.from("remates").select("numero, nombre, retirado").eq("carrera_id", idProg1).order("numero") : Promise.resolve({ data: [] }),
+        idProg2 ? supabase.from("remates").select("numero, nombre, retirado").eq("carrera_id", idProg2).order("numero") : Promise.resolve({ data: [] }),
+      ]);
+
+      return {
+        caballosC1: res1.data ?? [],
+        caballosC2: res2.data ?? [],
+      };
+    },
+  });
+
+  const { caballosC1, caballosC2 } = horsesQ.data || { caballosC1: [], caballosC2: [] };
+
+  // Consultar configuración activa de la dupleta
+  const configQ = useQuery({
+    enabled: !!hip && !!fecha,
+    queryKey: ["dupleta-config", hip, fecha, c1, c2],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("dupletas_config")
+        .select("*")
+        .eq("idhip", hip)
+        .eq("fecha", fecha)
+        .eq("carrera_1", c1)
+        .eq("carrera_2", c2)
+        .maybeSingle();
+      return data;
+    },
+  });
+
+  const dupletaConfig = configQ.data;
+  const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
+
+  // Apuestas del usuario
+  const apuestasQ = useQuery({
+    enabled: !!dupletaConfig?.id,
+    queryKey: ["dupleta-apuestas", dupletaConfig?.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("dupletas_apuestas")
+        .select("*")
+        .eq("dupleta_id", dupletaConfig.id);
+      return data ?? [];
+    },
+  });
+  const apuestas = apuestasQ.data || [];
+
+  // Saldo usuario
+  const userSaldoQ = useQuery({
+    enabled: !!userId,
+    queryKey: ["user-saldo", userId],
+    queryFn: async () => {
+      const { data } = await supabase.from("profiles").select("balance").eq("id", userId).single();
+      return Number(data?.balance) || 0;
+    },
+  });
+  const saldoActual = userSaldoQ.data || 0;
+
+  // Rol admin
+  const rolQ = useQuery({
+    enabled: !!userId,
+    queryKey: ["user-rol", userId],
+    queryFn: async () => {
+      const { data } = await supabase.from("user_roles").select("role").eq("user_id", userId);
+      return (data ?? []).some((r) => r.role === "admin" || r.role === "superadmin");
+    },
+  });
+  const isAdmin = rolQ.data === true;
+
+  // Mutation para crear/guardar config admin
+  const guardarConfigMutation = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.from("dupletas_config").upsert({
+        fecha,
+        idhip: hip,
+        carrera_1: c1,
+        carrera_2: c2,
+        precio_dupleta: precioFijo,
+        porc_retencion: porcRet,
+      }, { onConflict: "fecha,idhip,carrera_1,carrera_2" });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("¡Dupleta configurada y abierta con éxito!");
+      queryClient.invalidateQueries({ queryKey: ["dupleta-config"] });
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+
+  // Mutation para apostar cuadro
+  const apostarMutation = useMutation({
+    mutationFn: async ({ num1, num2, retirado }: { num1: number; num2: number; retirado: boolean }) => {
+      if (retirado) {
+        throw new Error("Este ejemplar está retirado.");
+      }
+      if (!dupletaConfig?.id) {
+        throw new Error("El Administrador aún no ha abierto esta dupleta.");
+      }
+      if (saldoActual < precioDupletaActivo) {
+        throw new Error("Saldo insuficiente para jugar esta dupleta.");
+      }
+
+      // Descontar saldo y registrar apuesta
+      const { error: errA } = await supabase.from("dupletas_apuestas").insert({
+        dupleta_id: dupletaConfig.id,
+        user_id: userId,
+        caballo_c1: num1,
+        caballo_c2: num2,
+        monto: precioDupletaActivo,
+      });
+      if (errA) throw errA;
+
+      const { error: errBal } = await supabase
+        .from("profiles")
+        .update({ balance: saldoActual - precioDupletaActivo })
+        .eq("id", userId);
+      if (errBal) throw errBal;
+    },
+    onSuccess: () => {
+      toast.success(`¡Dupleta jugada! Bs. ${precioDupletaActivo.toFixed(2)} debitados.`);
+      queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas"] });
+      queryClient.invalidateQueries({ queryKey: ["user-saldo"] });
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+
+  // Totales
+  const montoTotalJugado = apuestas.reduce((acc, a) => acc + Number(a.monto), 0);
+  const montoRetenido = (montoTotalJugado * porcRet) / 100;
+  const premioTotal = montoTotalJugado - montoRetenido;
+
+  return (
+    <main className="min-h-screen bg-black text-[#00ff66] font-mono px-2 sm:px-4 pb-24">
+      <div className="mx-auto w-full max-w-6xl space-y-4 pt-4">
+        
+        {/* ENCABEZADO Y MARCADORES */}
+        <div className="grid grid-cols-3 gap-2 bg-[#060a08] border-2 border-emerald-500/40 p-3 rounded-2xl text-center shadow-lg">
+          <div>
+            <span className="text-[10px] uppercase text-slate-400 block font-bold">MONTO JUGADO</span>
+            <span className="text-sm sm:text-lg font-black text-white">Bs. {montoTotalJugado.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+          </div>
+          <div>
+            <span className="text-[10px] uppercase text-slate-400 block font-bold">{porcRet}% RETENIDO</span>
+            <span className="text-sm sm:text-lg font-black text-amber-400">Bs. {montoRetenido.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+          </div>
+          <div>
+            <span className="text-[10px] uppercase text-slate-400 block font-bold">PREMIO ESTIMADO</span>
+            <span className="text-sm sm:text-lg font-black text-[#00ff66]">Bs. {premioTotal.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+          </div>
+        </div>
+
+        {/* CONTROLES DE FECHA E HIPÓDROMO */}
+        <div className="bg-[#060a08] border border-emerald-500/30 p-3 rounded-2xl grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
+          <div>
+            <label className="text-[10px] uppercase text-slate-400 font-bold block">Fecha</label>
+            <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="bg-black border-emerald-500/40 text-[#00ff66] h-10 text-xs font-bold" />
+          </div>
+          <div>
+            <label className="text-[10px] uppercase text-slate-400 font-bold block">Hipódromo</label>
+            <select value={hip} onChange={(e) => setHip(e.target.value)} className="w-full bg-black border border-emerald-500/40 text-[#00ff66] h-10 rounded-md px-2 text-xs font-bold">
+              {hipodromos.map((h) => (
+                <option key={h.idhip} value={h.idhip}>{h.nomhip.trim()}</option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-1">
+            <div>
+              <label className="text-[10px] uppercase text-slate-400 font-bold block">1ra Válida</label>
+              <Input type="number" value={c1} onChange={(e) => setC1(Number(e.target.value))} className="bg-black border-emerald-500/40 text-[#00ff66] h-10 text-xs text-center font-bold" />
+            </div>
+            <div>
+              <label className="text-[10px] uppercase text-slate-400 font-bold block">2da Válida</label>
+              <Input type="number" value={c2} onChange={(e) => setC2(Number(e.target.value))} className="bg-black border-emerald-500/40 text-[#00ff66] h-10 text-xs text-center font-bold" />
+            </div>
+          </div>
+          {isAdmin ? (
+            <div className="space-y-1">
+              <label className="text-[10px] uppercase text-amber-400 font-bold block">Precio Dupleta (Bs.)</label>
+              <div className="flex gap-1">
+                <Input type="number" value={precioFijo} onChange={(e) => setPrecioFijo(Number(e.target.value))} className="bg-black border-amber-400 text-amber-300 h-10 text-xs font-bold" />
+                <Button onClick={() => guardarConfigMutation.mutate()} className="bg-amber-500 text-black font-black text-xs h-10">Abrir</Button>
+              </div>
+            </div>
+          ) : (
+            <div className="text-center bg-black/60 p-2 rounded-xl border border-amber-400/40">
+              <span className="text-[10px] uppercase text-amber-400 font-bold block">PRECIO DUPLETA</span>
+              <span className="text-lg font-black text-amber-300">Bs. {precioDupletaActivo.toLocaleString("es-VE")}</span>
+            </div>
+          )}
+        </div>
+
+        {/* MATRIZ / GRID DE DUPLETA (ESTILO EXCEL / MÓVIL GIGANTE) */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1">
+            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas)</span>
+            <span className="text-[#00ff66]">Saldo: Bs. {saldoActual.toLocaleString("es-VE")}</span>
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl border-2 border-emerald-500/40 bg-black p-2">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr>
+                  <th className="p-2 border border-emerald-900 bg-emerald-950/60 text-[#00ff66] font-black uppercase w-20">
+                    {c1}ª / {c2}ª
+                  </th>
+                  {caballosC2.map((h2) => (
+                    <th key={h2.numero} className="p-2 border border-emerald-900 bg-emerald-950/40 text-center min-w-[70px]">
+                      <div className="font-black text-amber-400 text-sm">#{h2.numero}</div>
+                      <div className="text-[9px] truncate text-slate-300 max-w-[70px]">{h2.nombre}</div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {caballosC1.map((h1) => (
+                  <tr key={h1.numero}>
+                    <td className="p-2 border border-emerald-900 bg-emerald-950/40 font-bold text-center">
+                      <div className="font-black text-amber-400 text-sm">#{h1.numero}</div>
+                      <div className="text-[9px] truncate text-slate-300 max-w-[80px]">{h1.nombre}</div>
+                    </td>
+                    {caballosC2.map((h2) => {
+                      const isRetirado = h1.retirado || h2.retirado;
+                      const miApuesta = apuestas.find((a) => a.caballo_c1 === h1.numero && a.caballo_c2 === h2.numero && a.user_id === userId);
+                      const alguienJugo = apuestas.find((a) => a.caballo_c1 === h1.numero && a.caballo_c2 === h2.numero);
+
+                      let cellBg = "bg-zinc-950 hover:bg-zinc-900 text-slate-300";
+                      let cellText = `#${h1.numero}-${h2.numero}`;
+
+                      if (isRetirado) {
+                        cellBg = "bg-rose-950/80 border-rose-600 text-rose-300 cursor-not-allowed";
+                        cellText = "RETIRADO";
+                      } else if (miApuesta) {
+                        cellBg = "bg-blue-600 text-white shadow-[0_0_12px_rgba(37,99,235,0.7)] font-black";
+                        cellText = session?.profile?.display_name?.split(" ")[0] || "TÚ";
+                      } else if (alguienJugo) {
+                        cellBg = "bg-emerald-900/60 text-emerald-300";
+                        cellText = "OCUPADO";
+                      }
+
+                      return (
+                        <td key={h2.numero} className="p-1 border border-emerald-900/50 text-center">
+                          <button
+                            type="button"
+                            disabled={isRetirado || apostarMutation.isPending}
+                            onClick={() => apostarMutation.mutate({ num1: h1.numero, num2: h2.numero, retirado: isRetirado })}
+                            className={`w-full h-14 rounded-xl border flex flex-col items-center justify-center p-1 transition-all ${cellBg}`}
+                          >
+                            <span className="text-[10px] font-bold uppercase">{cellText}</span>
+                            {!miApuesta && !isRetirado && <span className="text-[9px] opacity-70">Bs. {precioDupletaActivo}</span>}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </main>
+  );
+}
