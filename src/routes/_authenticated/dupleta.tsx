@@ -26,20 +26,19 @@ function DupletaView() {
   const userId = session?.userId || session?.profile?.id;
 
   const [fecha, setFecha] = useState(todayISO);
-  const [hip, setHip] = useState("");
+  const [hip, setHip] = useState("GP");
   const [c1, setC1] = useState<number>(5);
   const [c2, setC2] = useState<number>(8);
   const [precioFijo, setPrecioFijo] = useState<number>(100);
 
-  // Consultar hipódromos desde programa
+  // 1. Consultar hipódromos disponibles desde la tabla 'programa'
   const hipQuery = useQuery({
-    queryKey: ["dupleta-hips", fecha],
+    queryKey: ["dupleta-hips-programa", fecha],
     queryFn: async () => {
       const { data: progs } = await supabase.from("programa").select("idhip").eq("fecha", fecha);
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
-      if (!ids.length) return [];
-      const { data } = await supabase.from("hipodromos").select("idhip, nomhip, porc_ret_rem").in("idhip", ids).eq("activo", true);
-      return data ?? [];
+      if (!ids.length) return [{ idhip: "GP", nomhip: "GULFSTREAM PARK", porc_ret_rem: 15 }];
+      return ids.map((id) => ({ idhip: id, nomhip: id, porc_ret_rem: 15 }));
     },
   });
   const hipodromos = hipQuery.data ?? [];
@@ -48,15 +47,14 @@ function DupletaView() {
     if (!hip && hipodromos.length > 0) setHip(hipodromos[0].idhip);
   }, [hip, hipodromos]);
 
-  const hipSel = hipodromos.find((h) => h.idhip === hip);
-  const porcRet = Number(hipSel?.porc_ret_rem) || 0;
+  const porcRet = 15;
 
-  // Consultar caballos alimentados desde PROGRAMA y DETPROG
+  // 2. Consultar ejemplares directo de PROGRAMA y DETPROG
   const horsesQ = useQuery({
     enabled: !!hip && !!fecha,
-    queryKey: ["dupleta-horses-detprog", hip, fecha, c1, c2],
+    queryKey: ["dupleta-horses-detprog-real", hip, fecha, c1, c2],
     queryFn: async () => {
-      // 1. Buscar los idprog en programa para la fecha, hipódromo y las carreras c1 y c2
+      // Buscar los idprog en programa para la fecha, hipódromo y las carreras c1 y c2
       const { data: progList, error: progErr } = await supabase
         .from("programa")
         .select("idprog, carrera")
@@ -64,7 +62,9 @@ function DupletaView() {
         .eq("fecha", fecha)
         .in("carrera", [Number(c1), Number(c2)]);
 
-      if (progErr || !progList || progList.length === 0) return { caballosC1: [], caballosC2: [] };
+      if (progErr || !progList || progList.length === 0) {
+        return { caballosC1: [], caballosC2: [] };
+      }
 
       const progMap: Record<number, number> = {};
       progList.forEach((p) => {
@@ -74,7 +74,7 @@ function DupletaView() {
       const idProg1 = progMap[Number(c1)];
       const idProg2 = progMap[Number(c2)];
 
-      // 2. Consultar detprog para obtener los ejemplares oficiales
+      // Consultar detprog filtrando por idprog
       const [res1, res2] = await Promise.all([
         idProg1 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg1).order("numero") : Promise.resolve({ data: [] }),
         idProg2 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg2).order("numero") : Promise.resolve({ data: [] }),
@@ -96,7 +96,7 @@ function DupletaView() {
 
   const { caballosC1, caballosC2 } = horsesQ.data || { caballosC1: [], caballosC2: [] };
 
-  // Consultar configuración activa de la dupleta
+  // 3. Configuración de la dupleta
   const configQ = useQuery({
     enabled: !!hip && !!fecha,
     queryKey: ["dupleta-config", hip, fecha, c1, c2],
@@ -260,11 +260,11 @@ function DupletaView() {
           </div>
           <div className="grid grid-cols-2 gap-1">
             <div>
-              <label className="text-[10px] uppercase text-slate-400 font-bold block">1ra Válida</label>
+              <label className="text-[10px] uppercase text-slate-400 font-bold block">1ra Válida (Filas)</label>
               <Input type="number" value={c1} onChange={(e) => setC1(Number(e.target.value))} className="bg-black border-emerald-500/40 text-[#00ff66] h-10 text-xs text-center font-bold" />
             </div>
             <div>
-              <label className="text-[10px] uppercase text-slate-400 font-bold block">2da Válida</label>
+              <label className="text-[10px] uppercase text-slate-400 font-bold block">2da Válida (Cols)</label>
               <Input type="number" value={c2} onChange={(e) => setC2(Number(e.target.value))} className="bg-black border-emerald-500/40 text-[#00ff66] h-10 text-xs text-center font-bold" />
             </div>
           </div>
@@ -284,23 +284,23 @@ function DupletaView() {
           )}
         </div>
 
-        {/* MATRIZ / GRID DE DUPLETA */}
+        {/* MATRIZ / GRID DE DUPLETA (FILAS = C1, COLUMNAS = C2) */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1">
-            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) - (Desde Programa / Detprog)</span>
+            <span>🏁 CARRERA {c1}ª (Filas: Caballos) vs CARRERA {c2}ª (Columnas: Caballos) - (Programa / Detprog)</span>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border-2 border-emerald-500/40 bg-black p-2">
             <table className="w-full border-collapse text-xs">
               <thead>
                 <tr>
-                  <th className="p-2 border border-emerald-900 bg-emerald-950/60 text-[#00ff66] font-black uppercase w-20">
-                    {c1}ª / {c2}ª
+                  <th className="p-2 border border-emerald-900 bg-emerald-950/60 text-[#00ff66] font-black uppercase w-28 text-left">
+                    C{c1} \ C{c2}
                   </th>
                   {caballosC2.map((h2) => (
-                    <th key={h2.numero} className="p-2 border border-emerald-900 bg-emerald-950/40 text-center min-w-[70px]">
+                    <th key={h2.numero} className="p-2 border border-emerald-900 bg-emerald-950/40 text-center min-w-[90px]">
                       <div className="font-black text-amber-400 text-sm">#{h2.numero}</div>
-                      <div className="text-[9px] truncate text-slate-300 max-w-[70px]">{h2.nombre}</div>
+                      <div className="text-[10px] font-bold truncate text-slate-100 max-w-[90px]">{h2.nombre}</div>
                     </th>
                   ))}
                 </tr>
@@ -308,9 +308,9 @@ function DupletaView() {
               <tbody>
                 {caballosC1.map((h1) => (
                   <tr key={h1.numero}>
-                    <td className="p-2 border border-emerald-900 bg-emerald-950/40 font-bold text-center">
+                    <td className="p-2 border border-emerald-900 bg-emerald-950/40 font-bold">
                       <div className="font-black text-amber-400 text-sm">#{h1.numero}</div>
-                      <div className="text-[9px] truncate text-slate-300 max-w-[80px]">{h1.nombre}</div>
+                      <div className="text-[10px] font-bold truncate text-slate-100 max-w-[110px]">{h1.nombre}</div>
                     </td>
                     {caballosC2.map((h2) => {
                       const isRetirado = h1.retirado || h2.retirado;
