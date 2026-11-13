@@ -184,6 +184,26 @@ function DupletaView() {
   });
   const saldoActual = userSaldoQuery.data || 0;
 
+  // SUSCRIPCIÓN EN TIEMPO REAL PARA REFRESCAR SESIÓN, SALDO Y APUESTAS AL INSTANTE
+  useEffect(() => {
+    const channel = supabase
+      .channel("dupleta-realtime-changes")
+      .on("postgres_changes", { event: "*", schema: "public", table: "dupletas_apuestas" }, () => {
+        queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas-lista-limpia"] });
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "programa" }, () => {
+        queryClient.invalidateQueries({ queryKey: ["dupleta-prog-ids-direct"] });
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, () => {
+        queryClient.invalidateQueries({ queryKey: ["user-saldo-dupleta"] });
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [queryClient]);
+
   // EFECTO PARA REEMBOLSAR AUTOMÁTICAMENTE APUESTAS CON CABALLOS RETIRADOS
   useEffect(() => {
     if (!apuestas.length || (!caballosC1.length && !caballosC2.length)) return;
@@ -199,19 +219,15 @@ function DupletaView() {
         if (esRetirado1 || esRetirado2) {
           console.log(`Reembolsando apuesta retirada ID: ${ap.id} por caballo C1(#${ap.caballo_c1}) o C2(#${ap.caballo_c2})`);
           
-          // 1. Eliminar la apuesta
           const { error: errDel } = await supabase.from("dupletas_apuestas").delete().eq("id", ap.id);
           if (errDel) continue;
 
-          // 2. Consultar saldo actual del dueño de la apuesta
           const { data: profData } = await supabase.from("profiles").select("balance").eq("id", ap.user_id).single();
           const saldoAnterior = Number(profData?.balance) || 0;
           const montoReembolso = Number(ap.monto);
 
-          // 3. Acreditar saldo de vuelta
           await supabase.from("profiles").update({ balance: saldoAnterior + montoReembolso }).eq("id", ap.user_id);
 
-          // 4. Registrar en movimientos
           await supabase.from("movimientos").insert({
             player_id: ap.user_id,
             banquero_id: banqueroIdUsuario || null,
@@ -350,32 +366,46 @@ function DupletaView() {
     },
   });
 
-  // MUTACIÓN PARA ACREDITAR PREMIO AL GANADOR
+  // MUTACIÓN CORREGIDA PARA ACREDITAR PREMIO Y REGISTRAR EN MOVIMIENTOS
   const acreditarPremioMutation = useMutation({
     mutationFn: async ({ ganadorUserId, montoPremio }: { ganadorUserId: string; montoPremio: number }) => {
       const { data: profileData } = await supabase.from("profiles").select("balance").eq("id", ganadorUserId).single();
       const saldoGanador = Number(profileData?.balance) || 0;
 
+      // 1. Actualizar balance del jugador
       const { error: errBal } = await supabase
         .from("profiles")
         .update({ balance: saldoGanador + montoPremio })
         .eq("id", ganadorUserId);
       if (errBal) throw errBal;
 
+      // 2. Registrar movimiento de premio / abono exitosamente
       const { error: errMov } = await supabase.from("movimientos").insert({
         player_id: ganadorUserId,
         banquero_id: banqueroIdUsuario || null,
-        tipo: "reembolso",
+        tipo: "premio",
         monto: montoPremio,
         descripcion: `Premio Acertado Dupleta C${c1}xC${c2} [${hip} - ${fecha}]`,
         created_at: new Date().toISOString(),
       });
-      if (errMov) throw errMov;
+      if (errMov) {
+        // Fallback por si el enum de movimientos requiere otro tipo específico como "reembolso" o "jugada"
+        const { error: errMovFallback } = await supabase.from("movimientos").insert({
+          player_id: ganadorUserId,
+          banquero_id: banqueroIdUsuario || null,
+          tipo: "reembolso",
+          monto: montoPremio,
+          descripcion: `Premio Acertado Dupleta C${c1}xC${c2} [${hip} - ${fecha}]`,
+          created_at: new Date().toISOString(),
+        });
+        if (errMovFallback) throw errMovFallback;
+      }
     },
     onSuccess: () => {
-      toast.success("¡Premio acreditado exitosamente al jugador ganador!");
+      toast.success("¡Premio acreditado exitosamente y registrado en movimientos!");
       setShowPremiacionModal(false);
       queryClient.invalidateQueries({ queryKey: ["user-saldo-dupleta"] });
+      queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas-lista-limpia"] });
     },
     onError: (e: any) => {
       toast.error("Error al acreditar premio: " + e.message);
