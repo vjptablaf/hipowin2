@@ -318,7 +318,7 @@ function CarrerasPage() {
         <div className="no-print">
           <AppNav title="Carreras" />
 
-          {/* BARRA SUPERIOR LIMPIA: Monitorear a la izquierda de Carreras con tono Ámbar */}
+          {/* BARRA SUPERIOR CON MONITOREAR Y EL NUEVO BOTÓN DUPLETA */}
           <div className="mb-4 flex flex-wrap items-center gap-2 pt-2">
             <Link
               to="/monitorear"
@@ -328,7 +328,13 @@ function CarrerasPage() {
               Monitorear
             </Link>
 
-            
+            <Link
+              to="/dupleta"
+              className="h-10 px-5 rounded-full font-black text-sm bg-emerald-500 text-black hover:bg-emerald-400 flex items-center gap-1.5 shadow-[0_0_15px_rgba(16,185,129,0.4)] transition-all"
+            >
+              <Trophy className="h-4 w-4 text-black fill-black" />
+              Dupleta
+            </Link>
           </div>
 
           {/* ACCESOS RÁPIDOS (BOTONERA PRINCIPAL): Limpios y ordenados */}
@@ -1137,7 +1143,7 @@ function HorseRow({
       if (rpcError) throw rpcError;
 
       toast.success(
-        "Ejemplar retirado. Se actualizó 'detprog', se anularon las apuestas en 'apuestas_win' y se reintegró el saldo al jugador."
+        "Ejemplar retirado. Se actualizó 'detprog', se anularán las apuestas en 'apuestas_win' y se reintegró el saldo al jugador."
       );
       onSaved();
     } catch (err: any) {
