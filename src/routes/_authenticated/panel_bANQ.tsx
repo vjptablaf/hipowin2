@@ -418,7 +418,7 @@ function PanelPage() {
 
             {/* BOTÓN NUEVO: REMATES */}
             <Link
-              to="/remate"
+              to="/remates"
               className="flex h-12 items-center gap-2 rounded-xl border border-cyan-500/60 bg-cyan-950/40 px-4 sm:px-5 font-black text-xs sm:text-sm text-cyan-300 transition-all duration-200 hover:bg-cyan-500 hover:text-black shadow-[0_0_15px_rgba(6,182,212,0.3)] active:scale-[0.98]"
             >
               <Grid className="h-5 w-5 shrink-0 text-cyan-400" />
