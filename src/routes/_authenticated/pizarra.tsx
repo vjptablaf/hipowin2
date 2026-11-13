@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Flame,
   TrendingUp,
+  Layers,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
@@ -432,6 +433,19 @@ function PizarraPage() {
             <Link to="/remates">
               <Flame className="h-5 w-5 text-amber-400" />
               <span>Apuesta Remate</span>
+            </Link>
+          </Button>
+
+          {/* NUEVO BOTÓN DE DUPLETA */}
+          <Button
+            variant="outline"
+            size="lg"
+            className="gap-2 h-13 bg-black border-2 border-emerald-500/60 text-[#00ff66] hover:bg-emerald-950/60 font-black text-sm shadow-[0_0_12px_rgba(0,255,102,0.2)] rounded-xl"
+            asChild
+          >
+            <Link to="/dupleta">
+              <Layers className="h-5 w-5 text-[#00ff66]" />
+              <span>Dupleta</span>
             </Link>
           </Button>
 
