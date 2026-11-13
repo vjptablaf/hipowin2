@@ -155,14 +155,14 @@ function DupletaView() {
   const dupletaConfig = configQuery.data;
   const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
 
-  // Apuestas realizadas con perfiles de usuario para obtener correos
+  // Apuestas realizadas (Consulta limpia sin error de relaciones)
   const apuestasQuery = useQuery({
     enabled: !!dupletaConfig?.id,
-    queryKey: ["dupleta-apuestas-lista-con-profiles", dupletaConfig?.id],
+    queryKey: ["dupleta-apuestas-lista-limpia", dupletaConfig?.id],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("dupletas_apuestas")
-        .select("*, profiles:user_id(email, display_name)")
+        .select("*")
         .eq("dupleta_id", dupletaConfig.id);
       if (error) {
         console.error("Error cargando apuestas:", error);
@@ -232,7 +232,7 @@ function DupletaView() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  // MUTACIÓN PARA CERRAR CARRERAS / DUPLICAR BLOQUEO
+  // MUTACIÓN PARA CERRAR CARRERAS
   const cerrarDupletaMutation = useMutation({
     mutationFn: async () => {
       if (!idProg1 || !idProg2) throw new Error("Programas no encontrados.");
@@ -294,7 +294,7 @@ function DupletaView() {
     },
     onSuccess: (data) => {
       toast.success(`¡Dupleta comprada con éxito! Bs. ${precioDupletaActivo.toFixed(2)} debitados.`);
-      queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas-lista-con-profiles"] });
+      queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas-lista-limpia"] });
       queryClient.invalidateQueries({ queryKey: ["user-saldo-dupleta"] });
       setTicketModal(data);
     },
@@ -537,7 +537,7 @@ function DupletaView() {
 
                         let cellBg = "bg-zinc-950 hover:bg-zinc-900 text-slate-300";
                         let cellText = `#${h1.numero}-${h2.numero}`;
-                        let subText = `Bs. ${precioDupletaActivo}`;
+                        let subText = `Bs. ${precioDupletaActivo.toLocaleString("es-VE")}`;
 
                         if (isRetirado) {
                           cellBg = "bg-rose-950/90 border-rose-600 text-rose-300 cursor-not-allowed";
@@ -546,15 +546,15 @@ function DupletaView() {
                         } else if (esCeldaGanadora) {
                           cellBg = "bg-amber-500 text-black shadow-[0_0_20px_rgba(245,158,11,0.8)] font-black animate-pulse";
                           cellText = "GANADOR";
-                          subText = alguienJugo?.profiles?.email || "";
+                          subText = alguienJugo ? `Bs. ${Number(alguienJugo.monto).toLocaleString("es-VE")}` : "";
                         } else if (miApuesta) {
                           cellBg = "bg-blue-600 text-white shadow-[0_0_12px_rgba(37,99,235,0.7)] font-black";
                           cellText = "COMPRADO (TÚ)";
-                          subText = "";
+                          subText = `Bs. ${Number(miApuesta.monto).toLocaleString("es-VE")}`;
                         } else if (alguienJugo) {
                           cellBg = "bg-emerald-900/60 text-emerald-300 cursor-not-allowed";
                           cellText = "OCUPADO";
-                          subText = isAdmin ? (alguienJugo.profiles?.email || "Ocupado") : "";
+                          subText = `Bs. ${Number(alguienJugo.monto).toLocaleString("es-VE")}`;
                         }
 
                         return (
@@ -570,7 +570,6 @@ function DupletaView() {
                             >
                               <span className="text-[10px] font-bold uppercase truncate max-w-[85px]">{cellText}</span>
                               {subText && <span className="text-[8px] truncate max-w-[85px] font-bold opacity-90">{subText}</span>}
-                              {!miApuesta && !isRetirado && !alguienJugo && !esCeldaGanadora && <span className="text-[9px] opacity-70">Bs. {precioDupletaActivo}</span>}
                             </button>
                           </td>
                         );
@@ -653,16 +652,16 @@ function DupletaView() {
                   </div>
                 ) : (
                   apuestasGanadoras.map((ap) => {
-                    const correoJugador = ap.profiles?.email || ap.profiles?.display_name || "Usuario ID: " + ap.user_id.slice(0, 8);
+                    const identificadorJugador = "Jugador ID: " + ap.user_id.slice(0, 8);
                     return (
                       <div key={ap.id} className="bg-zinc-950 p-3 rounded-xl border border-emerald-500/50 flex items-center justify-between gap-2">
                         <div>
-                          <p className="font-black text-amber-400 text-sm animate-pulse">GANADOR: {correoJugador}</p>
+                          <p className="font-black text-amber-400 text-sm animate-pulse">GANADOR: {identificadorJugador}</p>
                           <p className="text-[10px] text-zinc-400">Jugó: Bs. {Number(ap.monto).toFixed(2)}</p>
                         </div>
                         <Button
                           onClick={() => {
-                            if (confirm(`¿Confirma acreditar el premio de Bs. ${premioTotal.toFixed(2)} a ${correoJugador}?`)) {
+                            if (confirm(`¿Confirma acreditar el premio de Bs. ${premioTotal.toFixed(2)} a este jugador?`)) {
                               acreditarPremioMutation.mutate({ ganadorUserId: ap.user_id, montoPremio: premioTotal });
                             }
                           }}
