@@ -31,14 +31,14 @@ function DupletaView() {
   const [c2, setC2] = useState<number>(8);
   const [precioFijo, setPrecioFijo] = useState<number>(100);
 
-  // 1. Consultar hipódromos disponibles desde la tabla 'programa'
+  // 1. Consultar hipódromos desde 'programa'
   const hipQuery = useQuery({
     queryKey: ["dupleta-hips-programa", fecha],
     queryFn: async () => {
       const { data: progs } = await supabase.from("programa").select("idhip").eq("fecha", fecha);
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
-      if (!ids.length) return [{ idhip: "GP", nomhip: "GULFSTREAM PARK", porc_ret_rem: 15 }];
-      return ids.map((id) => ({ idhip: id, nomhip: id, porc_ret_rem: 15 }));
+      if (!ids.length) return [{ idhip: "GP", nomhip: "GULFSTREAM PARK" }];
+      return ids.map((id) => ({ idhip: id, nomhip: id }));
     },
   });
   const hipodromos = hipQuery.data ?? [];
@@ -49,12 +49,11 @@ function DupletaView() {
 
   const porcRet = 15;
 
-  // 2. Consultar ejemplares directo de PROGRAMA y DETPROG
+  // 2. Consultar ejemplares de PROGRAMA y DETPROG (Blindado sin order para evitar error 400)
   const horsesQ = useQuery({
     enabled: !!hip && !!fecha,
-    queryKey: ["dupleta-horses-detprog-real", hip, fecha, c1, c2],
+    queryKey: ["dupleta-horses-detprog-safe", hip, fecha, c1, c2],
     queryFn: async () => {
-      // Buscar los idprog en programa para la fecha, hipódromo y las carreras c1 y c2
       const { data: progList, error: progErr } = await supabase
         .from("programa")
         .select("idprog, carrera")
@@ -74,18 +73,19 @@ function DupletaView() {
       const idProg1 = progMap[Number(c1)];
       const idProg2 = progMap[Number(c2)];
 
-      // Consultar detprog filtrando por idprog
       const [res1, res2] = await Promise.all([
-        idProg1 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg1).order("numero") : Promise.resolve({ data: [] }),
-        idProg2 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg2).order("numero") : Promise.resolve({ data: [] }),
+        idProg1 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg1) : Promise.resolve({ data: [] }),
+        idProg2 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg2) : Promise.resolve({ data: [] }),
       ]);
 
       const formatHorses = (list: any[]) =>
-        (list ?? []).map((item) => ({
-          numero: Number(item.numero),
-          nombre: item.ejemplar || "SIN NOMBRE",
-          retirado: !!item.retirado,
-        }));
+        (list ?? [])
+          .map((item) => ({
+            numero: Number(item.numero),
+            nombre: item.ejemplar || "SIN NOMBRE",
+            retirado: !!item.retirado,
+          }))
+          .sort((a, b) => a.numero - b.numero);
 
       return {
         caballosC1: formatHorses(res1.data ?? []),
@@ -152,18 +152,36 @@ function DupletaView() {
   });
   const isAdmin = rolQ.data === true;
 
-  // Guardar configuración admin
+  // Guardar configuración admin (Corregido sin ON CONFLICT conflictivo)
   const guardarConfigMutation = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.from("dupletas_config").upsert({
-        fecha,
-        idhip: hip,
-        carrera_1: c1,
-        carrera_2: c2,
-        precio_dupleta: precioFijo,
-        porc_retencion: porcRet,
-      }, { onConflict: "fecha,idhip,carrera_1,carrera_2" });
-      if (error) throw error;
+      // Verificar si ya existe config
+      const { data: existing } = await supabase
+        .from("dupletas_config")
+        .select("id")
+        .eq("fecha", fecha)
+        .eq("idhip", hip)
+        .eq("carrera_1", c1)
+        .eq("carrera_2", c2)
+        .maybeSingle();
+
+      if (existing?.id) {
+        const { error } = await supabase
+          .from("dupletas_config")
+          .update({ precio_dupleta: precioFijo, porc_retencion: porcRet })
+          .eq("id", existing.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("dupletas_config").insert({
+          fecha,
+          idhip: hip,
+          carrera_1: c1,
+          carrera_2: c2,
+          precio_dupleta: precioFijo,
+          porc_retencion: porcRet,
+        });
+        if (error) throw error;
+      }
     },
     onSuccess: () => {
       toast.success("¡Dupleta configurada y abierta con éxito!");
@@ -284,10 +302,10 @@ function DupletaView() {
           )}
         </div>
 
-        {/* MATRIZ / GRID DE DUPLETA (FILAS = C1, COLUMNAS = C2) */}
+        {/* MATRIZ / GRID DE DUPLETA */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1">
-            <span>🏁 CARRERA {c1}ª (Filas: Caballos) vs CARRERA {c2}ª (Columnas: Caballos) - (Programa / Detprog)</span>
+            <span>🏁 CARRERA {c1}ª (Filas: Caballos) vs CARRERA {c2}ª (Columnas: Caballos)</span>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border-2 border-emerald-500/40 bg-black p-2">
