@@ -49,10 +49,10 @@ function DupletaView() {
 
   const porcRet = 15;
 
-  // 2. Consultar ejemplares de PROGRAMA y DETPROG (Blindado sin order para evitar error 400)
+  // 2. Consultar ejemplares usando programa_id en detprog
   const horsesQ = useQuery({
     enabled: !!hip && !!fecha,
-    queryKey: ["dupleta-horses-detprog-safe", hip, fecha, c1, c2],
+    queryKey: ["dupleta-horses-detprog-programa_id", hip, fecha, c1, c2],
     queryFn: async () => {
       const { data: progList, error: progErr } = await supabase
         .from("programa")
@@ -74,8 +74,8 @@ function DupletaView() {
       const idProg2 = progMap[Number(c2)];
 
       const [res1, res2] = await Promise.all([
-        idProg1 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg1) : Promise.resolve({ data: [] }),
-        idProg2 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg2) : Promise.resolve({ data: [] }),
+        idProg1 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("programa_id", idProg1) : Promise.resolve({ data: [] }),
+        idProg2 ? supabase.from("detprog").select("numero, ejemplar, retirado").eq("programa_id", idProg2) : Promise.resolve({ data: [] }),
       ]);
 
       const formatHorses = (list: any[]) =>
@@ -152,10 +152,9 @@ function DupletaView() {
   });
   const isAdmin = rolQ.data === true;
 
-  // Guardar configuración admin (Corregido sin ON CONFLICT conflictivo)
+  // Guardar o actualizar configuración admin
   const guardarConfigMutation = useMutation({
     mutationFn: async () => {
-      // Verificar si ya existe config
       const { data: existing } = await supabase
         .from("dupletas_config")
         .select("id")
