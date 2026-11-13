@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { HelpCircle, X, KeyRound, ShieldAlert, UserCheck, Tv } from "lucide-react";
+import { HelpCircle, X, KeyRound, ShieldAlert, UserCheck, Tv, Trophy } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -196,7 +196,7 @@ function AdminPage() {
         {/* Componente estándar de navegación superior */}
         <AppNav title="Administración" subtitle="Administrador" />
 
-        {/* BARRA SUPERIOR LIMPIA: Monitorear a la izquierda, Carreras y Mis banqueros */}
+        {/* BARRA SUPERIOR CON MONITOREAR Y EL NUEVO BOTÓN DUPLETA */}
         <div className="mb-4 flex flex-wrap items-center gap-2 pt-2">
           <Link
             to="/monitorear"
@@ -206,7 +206,13 @@ function AdminPage() {
             Monitorear
           </Link>
 
-          
+          <Link
+            to="/dupleta"
+            className="h-10 px-5 rounded-full font-black text-sm bg-emerald-500 text-black hover:bg-emerald-400 flex items-center gap-1.5 shadow-[0_0_15px_rgba(16,185,129,0.4)] transition-all"
+          >
+            <Trophy className="h-4 w-4 text-black fill-black" />
+            Dupleta
+          </Link>
         </div>
 
         <div className="flex items-center justify-between mb-4">
