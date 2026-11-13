@@ -55,6 +55,8 @@ function MantenimientoPage() {
   const tablasDisponibles = [
     { id: "remates", label: "Pizarra de Remates (remates)" },
     { id: "det_remate", label: "Detalles de Remates (det_remate)" },
+    { id: "dupletas_config", label: "Configuración Dupletas (dupletas_config)" },
+    { id: "dupletas_apuestas", label: "Apuestas Dupletas (dupletas_apuestas)" },
     { id: "apuestas_win", label: "Apuestas Hípicas (apuestas_win)" },
     { id: "tickets", label: "Tickets Emitidos (tickets)" },
     { id: "movimientos", label: "Historial de Movimientos (movimientos)" },
@@ -301,7 +303,7 @@ function MantenimientoPage() {
               Mantenimiento de Base de Datos
             </h1>
             <p className="text-xs text-slate-400 mt-1">
-              Control total del sistema: restablecimiento de claves, exportación a Visual FoxPro, tablas (remates, det_remate) y saldos.
+              Control total del sistema: restablecimiento de claves, exportación a Visual FoxPro, tablas (remates, dupletas) y saldos.
             </p>
           </div>
 
@@ -314,7 +316,7 @@ function MantenimientoPage() {
           </Button>
         </div>
 
-        {/* TARJETA 1: CAMBIO DIRECTO DE CLAVES CON MENÚ DESPLEGABLE DE USUARIOS */}
+        {/* TARJETA 1: CAMBIO DIRECTO DE CLAVES */}
         <Card className="bg-[#060a08] border border-[#00ff66]/40 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
           <CardHeader className="border-b border-[#00ff66]/20 pb-3">
             <CardTitle className="text-base font-bold text-[#00ff66] flex items-center gap-2">
