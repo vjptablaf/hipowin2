@@ -24,6 +24,7 @@ function DupletaView() {
   const { data: session } = useSession();
   const queryClient = useQueryClient();
   const userId = session?.userId || session?.profile?.id;
+  const banqueroIdUsuario = session?.profile?.banquero_id || null;
 
   const [fecha, setFecha] = useState(todayISO);
   const [hip, setHip] = useState("GP");
@@ -227,7 +228,7 @@ function DupletaView() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  // RUTINA DE APUESTA
+  // RUTINA DE APUESTA (CORREGIDO EL INSERT EN MOVIMIENTOS IGUAL A APUESTAS-HIPICAS)
   const apostarMutation = useMutation({
     mutationFn: async ({ num1, num2, retirado, nom1, nom2 }: { num1: number; num2: number; retirado: boolean; nom1: string; nom2: string }) => {
       if (retirado) throw new Error("Este ejemplar o combinación está retirada.");
@@ -249,12 +250,18 @@ function DupletaView() {
       });
       if (errA) throw errA;
 
-      await supabase.from("movimientos").insert({
-        user_id: userId,
-        tipo: "DUPLETA",
+      const { error: movErr } = await supabase.from("movimientos").insert({
+        player_id: userId,
+        banquero_id: banqueroIdUsuario || null,
+        tipo: "jugada",
         monto: precioDupletaActivo,
         descripcion: `Compra Dupleta C${c1}(#${num1}) x C${c2}(#${num2}) [${hip} - ${fecha}]`,
+        estado: "completado",
+        created_at: new Date().toISOString(),
       });
+      if (movErr) {
+        console.warn("Aviso al registrar movimiento financiero:", movErr.message);
+      }
 
       const { error: errBal } = await supabase
         .from("profiles")
@@ -288,10 +295,13 @@ function DupletaView() {
       if (errBal) throw errBal;
 
       const { error: errMov } = await supabase.from("movimientos").insert({
-        user_id: ganadorUserId,
-        tipo: "PREMIO DUPLETA",
+        player_id: ganadorUserId,
+        banquero_id: banqueroIdUsuario || null,
+        tipo: "reembolso",
         monto: montoPremio,
         descripcion: `Premio Acertado Dupleta C${c1}xC${c2} [${hip} - ${fecha}]`,
+        estado: "completado",
+        created_at: new Date().toISOString(),
       });
       if (errMov) throw errMov;
     },
