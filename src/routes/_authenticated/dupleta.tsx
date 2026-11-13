@@ -33,9 +33,6 @@ function DupletaView() {
   const [precioFijo, setPrecioFijo] = useState<number>(100);
   const [ticketModal, setTicketModal] = useState<any | null>(null);
 
-  // Estados para el Admin marcar ganadores oficiales de cada válida
-  const [ganadorC1, setGanadorC1] = useState<number | null>(null);
-  const [ganadorC2, setGanadorC2] = useState<number | null>(null);
   const [showPremiacionModal, setShowPremiacionModal] = useState(false);
 
   // 1. Cargar hipódromos disponibles
@@ -67,7 +64,31 @@ function DupletaView() {
   });
   const isAdmin = rolQuery.role === true || rolQuery.data === true;
 
-  // 2. Buscar IDs de programa
+  // 4. Configuración de dupleta (Se carga primero para obtener ganadores guardados y IDs de programa)
+  const configQuery = useQuery({
+    enabled: !!hip && !!fecha,
+    queryKey: ["dupleta-config-exact", hip, fecha, c1, c2],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("dupletas_config")
+        .select("*")
+        .eq("idhip", hip)
+        .eq("fecha", fecha)
+        .eq("carrera_1", c1)
+        .eq("carrera_2", c2)
+        .maybeSingle();
+      return data;
+    },
+  });
+
+  const dupletaConfig = configQuery.data;
+  const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
+
+  // Sincronizar ganadores guardados en la config de dupleta al cargar
+  const ganadorC1 = dupletaConfig?.caballo_ganador_1 !== null && dupletaConfig?.caballo_ganador_1 !== undefined ? Number(dupletaConfig.caballo_ganador_1) : null;
+  const ganadorC2 = dupletaConfig?.caballo_ganador_2 !== null && dupletaConfig?.caballo_ganador_2 !== undefined ? Number(dupletaConfig.caballo_ganador_2) : null;
+
+  // 2. Buscar IDs de programa y estado de bloqueo
   const progIdsQuery = useQuery({
     enabled: !!hip && !!fecha && !!c1 && !!c2,
     queryKey: ["dupleta-prog-ids-direct", hip, fecha, c1, c2],
@@ -90,14 +111,18 @@ function DupletaView() {
       });
 
       return {
-        idProg1: progMap[Number(c1)] ? Number(progMap[Number(c1)]) : null,
-        idProg2: progMap[Number(c2)] ? Number(progMap[Number(c2)]) : null,
+        idProg1: progMap[Number(c1)] ? Number(progMap[Number(c1)]) : dupletaConfig?.idprog_1 || null,
+        idProg2: progMap[Number(c2)] ? Number(progMap[Number(c2)]) : dupletaConfig?.idprog_2 || null,
         carreraCerrada: cerrada,
       };
     },
   });
 
-  const { idProg1, idProg2, carreraCerrada } = progIdsQuery.data || { idProg1: null, idProg2: null, carreraCerrada: false };
+  const { idProg1, idProg2, carreraCerrada } = progIdsQuery.data || { 
+    idProg1: dupletaConfig?.idprog_1 || null, 
+    idProg2: dupletaConfig?.idprog_2 || null, 
+    carreraCerrada: false 
+  };
 
   // 3. Consultar caballos de detprog
   const horsesQuery = useQuery({
@@ -135,27 +160,7 @@ function DupletaView() {
 
   const { caballosC1, caballosC2 } = horsesQuery.data || { caballosC1: [], caballosC2: [] };
 
-  // 4. Configuración de dupleta
-  const configQuery = useQuery({
-    enabled: !!hip && !!fecha,
-    queryKey: ["dupleta-config-exact", hip, fecha, c1, c2],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("dupletas_config")
-        .select("*")
-        .eq("idhip", hip)
-        .eq("fecha", fecha)
-        .eq("carrera_1", c1)
-        .eq("carrera_2", c2)
-        .maybeSingle();
-      return data;
-    },
-  });
-
-  const dupletaConfig = configQuery.data;
-  const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
-
-  // Apuestas realizadas (Consulta limpia sin error de relaciones)
+  // Apuestas realizadas
   const apuestasQuery = useQuery({
     enabled: !!dupletaConfig?.id,
     queryKey: ["dupleta-apuestas-lista-limpia", dupletaConfig?.id],
@@ -184,12 +189,15 @@ function DupletaView() {
   });
   const saldoActual = userSaldoQuery.data || 0;
 
-  // SUSCRIPCIÓN EN TIEMPO REAL PARA REFRESCAR SESIÓN, SALDO Y APUESTAS AL INSTANTE
+  // SUSCRIPCIÓN EN TIEMPO REAL PARA REFRESCAR SESIÓN, SALDO, CONFIG Y APUESTAS AL INSTANTE
   useEffect(() => {
     const channel = supabase
       .channel("dupleta-realtime-changes")
       .on("postgres_changes", { event: "*", schema: "public", table: "dupletas_apuestas" }, () => {
         queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas-lista-limpia"] });
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "dupletas_config" }, () => {
+        queryClient.invalidateQueries({ queryKey: ["dupleta-config-exact"] });
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "programa" }, () => {
         queryClient.invalidateQueries({ queryKey: ["dupleta-prog-ids-direct"] });
@@ -217,8 +225,6 @@ function DupletaView() {
         const esRetirado2 = retiradosC2Set.has(Number(ap.caballo_c2));
 
         if (esRetirado1 || esRetirado2) {
-          console.log(`Reembolsando apuesta retirada ID: ${ap.id} por caballo C1(#${ap.caballo_c1}) o C2(#${ap.caballo_c2})`);
-          
           const { error: errDel } = await supabase.from("dupletas_apuestas").delete().eq("id", ap.id);
           if (errDel) continue;
 
@@ -246,6 +252,25 @@ function DupletaView() {
 
     procesarRetirados();
   }, [apuestas, caballosC1, caballosC2]);
+
+  // Mutación para guardar configuración y ganadores en dupletas_config
+  const actualizarGanadoresMutation = useMutation({
+    mutationFn: async ({ g1, g2 }: { g1: number | null; g2: number | null }) => {
+      if (!dupletaConfig?.id) throw new Error("No hay configuración de dupleta guardada.");
+      const { error } = await supabase
+        .from("dupletas_config")
+        .update({
+          caballo_ganador_1: g1,
+          caballo_ganador_2: g2,
+        })
+        .eq("id", dupletaConfig.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["dupleta-config-exact"] });
+    },
+    onError: (e: any) => toast.error("Error al guardar ganador: " + e.message),
+  });
 
   // Botón Admin: Guardar Configuración
   const guardarConfigMutation = useMutation({
@@ -335,7 +360,7 @@ function DupletaView() {
       });
       if (errA) throw errA;
 
-      const { error: movErr } = await supabase.from("movimientos").insert({
+      await supabase.from("movimientos").insert({
         player_id: userId,
         banquero_id: banqueroIdUsuario || null,
         tipo: "jugada",
@@ -343,9 +368,6 @@ function DupletaView() {
         descripcion: `Compra Dupleta C${c1}(#${num1}) x C${c2}(#${num2}) [${hip} - ${fecha}]`,
         created_at: new Date().toISOString(),
       });
-      if (movErr) {
-        console.warn("Aviso al registrar movimiento financiero:", movErr.message);
-      }
 
       const { error: errBal } = await supabase
         .from("profiles")
@@ -366,20 +388,18 @@ function DupletaView() {
     },
   });
 
-  // MUTACIÓN CORREGIDA PARA ACREDITAR PREMIO Y REGISTRAR EN MOVIMIENTOS
+  // MUTACIÓN PARA ACREDITAR PREMIO Y REGISTRAR EN MOVIMIENTOS
   const acreditarPremioMutation = useMutation({
     mutationFn: async ({ ganadorUserId, montoPremio }: { ganadorUserId: string; montoPremio: number }) => {
       const { data: profileData } = await supabase.from("profiles").select("balance").eq("id", ganadorUserId).single();
       const saldoGanador = Number(profileData?.balance) || 0;
 
-      // 1. Actualizar balance del jugador
       const { error: errBal } = await supabase
         .from("profiles")
         .update({ balance: saldoGanador + montoPremio })
         .eq("id", ganadorUserId);
       if (errBal) throw errBal;
 
-      // 2. Registrar movimiento de premio / abono exitosamente
       const { error: errMov } = await supabase.from("movimientos").insert({
         player_id: ganadorUserId,
         banquero_id: banqueroIdUsuario || null,
@@ -389,8 +409,7 @@ function DupletaView() {
         created_at: new Date().toISOString(),
       });
       if (errMov) {
-        // Fallback por si el enum de movimientos requiere otro tipo específico como "reembolso" o "jugada"
-        const { error: errMovFallback } = await supabase.from("movimientos").insert({
+        await supabase.from("movimientos").insert({
           player_id: ganadorUserId,
           banquero_id: banqueroIdUsuario || null,
           tipo: "reembolso",
@@ -398,7 +417,6 @@ function DupletaView() {
           descripcion: `Premio Acertado Dupleta C${c1}xC${c2} [${hip} - ${fecha}]`,
           created_at: new Date().toISOString(),
         });
-        if (errMovFallback) throw errMovFallback;
       }
     },
     onSuccess: () => {
@@ -416,7 +434,6 @@ function DupletaView() {
   const montoRetenido = (montoTotalJugado * porcRet) / 100;
   const premioTotal = montoTotalJugado - montoRetenido;
 
-  // Filtrar jugadores ganadores si el admin marcó ambos ganadores
   const apuestasGanadoras = (ganadorC1 !== null && ganadorC2 !== null)
     ? apuestas.filter((a) => Number(a.caballo_c1) === Number(ganadorC1) && Number(a.caballo_c2) === Number(ganadorC2))
     : [];
@@ -425,7 +442,7 @@ function DupletaView() {
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-2 sm:px-4 pb-24">
       <div className="mx-auto w-full max-w-6xl space-y-4 pt-4">
         
-        {/* NOTA INFORMATIVA PARA TODOS LOS USUARIOS */}
+        {/* NOTA INFORMATIVA */}
         <div className="bg-amber-950/40 border-2 border-amber-500/60 p-3 rounded-2xl text-amber-300 text-xs font-bold text-center shadow-md">
           ⚠️ <strong className="text-amber-400">NOTA IMPORTANTE:</strong> Caballo ganador es el que pase la raya en 1er lugar y se acredita el premio al aceptar los ganadores en las dos válidas.
         </div>
@@ -449,12 +466,12 @@ function DupletaView() {
                 <Lock className="h-4 w-4 mr-1" /> {carreraCerrada ? "DUPLETA CERRADA" : "CERRAR REMATE"}
               </Button>
             )}
-            {isAdmin && ganadorC1 !== null && ganadorC2 !== null && (
+            {ganadorC1 !== null && ganadorC2 !== null && (
               <Button
                 onClick={() => setShowPremiacionModal(true)}
                 className="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs h-12 px-4 shadow-[0_0_15px_rgba(245,158,11,0.5)] animate-pulse"
               >
-                <Award className="h-5 w-5 mr-1" /> Ver Ganadores / Acreditar
+                <Award className="h-5 w-5 mr-1" /> {isAdmin ? "Ver Ganadores / Acreditar" : "🏆 Ver Ganadores"}
               </Button>
             )}
             <div className="bg-emerald-950/60 border border-emerald-500/50 px-4 py-2 rounded-xl text-right">
@@ -480,7 +497,7 @@ function DupletaView() {
           </div>
         </div>
 
-        {/* CONTROLES (Visión de los viejitos: grandes y deshabilitados para jugadores) */}
+        {/* CONTROLES */}
         <div className="bg-[#060a08] border border-emerald-500/30 p-4 rounded-2xl grid grid-cols-1 sm:grid-cols-4 gap-3 items-center">
           <div>
             <label className="text-xs uppercase text-emerald-400 font-black block mb-1">Fecha</label>
@@ -546,7 +563,7 @@ function DupletaView() {
         {/* MATRIZ / GRID DE DUPLETA */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1">
-            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin && "— [ADMIN: Haz clic en el nombre para asignar 🏆 Ganador]"}</span>
+            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin ? "— [ADMIN: Haz clic en el nombre para asignar 🏆 Ganador]" : carreraCerrada ? "— 🔒 [CARRERA CERRADA]" : ""}</span>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border-2 border-emerald-500/40 bg-black p-2">
@@ -567,11 +584,12 @@ function DupletaView() {
                         <div 
                           onClick={() => {
                             if (isAdmin && !h2.retirado) {
-                              setGanadorC2(esGanador2 ? null : h2.numero);
+                              const nuevoG2 = esGanador2 ? null : h2.numero;
+                              actualizarGanadoresMutation.mutate({ g1: ganadorC1, g2: nuevoG2 });
                               toast.success(esGanador2 ? `Se quitó el trofeo de C${c2}` : `🏆 ¡Caballo #${h2.numero} marcado como GANADOR en C${c2}!`);
                             }
                           }}
-                          className={`text-[10px] font-bold truncate max-w-[90px] cursor-pointer hover:underline ${h2.retirado ? 'text-rose-200' : esGanador2 ? 'text-amber-300 font-black text-xs' : 'text-slate-100'}`}
+                          className={`text-[10px] font-bold truncate max-w-[90px] ${isAdmin && !h2.retirado ? 'cursor-pointer hover:underline' : ''} ${h2.retirado ? 'text-rose-200' : esGanador2 ? 'text-amber-300 font-black text-xs' : 'text-slate-100'}`}
                           title={isAdmin ? "Haz clic para marcar/desmarcar ganador" : ""}
                         >
                           {h2.retirado ? 'RETIRADO' : `${esGanador2 ? '🏆 ' : ''}${h2.nombre}`}
@@ -593,11 +611,12 @@ function DupletaView() {
                         <div 
                           onClick={() => {
                             if (isAdmin && !h1.retirado) {
-                              setGanadorC1(esGanador1 ? null : h1.numero);
+                              const nuevoG1 = esGanador1 ? null : h1.numero;
+                              actualizarGanadoresMutation.mutate({ g1: nuevoG1, g2: ganadorC2 });
                               toast.success(esGanador1 ? `Se quitó el trofeo de C${c1}` : `🏆 ¡Caballo #${h1.numero} marcado como GANADOR en C${c1}!`);
                             }
                           }}
-                          className={`text-[10px] font-bold truncate max-w-[110px] cursor-pointer hover:underline ${h1.retirado ? 'text-rose-200' : esGanador1 ? 'text-amber-300 font-black text-xs' : 'text-slate-100'}`}
+                          className={`text-[10px] font-bold truncate max-w-[110px] ${isAdmin && !h1.retirado ? 'cursor-pointer hover:underline' : ''} ${h1.retirado ? 'text-rose-200' : esGanador1 ? 'text-amber-300 font-black text-xs' : 'text-slate-100'}`}
                           title={isAdmin ? "Haz clic para marcar/desmarcar ganador" : ""}
                         >
                           {h1.retirado ? 'RETIRADO' : `${esGanador1 ? '🏆 ' : ''}${h1.nombre}`}
@@ -661,7 +680,7 @@ function DupletaView() {
 
       </div>
 
-      {/* MODAL DE TICKET COMPRADO (Imprimir / WhatsApp) */}
+      {/* MODAL DE TICKET COMPRADO */}
       {ticketModal && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="bg-[#060a08] border-2 border-[#00ff66] p-6 rounded-2xl max-w-sm w-full space-y-4 text-center shadow-[0_0_25px_rgba(0,255,102,0.4)]">
@@ -675,9 +694,7 @@ function DupletaView() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <Button 
-                onClick={() => {
-                  window.print();
-                }} 
+                onClick={() => window.print()} 
                 className="bg-emerald-600 hover:bg-emerald-500 text-black font-black text-xs flex items-center justify-center gap-2 h-10"
               >
                 <Printer className="h-4 w-4" /> Imprimir
@@ -703,7 +720,7 @@ function DupletaView() {
         </div>
       )}
 
-      {/* MODAL DE PREMIACIÓN Y ACREDITACIÓN PARA EL ADMIN */}
+      {/* MODAL DE PREMIACIÓN Y ACREDITACIÓN */}
       {showPremiacionModal && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
           <div className="bg-[#060a08] border-2 border-amber-500 p-6 rounded-2xl max-w-lg w-full space-y-4 shadow-[0_0_30px_rgba(245,158,11,0.5)]">
@@ -736,17 +753,19 @@ function DupletaView() {
                           <p className="font-black text-amber-400 text-sm animate-pulse">GANADOR: {identificadorJugador}</p>
                           <p className="text-[10px] text-zinc-400">Jugó: Bs. {Number(ap.monto).toFixed(2)}</p>
                         </div>
-                        <Button
-                          onClick={() => {
-                            if (confirm(`¿Confirma acreditar el premio de Bs. ${premioTotal.toFixed(2)} a este jugador?`)) {
-                              acreditarPremioMutation.mutate({ ganadorUserId: ap.user_id, montoPremio: premioTotal });
-                            }
-                          }}
-                          disabled={acreditarPremioMutation.isPending}
-                          className="bg-[#00ff66] hover:bg-emerald-400 text-black font-black text-xs px-4 h-10"
-                        >
-                          <CheckCircle className="h-4 w-4 mr-1" /> Acreditar Premio
-                        </Button>
+                        {isAdmin && (
+                          <Button
+                            onClick={() => {
+                              if (confirm(`¿Confirma acreditar el premio de Bs. ${premioTotal.toFixed(2)} a este jugador?`)) {
+                                acreditarPremioMutation.mutate({ ganadorUserId: ap.user_id, montoPremio: premioTotal });
+                              }
+                            }}
+                            disabled={acreditarPremioMutation.isPending}
+                            className="bg-[#00ff66] hover:bg-emerald-400 text-black font-black text-xs px-4 h-10"
+                          >
+                            <CheckCircle className="h-4 w-4 mr-1" /> Acreditar Premio
+                          </Button>
+                        )}
                       </div>
                     );
                   })
