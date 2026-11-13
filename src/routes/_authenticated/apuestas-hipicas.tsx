@@ -534,7 +534,6 @@ function ApuestasHipicasPage() {
     setMontosPorTipo({ win: "", place: "", show: "" });
     toast.success("¡Ejemplar y combinaciones agregadas al ticket!");
 
-    // ENFOQUE Y SCROLL AUTOMÁTICO HACIA EL BOTÓN CONFIRMAR TICKET
     setTimeout(() => {
       if (confirmarBtnRef.current) {
         confirmarBtnRef.current.focus();
@@ -719,6 +718,7 @@ function ApuestasHipicasPage() {
 
       <div className="container mx-auto max-w-6xl space-y-5 print:hidden">
         
+        {/* BARRA SUPERIOR CON BOTÓN VOLVER, JUGAR DUPLETA Y SALDO */}
         <div className="flex flex-wrap gap-2 items-center justify-between border-b border-amber-500/30 pb-3">
           <div className="flex items-center gap-2">
             <Button
@@ -739,6 +739,15 @@ function ApuestasHipicasPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* BOTÓN JUGAR DUPLETA AGREGADO AQUÍ */}
+            <Button
+              type="button"
+              onClick={() => navigate({ to: "/dupleta" as any })}
+              className="h-10 px-4 text-xs font-black uppercase tracking-wider bg-amber-500 hover:bg-amber-400 text-black border-2 border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.4)] rounded-xl transition-all"
+            >
+              <Trophy className="h-4 w-4 mr-1.5" /> JUGAR DUPLETA
+            </Button>
+
             <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0a0603] border-2 border-amber-500/60 shadow-[0_0_15px_rgba(245,158,11,0.25)] text-amber-400 font-mono text-sm sm:text-base font-black">
               <Wallet className="h-5 w-5 text-amber-400" />
               <span>Bs {saldoLoading ? "..." : saldoError || !perfil ? "0,00" : fmt.format(saldoDisponible)}</span>
@@ -1138,7 +1147,6 @@ function ApuestasHipicasPage() {
                 </span>
               </div>
 
-              {/* BOTÓN CON LA REFERENCIA REF PARA HACER FOCUS AUTOMÁTICO */}
               <Button
                 ref={confirmarBtnRef}
                 size="lg"
