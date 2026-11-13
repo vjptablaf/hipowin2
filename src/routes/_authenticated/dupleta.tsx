@@ -49,7 +49,7 @@ function DupletaView() {
 
   const porcRet = 15;
 
-  // PASO 1 TUYO: Buscar primero en dupletas_config el registro activo para esta fecha, hipódromo y carreras
+  // 2. Buscar en dupletas_config el registro exacto
   const configQuery = useQuery({
     enabled: !!hip && !!fecha,
     queryKey: ["dupleta-config-exact", hip, fecha, c1, c2],
@@ -71,20 +71,22 @@ function DupletaView() {
   const dupletaConfig = configQuery.data;
   const precioDupletaActivo = Number(dupletaConfig?.precio_dupleta) || precioFijo;
 
-  // PASO 2 TUYO: Usar dupletas_config.idprog_1 y dupletas_config.idprog_2 para buscar en detprog
+  // Extraer y limpiar los idprog estrictamente como enteros
+  const rawId1 = dupletaConfig?.idprog_1;
+  const rawId2 = dupletaConfig?.idprog_2;
+  const idProg1 = rawId1 ? Number(String(rawId1).split(":")[0]) : null;
+  const idProg2 = rawId2 ? Number(String(rawId2).split(":")[0]) : null;
+
+  // 3. Consultar detprog usando únicamente enteros limpios (con depuración por consola)
   const horsesQuery = useQuery({
-    enabled: !!dupletaConfig?.idprog_1 || !!dupletaConfig?.idprog_2,
-    queryKey: ["dupleta-horses-detprog-directo", dupletaConfig?.idprog_1, dupletaConfig?.idprog_2],
+    enabled: !!idProg1 && !!idProg2 && !isNaN(idProg1) && !isNaN(idProg2),
+    queryKey: ["dupleta-horses-detprog-limpio", idProg1, idProg2],
     queryFn: async () => {
-      const id1 = Number(dupletaConfig?.idprog_1);
-      const id2 = Number(dupletaConfig?.idprog_2);
+      console.log("🔍 [DETPROG QUERY] Buscando caballos para idprog_1:", idProg1, "e idprog_2:", idProg2);
 
-      if (!id1 || !id2) return { caballosC1: [], caballosC2: [] };
-
-      // Consultas limpias y exactas a detprog
       const [res1, res2] = await Promise.all([
-        supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", id1),
-        supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", id2),
+        supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg1),
+        supabase.from("detprog").select("numero, ejemplar, retirado").eq("idprog", idProg2),
       ]);
 
       const formatHorses = (list: any[]) =>
@@ -105,7 +107,7 @@ function DupletaView() {
 
   const { caballosC1, caballosC2 } = horsesQuery.data || { caballosC1: [], caballosC2: [] };
 
-  // Apuestas realizadas de esta dupleta
+  // Apuestas realizadas
   const apuestasQuery = useQuery({
     enabled: !!dupletaConfig?.id,
     queryKey: ["dupleta-apuestas-lista", dupletaConfig?.id],
@@ -119,7 +121,7 @@ function DupletaView() {
   });
   const apuestas = apuestasQuery.data || [];
 
-  // Saldo del usuario actual
+  // Saldo del usuario
   const userSaldoQuery = useQuery({
     enabled: !!userId,
     queryKey: ["user-saldo-dupleta", userId],
@@ -141,10 +143,9 @@ function DupletaView() {
   });
   const isAdmin = rolQuery.data === true;
 
-  // Botón Admin: Abrir / Guardar Configuración buscando los idprog de la tabla programa automáticamente
+  // Botón Admin: Guardar Configuración y calcular idprog automáticamente
   const guardarConfigMutation = useMutation({
     mutationFn: async () => {
-      // Buscamos los idprog en la tabla programa para las carreras c1 y c2
       const { data: progList, error: progErr } = await supabase
         .from("programa")
         .select("idprog, carrera")
@@ -161,10 +162,9 @@ function DupletaView() {
         progMap[Number(p.carrera)] = Number(p.idprog);
       });
 
-      const idProg1 = progMap[Number(c1)];
-      const idProg2 = progMap[Number(c2)];
+      const foundId1 = Number(progMap[Number(c1)]);
+      const foundId2 = Number(progMap[Number(c2)]);
 
-      // Vemos si ya existe en dupletas_config
       const { data: existing } = await supabase
         .from("dupletas_config")
         .select("id")
@@ -180,8 +180,8 @@ function DupletaView() {
           .update({
             precio_dupleta: precioFijo,
             porc_retencion: porcRet,
-            idprog_1: idProg1,
-            idprog_2: idProg2,
+            idprog_1: foundId1,
+            idprog_2: foundId2,
           })
           .eq("id", existing.id);
         if (error) throw error;
@@ -193,8 +193,8 @@ function DupletaView() {
           carrera_2: c2,
           precio_dupleta: precioFijo,
           porc_retencion: porcRet,
-          idprog_1: idProg1,
-          idprog_2: idProg2,
+          idprog_1: foundId1,
+          idprog_2: foundId2,
         });
         if (error) throw error;
       }
@@ -206,12 +206,20 @@ function DupletaView() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  // PASO 3 TUYO: Al hacer clic en un cuadro, alimentar dupletas_apuestas y debitar saldo
+  // RUTINA DE APUESTA: Inserta en dupletas_apuestas y debita saldo en profiles
   const apostarMutation = useMutation({
     mutationFn: async ({ num1, num2, retirado }: { num1: number; num2: number; retirado: boolean }) => {
       if (retirado) throw new Error("Este ejemplar está retirado.");
       if (!dupletaConfig?.id) throw new Error("El administrador debe abrir esta dupleta primero.");
       if (saldoActual < precioDupletaActivo) throw new Error("Saldo insuficiente para jugar.");
+
+      console.log("🎲 [APUESTA] Insertando en dupletas_apuestas:", {
+        dupleta_id: dupletaConfig.id,
+        user_id: userId,
+        caballo_c1: num1,
+        caballo_c2: num2,
+        monto: precioDupletaActivo,
+      });
 
       const { error: errA } = await supabase.from("dupletas_apuestas").insert({
         dupleta_id: dupletaConfig.id,
@@ -233,7 +241,10 @@ function DupletaView() {
       queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas-lista"] });
       queryClient.invalidateQueries({ queryKey: ["user-saldo-dupleta"] });
     },
-    onError: (e: any) => toast.error(e.message),
+    onError: (e: any) => {
+      console.error("❌ [ERROR APUESTA]:", e);
+      toast.error(e.message);
+    },
   });
 
   const montoTotalJugado = apuestas.reduce((acc, a) => acc + Number(a.monto), 0);
@@ -315,7 +326,7 @@ function DupletaView() {
         {/* MATRIZ / GRID DE DUPLETA */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1">
-            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) — Conectado por idprog_1 y idprog_2</span>
+            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) — Blindado y Limpio</span>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border-2 border-emerald-500/40 bg-black p-2">
