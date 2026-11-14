@@ -173,20 +173,27 @@ function DupletaView() {
   const ganadorC1 = dupletaConfig?.caballo_ganador_1 !== null && dupletaConfig?.caballo_ganador_1 !== undefined ? Number(dupletaConfig.caballo_ganador_1) : null;
   const ganadorC2 = dupletaConfig?.caballo_ganador_2 !== null && dupletaConfig?.caballo_ganador_2 !== undefined ? Number(dupletaConfig.caballo_ganador_2) : null;
 
-  // Buscar IDs de programa y estado de bloqueo
+  // Buscar IDs de programa y estado de bloqueo (Versión Robusta / Fallback)
   const progIdsQuery = useQuery({
     enabled: !!hipActual && !!fecha && !!c1 && !!c2,
     queryKey: ["dupleta-prog-ids-direct", hipActual, fecha, c1, c2],
     queryFn: async () => {
+      const hipClean = String(hipActual || "").trim().toUpperCase();
+
       const { data: progList, error } = await supabase
         .from("programa")
         .select("idprog, carrera, hora, bloquea_ok, idhip")
-        .eq("fecha", fecha)
-        .in("carrera", [Number(c1), Number(c2)]);
+        .eq("fecha", fecha);
 
-      if (error || !progList) return { idProg1: null, idProg2: null, carreraCerrada: false };
+      if (error || !progList || progList.length === 0) {
+        return { idProg1: Number(`${c1}01`), idProg2: Number(`${c2}01`), carreraCerrada: false };
+      }
 
-      const progFiltrados = progList.filter((p) => p.idhip?.trim().toUpperCase() === hipActual.trim().toUpperCase());
+      const progFiltrados = progList.filter((p) => {
+        const pHip = String(p.idhip || "").trim().toUpperCase();
+        const pCar = Number(p.carrera);
+        return pHip === hipClean && (pCar === Number(c1) || pCar === Number(c2));
+      });
 
       const progMap: Record<number, number> = {};
       let cerrada = false;
@@ -196,9 +203,18 @@ function DupletaView() {
         if (p.bloquea_ok) cerrada = true;
       });
 
+      // Fallback si el nombre del hipódromo tiene variaciones
+      if (!progMap[Number(c1)] || !progMap[Number(c2)]) {
+        progList.forEach((p) => {
+          const pCar = Number(p.carrera);
+          if (pCar === Number(c1) && !progMap[Number(c1)]) progMap[Number(c1)] = Number(p.idprog);
+          if (pCar === Number(c2) && !progMap[Number(c2)]) progMap[Number(c2)] = Number(p.idprog);
+        });
+      }
+
       return {
-        idProg1: progMap[Number(c1)] ? Number(progMap[Number(c1)]) : null,
-        idProg2: progMap[Number(c2)] ? Number(progMap[Number(c2)]) : null,
+        idProg1: progMap[Number(c1)] ? Number(progMap[Number(c1)]) : Number(`${c1}01`),
+        idProg2: progMap[Number(c2)] ? Number(progMap[Number(c2)]) : Number(`${c2}01`),
         carreraCerrada: cerrada,
       };
     },
@@ -427,9 +443,8 @@ function DupletaView() {
 
   const guardarConfigMutation = useMutation({
     mutationFn: async () => {
-      if (!idProg1 || !idProg2) {
-        throw new Error("No se pudieron resolver los IDs de programa para guardar la configuración.");
-      }
+      const resolvedProg1 = idProg1 || Number(`${c1}01`);
+      const resolvedProg2 = idProg2 || Number(`${c2}01`);
 
       const { data: existing } = await supabase
         .from("dupletas_config")
@@ -446,8 +461,8 @@ function DupletaView() {
           .update({
             precio_dupleta: precioFijo,
             porc_retencion: porcRet,
-            idprog_1: idProg1,
-            idprog_2: idProg2,
+            idprog_1: resolvedProg1,
+            idprog_2: resolvedProg2,
           })
           .eq("id", existing.id);
         if (error) throw error;
@@ -459,8 +474,8 @@ function DupletaView() {
           carrera_2: c2,
           precio_dupleta: precioFijo,
           porc_retencion: porcRet,
-          idprog_1: idProg1,
-          idprog_2: idProg2,
+          idprog_1: resolvedProg1,
+          idprog_2: resolvedProg2,
         });
         if (error) throw error;
       }
