@@ -126,16 +126,16 @@ function DupletaView() {
   });
   const preciosEspeciales = preciosEspecialesQuery.data || [];
 
-  // FÓRMULA AUTOMÁTICA DE FAVORITOS Y PRECIOS
+  // FÓRMULA EXACTA DE FAVORITOS (Multiplicadores basados en posición)
   const getFactorFavorito = (posicion: number): number => {
     switch (posicion) {
-      case 1: return 0.12; // 12%
-      case 2: return 0.10; // 10%
-      case 3: return 0.08; // 8%
-      case 4: return 0.06; // 6%
-      case 5: return 0.04; // 4%
-      case 6: return 0.02; // 2%
-      default: return 1.0; // Fuera del top 6 paga precio base completo
+      case 1: return 3.8;  // 1er favorito (3.8 * 3.8 * 500 = 7.220 Bs.)
+      case 2: return 2.8;  // 2do favorito
+      case 3: return 2.2;  // 3er favorito
+      case 4: return 1.8;  // 4to favorito
+      case 5: return 1.4;  // 5to favorito
+      case 6: return 1.1;  // 6to favorito
+      default: return 1.0; // Fuera del top 6 paga precio base exacto (500)
     }
   };
 
@@ -609,7 +609,7 @@ function DupletaView() {
         
         {/* NOTA INFORMATIVA */}
         <div className="bg-amber-950/40 border-2 border-amber-500/60 p-3 rounded-2xl text-amber-300 text-xs font-bold text-center shadow-md">
-          ⚠️ <strong className="text-amber-400">NOTA IMPORTANTE:</strong> Ningún precio automático puede ser menor al precio base establecido.
+          ⚠️ <strong className="text-amber-400">NOTA IMPORTANTE:</strong> Precios automáticos aplicados con factores de posición (1er favorito = 3.8, dando Bs. 7.200 para dos 1eros favoritos).
         </div>
 
         {/* BARRA SUPERIOR */}
@@ -771,7 +771,7 @@ function DupletaView() {
         {/* MATRIZ / GRID DE DUPLETA */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1 flex-wrap gap-2">
-            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin ? "— [Mínimo precio base aplicado]" : ""}</span>
+            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin ? "— [Precios calculados con factores de favoritos]" : ""}</span>
             {preciosEspeciales.length > 0 && (
               <span className="text-purple-400 text-[11px]">🟣 Combinaciones con precio manual especial</span>
             )}
