@@ -161,10 +161,11 @@ function DupletaView() {
     const factor1 = getFactorFavorito(pos1);
     const factor2 = getFactorFavorito(pos2);
 
-    // Fórmula: Precio Base * Factor1 * Factor2 (redondeado o entero)
+    // Fórmula: Precio Base * Factor1 * Factor2
     const precioCalculado = Math.round(precioDupletaBase * factor1 * factor2);
-    // Asegurar un precio mínimo de 1 o el base si ambos son longshots
-    const montoFinal = precioCalculado > 0 ? precioCalculado : precioDupletaBase;
+    
+    // REGLA ESTRICTA: Ningún precio automático puede ser menor al precio base establecido
+    const montoFinal = Math.max(precioDupletaBase, precioCalculado);
 
     const esFav = pos1 <= 6 || pos2 <= 6;
     return { monto: montoFinal, esEspecial: esFav, tipo: 'auto' };
@@ -608,7 +609,7 @@ function DupletaView() {
         
         {/* NOTA INFORMATIVA */}
         <div className="bg-amber-950/40 border-2 border-amber-500/60 p-3 rounded-2xl text-amber-300 text-xs font-bold text-center shadow-md">
-          ⚠️ <strong className="text-amber-400">NOTA IMPORTANTE:</strong> Precios automáticos aplicados según los 6 favoritos (12%, 10%, 8%, 6%, 4%, 2% del precio base).
+          ⚠️ <strong className="text-amber-400">NOTA IMPORTANTE:</strong> Ningún precio automático puede ser menor al precio base establecido.
         </div>
 
         {/* BARRA SUPERIOR */}
@@ -770,7 +771,7 @@ function DupletaView() {
         {/* MATRIZ / GRID DE DUPLETA */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1 flex-wrap gap-2">
-            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin ? "— [Precios calculados x 6 Favoritos]" : ""}</span>
+            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin ? "— [Mínimo precio base aplicado]" : ""}</span>
             {preciosEspeciales.length > 0 && (
               <span className="text-purple-400 text-[11px]">🟣 Combinaciones con precio manual especial</span>
             )}
