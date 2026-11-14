@@ -8,7 +8,7 @@ import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Trophy, ArrowLeft, Printer, MessageCircle, Award, CheckCircle, Lock, Edit3, DollarSign } from "lucide-react";
+import { Trophy, ArrowLeft, Printer, MessageCircle, Award, CheckCircle, Lock, Edit3, DollarSign, Star } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dupleta")({
   component: DupletaView,
@@ -30,11 +30,16 @@ function DupletaView() {
   const [hip, setHip] = useState("");
   const [c1, setC1] = useState<number>(2);
   const [c2, setC2] = useState<number>(3);
-  const [precioFijo, setPrecioFijo] = useState<number>(100);
+  const [precioFijo, setPrecioFijo] = useState<number>(500);
   const [ticketModal, setTicketModal] = useState<any | null>(null);
   const [showPremiacionModal, setShowPremiacionModal] = useState(false);
+  const [showFavoritosModal, setShowFavoritosModal] = useState(false);
 
-  // Estados para edición de precios por combinación (Admin)
+  // Estados locales para los 6 favoritos que ingresa el admin (separados por comas o espacios)
+  const [favsC1Input, setFavsC1Input] = useState<string>("");
+  const [favsC2Input, setFavsC2Input] = useState<string>("");
+
+  // Estados para edición manual de precios por combinación (Admin)
   const [modoEditarPrecios, setModoEditarPrecios] = useState(false);
   const [celdaEditando, setCeldaEditando] = useState<{ num1: number; num2: number; nom1: string; nom2: string; precioActual: number } | null>(null);
   const [nuevoPrecioCelda, setNuevoPrecioCelda] = useState<string>("");
@@ -91,6 +96,18 @@ function DupletaView() {
   const dupletaConfig = configQuery.data;
   const precioDupletaBase = Number(dupletaConfig?.precio_dupleta) || precioFijo;
 
+  // Sincronizar inputs de favoritos cuando carga la config
+  useEffect(() => {
+    if (dupletaConfig) {
+      if (Array.isArray(dupletaConfig.favoritos_c1)) {
+        setFavsC1Input(dupletaConfig.favoritos_c1.join(", "));
+      }
+      if (Array.isArray(dupletaConfig.favoritos_c2)) {
+        setFavsC2Input(dupletaConfig.favoritos_c2.join(", "));
+      }
+    }
+  }, [dupletaConfig]);
+
   // Consultar precios especiales por combinación
   const preciosEspecialesQuery = useQuery({
     enabled: !!dupletaConfig?.id,
@@ -109,12 +126,48 @@ function DupletaView() {
   });
   const preciosEspeciales = preciosEspecialesQuery.data || [];
 
-  // Helper para obtener el precio exacto de una celda
+  // FÓRMULA AUTOMÁTICA DE FAVORITOS Y PRECIOS
+  const getFactorFavorito = (posicion: number): number => {
+    switch (posicion) {
+      case 1: return 0.12; // 12%
+      case 2: return 0.10; // 10%
+      case 3: return 0.08; // 8%
+      case 4: return 0.06; // 6%
+      case 5: return 0.04; // 4%
+      case 6: return 0.02; // 2%
+      default: return 1.0; // Fuera del top 6 paga precio base completo
+    }
+  };
+
   const getPrecioCelda = (num1: number, num2: number) => {
+    // 1. Si hay un precio manual o especial guardado, tiene prioridad
     const especial = preciosEspeciales.find(
       (p) => Number(p.caballo_c1) === Number(num1) && Number(p.caballo_c2) === Number(num2)
     );
-    return especial ? { monto: Number(especial.precio), esEspecial: true } : { monto: precioDupletaBase, esEspecial: false };
+    if (especial) {
+      return { monto: Number(especial.precio), esEspecial: true, tipo: 'manual' };
+    }
+
+    // 2. Si no hay precio manual, calculamos automáticamente según los 6 favoritos configurados
+    const favs1 = Array.isArray(dupletaConfig?.favoritos_c1) ? dupletaConfig.favoritos_c1.map(Number) : [];
+    const favs2 = Array.isArray(dupletaConfig?.favoritos_c2) ? dupletaConfig.favoritos_c2.map(Number) : [];
+
+    const idx1 = favs1.indexOf(Number(num1));
+    const idx2 = favs2.indexOf(Number(num2));
+
+    const pos1 = idx1 !== -1 ? idx1 + 1 : 99; // 99 si no está en el top 6
+    const pos2 = idx2 !== -1 ? idx2 + 1 : 99;
+
+    const factor1 = getFactorFavorito(pos1);
+    const factor2 = getFactorFavorito(pos2);
+
+    // Fórmula: Precio Base * Factor1 * Factor2 (redondeado o entero)
+    const precioCalculado = Math.round(precioDupletaBase * factor1 * factor2);
+    // Asegurar un precio mínimo de 1 o el base si ambos son longshots
+    const montoFinal = precioCalculado > 0 ? precioCalculado : precioDupletaBase;
+
+    const esFav = pos1 <= 6 || pos2 <= 6;
+    return { monto: montoFinal, esEspecial: esFav, tipo: 'auto' };
   };
 
   const ganadorC1 = dupletaConfig?.caballo_ganador_1 !== null && dupletaConfig?.caballo_ganador_1 !== undefined ? Number(dupletaConfig.caballo_ganador_1) : null;
@@ -289,13 +342,41 @@ function DupletaView() {
     procesarRetirados();
   }, [apuestas, caballosC1, caballosC2]);
 
+  // Guardar los 6 favoritos en la configuración
+  const guardarFavoritosMutation = useMutation({
+    mutationFn: async () => {
+      if (!dupletaConfig?.id) throw new Error("Primero debes hacer clic en 'Abrir / Guardar' la dupleta.");
+
+      const parseFavs = (str: string) =>
+        str.split(/[\s,]+/).map((s) => Number(s.trim())).filter((n) => !isNaN(n) && n > 0);
+
+      const favs1 = parseFavs(favsC1Input);
+      const favs2 = parseFavs(favsC2Input);
+
+      const { error } = await supabase
+        .from("dupletas_config")
+        .update({
+          favoritos_c1: favs1,
+          favoritos_c2: favs2,
+        })
+        .eq("id", dupletaConfig.id);
+
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("⭐ ¡Favoritos y precios automáticos actualizados con éxito!");
+      setShowFavoritosModal(false);
+      queryClient.invalidateQueries({ queryKey: ["dupleta-config-exact"] });
+    },
+    onError: (e: any) => toast.error("Error al guardar favoritos: " + e.message),
+  });
+
   // Guardar / Eliminar precio especial de combinación
   const guardarPrecioEspecialMutation = useMutation({
     mutationFn: async ({ num1, num2, monto }: { num1: number; num2: number; monto: number | null }) => {
       if (!dupletaConfig?.id) throw new Error("Primero debes hacer clic en 'Abrir / Guardar' la dupleta.");
 
-      if (!monto || monto <= 0 || monto === precioDupletaBase) {
-        // Si es 0, vacío o igual al base, eliminamos el registro especial para que tome el precio general
+      if (!monto || monto <= 0) {
         const { error } = await supabase
           .from("dupletas_precios")
           .delete()
@@ -512,7 +593,7 @@ function DupletaView() {
         
         {/* NOTA INFORMATIVA */}
         <div className="bg-amber-950/40 border-2 border-amber-500/60 p-3 rounded-2xl text-amber-300 text-xs font-bold text-center shadow-md">
-          ⚠️ <strong className="text-amber-400">NOTA IMPORTANTE:</strong> Caballo ganador es el que pase la raya en 1er lugar y se acredita el premio al aceptar los ganadores en las dos válidas.
+          ⚠️ <strong className="text-amber-400">NOTA IMPORTANTE:</strong> Precios automáticos aplicados según los 6 favoritos (12%, 10%, 8%, 6%, 4%, 2% del precio base).
         </div>
 
         {/* BARRA SUPERIOR */}
@@ -542,6 +623,19 @@ function DupletaView() {
                 <Button
                   onClick={() => {
                     if (!dupletaConfig?.id) {
+                      toast.error("Primero haz clic en 'Abrir / Guardar' para habilitar los favoritos.");
+                      return;
+                    }
+                    setShowFavoritosModal(true);
+                  }}
+                  className="bg-amber-600 hover:bg-amber-500 text-black font-black text-xs h-12 px-4 shadow-md"
+                >
+                  <Star className="h-4 w-4 mr-1 text-black fill-black" /> CONFIGURAR 6 FAVORITOS
+                </Button>
+
+                <Button
+                  onClick={() => {
+                    if (!dupletaConfig?.id) {
                       toast.error("Primero haz clic en 'Abrir / Guardar' para habilitar la edición de precios.");
                       return;
                     }
@@ -553,7 +647,7 @@ function DupletaView() {
                       : "bg-zinc-900 hover:bg-zinc-800 text-purple-300 border border-purple-500/60"
                   }`}
                 >
-                  <Edit3 className="h-4 w-4 mr-1" /> {modoEditarPrecios ? "TERMINAR EDICIÓN PRECIOS" : "EDITAR PRECIOS COMBINACIONES"}
+                  <Edit3 className="h-4 w-4 mr-1" /> {modoEditarPrecios ? "TERMINAR EDICIÓN" : "EDITAR PRECIOS MANUALES"}
                 </Button>
 
                 <Button
@@ -572,10 +666,10 @@ function DupletaView() {
           </div>
         </div>
 
-        {/* AVISO DE MODO EDICIÓN ACTIVO */}
+        {/* AVISOS DE MODOS ACTIVOS */}
         {modoEditarPrecios && (
           <div className="bg-purple-950/70 border-2 border-purple-400 p-3 rounded-2xl text-purple-200 text-xs font-bold text-center shadow-[0_0_15px_rgba(168,85,247,0.4)]">
-            ✏️ <strong>MODO EDICIÓN DE PRECIOS ACTIVO:</strong> Haz clic sobre cualquier combinación de la tabla para asignarle un precio especial (Ej. favoritos más caros). Las celdas personalizadas se marcarán en morado.
+            ✏️ <strong>MODO EDICIÓN MANUAL ACTIVO:</strong> Haz clic sobre cualquier celda para asignarle un precio fijo personalizado.
           </div>
         )}
 
@@ -661,9 +755,9 @@ function DupletaView() {
         {/* MATRIZ / GRID DE DUPLETA */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1 flex-wrap gap-2">
-            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin ? "— [ADMIN: Clic en nombre = 🏆 Ganador]" : carreraCerrada ? "— 🔒 [CARRERA CERRADA]" : ""}</span>
+            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin ? "— [Precios calculados x 6 Favoritos]" : ""}</span>
             {preciosEspeciales.length > 0 && (
-              <span className="text-purple-400 text-[11px]">🟣 Combinaciones con precio especial ajustado</span>
+              <span className="text-purple-400 text-[11px]">🟣 Combinaciones con precio manual especial</span>
             )}
           </div>
 
@@ -734,7 +828,7 @@ function DupletaView() {
                         const esCeldaGanadora = esFilaGanadora && esColumnaGanadora;
 
                         let cellBg = esEspecial
-                          ? "bg-purple-950/70 border-purple-500 hover:bg-purple-900/80 text-purple-200"
+                          ? "bg-emerald-950/70 border-emerald-600 hover:bg-emerald-900/80 text-emerald-200"
                           : "bg-zinc-950 hover:bg-zinc-900 text-slate-300";
                         let cellText = `#${h1.numero}-${h2.numero}`;
                         let subText = `Bs. ${precioCelda.toLocaleString("es-VE")}`;
@@ -757,7 +851,6 @@ function DupletaView() {
                           subText = `Bs. ${Number(alguienJugo.monto).toLocaleString("es-VE")}`;
                         }
 
-                        // En modo edición de precios, permitimos hacer clic aunque esté libre
                         const isDisabled = modoEditarPrecios
                           ? isRetirado || !!alguienJugo
                           : carreraCerrada || isRetirado || !!alguienJugo || apostarMutation.isPending;
@@ -797,7 +890,7 @@ function DupletaView() {
                             >
                               <span className="text-[10px] font-bold uppercase truncate max-w-[85px]">{cellText}</span>
                               {subText && (
-                                <span className={`text-[9px] truncate max-w-[85px] font-black ${esEspecial && !alguienJugo ? "text-purple-300" : "opacity-90"}`}>
+                                <span className="text-[9px] truncate max-w-[85px] font-black opacity-90">
                                   {subText}
                                 </span>
                               )}
@@ -815,13 +908,72 @@ function DupletaView() {
 
       </div>
 
-      {/* MODAL EDITAR PRECIO DE COMBINACIÓN (ADMIN) */}
+      {/* MODAL CONFIGURAR 6 FAVORITOS */}
+      {showFavoritosModal && (
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
+          <div className="bg-[#060a08] border-2 border-amber-500 p-6 rounded-2xl max-w-md w-full space-y-4 shadow-[0_0_30px_rgba(245,158,11,0.5)]">
+            <div className="flex items-center justify-between border-b border-amber-500/40 pb-3">
+              <h3 className="text-base font-black text-amber-400 uppercase flex items-center gap-2">
+                <Star className="h-5 w-5 text-amber-400 fill-amber-400" /> Configurar 6 Favoritos
+              </h3>
+              <button onClick={() => setShowFavoritosModal(false)} className="text-zinc-400 hover:text-white font-bold text-sm">✕</button>
+            </div>
+
+            <div className="space-y-3 text-xs font-mono">
+              <p className="text-zinc-300">
+                Ingresa los números de los 6 favoritos ordenados del 1ro al 6to (ej: <code className="text-amber-300">3, 5, 1, 8, 2, 6</code> o separados por espacios).
+              </p>
+
+              <div>
+                <label className="text-xs uppercase text-amber-400 font-black block mb-1">Favoritos 1ra Válida (C{c1})</label>
+                <Input
+                  type="text"
+                  value={favsC1Input}
+                  onChange={(e) => setFavsC1Input(e.target.value)}
+                  placeholder="Ej. 3, 5, 1, 8, 2, 6"
+                  className="bg-black border-amber-500/60 text-white h-11 text-sm font-black"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs uppercase text-amber-400 font-black block mb-1">Favoritos 2da Válida (C{c2})</label>
+                <Input
+                  type="text"
+                  value={favsC2Input}
+                  onChange={(e) => setFavsC2Input(e.target.value)}
+                  placeholder="Ej. 4, 2, 7, 1, 5, 9"
+                  className="bg-black border-amber-500/60 text-white h-11 text-sm font-black"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <Button
+                onClick={() => guardarFavoritosMutation.mutate()}
+                disabled={guardarFavoritosMutation.isPending}
+                className="flex-1 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs h-11"
+              >
+                Guardar y Calcular Precios
+              </Button>
+              <Button
+                onClick={() => setShowFavoritosModal(false)}
+                variant="outline"
+                className="border-zinc-700 text-zinc-300 hover:text-white h-11 text-xs font-bold"
+              >
+                Cancelar
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL EDITAR PRECIO MANUAL DE COMBINACIÓN (ADMIN) */}
       {celdaEditando && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
           <div className="bg-[#060a08] border-2 border-purple-500 p-6 rounded-2xl max-w-sm w-full space-y-4 shadow-[0_0_30px_rgba(168,85,247,0.5)]">
             <div className="flex items-center justify-between border-b border-purple-500/40 pb-3">
               <h3 className="text-base font-black text-purple-300 uppercase flex items-center gap-2">
-                <DollarSign className="h-5 w-5 text-purple-400" /> Precio Combinación
+                <DollarSign className="h-5 w-5 text-purple-400" /> Precio Manual Combinación
               </h3>
               <button onClick={() => setCeldaEditando(null)} className="text-zinc-400 hover:text-white font-bold text-sm">✕</button>
             </div>
@@ -829,11 +981,11 @@ function DupletaView() {
             <div className="bg-black p-3 rounded-xl border border-purple-500/30 text-xs space-y-1">
               <p className="text-amber-400 font-bold">1ra Válida (C{c1}): #{celdaEditando.num1} - {celdaEditando.nom1}</p>
               <p className="text-amber-400 font-bold">2da Válida (C{c2}): #{celdaEditando.num2} - {celdaEditando.nom2}</p>
-              <p className="text-zinc-400 pt-1">Precio Base General: Bs. {precioDupletaBase.toLocaleString("es-VE")}</p>
+              <p className="text-zinc-400 pt-1">Precio Actual: Bs. {celdaEditando.precioActual.toLocaleString("es-VE")}</p>
             </div>
 
             <div>
-              <label className="text-xs uppercase text-purple-300 font-black block mb-1">Nuevo Precio Especial (Bs.)</label>
+              <label className="text-xs uppercase text-purple-300 font-black block mb-1">Nuevo Precio Fijo (Bs.)</label>
               <Input
                 type="number"
                 autoFocus
@@ -843,7 +995,7 @@ function DupletaView() {
                 className="bg-black border-purple-400 text-white h-12 text-lg font-black text-center"
               />
               <span className="text-[10px] text-zinc-400 block mt-1">
-                * Si pones 0 o el mismo precio base ({precioDupletaBase}), volverá al precio normal.
+                * Si pones 0, volverá a calcularse automáticamente por los favoritos.
               </span>
             </div>
 
