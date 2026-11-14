@@ -20,6 +20,29 @@ function todayISO() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+const FACTORES_FAVORITOS: Record<number, number> = {
+  1: 2.2,
+  2: 1.9,
+  3: 1.6,
+  4: 1.4,
+  5: 1.2,
+  6: 1.1,
+};
+
+export function calcularPrecioDupleta(
+  posicionFav1: number,
+  posicionFav2: number,
+  precioBase: number = 500
+): number {
+  const factor1 = FACTORES_FAVORITOS[posicionFav1] ?? 1.0;
+  const factor2 = FACTORES_FAVORITOS[posicionFav2] ?? 1.0;
+
+  const precioBruto = precioBase * factor1 * factor2;
+
+  // Redondeo al múltiplo de 50 más cercano
+  return Math.round(precioBruto / 50) * 50;
+}
+
 function DupletaView() {
   const { data: session } = useSession();
   const queryClient = useQueryClient();
@@ -35,7 +58,7 @@ function DupletaView() {
   const [showPremiacionModal, setShowPremiacionModal] = useState(false);
   const [showFavoritosModal, setShowFavoritosModal] = useState(false);
 
-  // Estados locales para los 6 favoritos que ingresa el admin (separados por comas o espacios)
+  // Estados locales para los 6 favoritos que ingresa el admin
   const [favsC1Input, setFavsC1Input] = useState<string>("");
   const [favsC2Input, setFavsC2Input] = useState<string>("");
 
@@ -126,19 +149,7 @@ function DupletaView() {
   });
   const preciosEspeciales = preciosEspecialesQuery.data || [];
 
-  // FÓRMULA EXACTA DE FAVORITOS (Multiplicadores basados en posición)
-  const getFactorFavorito = (posicion: number): number => {
-    switch (posicion) {
-      case 1: return 3.8;  // 1er favorito (3.8 * 3.8 * 500 = 7.220 Bs.)
-      case 2: return 2.8;  // 2do favorito
-      case 3: return 2.2;  // 3er favorito
-      case 4: return 1.8;  // 4to favorito
-      case 5: return 1.4;  // 5to favorito
-      case 6: return 1.1;  // 6to favorito
-      default: return 1.0; // Fuera del top 6 paga precio base exacto (500)
-    }
-  };
-
+  // FÓRMULA OFICIAL DE PRECIOS CON FACTORES DE FAVORITOS
   const getPrecioCelda = (num1: number, num2: number) => {
     // 1. Si hay un precio manual o especial guardado, tiene prioridad
     const especial = preciosEspeciales.find(
@@ -148,33 +159,26 @@ function DupletaView() {
       return { monto: Number(especial.precio), esEspecial: true, tipo: 'manual' };
     }
 
-    // 2. Si no hay precio manual, calculamos automáticamente según los 6 favoritos configurados
+    // 2. Cálculo automático usando la función oficial
     const favs1 = Array.isArray(dupletaConfig?.favoritos_c1) ? dupletaConfig.favoritos_c1.map(Number) : [];
     const favs2 = Array.isArray(dupletaConfig?.favoritos_c2) ? dupletaConfig.favoritos_c2.map(Number) : [];
 
     const idx1 = favs1.indexOf(Number(num1));
     const idx2 = favs2.indexOf(Number(num2));
 
-    const pos1 = idx1 !== -1 ? idx1 + 1 : 99; // 99 si no está en el top 6
+    const pos1 = idx1 !== -1 ? idx1 + 1 : 99; // Si no está en el top 6, toma factor 1.0 (precio base)
     const pos2 = idx2 !== -1 ? idx2 + 1 : 99;
 
-    const factor1 = getFactorFavorito(pos1);
-    const factor2 = getFactorFavorito(pos2);
-
-    // Fórmula: Precio Base * Factor1 * Factor2
-    const precioCalculado = Math.round(precioDupletaBase * factor1 * factor2);
-    
-    // REGLA ESTRICTA: Ningún precio automático puede ser menor al precio base establecido
-    const montoFinal = Math.max(precioDupletaBase, precioCalculado);
-
+    const montoFinal = calcularPrecioDupleta(pos1, pos2, precioDupletaBase);
     const esFav = pos1 <= 6 || pos2 <= 6;
+
     return { monto: montoFinal, esEspecial: esFav, tipo: 'auto' };
   };
 
   const ganadorC1 = dupletaConfig?.caballo_ganador_1 !== null && dupletaConfig?.caballo_ganador_1 !== undefined ? Number(dupletaConfig.caballo_ganador_1) : null;
   const ganadorC2 = dupletaConfig?.caballo_ganador_2 !== null && dupletaConfig?.caballo_ganador_2 !== undefined ? Number(dupletaConfig.caballo_ganador_2) : null;
 
-  // Buscar IDs de programa y estado de bloqueo (Versión Robusta / Fallback)
+  // Buscar IDs de programa y estado de bloqueo
   const progIdsQuery = useQuery({
     enabled: !!hipActual && !!fecha && !!c1 && !!c2,
     queryKey: ["dupleta-prog-ids-direct", hipActual, fecha, c1, c2],
@@ -204,7 +208,6 @@ function DupletaView() {
         if (p.bloquea_ok) cerrada = true;
       });
 
-      // Fallback si el nombre del hipódromo tiene variaciones
       if (!progMap[Number(c1)] || !progMap[Number(c2)]) {
         progList.forEach((p) => {
           const pCar = Number(p.carrera);
@@ -381,7 +384,7 @@ function DupletaView() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("⭐ ¡Favoritos y precios automáticos actualizados con éxito!");
+      toast.success("⭐ ¡Favoritos y precios oficiales actualizados con éxito!");
       setShowFavoritosModal(false);
       queryClient.invalidateQueries({ queryKey: ["dupleta-config-exact"] });
     },
@@ -609,7 +612,7 @@ function DupletaView() {
         
         {/* NOTA INFORMATIVA */}
         <div className="bg-amber-950/40 border-2 border-amber-500/60 p-3 rounded-2xl text-amber-300 text-xs font-bold text-center shadow-md">
-          ⚠️ <strong className="text-amber-400">NOTA IMPORTANTE:</strong> Precios automáticos aplicados con factores de posición (1er favorito = 3.8, dando Bs. 7.200 para dos 1eros favoritos).
+          ⭐ <strong className="text-amber-400">FÓRMULA OFICIAL APLICADA:</strong> Factores de favoritos (1º: 2.2, 2º: 1.9, 3º: 1.6, 4º: 1.4, 5º: 1.2, 6º: 1.1) con redondeo a 50.
         </div>
 
         {/* BARRA SUPERIOR */}
@@ -771,7 +774,7 @@ function DupletaView() {
         {/* MATRIZ / GRID DE DUPLETA */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1 flex-wrap gap-2">
-            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin ? "— [Precios calculados con factores de favoritos]" : ""}</span>
+            <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin ? "— [Precios calculados con fórmula oficial]" : ""}</span>
             {preciosEspeciales.length > 0 && (
               <span className="text-purple-400 text-[11px]">🟣 Combinaciones con precio manual especial</span>
             )}
@@ -1011,7 +1014,7 @@ function DupletaView() {
                 className="bg-black border-purple-400 text-white h-12 text-lg font-black text-center"
               />
               <span className="text-[10px] text-zinc-400 block mt-1">
-                * Si pones 0, volverá a calcularse automáticamente por los favoritos.
+                * Si pones 0, volverá a calcularse automáticamente por la fórmula oficial.
               </span>
             </div>
 
