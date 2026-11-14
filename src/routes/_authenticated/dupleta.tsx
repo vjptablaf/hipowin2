@@ -8,7 +8,7 @@ import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Trophy, ArrowLeft, Printer, MessageCircle, Award, CheckCircle, Lock, Edit3, DollarSign, Star } from "lucide-react";
+import { Trophy, ArrowLeft, Printer, MessageCircle, Award, CheckCircle, Lock, Edit3, DollarSign, Star, Clock } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dupleta")({
   component: DupletaView,
@@ -509,49 +509,9 @@ function DupletaView() {
 
   const apostarMutation = useMutation({
     mutationFn: async ({ num1, num2, retirado, nom1, nom2, montoCelda }: { num1: number; num2: number; retirado: boolean; nom1: string; nom2: string; montoCelda: number }) => {
-      if (carreraCerrada) throw new Error("Esta dupleta ya se encuentra cerrada.");
-      if (retirado) throw new Error("Este ejemplar o combinación está retirada.");
-      if (!dupletaConfig?.id) throw new Error("El administrador debe abrir/guardar esta dupleta primero.");
-      
-      const yaOcupada = apuestas.some((a) => Number(a.caballo_c1) === Number(num1) && Number(a.caballo_c2) === Number(num2));
-      if (yaOcupada) {
-        throw new Error("¡Esta combinación ya fue comprada por otro jugador!");
-      }
-
-      if (saldoActual < montoCelda) throw new Error("Saldo insuficiente para jugar.");
-
-      const { error: errA } = await supabase.from("dupletas_apuestas").insert({
-        dupleta_id: dupletaConfig.id,
-        user_id: userId,
-        caballo_c1: num1,
-        caballo_c2: num2,
-        monto: montoCelda,
-      });
-      if (errA) throw errA;
-
-      await supabase.from("movimientos").insert({
-        player_id: userId,
-        banquero_id: banqueroIdUsuario || null,
-        tipo: "jugada",
-        monto: montoCelda,
-        descripcion: `Compra Dupleta C${c1}(#${num1}) x C${c2}(#${num2}) [${hipActual} - ${fecha}]`,
-        created_at: new Date().toISOString(),
-      });
-
-      const { error: errBal } = await supabase
-        .from("profiles")
-        .update({ balance: saldoActual - montoCelda })
-        .eq("id", userId);
-      if (errBal) throw errBal;
-
-      return { num1, num2, nom1, nom2, monto: montoCelda };
+      throw new Error("⏳ PRÓXIMAMENTE: Las jugadas de dupleta están temporalmente deshabilitadas.");
     },
-    onSuccess: (data) => {
-      toast.success(`¡Dupleta comprada con éxito! Bs. ${data.monto.toFixed(2)} debitados.`);
-      queryClient.invalidateQueries({ queryKey: ["dupleta-apuestas-lista-limpia"] });
-      queryClient.invalidateQueries({ queryKey: ["user-saldo-dupleta"] });
-      setTicketModal(data);
-    },
+    onSuccess: (data) => {},
     onError: (e: any) => {
       toast.error(e.message);
     },
@@ -610,6 +570,18 @@ function DupletaView() {
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-2 sm:px-4 pb-24">
       <div className="mx-auto w-full max-w-6xl space-y-4 pt-4">
         
+        {/* AVISO DE PRÓXIMAMENTE EN GRANDE */}
+        <div className="bg-gradient-to-r from-amber-950 via-amber-900 to-amber-950 border-4 border-amber-500 p-6 rounded-3xl text-center shadow-[0_0_35px_rgba(245,158,11,0.6)] animate-pulse space-y-2">
+          <div className="flex items-center justify-center gap-3 text-amber-300">
+            <Clock className="h-8 w-8 animate-spin" />
+            <h1 className="text-2xl sm:text-4xl font-black uppercase tracking-widest text-amber-400">PRÓXIMAMENTE</h1>
+            <Clock className="h-8 w-8 animate-spin" />
+          </div>
+          <p className="text-xs sm:text-sm font-bold text-amber-200 tracking-wide uppercase">
+            Módulo de Dupleta temporalmente cerrado. No se permiten apuestas en este momento.
+          </p>
+        </div>
+
         {/* NOTA INFORMATIVA */}
         <div className="bg-amber-950/40 border-2 border-amber-500/60 p-3 rounded-2xl text-amber-300 text-xs font-bold text-center shadow-md">
           ⭐ <strong className="text-amber-400">FÓRMULA OFICIAL APLICADA:</strong> Factores de favoritos (1º: 2.2, 2º: 1.9, 3º: 1.6, 4º: 1.4, 5º: 1.2, 6º: 1.1) con redondeo a 50.
@@ -870,9 +842,10 @@ function DupletaView() {
                           subText = `Bs. ${Number(alguienJugo.monto).toLocaleString("es-VE")}`;
                         }
 
+                        // BLOQUEO TOTAL DE APUESTAS: Nadie puede jugar (excepto admin en modo edición manual)
                         const isDisabled = modoEditarPrecios
                           ? isRetirado || !!alguienJugo
-                          : carreraCerrada || isRetirado || !!alguienJugo || apostarMutation.isPending;
+                          : true;
 
                         return (
                           <td 
@@ -904,7 +877,7 @@ function DupletaView() {
                                 }
                               }}
                               className={`w-full h-14 rounded-xl border flex flex-col items-center justify-center p-1 transition-all ${cellBg} ${
-                                modoEditarPrecios && !isRetirado && !alguienJugo ? "ring-2 ring-purple-400 cursor-pointer" : ""
+                                modoEditarPrecios && !isRetirado && !alguienJugo ? "ring-2 ring-purple-400 cursor-pointer" : "cursor-not-allowed opacity-90"
                               }`}
                             >
                               <span className="text-[10px] font-bold uppercase truncate max-w-[85px]">{cellText}</span>
