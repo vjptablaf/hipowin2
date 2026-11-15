@@ -276,17 +276,12 @@ function PlayerCard({
 }
 
 function shareMovementWhatsApp(movement: MovimientoAuditoria) {
-  const extra = movement.detallesExtra || {};
-  const estadoUpper = String(movement.estado || "").toUpperCase();
-  const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON";
-  const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST";
   const fechaStr = movement.created_at ? new Date(movement.created_at).toLocaleString() : "";
-
-  let msg = `*TABLA FIJA SOLUTORRES - MOVIMIENTO*\n` +
+  const msg = `*TABLA FIJA SOLUTORRES - MOVIMIENTO*\n` +
             `📅 ${fechaStr}\n` +
             `📌 Operación: ${movement.tipo}\n` +
             `📝 ${movement.descripcion}\n` +
-            `💰 Monto: Bs. ${bs(movement.montoJugado !== undefined ? movement.montoJugado : movement.monto)}\n` +
+            `💰 Monto: Bs. ${bs(movement.monto)}\n` +
             `🔹 Estado: ${movement.estado}`;
 
   const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
@@ -307,7 +302,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
     queryFn: async () => {
       const lista: MovimientoAuditoria[] = [];
 
-      // Carga unificada y limpia de la tabla movimientos para el player
       try {
         const { data: movs, error: movsErr } = await supabase
           .from("movimientos")
@@ -317,18 +311,27 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
         if (!movsErr && movs) {
           movs.forEach((m) => {
-            const tipoUpper = String(m.tipo || "").toUpperCase();
-            const descUpper = String(m.descripcion || "").toUpperCase();
-            const esRemate = tipoUpper.includes("REMATE") || descUpper.includes("REMATE");
+            const tipoRaw = String(m.tipo || "").toLowerCase();
+            const descLower = String(m.descripcion || "").toLowerCase();
+            
+            let tipoNormalizado = String(m.tipo || "").toUpperCase();
+            if (tipoRaw.includes("remate") || descLower.includes("remate")) {
+              tipoNormalizado = "REMATE";
+            } else if (tipoRaw === "apuesta" || tipoRaw === "ticket") {
+              tipoNormalizado = "TICKET";
+            } else if (tipoRaw === "deposito" || tipoRaw === "reembolso") {
+              tipoNormalizado = "DEPOSITO";
+            } else if (tipoRaw === "retiro") {
+              tipoNormalizado = "RETIRO";
+            }
 
-            const tipoNormalizado = esRemate ? "REMATE" : tipoUpper;
             const montoVal = Number(m.monto || 0);
 
             lista.push({
               id: `mov-${m.id}`,
               tipo: tipoNormalizado,
               monto: montoVal,
-              montoJugado: (esRemate || tipoNormalizado === "TICKET" || tipoNormalizado === "JUGADA" || tipoNormalizado === "APUESTA") ? montoVal : undefined,
+              montoJugado: montoVal,
               descripcion: m.descripcion || `Movimiento de tipo ${m.tipo}`,
               estado: m.estado || "completado",
               created_at: m.created_at,
@@ -373,7 +376,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
       const t = String(m.tipo || "").toUpperCase();
       return ["TICKET TABLA FIJA", "APUESTA_WIN", "REMATE", "JUGADA", "APUESTA", "TICKET"].includes(t) && m.estado !== "cancelado";
     })
-    .reduce((acc, m) => acc + (m.montoJugado !== undefined ? Number(m.montoJugado) : Number(m.monto || 0)), 0);
+    .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
   const totalGanado = movimientosFiltrados
     .filter((m) => {
@@ -428,10 +431,9 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
     movimientosFiltrados.slice(0, 15).forEach((m, idx) => {
       const fecha = m.created_at ? new Date(m.created_at).toLocaleDateString() : "";
-      const monto = m.montoJugado !== undefined ? m.montoJugado : m.monto;
       msg += `\n${idx + 1}. [${m.tipo}] ${fecha}\n` +
              `   🔹 ${m.descripcion}\n` +
-             `   💵 Monto: Bs. ${bs(monto)} | Estado: ${m.estado}\n`;
+             `   💵 Monto: Bs. ${bs(m.monto)} | Estado: ${m.estado}\n`;
     });
 
     if (movimientosFiltrados.length > 15) {
@@ -466,7 +468,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           </Button>
         </div>
 
-        {/* CONTROLES DE FILTROS IDÉNTICOS A MOVIMIENTOS.TSX */}
+        {/* CONTROLES DE FILTROS */}
         <div className="rounded-xl border border-cyan-500/30 bg-black/70 p-3 space-y-3 shrink-0">
           <div className="space-y-1">
             <Label htmlFor="tipo" className="text-[10px] uppercase font-bold text-cyan-400 tracking-wider block">
@@ -481,7 +483,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
               <option value="todos">Todos los movimientos</option>
               <option value="DEPOSITO">Depósitos</option>
               <option value="RETIRO">Retiros</option>
-              <option value="JUGADA">Jugadas / Tickets</option>
+              <option value="TICKET">Jugadas / Tickets</option>
               <option value="REMATE">Remates</option>
             </select>
           </div>
@@ -571,7 +573,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           <MessageCircle className="h-4 w-4 fill-black" /> 📱 Enviar Todo el Resumen y Movimientos por WhatsApp
         </Button>
 
-        {/* LISTADO DE MOVIMIENTOS IDÉNTICO A MOVIMIENTOS.TSX */}
+        {/* LISTADO DE MOVIMIENTOS */}
         <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
           {movsQ.isLoading ? (
             <p className="py-12 text-center text-sm text-cyan-400 animate-pulse">
