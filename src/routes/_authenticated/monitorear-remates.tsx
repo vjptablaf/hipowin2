@@ -8,8 +8,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Award, Share2, Sparkles, Eye, Ban, Tv, ArrowLeft } from "lucide-react";
+import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Award, Share2, Sparkles, Eye, Ban, Tv, ArrowLeft, FileText } from "lucide-react";
 import type { Race } from "@/lib/tabla";
+import { bs } from "@/lib/tabla";
 
 export const Route = createFileRoute("/_authenticated/monitorear-remates")({
   head: () => ({
@@ -199,6 +200,23 @@ function MonitorearRematesView() {
   const isAdmin = rolQ.data?.isAdmin === true;
   const saldoActualUsuario = rolQ.data?.saldoActual ?? 0;
 
+  // Consulta para obtener todos los remates de la jornada actual (para el resumen general de carreras)
+  const allRematesJornadaQ = useQuery({
+    queryKey: ["remates-jornada-todos", hip, fecha, carreras.map(c => c.id).join(",")],
+    enabled: !!hip && carreras.length > 0,
+    queryFn: async () => {
+      const raceIds = carreras.map(c => c.id);
+      const { data, error } = await supabase
+        .from("remates")
+        .select("*")
+        .in("carrera_id", raceIds);
+      if (error) throw error;
+      return (data ?? []) as RemateRow[];
+    },
+  });
+
+  const todosRematesJornada = allRematesJornadaQ.data ?? [];
+
   // MUTACIÓN DE RETIRO USANDO LA FUNCIÓN RPC DE SUPABASE
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
@@ -233,6 +251,7 @@ function MonitorearRematesView() {
       queryClient.invalidateQueries({ queryKey: ["remates-monitor"] });
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
       queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-jornada-todos"] });
       queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
       queryClient.invalidateQueries({ queryKey: ["all-profiles-map"] });
     },
@@ -280,6 +299,47 @@ function MonitorearRematesView() {
       brutoTotal: t1 + poteCasaConfirmado,
     };
   }, [remates, userId, userName, porcRetRem, poteCasaConfirmado]);
+
+  // Cálculo para el resumen general estilo ticket térmico basado en la imagen
+  const resumenGeneralJornada = useMemo(() => {
+    let sumaJugadoGral = 0;
+    let sumaRetenidoGral = 0;
+    let sumaRepartirGral = 0;
+    let sumaCasaGral = 0;
+
+    const carrerasResumen = carreras.map((c) => {
+      const rematesCarrera = todosRematesJornada.filter((r) => String(r.carrera_id) === String(c.id));
+      const jugadoCarrera = rematesCarrera.reduce((acc, r) => acc + (r.retirado ? 0 : (Number(r.precio1) || 0)), 0);
+      const poteC = Number((c as any).pote_casa) || 0;
+      const brutoCarrera = jugadoCarrera + poteC;
+      const retenidoCarrera = Math.round(brutoCarrera * (porcRetRem / 100) * 100) / 100;
+      const repartirCarrera = Math.round((brutoCarrera - retenidoCarrera) * 100) / 100;
+      const casaCarrera = poteC;
+
+      sumaJugadoGral += jugadoCarrera;
+      sumaRetenidoGral += retenidoCarrera;
+      sumaRepartirGral += repartirCarrera;
+      sumaCasaGral += casaCarrera;
+
+      return {
+        carreraNum: c.race_number,
+        jugado: jugadoCarrera,
+        repartir: repartirCarrera,
+        casa: casaCarrera,
+      };
+    });
+
+    const totalGanancia = sumaJugadoGral - sumaRepartirGral;
+
+    return {
+      carrerasResumen,
+      sumaJugadoGral,
+      sumaRetenidoGral,
+      sumaRepartirGral,
+      sumaCasaGral,
+      totalGanancia,
+    };
+  }, [carreras, todosRematesJornada, porcRetRem]);
 
   const compartirWhatsApp = () => {
     if (!hipSeleccionado || !carreraSeleccionada) {
@@ -398,7 +458,7 @@ function MonitorearRematesView() {
               size="sm"
               className="h-11 px-3 bg-black border-emerald-500 text-[#00ff66] hover:bg-emerald-950 font-black text-sm"
               disabled={isRefreshing}
-              onClick={() => { void rematesQ.refetch(); void carrerasQuery.refetch(); }}
+              onClick={() => { void rematesQ.refetch(); void carrerasQuery.refetch(); void allRematesJornadaQ.refetch(); }}
             >
               <RefreshCw className={`h-4 w-4 text-[#00ff66] mr-1 ${isRefreshing ? "animate-spin" : ""}`} />
               {isRefreshing ? "..." : "Sincronizar"}
@@ -503,6 +563,90 @@ function MonitorearRematesView() {
           </div>
           <div className="text-center text-xs font-mono text-slate-300">
             Retención {porcRetRem.toLocaleString("es-VE")}% · Bruto Acumulado Bs. {brutoTotal.toLocaleString("es-VE", { minimumFractionDigits: 2 })}
+          </div>
+        </div>
+
+        {/* ========================================================== */}
+        {/* NUEVO: RESUMEN GENERAL DE CARRERAS (ESTILO TICKET TÉRMICO) */}
+        {/* ========================================================== */}
+        <div className="my-4 rounded-2xl border-2 border-cyan-500/60 bg-[#060a08] p-4 sm:p-5 shadow-[0_0_25px_rgba(6,182,212,0.15)] space-y-4 font-mono">
+          <div className="flex items-center justify-between border-b border-cyan-500/30 pb-3">
+            <h4 className="text-base sm:text-lg font-black uppercase text-cyan-300 flex items-center gap-2">
+              <FileText className="h-5 w-5 text-cyan-400" /> RESUMEN GENERAL DE CARRERAS
+            </h4>
+            <span className="text-xs bg-cyan-950 text-cyan-300 border border-cyan-500/40 px-2.5 py-0.5 rounded font-bold">
+              TÉRMICO
+            </span>
+          </div>
+
+          <div className="text-xs sm:text-sm space-y-1 text-slate-300 bg-black p-3.5 rounded-xl border border-cyan-500/30">
+            <p>FECHA: {fecha.split("-").reverse().join("/")}</p>
+            <p>REMATE EL MESON DE LUIS</p>
+            <p>RESUMEN GENERAL DE CARRERAS</p>
+            <p>HIPÓDROMO: {hipSeleccionado ? hipSeleccionado.nomhip.trim().toUpperCase() : "N/D"}</p>
+            <p className="text-cyan-500">----------------------------------------</p>
+
+            {/* TABLA DESGLOSE */}
+            <div className="overflow-x-auto py-1">
+              <table className="w-full text-left text-xs sm:text-sm whitespace-nowrap">
+                <thead>
+                  <tr className="border-b border-zinc-800 text-cyan-400">
+                    <th className="py-1 pr-3">Car</th>
+                    <th className="py-1 px-3">Jugado</th>
+                    <th className="py-1 px-3">Repartir</th>
+                    <th className="py-1 pl-3">Casa</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-900">
+                  {resumenGeneralJornada.carrerasResumen.map((item) => (
+                    <tr key={item.carreraNum} className="hover:bg-cyan-950/20">
+                      <td className="py-1.5 pr-3 font-bold text-white">{item.carreraNum} |</td>
+                      <td className="py-1.5 px-3 text-emerald-400">{item.jugado.toLocaleString("es-VE", { minimumFractionDigits: 2 })} |</td>
+                      <td className="py-1.5 px-3 text-cyan-300">{item.repartir.toLocaleString("es-VE", { minimumFractionDigits: 2 })} |</td>
+                      <td className="py-1.5 pl-3 text-amber-300">{item.casa.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <p className="text-cyan-500">----------------------------------------</p>
+            <p className="font-bold text-white pt-1">TOTALES GENERALES:</p>
+            <div className="grid grid-cols-1 gap-1 pl-2 text-xs sm:text-sm">
+              <div className="flex justify-between max-w-xs">
+                <span className="text-slate-400">Total Jugado:</span>
+                <span className="font-bold text-white">Bs. {resumenGeneralJornada.sumaJugadoGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+              </div>
+              <div className="flex justify-between max-w-xs">
+                <span className="text-slate-400">Total Retenido:</span>
+                <span className="font-bold text-rose-400">Bs. {resumenGeneralJornada.sumaRetenidoGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+              </div>
+              <div className="flex justify-between max-w-xs">
+                <span className="text-slate-400">Total Repartir:</span>
+                <span className="font-bold text-[#00ff66]">Bs. {resumenGeneralJornada.sumaRepartirGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+              </div>
+              <div className="flex justify-between max-w-xs">
+                <span className="text-slate-400">Total Casa:</span>
+                <span className="font-bold text-amber-400">Bs. {resumenGeneralJornada.sumaCasaGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+              </div>
+              <div className="flex justify-between max-w-xs">
+                <span className="text-slate-400">Total Ganancia:</span>
+                <span className="font-bold text-cyan-300">Bs. {resumenGeneralJornada.totalGanancia.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+              </div>
+              <div className="flex justify-between max-w-xs">
+                <span className="text-slate-400">Rematador:</span>
+                <span className="font-bold text-white">0,00</span>
+              </div>
+              <div className="flex justify-between max-w-xs">
+                <span className="text-slate-400">Adicional:</span>
+                <span className="font-bold text-white">0,00</span>
+              </div>
+            </div>
+            <p className="text-cyan-500">----------------------------------------</p>
+            <div className="text-center pt-2 pb-1">
+              <p className="font-bold uppercase tracking-widest text-amber-300 text-sm">¡CIERRE DE JORNADA!</p>
+              <p className="text-[10px] text-slate-500 tracking-widest mt-1">x x x . .</p>
+            </div>
           </div>
         </div>
 
