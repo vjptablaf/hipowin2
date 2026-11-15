@@ -1015,7 +1015,7 @@ function MonitorearRematesView() {
         </Dialog>
       )}
 
-      {/* MODAL DE REPORTE GENERAL DE REMATES CARRERA POR CARRERA PARA WHATSAPP */}
+      {/* MODAL DE REPORTE GENERAL DE REMATES (INCLUYENDO GANADORES) */}
       {showPlayerReportModal && selectedGlobalPlayerId !== "todos" && (
         <PlayerRematesReportModal
           playerId={selectedGlobalPlayerId}
@@ -1049,11 +1049,28 @@ function PlayerRematesReportModal({
   const playerName = playerObj?.display_name || playerObj?.email || "Jugador";
 
   const reportQ = useQuery({
-    queryKey: ["player-remates-carrera-por-carrera-report", playerId, fecha, hipId],
+    queryKey: ["player-remates-carrera-por-carrera-report-v2", playerId, fecha, hipId],
     queryFn: async () => {
       const raceIds = carreras.map((c) => c.id);
       if (!raceIds.length) return [];
 
+      // 1. Obtener los programas de estas carreras para saber cuáles tienen `remate_ganador`
+      const { data: programaData, error: progErr } = await supabase
+        .from("programa")
+        .select("idprog, carrera, remate_ganador, pote_casa")
+        .in("idprog", raceIds.map((id) => Number(id)));
+
+      if (progErr) throw progErr;
+
+      const programaMap = new Map();
+      (programaData ?? []).forEach((p) => {
+        programaMap.set(String(p.idprog), {
+          remateGanadorId: p.remate_ganador ? String(p.remate_ganador) : null,
+          poteCasa: Number(p.pote_casa || 0),
+        });
+      });
+
+      // 2. Obtener todos los remates de la jornada
       const { data: rematesData, error: rErr } = await supabase
         .from("remates")
         .select("*")
@@ -1063,7 +1080,6 @@ function PlayerRematesReportModal({
       if (rErr) throw rErr;
       if (!rematesData || rematesData.length === 0) return [];
 
-      // Filtrar los remates donde el apostador sea este usuario (por id, email o display_name)
       const userUpper = String(playerId || "").trim().toUpperCase();
       const emailUpper = String(playerObj?.email || "").trim().toUpperCase();
       const nameUpper = String(playerObj?.display_name || "").trim().toUpperCase();
@@ -1086,17 +1102,23 @@ function PlayerRematesReportModal({
       // Agrupar por carrera
       const carrerasMap = new Map();
       carreras.forEach((c) => {
+        const progInfo = programaMap.get(String(c.id));
         carrerasMap.set(String(c.id), {
           raceNumber: c.race_number,
           track: hipId,
           remates: [],
+          remateGanadorId: progInfo?.remateGanadorId ?? null,
         });
       });
 
       rematesDelJugador.forEach((r) => {
         const carreraInfo = carrerasMap.get(String(r.carrera_id));
         if (carreraInfo) {
-          carreraInfo.remates.push(r);
+          const esGanador = carreraInfo.remateGanadorId === String(r.id);
+          carreraInfo.remates.push({
+            ...r,
+            esGanador,
+          });
         }
       });
 
@@ -1113,23 +1135,27 @@ function PlayerRematesReportModal({
               `🏁 *DETALLE DE REMATES CARRERA POR CARRERA:*\n`;
 
     let totalGeneralRemates = 0;
+    let totalRematesGanadores = 0;
 
     carrerasReporte.forEach((c) => {
       msg += `\n📌 *${c.raceNumber}ª Carrera*\n`;
       c.remates.forEach((r: any) => {
         const precio = Number(r.precio1 || 0);
         totalGeneralRemates += precio;
+        if (r.esGanador) totalRematesGanadores++;
+
         msg += `   • Caballo #${r.numero} ${r.nombre}\n` +
-               `     💵 Monto Adjudicado: Bs. ${bs(precio)} ${r.retirado ? "[RETIRADO]" : ""}\n`;
+               `     💵 Monto Adjudicado: Bs. ${bs(precio)} ${r.esGanador ? "🏆 [GANADOR]" : r.retirado ? "[RETIRADO]" : ""}\n`;
       });
     });
 
     msg += `\n----------------------------\n` +
-           `💰 *TOTAL REMATES ADJUDICADOS:* Bs. ${bs(totalGeneralRemates)}`;
+           `💰 *TOTAL REMATES ADJUDICADOS:* Bs. ${bs(totalGeneralRemates)}\n` +
+           `🏆 *REMATES GANADORES:* ${totalRematesGanadores}`;
 
     const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
     window.open(url, "_blank");
-    toast.success("¡Reporte de remates generado para WhatsApp!");
+    toast.success("¡Reporte de remates con ganadores generado para WhatsApp!");
   };
 
   return (
@@ -1145,7 +1171,7 @@ function PlayerRematesReportModal({
         </DialogHeader>
 
         {reportQ.isLoading ? (
-          <p className="py-12 text-center text-[#00ff66] animate-pulse">Cargando remates del jugador...</p>
+          <p className="py-12 text-center text-[#00ff66] animate-pulse">Cargando remates y ganadores del jugador...</p>
         ) : carrerasReporte.length === 0 ? (
           <p className="py-12 text-center text-slate-400">No se encontraron remates adjudicados para este jugador en esta fecha.</p>
         ) : (
@@ -1169,10 +1195,10 @@ function PlayerRematesReportModal({
                       <div key={rIdx} className="rounded-lg bg-zinc-950 p-3 border border-zinc-800 space-y-1 text-xs font-mono">
                         <div className="flex justify-between items-center">
                           <span className="font-bold text-[#00ff66] text-sm">
-                            🐎 Caballo #{r.numero} {r.nombre}
+                            🐎 Caballo #${r.numero} ${r.nombre}
                           </span>
-                          <span className={`font-black uppercase ${r.retirado ? "text-rose-400" : "text-amber-300"}`}>
-                            {r.retirado ? "[RETIRADO]" : "ADJUDICADO"}
+                          <span className={`font-black uppercase ${r.esGanador ? "text-[#00ff66]" : r.retirado ? "text-rose-400" : "text-amber-300"}`}>
+                            {r.esGanador ? "🏆 GANADOR" : r.retirado ? "[RETIRADO]" : "ADJUDICADO"}
                           </span>
                         </div>
                         <div className="text-slate-300 pt-1">
