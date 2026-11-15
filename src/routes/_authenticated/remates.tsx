@@ -247,9 +247,10 @@ function RematesView() {
 
       const numRaceId = Number(raceId);
 
+      // CORRECCIÓN: Solo se actualiza remate_cerrado = true, SIN tocar bloquea_ok para no afectar ganadores ni tablas fijas
       const { error: progErr } = await supabase
         .from("programa")
-        .update({ remate_cerrado: true, bloquea_ok: true })
+        .update({ remate_cerrado: true })
         .eq("idprog", numRaceId);
 
       if (progErr) throw new Error(`Error al cerrar programa: ${progErr.message}`);
@@ -376,7 +377,7 @@ function RematesView() {
       
       const { error } = await supabase
         .from("programa")
-        .update({ remate_cerrado: false, bloquea_ok: false, remate_ganador: null })
+        .update({ remate_cerrado: false, remate_ganador: null })
         .eq("idprog", Number(raceId));
 
       if (error) throw error;
