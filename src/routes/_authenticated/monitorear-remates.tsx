@@ -1015,7 +1015,7 @@ function MonitorearRematesView() {
         </Dialog>
       )}
 
-      {/* MODAL DE REPORTE GENERAL DE REMATES (INCLUYENDO PREMIOS DESDE MOVIMIENTOS TIPO REMATE) */}
+      {/* MODAL DE REPORTE GENERAL DE REMATES (INCLUYENDO PREMIOS DESDE MOVIMIENTOS) */}
       {showPlayerReportModal && selectedGlobalPlayerId !== "todos" && (
         <PlayerRematesReportModal
           playerId={selectedGlobalPlayerId}
@@ -1049,7 +1049,7 @@ function PlayerRematesReportModal({
   const playerName = playerObj?.display_name || playerObj?.email || "Jugador";
 
   const reportQ = useQuery({
-    queryKey: ["player-remates-carrera-por-carrera-report-v8", playerId, fecha, hipId],
+    queryKey: ["player-remates-carrera-por-carrera-report-v9", playerId, fecha, hipId],
     queryFn: async () => {
       const raceIds = carreras.map((c) => c.id);
       if (!raceIds.length) return [];
@@ -1127,15 +1127,15 @@ function PlayerRematesReportModal({
           
           let montoAdjudicado = Number(r.precio1 || 0);
 
-          // Buscar el premio ganado en movimientos (aceptando tipo 'remate' o 'premio_remate' con monto positivo)
+          // Buscar el premio ganado en movimientos (buscando número del caballo ej: "#3" o nombre en los movimientos positivos)
           let montoPremio = 0;
           if (esGanador) {
             const movPremio = movimientosList.find((m) => {
               const desc = String(m.descripcion || "").toUpperCase();
               const nroStr = `#${r.numero}`;
               const nomStr = String(r.nombre || "").trim().toUpperCase();
-              const esRemateTipo = m.tipo === "remate" || m.tipo === "premio_remate";
-              return esRemateTipo && Number(m.monto) > 0 && (desc.includes(nroStr) || (nomStr.length > 2 && desc.includes(nomStr)));
+              const esPositivo = Number(m.monto) > 0;
+              return esPositivo && (desc.includes(nroStr) || (nomStr.length > 2 && desc.includes(nomStr)));
             });
             if (movPremio) {
               montoPremio = Number(movPremio.monto || 0);
