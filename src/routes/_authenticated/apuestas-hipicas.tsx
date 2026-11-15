@@ -554,6 +554,26 @@ function ApuestasHipicasPage() {
       if (!saldoVerificado) throw new Error(saldoError ? mensajeSaldo(saldoError) : "Actualiza el saldo antes de confirmar.");
       if (ticket.length === 0) throw new Error("El ticket está vacío.");
 
+      // =========================================================================
+      // 🛑 VALIDACIÓN BLINDADA: VERIFICAR SALDO ANTES DE INSERTAR CUALQUIER COSA
+      // =========================================================================
+      const { data: profData, error: profErr } = await supabase
+        .from("profiles")
+        .select("balance, banquero_id")
+        .eq("id", userId)
+        .single();
+
+      if (profErr) throw new Error(mensajeSaldo(profErr));
+      if (!profData || profData.balance == null || !Number.isFinite(Number(profData.balance))) {
+        throw new Error("No se pudo verificar el saldo actual.");
+      }
+      const saldoActual = Number(profData.balance);
+
+      if (!isBanquero && !isAdmin && saldoActual < total) {
+        throw new Error(`¡SIN SALDO! Tu saldo actual es Bs. ${fmt.format(saldoActual)} y el ticket es de Bs. ${fmt.format(total)}. No se procesará ninguna jugada.`);
+      }
+
+      // 2. Verificar estatus de las carreras
       const progIdsInTicket = Array.from(new Set(ticket.map((l) => l.idprog)));
       const { data: progCheck, error: progErr } = await supabase
         .from("programa")
@@ -572,27 +592,11 @@ function ApuestasHipicasPage() {
         }
       }
 
-      const { data: profData, error: profErr } = await supabase
-        .from("profiles")
-        .select("balance, banquero_id")
-        .eq("id", userId)
-        .single();
-
-      if (profErr) throw new Error(mensajeSaldo(profErr));
-      if (!profData || profData.balance == null || !Number.isFinite(Number(profData.balance))) {
-        throw new Error("No se pudo verificar el saldo actual.");
-      }
-      const saldoActual = Number(profData.balance);
-
-      if (!isBanquero && !isAdmin && saldoActual < total) {
-        throw new Error(`Saldo insuficiente. Tu saldo actual es Bs. ${fmt.format(saldoActual)} y el ticket es de Bs. ${fmt.format(total)}.`);
-      }
-
       const nuevoSaldo = saldoActual - total;
       const nroTicket = Date.now().toString().slice(-8);
       const horaActual = new Date().toLocaleTimeString();
 
-      // 1. PRIMERO INTENTAMOS INSERTAR LAS APUESTAS (Garantiza que el ticket sea válido antes de descontar dinero)
+      // 3. INSERCIÓN DE APUESTAS (Solo si ya pasó todas las validaciones de saldo y carreras)
       const jugadasToInsert = ticket.map((l) => ({
         nroticket: nroTicket,
         idprog: l.idprog,
@@ -609,19 +613,18 @@ function ApuestasHipicasPage() {
       const { error: insertErr } = await supabase.from("apuestas_win").insert(jugadasToInsert);
       if (insertErr) throw new Error(`Error al registrar las apuestas: ${insertErr.message}`);
 
-      // 2. SI LAS APUESTAS PASARON EXITOSAMENTE, DESCONTAMOS EL SALDO EN PROFILES
+      // 4. DESCUENTO DE SALDO EN PROFILES
       const { error: updateProfErr } = await supabase
         .from("profiles")
         .update({ balance: nuevoSaldo })
         .eq("id", userId);
 
       if (updateProfErr) {
-        // Si por alguna razón falla el descuento posterior, limpiamos las apuestas insertadas para mantener consistencia
         await supabase.from("apuestas_win").delete().eq("nroticket", nroTicket);
         throw new Error(`Error al actualizar saldo: ${updateProfErr.message}`);
       }
 
-      // 3. REGISTRAMOS EL MOVIMIENTO FINANCIERO
+      // 5. REGISTRO DEL MOVIMIENTO FINANCIERO
       const movimientoPayload = {
         player_id: userId,
         banquero_id: profData.banquero_id || banqueroIdUsuario || null,
