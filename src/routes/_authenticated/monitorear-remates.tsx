@@ -1015,7 +1015,7 @@ function MonitorearRematesView() {
         </Dialog>
       )}
 
-      {/* MODAL DE REPORTE GENERAL DE REMATES (INCLUYENDO PREMIOS PAGADOS) */}
+      {/* MODAL DE REPORTE GENERAL DE REMATES (INCLUYENDO PREMIOS PAGADOS DE MOVIMIENTOS) */}
       {showPlayerReportModal && selectedGlobalPlayerId !== "todos" && (
         <PlayerRematesReportModal
           playerId={selectedGlobalPlayerId}
@@ -1049,12 +1049,12 @@ function PlayerRematesReportModal({
   const playerName = playerObj?.display_name || playerObj?.email || "Jugador";
 
   const reportQ = useQuery({
-    queryKey: ["player-remates-carrera-por-carrera-report-v3", playerId, fecha, hipId],
+    queryKey: ["player-remates-carrera-por-carrera-report-v5", playerId, fecha, hipId],
     queryFn: async () => {
       const raceIds = carreras.map((c) => c.id);
       if (!raceIds.length) return [];
 
-      // 1. Obtener los programas de estas carreras para saber cuáles tienen `remate_ganador`
+      // 1. Obtener programas y remates ganadores
       const { data: programaData, error: progErr } = await supabase
         .from("programa")
         .select("idprog, carrera, remate_ganador, pote_casa")
@@ -1070,16 +1070,17 @@ function PlayerRematesReportModal({
         });
       });
 
-      // 2. Obtener movimientos de premios del jugador para extraer el monto exacto pagado
-      const { data: movimientosData } = await supabase
+      // 2. Obtener DIRECTAMENTE de la tabla movimientos los premios del jugador
+      const { data: movimientosData, error: movErr } = await supabase
         .from("movimientos")
-        .select("descripcion, monto, created_at")
+        .select("id, descripcion, monto, created_at, tipo")
         .eq("player_id", playerId)
         .eq("tipo", "premio_remate");
 
+      if (movErr) console.warn("Error consultando movimientos:", movErr);
       const movimientosList = movimientosData ?? [];
 
-      // 3. Obtener todos los remates de la jornada
+      // 3. Obtener remates de la jornada
       const { data: rematesData, error: rErr } = await supabase
         .from("remates")
         .select("*")
@@ -1108,7 +1109,6 @@ function PlayerRematesReportModal({
 
       if (!rematesDelJugador.length) return [];
 
-      // Agrupar por carrera
       const carrerasMap = new Map();
       carreras.forEach((c) => {
         const progInfo = programaMap.get(String(c.id));
@@ -1129,10 +1129,15 @@ function PlayerRematesReportModal({
           if (esGanador) {
             const movEncontrado = movimientosList.find((m) => {
               const desc = String(m.descripcion || "").toUpperCase();
-              return desc.includes(`#${r.numero}`) || desc.includes(String(r.nombre || "").toUpperCase());
+              const nroStr = `#${r.numero}`;
+              const nomStr = String(r.nombre || "").trim().toUpperCase();
+              return desc.includes(nroStr) || (nomStr.length > 2 && desc.includes(nomStr));
             });
+
             if (movEncontrado) {
               montoPremio = Number(movEncontrado.monto || 0);
+            } else if (movimientosList.length === 1) {
+              montoPremio = Number(movimientosList[0].monto || 0);
             }
           }
 
@@ -1180,7 +1185,7 @@ function PlayerRematesReportModal({
 
     const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
     window.open(url, "_blank");
-    toast.success("¡Reporte con montos de premios generado para WhatsApp!");
+    toast.success("¡Reporte con montos de premios de la tabla movimientos generado para WhatsApp!");
   };
 
   return (
@@ -1196,7 +1201,7 @@ function PlayerRematesReportModal({
         </DialogHeader>
 
         {reportQ.isLoading ? (
-          <p className="py-12 text-center text-[#00ff66] animate-pulse">Cargando remates y premios del jugador...</p>
+          <p className="py-12 text-center text-[#00ff66] animate-pulse">Cargando remates y movimientos de premios...</p>
         ) : carrerasReporte.length === 0 ? (
           <p className="py-12 text-center text-slate-400">No se encontraron remates adjudicados para este jugador en esta fecha.</p>
         ) : (
