@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Eye, Ticket as TicketIcon, Flame, Tv } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Eye, Ticket as TicketIcon, Flame, Tv, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -157,7 +157,6 @@ function MonitorearTablaFijaPage() {
 
         const montoVendido = estaRetirado ? 0 : ticketsHorse.reduce((sum, t) => sum + Number(t.amount ?? 0), 0);
 
-        // Premio expuesto = suma de las tablas (multiplier) por el premio_tabla de la carrera
         const expuesto = estaRetirado
           ? 0
           : ticketsHorse.reduce((sum, t) => {
@@ -488,6 +487,7 @@ function TicketDetalleModal({
   players: PlayerRow[];
   onClose: () => void;
 }) {
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string>("todos");
   const premioBaseTabla = Number(modalInfo.premioTabla ?? 1000);
 
   const ticketsQ = useQuery({
@@ -508,12 +508,17 @@ function TicketDetalleModal({
 
   const ticketsList = ticketsQ.data ?? [];
 
-  // Totales superiores del modal: Jugado, Pagado (payout real) y Saldo
-  const totalJugado = ticketsList
+  // Filtrar tickets por jugador seleccionado si no es "todos"
+  const ticketsFiltrados = ticketsList.filter((t) => {
+    if (selectedPlayerId === "todos") return true;
+    return String(t.player_id) === String(selectedPlayerId);
+  });
+
+  const totalJugado = ticketsFiltrados
     .filter((t) => t.status !== "cancelled" && t.status !== "anulado")
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
 
-  const totalPagadoPremios = ticketsList
+  const totalPagadoPremios = ticketsFiltrados
     .filter((t) => {
       const est = String(t.status || "").toUpperCase();
       return ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(est);
@@ -525,6 +530,56 @@ function TicketDetalleModal({
     }, 0);
 
   const saldoNetoEjemplar = totalJugado - totalPagadoPremios;
+
+  // Función para enviar todos los movimientos del jugador seleccionado por WhatsApp
+  const handleEnviarMovimientosWhatsApp = async () => {
+    if (selectedPlayerId === "todos") {
+      toast.error("Selecciona un jugador específico para enviar sus movimientos.");
+      return;
+    }
+
+    const playerObj = players.find((p) => p.id === selectedPlayerId);
+    const playerName = playerObj?.display_name || playerObj?.email || "Jugador";
+
+    try {
+      const { data: movs, error: movsErr } = await supabase
+        .from("movimientos")
+        .select("*")
+        .eq("player_id", selectedPlayerId)
+        .order("created_at", { ascending: false });
+
+      if (movsErr) throw movsErr;
+
+      let msg = `📋 *ESTADO DE CUENTA Y MOVIMIENTOS - SOLUTORRES*\n` +
+                `👤 Jugador: ${playerName}\n` +
+                `💰 Total Jugado Filtrado: Bs. ${bs(totalJugado)}\n` +
+                `🏆 Total Premios Filtrados: Bs. ${bs(totalPagadoPremios)}\n\n` +
+                `📜 *TICKETS Y MOVIMIENTOS:*\n`;
+
+      if (ticketsFiltrados.length === 0) {
+        msg += `_No hay movimientos en este ejemplar._\n`;
+      } else {
+        ticketsFiltrados.forEach((t: any, idx: number) => {
+          const horaStr = t.created_at ? new Date(t.created_at).toLocaleString() : "";
+          const cantTablas = Number(t.multiplier ?? 1);
+          const pagoReal = Number(t.payout ?? 0);
+          const pagoMostrar = pagoReal > 0 ? pagoReal : cantTablas * premioBaseTabla;
+          const estUpper = String(t.status || "").toUpperCase();
+          const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper);
+
+          msg += `\n${idx + 1}. [${t.code || "TICKET"}] ${horaStr}\n` +
+                 `   💵 Monto: Bs. ${bs(t.amount)} | Tablas: ${cantTablas}\n` +
+                 `   💰 Premio: Bs. ${bs(pagoMostrar)} | Estado: ${esGanador ? "GANADOR" : t.status || "Pendiente"}\n`;
+        });
+      }
+
+      const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+      window.open(url, "_blank");
+      toast.success("¡Enlace de WhatsApp generado con éxito!");
+    } catch (err: any) {
+      toast.error("Error al generar reporte para WhatsApp: " + err.message);
+    }
+  };
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -542,8 +597,35 @@ function TicketDetalleModal({
           </div>
         </DialogHeader>
 
+        {/* SELECT DE JUGADORES Y BOTÓN DE WHATSAPP */}
+        <div className="mt-3 rounded-xl border border-[#00ff66]/30 bg-black/80 p-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="w-full sm:flex-1 space-y-1">
+            <Label className="text-[10px] uppercase font-bold text-[#00ff66]">Filtrar por Jugador</Label>
+            <select
+              value={selectedPlayerId}
+              onChange={(e) => setSelectedPlayerId(e.target.value)}
+              className="h-10 w-full rounded-xl border border-[#00ff66]/40 bg-black px-3 text-xs text-white font-mono focus:border-[#00ff66] focus:outline-none"
+            >
+              <option value="todos">👥 Todos los apostadores</option>
+              {players.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.display_name || p.email}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <Button
+            onClick={handleEnviarMovimientosWhatsApp}
+            disabled={selectedPlayerId === "todos"}
+            className="w-full sm:w-auto h-10 mt-auto bg-[#25D366] hover:bg-[#20ba5a] text-black font-black uppercase text-xs shadow-[0_0_15px_rgba(37,211,102,0.3)] flex items-center justify-center gap-2"
+          >
+            <MessageCircle className="h-4 w-4 fill-black" /> 📱 Enviar por WhatsApp
+          </Button>
+        </div>
+
         {/* TARJETAS SUPERIORES: JUGADO, PAGADO Y SALDO */}
-        {!ticketsQ.isLoading && !ticketsQ.isError && ticketsList.length > 0 && (
+        {!ticketsQ.isLoading && !ticketsQ.isError && ticketsFiltrados.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
             <div className="rounded-xl border-2 border-cyan-400 bg-black p-3 text-center">
               <span className="block text-[10px] uppercase text-cyan-300 font-bold">Jugado</span>
@@ -573,17 +655,16 @@ function TicketDetalleModal({
           </div>
         ) : (
           <div className="space-y-4 mt-4">
-            {ticketsList.length === 0 ? (
+            {ticketsFiltrados.length === 0 ? (
               <p className="text-center py-8 text-slate-400 text-base">
-                No hay tickets registrados para este ejemplar.
+                No hay tickets registrados para este filtro.
               </p>
             ) : (
-              ticketsList.map((t: any) => {
+              ticketsFiltrados.map((t: any) => {
                 const player = players.find((pl) => pl.id === t.player_id);
                 const playerName = t.player_name || player?.display_name || player?.email || "Apostador Taquilla";
                 const montoApostado = Number(t.amount || 0);
 
-                // Tablas jugadas (multiplier) y pago real (payout o tablas * premio_tabla)
                 const cantidadTablas = Number(t.multiplier ?? 1);
                 const pagoReal = Number(t.payout ?? 0);
                 const pagoMostrar = pagoReal > 0 ? pagoReal : cantidadTablas * premioBaseTabla;
