@@ -428,14 +428,12 @@ function EditPasswordModal({
 
     try {
       setIsSaving(true);
-      // Usamos la API de Supabase Auth Admin o RPC según tu esquema, o actualizamos vía función de banquero
       const { error } = await supabase.rpc("admin_update_user_password", {
         target_user_id: player.id,
         new_password: nuevaClave,
       });
 
       if (error) {
-        // Fallback si la función RPC no existe, intentamos actualizar el perfil o avisar
         throw error;
       }
 
@@ -895,11 +893,22 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           )}
         </div>
 
-        <div className="border-t border-cyan-500/20 pt-3 flex justify-end shrink-0">
+        {/* BOTONES INFERIORES: NUEVO BOTÓN A LA IZQ DE CERRAR AUDITORÍA */}
+        <div className="border-t border-cyan-500/20 pt-3 flex justify-end gap-2 shrink-0">
+          <Button
+            variant="outline"
+            onClick={async () => {
+              await movsQ.refetch();
+              toast.success("Auditoría refrescada correctamente");
+            }}
+            className="border-cyan-500/40 bg-cyan-950/30 text-cyan-300 hover:bg-cyan-500/20 h-10 font-bold px-4 text-xs"
+          >
+            <RefreshCw className="h-3.5 w-3.5 mr-1.5" /> Refrescar Lista
+          </Button>
           <Button
             variant="outline"
             onClick={onClose}
-            className="border-cyan-500/40 bg-black text-cyan-400 hover:bg-cyan-500/20 h-10 font-bold px-5"
+            className="border-cyan-500/40 bg-black text-cyan-400 hover:bg-cyan-500/20 h-10 font-bold px-5 text-xs"
           >
             Cerrar Auditoría
           </Button>
@@ -980,8 +989,8 @@ function MovementDetailModal({
   }, [movement]);
 
   const estadoUpper = String(movement.estado || "").toUpperCase();
-  const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON";
-  const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST";
+  const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON" || estadoUpper === "GANÓ" || estadoUpper === "COBRADO";
+  const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST" || estadoUpper === "PERDIÓ";
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-md p-3 sm:p-5 font-mono">
@@ -990,7 +999,7 @@ function MovementDetailModal({
         <div className="flex items-center justify-between border-b border-emerald-500/30 pb-3">
           <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm sm:text-base">
             <FileText className="h-5 w-5 text-emerald-400" />
-            <span>Detalle de Transacción / Caballo Jugado</span>
+            <span>Detalle Completo del Movimiento</span>
           </div>
           <Button
             variant="ghost"
@@ -1021,9 +1030,9 @@ function MovementDetailModal({
                 <span className="font-bold text-slate-200">{playerName}</span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] uppercase">Estatus Resultado:</span>
+                <span className="text-slate-400 block text-[10px] uppercase">Estatus / Resultado:</span>
                 <span className={`font-bold uppercase ${esGanador ? 'text-[#00ff66]' : esPerdedor ? 'text-rose-400' : 'text-amber-400'}`}>
-                  {esGanador ? "🏆 GANADOR" : esPerdedor ? "❌ PERDEDOR" : movement.estado}
+                  {esGanador ? "🏆 GANÓ / GANADOR" : esPerdedor ? "❌ PERDIÓ / PERDEDOR" : movement.estado}
                 </span>
               </div>
             </div>
@@ -1035,52 +1044,58 @@ function MovementDetailModal({
 
             <div>
               <span className="text-slate-400 block text-[10px] uppercase">Descripción:</span>
-              <p className="text-slate-200 bg-black p-2 rounded border border-emerald-500/20 mt-1 font-sans">
+              <p className="text-slate-200 bg-black p-2 rounded border border-emerald-500/20 mt-1 font-sans font-semibold">
                 {movement.descripcion}
               </p>
             </div>
 
-            {/* INFORMACIÓN DEL CABALLO JUGADO / REMATE / TICKET */}
+            {/* INFORMACIÓN DETALLADA DEL EJEMPLAR / CABALLO JUGADO */}
             <div className="border-t border-emerald-500/20 pt-2.5 mt-2">
               <span className="text-emerald-400 block text-[11px] uppercase font-bold mb-1.5 flex items-center gap-1">
-                🐎 Caballo y Datos de la Operación:
+                🐎 Detalle del Ejemplar / Caballo Jugado:
               </span>
               
               {loadingDetalles ? (
-                <p className="text-slate-400 italic text-[11px]">Cargando información del ejemplar...</p>
+                <p className="text-slate-400 italic text-[11px]">Cargando información detallada del ejemplar...</p>
               ) : detallesApuesta ? (
                 <div className="bg-black/80 rounded-lg p-3 border border-emerald-500/30 space-y-2 font-mono text-[11px]">
                   {detallesApuesta.ticket_items && detallesApuesta.ticket_items.length > 0 ? (
                     detallesApuesta.ticket_items.map((item: any, idx: number) => (
-                      <div key={idx} className="border-b border-emerald-500/10 pb-1.5 last:border-0 last:pb-0">
+                      <div key={idx} className="border-b border-emerald-500/10 pb-1.5 last:border-0 last:pb-0 space-y-1">
                         <p className="text-[#00ff66] font-bold text-sm">
-                          Ejemplar / Caballo: #{item.numero_caballo || item.caballo_numero || "?"} {item.nombre_caballo || item.caballo_nombre || ""}
+                          Ejemplar / Caballo: #{item.numero_caballo || item.caballo_numero || "?"} — {item.nombre_caballo || item.caballo_nombre || "Sin nombre"}
                         </p>
                         <p className="text-slate-300">
                           Carrera: {item.carrera || "?"} {item.hipodromo ? `· Hipódromo: ${item.hipodromo}` : ""}
+                        </p>
+                        <p className="text-slate-400">
+                          Resultado de la jugada: <span className={esGanador ? "text-[#00ff66] font-bold" : esPerdedor ? "text-rose-400 font-bold" : "text-amber-400 font-bold"}>{movement.estado.toUpperCase()}</span>
                         </p>
                       </div>
                     ))
                   ) : detallesApuesta.caballo_nombre || detallesApuesta.nombre_caballo || detallesApuesta.ejemplar ? (
                     <div className="space-y-1">
                       <p className="text-[#00ff66] font-bold text-sm">
-                        Ejemplar / Caballo: #{detallesApuesta.numero || detallesApuesta.caballo_id || "?"} {detallesApuesta.caballo_nombre || detallesApuesta.nombre_caballo || detallesApuesta.ejemplar}
+                        Ejemplar / Caballo: #{detallesApuesta.numero || detallesApuesta.caballo_id || "?"} — {detallesApuesta.caballo_nombre || detallesApuesta.nombre_caballo || detallesApuesta.ejemplar}
                       </p>
                       <p className="text-slate-300">
                         Carrera: {detallesApuesta.carrera || "?"} {detallesApuesta.hipodromo ? `· Hipódromo: ${detallesApuesta.hipodromo}` : ""}
                       </p>
+                      <p className="text-slate-400">
+                        Resultado: <span className={esGanador ? "text-[#00ff66] font-bold" : esPerdedor ? "text-rose-400 font-bold" : "text-amber-400 font-bold"}>{movement.estado.toUpperCase()}</span>
+                      </p>
                     </div>
                   ) : (
                     <div className="space-y-1 text-slate-300">
-                      <p className="text-amber-400 font-bold">
-                        Operación de {movement.tipo.toUpperCase()}
+                      <p className="text-amber-400 font-bold uppercase">
+                        Operación: {movement.tipo}
                       </p>
                       <p className="text-slate-300">
                         {movement.descripcion}
                       </p>
-                      {detallesApuesta.referencia_id && (
-                        <p className="text-slate-400 text-[10px]">Ref ID: {detallesApuesta.referencia_id}</p>
-                      )}
+                      <p className="text-slate-400">
+                        Estado actual: <span className={esGanador ? "text-[#00ff66] font-bold" : esPerdedor ? "text-rose-400 font-bold" : "text-amber-400 font-bold"}>{movement.estado.toUpperCase()}</span>
+                      </p>
                     </div>
                   )}
                 </div>
