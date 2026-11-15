@@ -1015,7 +1015,7 @@ function MonitorearRematesView() {
         </Dialog>
       )}
 
-      {/* MODAL DE REPORTE GENERAL DE REMATES (INCLUYENDO GANADORES) */}
+      {/* MODAL DE REPORTE GENERAL DE REMATES (INCLUYENDO PREMIOS PAGADOS) */}
       {showPlayerReportModal && selectedGlobalPlayerId !== "todos" && (
         <PlayerRematesReportModal
           playerId={selectedGlobalPlayerId}
@@ -1049,7 +1049,7 @@ function PlayerRematesReportModal({
   const playerName = playerObj?.display_name || playerObj?.email || "Jugador";
 
   const reportQ = useQuery({
-    queryKey: ["player-remates-carrera-por-carrera-report-v2", playerId, fecha, hipId],
+    queryKey: ["player-remates-carrera-por-carrera-report-v3", playerId, fecha, hipId],
     queryFn: async () => {
       const raceIds = carreras.map((c) => c.id);
       if (!raceIds.length) return [];
@@ -1070,7 +1070,16 @@ function PlayerRematesReportModal({
         });
       });
 
-      // 2. Obtener todos los remates de la jornada
+      // 2. Obtener movimientos de premios del jugador para extraer el monto exacto pagado
+      const { data: movimientosData } = await supabase
+        .from("movimientos")
+        .select("descripcion, monto, created_at")
+        .eq("player_id", playerId)
+        .eq("tipo", "premio_remate");
+
+      const movimientosList = movimientosData ?? [];
+
+      // 3. Obtener todos los remates de la jornada
       const { data: rematesData, error: rErr } = await supabase
         .from("remates")
         .select("*")
@@ -1115,9 +1124,22 @@ function PlayerRematesReportModal({
         const carreraInfo = carrerasMap.get(String(r.carrera_id));
         if (carreraInfo) {
           const esGanador = carreraInfo.remateGanadorId === String(r.id);
+          
+          let montoPremio = 0;
+          if (esGanador) {
+            const movEncontrado = movimientosList.find((m) => {
+              const desc = String(m.descripcion || "").toUpperCase();
+              return desc.includes(`#${r.numero}`) || desc.includes(String(r.nombre || "").toUpperCase());
+            });
+            if (movEncontrado) {
+              montoPremio = Number(movEncontrado.monto || 0);
+            }
+          }
+
           carreraInfo.remates.push({
             ...r,
             esGanador,
+            montoPremio,
           });
         }
       });
@@ -1135,27 +1157,30 @@ function PlayerRematesReportModal({
               `🏁 *DETALLE DE REMATES CARRERA POR CARRERA:*\n`;
 
     let totalGeneralRemates = 0;
-    let totalRematesGanadores = 0;
+    let totalPremiosRemates = 0;
 
     carrerasReporte.forEach((c) => {
       msg += `\n📌 *${c.raceNumber}ª Carrera*\n`;
       c.remates.forEach((r: any) => {
         const precio = Number(r.precio1 || 0);
         totalGeneralRemates += precio;
-        if (r.esGanador) totalRematesGanadores++;
+        if (r.esGanador) {
+          totalPremiosRemates += Number(r.montoPremio || 0);
+        }
 
         msg += `   • Caballo #${r.numero} ${r.nombre}\n` +
-               `     💵 Monto Adjudicado: Bs. ${bs(precio)} ${r.esGanador ? "🏆 [GANADOR]" : r.retirado ? "[RETIRADO]" : ""}\n`;
+               `     💵 Adjudicado: Bs. ${bs(precio)}\n` +
+               (r.esGanador ? `     💰 Premio Pagado: 🏆 *Bs. ${bs(r.montoPremio)}*\n` : ``);
       });
     });
 
     msg += `\n----------------------------\n` +
-           `💰 *TOTAL REMATES ADJUDICADOS:* Bs. ${bs(totalGeneralRemates)}\n` +
-           `🏆 *REMATES GANADORES:* ${totalRematesGanadores}`;
+           `💰 *TOTAL REMATES:* Bs. ${bs(totalGeneralRemates)}\n` +
+           `🏆 *TOTAL PREMIOS PAGADOS:* Bs. ${bs(totalPremiosRemates)}`;
 
     const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
     window.open(url, "_blank");
-    toast.success("¡Reporte de remates con ganadores generado para WhatsApp!");
+    toast.success("¡Reporte con montos de premios generado para WhatsApp!");
   };
 
   return (
@@ -1171,7 +1196,7 @@ function PlayerRematesReportModal({
         </DialogHeader>
 
         {reportQ.isLoading ? (
-          <p className="py-12 text-center text-[#00ff66] animate-pulse">Cargando remates y ganadores del jugador...</p>
+          <p className="py-12 text-center text-[#00ff66] animate-pulse">Cargando remates y premios del jugador...</p>
         ) : carrerasReporte.length === 0 ? (
           <p className="py-12 text-center text-slate-400">No se encontraron remates adjudicados para este jugador en esta fecha.</p>
         ) : (
@@ -1201,8 +1226,11 @@ function PlayerRematesReportModal({
                             {r.esGanador ? "🏆 GANADOR" : r.retirado ? "[RETIRADO]" : "ADJUDICADO"}
                           </span>
                         </div>
-                        <div className="text-slate-300 pt-1">
-                          Precio Tabla: <strong className="text-amber-400 font-mono">Bs. {bs(precio)}</strong>
+                        <div className="grid grid-cols-2 gap-2 text-slate-300 pt-1">
+                          <div>Precio Tabla: <strong className="text-amber-400 font-mono">Bs. {bs(precio)}</strong></div>
+                          {r.esGanador && (
+                            <div>Premio Pagado: <strong className="text-[#00ff66] font-mono font-black text-sm">Bs. {bs(r.montoPremio)}</strong></div>
+                          )}
                         </div>
                       </div>
                     );
