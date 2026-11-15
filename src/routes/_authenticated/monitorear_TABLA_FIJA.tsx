@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, Eye, Save, X, Ticket as TicketIcon, Clock, Flame, Tv } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Eye, Save, X, Ticket as TicketIcon, Clock, Flame, Tv, DollarSign } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -384,7 +384,7 @@ function HorseRowEditor({
     const nuevoVal = !retirado;
     if (
       !window.confirm(
-        `¿Seguro que deseas ${nuevoVal ? "retirar" : "activar"} el ejemplar #${horse.numero} · ${horse.nombre}?`
+        `¿Seguro que deseas ${nuevoVal ? "retirar" : "activar"} el ejemplar #${horse.numero} · ${horse.name}?`
       )
     ) {
       return;
@@ -465,13 +465,22 @@ function TicketDetalleModal({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tickets")
-        .select("*")
+        .select("*, ticket_items(*)")
         .eq("race_id", modalInfo.raceId)
-        .eq("horse_id", modalInfo.horseId)
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      return data ?? [];
+      
+      // Filtramos en cliente los tickets que contengan este caballo (por horse_id o ticket_items)
+      const filtrados = (data ?? []).filter((t: any) => {
+        if (String(t.horse_id) === String(modalInfo.horseId)) return true;
+        if (t.ticket_items && t.ticket_items.some((item: any) => String(item.horse_id) === String(modalInfo.horseId))) {
+          return true;
+        }
+        return false;
+      });
+
+      return filtrados;
     },
   });
 
@@ -482,77 +491,102 @@ function TicketDetalleModal({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto bg-[#060a08] border border-[#00ff66]/50 text-white font-mono">
+      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-[#00ff66]/70 text-white font-mono shadow-[0_0_40px_rgba(0,255,102,0.25)]">
         <DialogHeader className="border-b border-[#00ff66]/30 pb-3 flex flex-row items-center justify-between">
           <div>
-            <DialogTitle className="text-lg font-black text-[#00ff66] flex items-center gap-2">
-              <TicketIcon className="h-5 w-5" /> Tickets de Ejemplar — #{modalInfo.numero} {modalInfo.nombre}
+            <DialogTitle className="text-lg sm:text-xl font-black text-[#00ff66] flex items-center gap-2">
+              <TicketIcon className="h-6 w-6" /> Detalle de Apuestas y Pagos — #{modalInfo.numero} {modalInfo.nombre}
             </DialogTitle>
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300 mt-1">
               <span>{modalInfo.selectedTrack} · {modalInfo.carreraNum}ª Carrera</span>
             </div>
           </div>
         </DialogHeader>
 
         {!ticketsQ.isLoading && !ticketsQ.isError && ticketsList.length > 0 && (
-          <div className="mt-4 p-3 rounded-xl border border-[#00ff66]/30 bg-black text-center text-xs sm:text-sm">
-            <span className="block text-[10px] uppercase text-slate-400 font-bold">Total Recaudado en este Ejemplar</span>
-            <span className="font-black text-amber-400 text-lg">{bs(totalRecaudadoEjemplar)}</span>
+          <div className="mt-4 p-4 rounded-xl border-2 border-[#00ff66]/40 bg-black text-center">
+            <span className="block text-xs uppercase text-slate-300 font-bold">Total Apostado en este Ejemplar</span>
+            <span className="font-black text-amber-400 text-2xl">{bs(totalRecaudadoEjemplar)}</span>
           </div>
         )}
 
         {ticketsQ.isLoading ? (
-          <p className="py-8 text-center text-[#00ff66] animate-pulse">Cargando tickets de este ejemplar...</p>
+          <p className="py-8 text-center text-[#00ff66] text-base animate-pulse">Cargando detalle de tickets...</p>
         ) : ticketsQ.isError ? (
           <div className="py-8 text-center text-rose-400 space-y-2">
             <p>Error al cargar los datos: {ticketsQ.error.message}</p>
             <Button variant="outline" onClick={() => void ticketsQ.refetch()}>Reintentar</Button>
           </div>
         ) : (
-          <div className="overflow-x-auto mt-4">
-            <Table>
-              <TableHeader className="bg-black/60 border-b border-[#00ff66]/30">
-                <TableRow>
-                  <TableHead className="text-[#00ff66]">Apostador / Usuario</TableHead>
-                  <TableHead className="text-[#00ff66]">Tabla</TableHead>
-                  <TableHead className="text-right text-[#00ff66]">Monto</TableHead>
-                  <TableHead className="text-[#00ff66]">Hora</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="divide-y divide-[#00ff66]/15 text-xs sm:text-sm">
-                {ticketsList.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-center py-8 text-slate-400">
-                      No hay tickets registrados para este ejemplar.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  ticketsList.map((t) => {
-                    const player = players.find((pl) => pl.id === t.player_id);
-                    const playerName = player?.display_name || player?.email || t.player_name || "Apostador Taquilla";
-                    return (
-                      <TableRow key={t.id} className="hover:bg-[#00ff66]/5">
-                        <TableCell className="font-bold text-slate-200">{playerName}</TableCell>
-                        <TableCell className="text-[#00ff66]">{t.code || "N/D"}</TableCell>
-                        <TableCell className="text-right font-mono font-bold text-amber-400">{bs(Number(t.amount || 0))}</TableCell>
-                        <TableCell className="text-slate-400">
-                          {t.created_at ? new Date(t.created_at).toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit" }) : "N/D"}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
+          <div className="space-y-4 mt-4">
+            {ticketsList.length === 0 ? (
+              <p className="text-center py-8 text-slate-400 text-base">
+                No hay tickets registrados para este ejemplar.
+              </p>
+            ) : (
+              ticketsList.map((t: any) => {
+                const player = players.find((pl) => pl.id === t.player_id);
+                const playerName = player?.display_name || player?.email || t.player_name || "Apostador Taquilla";
+                const montoApostado = Number(t.amount || 0);
+                const multiplicador = Number(t.multiplier || t.dividendo || 0);
+                // Cuánto paga si gana (Monto x Multiplicador o estimación)
+                const pagoEstimado = multiplicador > 0 ? montoApostado * multiplicador : 0;
+                const horaStr = t.created_at ? new Date(t.created_at).toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit" }) : "N/D";
+
+                const estUpper = String(t.status || "").toUpperCase();
+                const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper);
+                const esPerdedor = ["PERDEDOR", "LOST", "PERDIÓ"].includes(estUpper);
+
+                return (
+                  <div key={t.id} className="rounded-xl border-2 border-[#00ff66]/30 bg-black p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between border-b border-[#00ff66]/20 pb-2 gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="bg-[#00ff66]/20 text-[#00ff66] font-black px-2 py-0.5 rounded text-xs border border-[#00ff66]/40">
+                          {t.code || "TICKET"}
+                        </span>
+                        <span className="font-bold text-white text-base">{playerName}</span>
+                      </div>
+                      <span className="text-xs text-slate-400">📅 {horaStr}</span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+                      <div className="bg-black/80 p-2.5 rounded-lg border border-zinc-800">
+                        <span className="text-[10px] uppercase text-slate-400 block font-bold">Monto Apostado:</span>
+                        <span className="font-black text-white text-base">Bs. {bs(montoApostado)}</span>
+                      </div>
+
+                      <div className="bg-black/80 p-2.5 rounded-lg border border-zinc-800">
+                        <span className="text-[10px] uppercase text-slate-400 block font-bold">Multiplicador / Div.:</span>
+                        <span className="font-black text-cyan-300 text-base">{multiplicador > 0 ? multiplicador : "N/D"}</span>
+                      </div>
+
+                      <div className="bg-black/80 p-2.5 rounded-lg border border-amber-500/30 col-span-2 sm:col-span-1">
+                        <span className="text-[10px] uppercase text-amber-400 block font-bold">💰 Cuánto Paga (Premio):</span>
+                        <span className="font-black text-amber-300 text-lg">
+                          {pagoEstimado > 0 ? `Bs. ${bs(pagoEstimado)}` : "Por definir"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs pt-1 border-t border-zinc-900">
+                      <span className="text-slate-400">Estado del Ticket:</span>
+                      <span className={`font-black uppercase ${esGanador ? "text-[#00ff66]" : esPerdedor ? "text-rose-400" : "text-amber-300"}`}>
+                        {esGanador ? "🏆 GANADOR" : esPerdedor ? "❌ PERDEDOR" : t.status || "Pendiente"}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         )}
 
         <div className="border-t border-[#00ff66]/30 pt-4 flex justify-end">
           <Button
             onClick={onClose}
-            className="bg-[#00ff66] hover:bg-[#00ff66]/80 text-black font-bold h-10 px-6"
+            className="bg-[#00ff66] hover:bg-[#00ff66]/80 text-black font-black h-11 px-8 text-base"
           >
-            Cerrar
+            Cerrar Detalle
           </Button>
         </div>
       </DialogContent>
