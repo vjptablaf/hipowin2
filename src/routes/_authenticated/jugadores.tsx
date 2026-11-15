@@ -3,7 +3,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useMemo } from "react";
-import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, MessageCircle, ArrowDownCircle, ArrowUpCircle, Ticket, Database } from "lucide-react";
+import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, MessageCircle, ArrowDownCircle, ArrowUpCircle, Ticket, Database, Flame } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -367,8 +367,13 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
     });
   }, [todosMovimientos, filtroTipo, fechaDesde, fechaHasta]);
 
+  // CÁLCULOS SEPARADOS Y LIMPIOS (REMATE NO ES JUGADA)
   const totalJugado = movimientosFiltrados
-    .filter((m) => ["ticket", "apuesta", "jugada", "remate", "apuesta_win"].includes(m.tipo) && m.estado !== "cancelado")
+    .filter((m) => ["ticket", "apuesta", "jugada", "apuesta_win"].includes(m.tipo) && m.estado !== "cancelado")
+    .reduce((acc, m) => acc + Number(m.monto || 0), 0);
+
+  const totalRemates = movimientosFiltrados
+    .filter((m) => m.tipo === "remate" && m.estado !== "cancelado")
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
   const totalGanado = movimientosFiltrados
@@ -386,7 +391,8 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
     .filter((m) => m.tipo === "retiro" && m.estado !== "cancelado")
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
-  const saldoFiltroNeto = totalDeposito + totalGanado - totalRetiro - totalJugado;
+  // SALDO NETO EXACTO: Depósitos + Ganados - Retiros - Jugados - Remates
+  const saldoFiltroNeto = totalDeposito + totalGanado - totalRetiro - totalJugado - totalRemates;
   const saldoActualJugador = (fechaDesde || fechaHasta || filtroTipo !== "todos") ? saldoFiltroNeto : Number(player.balance ?? 0);
   const playerName = player.display_name || player.email || "Jugador";
 
@@ -415,7 +421,8 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
               `👤 Jugador: ${playerName}\n` +
               (fechaDesde || fechaHasta ? `📅 Periodo: ${fechaDesde || "Inicio"} al ${fechaHasta || "Hoy"}\n` : "") +
               `💰 *RESUMEN FINANCIERO*\n` +
-              `• Total Jugado / Remates: Bs. ${bs(totalJugado)}\n` +
+              `• Total Jugado (Tickets): Bs. ${bs(totalJugado)}\n` +
+              `• Remates: Bs. ${bs(totalRemates)}\n` +
               `• Total Ganado: Bs. ${bs(totalGanado)}\n` +
               `• Depósitos: Bs. ${bs(totalDeposito)}\n` +
               `• Retiros: Bs. ${bs(totalRetiro)}\n` +
@@ -514,45 +521,51 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           )}
         </div>
 
-        {/* RESUMEN FINANCIERO */}
-        <div className="grid grid-cols-5 gap-1 rounded-xl border border-cyan-500/30 bg-black/80 p-2.5 text-center shrink-0 text-[11px]">
+        {/* RESUMEN FINANCIERO CON REMATES SEPARADOS */}
+        <div className="grid grid-cols-6 gap-1 rounded-xl border border-cyan-500/30 bg-black/80 p-2 text-center shrink-0 text-[10px]">
           <div>
-            <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">Jugado</span>
-            <span className="font-mono font-black text-rose-400">
+            <span className="text-[8px] uppercase tracking-wider text-slate-400 block font-bold">Jugado</span>
+            <span className="font-mono font-black text-rose-400 text-xs">
               Bs. {bs(totalJugado)}
             </span>
           </div>
           <div className="border-x border-cyan-500/20 px-0.5">
-            <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">Ganado</span>
-            <span className="font-mono font-black text-[#00ff66]">
-              Bs. {bs(totalGanado)}
+            <span className="text-[8px] uppercase tracking-wider text-slate-400 block font-bold">Remates</span>
+            <span className="font-mono font-black text-amber-400 text-xs">
+              Bs. {bs(totalRemates)}
             </span>
           </div>
           <div className="px-0.5">
-            <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">Depósito</span>
-            <span className="font-mono font-black text-cyan-300">
-              Bs. {bs(totalDeposito)}
+            <span className="text-[8px] uppercase tracking-wider text-slate-400 block font-bold">Ganado</span>
+            <span className="font-mono font-black text-[#00ff66] text-xs">
+              Bs. {bs(totalGanado)}
             </span>
           </div>
           <div className="border-x border-cyan-500/20 px-0.5">
-            <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">Retiro</span>
-            <span className="font-mono font-black text-amber-400">
-              Bs. {bs(totalRetiro)}
+            <span className="text-[8px] uppercase tracking-wider text-slate-400 block font-bold">Depósito</span>
+            <span className="font-mono font-black text-cyan-300 text-xs">
+              Bs. {bs(totalDeposito)}
             </span>
           </div>
           <div>
-            <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold flex items-center justify-center gap-1">
-              {(fechaDesde || fechaHasta || filtroTipo !== "todos") ? "Saldo (Filtro)" : "Saldo"}
+            <span className="text-[8px] uppercase tracking-wider text-slate-400 block font-bold">Retiro</span>
+            <span className="font-mono font-black text-rose-300 text-xs">
+              Bs. {bs(totalRetiro)}
+            </span>
+          </div>
+          <div className="border-l border-cyan-500/20 px-0.5">
+            <span className="text-[8px] uppercase tracking-wider text-slate-400 block font-bold flex items-center justify-center gap-0.5">
+              Saldo
               <button
                 onClick={handleUpdatePlayerBalance}
                 disabled={isUpdatingBalance}
-                className="text-[#00ff66] hover:text-white bg-[#00ff66]/10 hover:bg-[#00ff66]/30 p-0.5 rounded transition-all"
-                title="Actualizar saldo del jugador en la tabla profiles.balance"
+                className="text-[#00ff66] hover:text-white bg-[#00ff66]/10 p-0.5 rounded transition-all"
+                title="Actualizar saldo del jugador en profiles.balance"
               >
-                <Database className={`h-3 w-3 ${isUpdatingBalance ? "animate-spin" : ""}`} />
+                <Database className={`h-2.5 w-2.5 ${isUpdatingBalance ? "animate-spin" : ""}`} />
               </button>
             </span>
-            <span className="font-mono font-black text-white">
+            <span className="font-mono font-black text-white text-xs">
               Bs. {bs(saldoActualJugador)}
             </span>
           </div>
@@ -595,8 +608,10 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                         <ArrowDownCircle className="h-5 w-5 text-[#00ff66]" />
                       ) : isRetiro ? (
                         <ArrowUpCircle className="h-5 w-5 text-red-400" />
+                      ) : isRemate ? (
+                        <Flame className="h-5 w-5 text-amber-400" />
                       ) : (
-                        <Ticket className="h-5 w-5 text-amber-400" />
+                        <Ticket className="h-5 w-5 text-cyan-400" />
                       )}
                     </div>
                     <div className="min-w-0 space-y-0.5">
