@@ -540,12 +540,25 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         if (!movsErr && movs) {
           movs.forEach((m) => {
             const tipoRaw = String(m.tipo || "movimiento").toLowerCase();
+            const descLower = String(m.descripcion || "").toLowerCase();
+            
+            let tipoNormalizado = tipoRaw;
+            if (tipoRaw.includes("remate") || descLower.includes("remate")) {
+              tipoNormalizado = "remate";
+            } else if (tipoRaw === "apuesta" || tipoRaw === "ticket") {
+              tipoNormalizado = "ticket";
+            } else if (tipoRaw === "deposito" || tipoRaw === "reembolso") {
+              tipoNormalizado = "deposito";
+            } else if (tipoRaw === "retiro") {
+              tipoNormalizado = "retiro";
+            }
+
             const montoCrudo = Number(m.monto || 0);
             const montoAbsoluto = Math.abs(montoCrudo);
 
             lista.push({
               id: `mov-${m.id}`,
-              tipo: tipoRaw,
+              tipo: tipoNormalizado,
               monto: montoAbsoluto,
               montoReal: montoCrudo,
               descripcion: m.descripcion || `Movimiento de tipo ${m.tipo}`,
@@ -571,8 +584,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
       if (filtroTipo !== "todos") {
         if (filtroTipo === "ticket") {
           if (!["ticket", "jugada", "apuesta", "apuesta_win"].includes(m.tipo)) return false;
-        } else if (filtroTipo === "remate") {
-          if (!["remate", "premio_remate"].includes(m.tipo)) return false;
         } else if (m.tipo !== filtroTipo) {
           return false;
         }
@@ -588,17 +599,17 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   }, [todosMovimientos, filtroTipo, fechaDesde, fechaHasta]);
 
   const totalJugado = movimientosFiltrados
-    .filter((m) => ["ticket", "apuesta", "jugada", "apuesta_win"].includes(m.tipo) && m.estado !== "cancelado" && m.montoReal < 0)
+    .filter((m) => ["ticket", "apuesta", "jugada", "apuesta_win"].includes(m.tipo) && m.estado !== "cancelado")
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
   const totalRemates = movimientosFiltrados
-    .filter((m) => (m.tipo === "remate" || m.tipo === "premio_remate") && m.estado !== "cancelado" && m.montoReal < 0)
+    .filter((m) => m.tipo === "remate" && m.estado !== "cancelado")
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
   const totalGanado = movimientosFiltrados
     .filter((m) => {
       const estadoUpper = String(m.estado || "").toUpperCase();
-      return ["GANADOR", "WON", "COBRADO"].includes(estadoUpper) || m.tipo === "ganador" || m.tipo === "cobrar" || (m.montoReal > 0 && (m.tipo === "remate" || m.tipo === "premio_remate"));
+      return ["GANADOR", "WON", "COBRADO"].includes(estadoUpper) || m.tipo === "ganador" || m.tipo === "cobrar";
     })
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
@@ -702,7 +713,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
               <option value="deposito">Depósitos</option>
               <option value="retiro">Retiros</option>
               <option value="ticket">Jugadas / Tickets</option>
-              <option value="remate">Remates y Premios</option>
+              <option value="remate">Remates</option>
             </select>
           </div>
 
@@ -797,7 +808,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           <MessageCircle className="h-4 w-4 fill-black" /> 📱 Enviar Todo el Resumen y Movimientos por WhatsApp
         </Button>
 
-        {/* LISTADO DE MOVIMIENTOS */}
+        {/* LISTADO DE MOVIMIENTOS (LIMPIO, SIN DETALLES EXTRA EN LAS TARJETAS) */}
         <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
           {movsQ.isLoading ? (
             <p className="py-12 text-center text-sm text-cyan-400 animate-pulse">
@@ -813,8 +824,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
               const horaCorta = m.created_at ? new Date(m.created_at).toLocaleTimeString() : "";
               const isDeposito = m.tipo === "deposito" || m.tipo === "reembolso";
               const isRetiro = m.tipo === "retiro";
-              const isRemate = m.tipo === "remate" || m.tipo === "premio_remate";
-              const isPositive = m.montoReal > 0;
+              const isRemate = m.tipo === "remate";
 
               return (
                 <div
@@ -823,7 +833,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                 >
                   <div className="min-w-0 flex items-start gap-3">
                     <div className="mt-0.5">
-                      {isDeposito || (isRemate && isPositive) ? (
+                      {isDeposito ? (
                         <ArrowDownCircle className="h-5 w-5 text-[#00ff66]" />
                       ) : isRetiro ? (
                         <ArrowUpCircle className="h-5 w-5 text-red-400" />
@@ -850,8 +860,8 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
                   <div className="flex items-center gap-2 shrink-0">
                     <div className="text-right">
-                      <p className={`font-mono font-bold text-sm ${isPositive ? "text-[#00ff66]" : isRemate ? "text-amber-400" : isRetiro ? "text-red-400" : "text-cyan-400"}`}>
-                        {isPositive ? "+" : "-"} Bs. {bs(Number(m.monto))}
+                      <p className={`font-mono font-bold text-sm ${isRemate ? "text-amber-400" : isDeposito ? "text-[#00ff66]" : isRetiro ? "text-red-400" : "text-cyan-400"}`}>
+                        {isDeposito ? "+" : isRetiro || isRemate ? "-" : ""} Bs. {bs(Number(m.monto))}
                       </p>
                       <span className={`text-[10px] uppercase font-bold block ${m.estado === 'ganador' || m.estado === 'won' || m.estado === 'WON' || m.estado === 'completado' || m.estado === 'approved' ? 'text-[#00ff66]' : m.estado === 'perdedor' || m.estado === 'lost' || m.estado === 'LOST' ? 'text-rose-400' : 'text-amber-400'}`}>
                         {m.estado}
@@ -884,7 +894,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           )}
         </div>
 
-        {/* BOTONES INFERIORES */}
+        {/* BOTONES INFERIORES: NUEVO BOTÓN A LA IZQ PARA ABRIR EL MODAL CON TODOS LOS DETALLES */}
         <div className="border-t border-cyan-500/20 pt-3 flex justify-end gap-2 shrink-0">
           <Button
             variant="outline"
@@ -922,6 +932,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   );
 }
 
+// NUEVO MODAL GENERAL PARA VER TODOS LOS MOVIMIENTOS DETALLADOS A FONDO
 function AllMovementsDetailsModal({
   movimientos,
   playerName,
@@ -956,7 +967,7 @@ function AllMovementsDetailsModal({
           ) : (
             movimientos.map((m, index) => {
               const estadoUpper = String(m.estado || "").toUpperCase();
-              const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON" || estadoUpper === "COBRADO" || m.montoReal > 0;
+              const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON" || estadoUpper === "COBRADO";
               const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST";
 
               return (
@@ -984,7 +995,7 @@ function AllMovementsDetailsModal({
                     <div>
                       <span className="text-slate-400 block text-[9px] uppercase">Resultado / Estado:</span>
                       <span className={`font-bold uppercase ${esGanador ? 'text-[#00ff66]' : esPerdedor ? 'text-rose-400' : 'text-amber-400'}`}>
-                        {esGanador ? "🏆 GANADOR / CRÉDITO" : esPerdedor ? "❌ PERDEDOR" : m.estado}
+                        {esGanador ? "🏆 GANADOR" : esPerdedor ? "❌ PERDEDOR" : m.estado}
                       </span>
                     </div>
                   </div>
@@ -1040,7 +1051,7 @@ function MovementDetailModal({
           }
         }
 
-        if (movement.tipo === "remate" || movement.tipo === "premio_remate") {
+        if (movement.tipo === "remate") {
           const remateId = extra.referencia_id || extra.id;
           if (remateId) {
             const { data: remateData } = await supabase
@@ -1068,7 +1079,7 @@ function MovementDetailModal({
   }, [movement]);
 
   const estadoUpper = String(movement.estado || "").toUpperCase();
-  const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON" || estadoUpper === "COBRADO" || movement.montoReal > 0;
+  const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON" || estadoUpper === "COBRADO";
   const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST";
 
   return (
