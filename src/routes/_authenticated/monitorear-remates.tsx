@@ -101,7 +101,8 @@ function MonitorearRematesView() {
   const obtenerNombreApostador = (raw: string | undefined) => {
     if (!raw) return "CASA";
     const clean = raw.trim();
-    if (clean.toUpperCase() === "CASA" || clean.toLowerCase().includes("casa@gmail.com")) return "CASA";
+    const upper = clean.toUpperCase();
+    if (!clean || upper === "CASA" || upper.includes("CASA@GMAIL.COM")) return "CASA";
     return perfilesMap[clean] || clean;
   };
 
@@ -300,7 +301,7 @@ function MonitorearRematesView() {
     };
   }, [remates, userId, userName, porcRetRem, poteCasaConfirmado, perfilesMap]);
 
-  // Resumen general con manejo correcto de la Casa (cuando apostador es casa@gmail.com o CASA)
+  // Resumen general con detección robusta de la Casa (CASA / casa@gmail.com / vacíos)
   const resumenGeneralJornada = useMemo(() => {
     let sumaJugadoGral = 0;
     let sumaRetenidoGral = 0;
