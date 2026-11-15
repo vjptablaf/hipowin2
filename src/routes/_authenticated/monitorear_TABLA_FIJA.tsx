@@ -81,7 +81,7 @@ function MonitorearTablaFijaPage() {
     queryFn: async () => {
       const { data: racesData, error: errRaces } = await supabase
         .from("races")
-        .select("id, race_number, status, track, race_date")
+        .select("id, race_number, status, track, race_date, premio_tabla")
         .eq("track", selectedTrack)
         .eq("race_date", fecha)
         .order("race_number", { ascending: true });
@@ -123,14 +123,14 @@ function MonitorearTablaFijaPage() {
 
   const { data: listaEjemplares = [], isLoading: loadingEjemplares } = useQuery({
     enabled: selectedCarreraNum !== null && !!carreraActualObj,
-    queryKey: ["monitorear-horses-tickets", carreraActualObj?.id],
+    queryKey: ["monitorear-horses-tickets-v2", carreraActualObj?.id],
     refetchInterval: 5000,
     queryFn: async () => {
       if (!carreraActualObj) return [];
 
       const { data: horsesData, error: errHorses } = await supabase
         .from("horses")
-        .select("id, number, name, retired")
+        .select("id, number, name, retired, multiplier")
         .eq("race_id", carreraActualObj.id)
         .order("number", { ascending: true });
 
@@ -138,24 +138,34 @@ function MonitorearTablaFijaPage() {
 
       const { data: ticketsData } = await supabase
         .from("tickets")
-        .select("id, race_id, horse_id, player_id, player_name, code, amount, multiplier, status, created_at")
+        .select("id, race_id, horse_id, player_id, player_name, code, amount, multiplier, quantity, cantidad_tablas, status, created_at")
         .eq("race_id", carreraActualObj.id);
 
       const ticketsList = ticketsData ?? [];
+      const valorPremioTabla = Number(carreraActualObj.premio_tabla) || 1000;
 
       const resultado = (horsesData ?? []).map((horse) => {
         const estaRetirado = horse.retired === true;
         const ticketsHorse = ticketsList.filter(
           (t) => String(t.horse_id) === String(horse.id) && t.status !== "cancelled" && t.status !== "anulado"
         );
+        
         const montoVendido = estaRetirado ? 0 : ticketsHorse.reduce((sum, t) => sum + Number(t.amount ?? 0), 0);
+        
+        // Cálculo del expuesto igual que en carreras.tsx
+        const expuesto = estaRetirado ? 0 : ticketsHorse.reduce((sum, t) => {
+          const cant = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier) || 1;
+          return sum + (cant * valorPremioTabla);
+        }, 0);
 
         return {
           ...horse,
           numero: horse.number,
           nombre: horse.name,
+          factor: Number(horse.multiplier || 0),
           retirado: estaRetirado,
           montoVendido,
+          expuesto,
           ticketsCount: ticketsHorse.length,
         };
       });
@@ -400,7 +410,7 @@ function HorseRowEditor({
 
       setRetirado(nuevoVal);
       toast.success(`Ejemplar #${horse.numero} actualizado correctamente`);
-      void qc.invalidateQueries({ queryKey: ["monitorear-horses-tickets"] });
+      void qc.invalidateQueries({ queryKey: ["monitorear-horses-tickets-v2"] });
     } catch (err: any) {
       toast.error("Error al actualizar el ejemplar: " + err.message);
     }
@@ -413,7 +423,10 @@ function HorseRowEditor({
       <TableCell className="font-black text-white text-lg">#{horse.numero}</TableCell>
       <TableCell className="font-bold text-slate-100 text-base">
         {horse.nombre}
-        {retirado && <span className="ml-2 text-rose-500 text-xs font-black uppercase">[RETIRADO]</span>}
+        <div className="text-xs text-zinc-400 mt-0.5 font-mono">
+          Factor: <span className="text-[#00ff66] font-bold">{Number(horse.factor || 0).toFixed(2)}</span> · Expuesto: Bs {bs(horse.expuesto)} · {horse.ticketsCount} jugada(s)
+        </div>
+        {retirado && <span className="text-rose-500 text-xs font-black uppercase">[RETIRADO]</span>}
       </TableCell>
 
       <TableCell className={`text-right font-mono font-bold ${montoColor}`}>
@@ -460,7 +473,7 @@ function TicketDetalleModal({
   onClose: () => void;
 }) {
   const ticketsQ = useQuery({
-    queryKey: ["monitorear-tickets-seguro-v4", modalInfo.raceId, modalInfo.horseId],
+    queryKey: ["monitorear-tickets-seguro-v5", modalInfo.raceId, modalInfo.horseId],
     refetchInterval: 3000,
     queryFn: async () => {
       const { data: ticketsData, error: ticketsErr } = await supabase
@@ -496,7 +509,6 @@ function TicketDetalleModal({
 
   const ticketsList = ticketsQ.data ?? [];
   
-  // Cálculos de Jugado, Pagado y Saldo considerando cantidad de tablas * 1000
   const totalJugado = ticketsList
     .filter((t) => t.status !== "cancelled" && t.status !== "anulado")
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
@@ -508,9 +520,7 @@ function TicketDetalleModal({
     })
     .reduce((sum, t) => {
       const monto = Number(t.amount || 0);
-      // Cantidad de tablas (si el monto es ej. 2000 y cada tabla es 1000 o 200, asumimos precio base de tabla o calculamos con la cantidad)
-      // Si la cantidad de tablas viene en el ticket o se calcula dividiendo el monto entre el costo unitario de tabla (ej. 1000 o el multiplicador)
-      const cantidadTablas = Number(t.cantidad_tablas || t.tables_count || (monto > 0 ? Math.max(1, Math.round(monto / 1000)) : 1));
+      const cantidadTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier) || (monto > 0 ? Math.max(1, Math.round(monto / 1000)) : 1);
       return sum + (cantidadTablas * 1000);
     }, 0);
 
@@ -569,8 +579,7 @@ function TicketDetalleModal({
                 const playerName = player?.display_name || player?.email || t.player_name || "Apostador Taquilla";
                 const montoApostado = Number(t.amount || 0);
                 
-                // Cálculo de la cantidad de tablas jugadas
-                const cantidadTablas = Number(t.cantidad_tablas || t.tables_count || (montoApostado > 0 ? Math.max(1, Math.round(montoApostado / 1000)) : 1));
+                const cantidadTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier) || (montoApostado > 0 ? Math.max(1, Math.round(montoApostado / 1000)) : 1);
                 const pagoEstimado = cantidadTablas * 1000;
                 
                 const horaStr = t.created_at ? new Date(t.created_at).toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit" }) : "N/D";
