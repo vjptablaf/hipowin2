@@ -102,7 +102,6 @@ function RematesView() {
     setTouchStartY(0);
   };
 
-  // DICCIONARIO DE TRADUCCIÓN UUID -> NOMBRE / CORREO
   const perfilesQ = useQuery({
     queryKey: ["all-profiles-map"],
     queryFn: async () => {
@@ -205,7 +204,6 @@ function RematesView() {
     }
   }, [carreraSeleccionada]);
 
-  // CONSULTA DE ROL Y SALDO ACTUALIZADO DEL USUARIO EN TIEMPO REAL
   const rolQ = useQuery({
     enabled: !!userId,
     queryKey: ["remates-rol", userId],
@@ -247,7 +245,6 @@ function RematesView() {
 
       const numRaceId = Number(raceId);
 
-      // CORRECCIÓN: Solo se actualiza remate_cerrado = true, SIN tocar bloquea_ok para no afectar ganadores ni tablas fijas
       const { error: progErr } = await supabase
         .from("programa")
         .update({ remate_cerrado: true })
@@ -393,14 +390,22 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE GANADOR: ACTUALIZA EL SALDO DEL JUGADOR AL INSTANTE EN BD Y UI
+  // MUTACIÓN DE GANADOR CON VALIDACIÓN DE CLAVE SI YA HABÍA SIDO PREMIADO
   const ganadorMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
-      if (!window.confirm(`¿Declarar ganador #${r.numero} ${r.nombre} y acreditar al instante el premio (Bs. ${totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })})?`)) return null;
+      if (remateGanador) {
+        const claveIngresada = prompt("⚠️ Esta carrera ya tiene un ganador declarado. Ingrese la clave de administrador para volver a premiar:");
+        if (claveIngresada !== "871EN adm23") {
+          throw new Error("Clave de autorización incorrecta.");
+        }
+      } else {
+        if (!window.confirm(`¿Declarar ganador #${r.numero} ${r.nombre} y acreditar al instante el premio (Bs. ${totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })})?`)) {
+          return null;
+        }
+      }
       
       const rawApostador = (r.apostador1 || "").trim();
       
-      // Si el ganador es la casa, solo guardamos el resultado
       if (!rawApostador || rawApostador.toUpperCase() === "CASA") {
         await supabase.from("programa").update({ remate_ganador: r.id }).eq("idprog", Number(raceId));
         return { pagado: totalTabla1, nombreApostador: "CASA" };
@@ -422,9 +427,6 @@ function RematesView() {
         const saldoActual = Number(winnerProf.balance) || 0;
         const nuevoBalance = saldoActual + totalTabla1;
 
-        console.log(`🏆 [ACREDITAR GANADOR] ID: ${targetId} | Saldo anterior: ${saldoActual} | Premio: ${totalTabla1} | Nuevo Balance: ${nuevoBalance}`);
-
-        // Actualización directa del balance en la tabla profiles
         const { error: upBalErr } = await supabase
           .from("profiles")
           .update({ balance: nuevoBalance })
@@ -432,7 +434,6 @@ function RematesView() {
 
         if (upBalErr) throw upBalErr;
 
-        // Registro de movimiento en tiempo real
         try {
           await supabase.from("movimientos").insert({
             player_id: targetId,
@@ -448,7 +449,6 @@ function RematesView() {
         console.warn(`⚠️ No se encontró perfil de usuario para acreditar el premio al apostador: "${rawApostador}"`);
       }
 
-      // Guardar el ganador en la tabla programa
       const { error: progUpErr } = await supabase
         .from("programa")
         .update({ remate_ganador: r.id })
@@ -826,7 +826,6 @@ function RematesView() {
             />
           </div>
 
-          {/* SELECTOR DE HIPÓDROMOS (BOTONES TIPO PÍLDORA) */}
           <div className="space-y-2 pt-2">
             <label className="block text-xs uppercase tracking-widest text-amber-400 font-bold mb-1">
               Selecciona Hipódromo
@@ -869,7 +868,6 @@ function RematesView() {
             )}
           </div>
 
-          {/* SELECTOR DE CARRERAS (BOTONES C1, C2, C3...) */}
           <div className="space-y-2 pt-2">
             <label className="block text-xs uppercase tracking-widest text-amber-400 font-bold mb-1">
               Selecciona la Carrera
@@ -1005,32 +1003,40 @@ function RematesView() {
                       </span>
                       <p className="font-black text-base sm:text-lg uppercase truncate text-white">{r.nombre}</p>
 
-                      {isAdmin && !r.retirado && (
-                        <button
-                          type="button"
-                          title="Retirar Ejemplar"
-                          disabled={retirarEjemplarMutation.isPending}
-                          onClick={() => retirarEjemplarMutation.mutate(r)}
-                          className="shrink-0 rounded-lg border border-rose-500/80 p-2 text-rose-400 hover:bg-rose-950/60 transition-colors ml-1"
-                        >
-                          <Ban className="h-5 w-5" />
-                        </button>
-                      )}
+                      <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                        {isAdmin && !r.retirado && (
+                          <button
+                            type="button"
+                            title="Retirar Ejemplar"
+                            disabled={retirarEjemplarMutation.isPending}
+                            onClick={() => retirarEjemplarMutation.mutate(r)}
+                            className="rounded-lg border border-rose-500/80 p-2 text-rose-400 hover:bg-rose-950/60 transition-colors"
+                          >
+                            <Ban className="h-5 w-5" />
+                          </button>
+                        )}
+
+                        {isAdmin && !r.retirado && (
+                          <button
+                            type="button"
+                            title="Declarar ganador y acreditar"
+                            disabled={ganadorMutation.isPending}
+                            onClick={() => ganadorMutation.mutate(r)}
+                            className={`rounded-lg border-2 p-2 transition-all shadow-md cursor-pointer ${
+                              remateGanador === r.id 
+                                ? "border-yellow-400 bg-yellow-400 text-black shadow-[0_0_12px_rgba(250,204,21,0.5)]" 
+                                : "border-yellow-500/80 bg-yellow-950/40 text-yellow-400 hover:bg-yellow-900 hover:text-white"
+                            }`}
+                          >
+                            <Award className="h-5 w-5" />
+                          </button>
+                        )}
+                      </div>
 
                       {remateGanador === r.id && (
-                        <Award className="h-6 w-6 shrink-0 text-yellow-400" aria-label="Ganador" />
+                        <Award className="h-6 w-6 shrink-0 text-yellow-400 ml-1" aria-label="Ganador" />
                       )}
-                      {isAdmin && remateCerrado && !remateGanador && !r.retirado && (
-                        <button
-                          type="button"
-                          title="Declarar ganador y acreditar"
-                          disabled={ganadorMutation.isPending}
-                          onClick={() => ganadorMutation.mutate(r)}
-                          className="shrink-0 rounded border border-yellow-500/50 p-1 text-yellow-400 hover:bg-yellow-950/60"
-                        >
-                          <Award className="h-5 w-5" />
-                        </button>
-                      )}
+
                       {r.retirado && (
                         <span className="text-xs font-black text-rose-400 bg-rose-950 px-2 py-1 rounded border border-rose-500 shrink-0">
                           RETIRADO
