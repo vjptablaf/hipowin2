@@ -3,7 +3,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useMemo } from "react";
-import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, MessageCircle, ArrowDownCircle, ArrowUpCircle, Ticket, Database, Flame, DollarSign } from "lucide-react";
+import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, MessageCircle, ArrowDownCircle, ArrowUpCircle, Ticket, Database, Flame, DollarSign, KeyRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -69,6 +69,7 @@ function JugadoresPage() {
   const [editingPlayer, setEditingPlayer] = useState<PlayerRow | null>(null);
   const [auditingPlayer, setAuditingPlayer] = useState<PlayerRow | null>(null);
   const [editingBalancePlayer, setEditingBalancePlayer] = useState<PlayerRow | null>(null);
+  const [editingPasswordPlayer, setEditingPasswordPlayer] = useState<PlayerRow | null>(null);
 
   const playersQ = useQuery({
     queryKey: ["my-players", session?.userId],
@@ -192,6 +193,7 @@ function JugadoresPage() {
                 onEditLimits={(player) => setEditingPlayer(player)}
                 onAudit={(player) => setAuditingPlayer(player)}
                 onEditBalance={(player) => setEditingBalancePlayer(player)}
+                onEditPassword={(player) => setEditingPasswordPlayer(player)}
               />
             ))}
             {players.length === 0 && (
@@ -224,6 +226,13 @@ function JugadoresPage() {
         />
       )}
 
+      {editingPasswordPlayer && (
+        <EditPasswordModal
+          player={editingPasswordPlayer}
+          onClose={() => setEditingPasswordPlayer(null)}
+        />
+      )}
+
       {auditingPlayer && (
         <AuditPlayerModal
           player={auditingPlayer}
@@ -239,11 +248,13 @@ function PlayerCard({
   onEditLimits,
   onAudit,
   onEditBalance,
+  onEditPassword,
 }: {
   player: PlayerRow;
   onEditLimits: (player: PlayerRow) => void;
   onAudit: (player: PlayerRow) => void;
   onEditBalance: (player: PlayerRow) => void;
+  onEditPassword: (player: PlayerRow) => void;
 }) {
   return (
     <li className="rounded-xl border border-[#00ff66]/30 bg-black/80 p-3.5 shadow-[0_0_10px_rgba(0,255,102,0.05)] hover:border-[#00ff66]/60 transition-colors">
@@ -261,7 +272,7 @@ function PlayerCard({
               Bs. {bs(Number(player.balance))}
             </p>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <Button
               size="icon"
               variant="outline"
@@ -279,6 +290,15 @@ function PlayerCard({
               onClick={() => onEditBalance(player)}
             >
               <DollarSign className="h-4 w-4" />
+            </Button>
+            <Button
+              size="icon"
+              variant="outline"
+              className="h-8 w-8 border-amber-500/40 bg-amber-950/30 text-amber-400 hover:bg-amber-500 hover:text-black"
+              title="Cambiar contraseña del jugador"
+              onClick={() => onEditPassword(player)}
+            >
+              <KeyRound className="h-4 w-4" />
             </Button>
             <Button
               size="icon"
@@ -379,6 +399,101 @@ function EditBalanceModal({
               variant="outline"
               onClick={onClose}
               className="border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/20 h-10 font-bold"
+            >
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function EditPasswordModal({
+  player,
+  onClose,
+}: {
+  player: PlayerRow;
+  onClose: () => void;
+}) {
+  const [nuevaClave, setNuevaClave] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nuevaClave || nuevaClave.length < 6) {
+      toast.error("La contraseña debe tener al menos 6 caracteres.");
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+      // Usamos la API de Supabase Auth Admin o RPC según tu esquema, o actualizamos vía función de banquero
+      const { error } = await supabase.rpc("admin_update_user_password", {
+        target_user_id: player.id,
+        new_password: nuevaClave,
+      });
+
+      if (error) {
+        // Fallback si la función RPC no existe, intentamos actualizar el perfil o avisar
+        throw error;
+      }
+
+      toast.success("Contraseña del jugador actualizada con éxito.");
+      onClose();
+    } catch (err: any) {
+      console.error("Error al actualizar contraseña:", err);
+      toast.error(err?.message || "No se pudo actualizar la contraseña. Verifica si tienes la función RPC configurada.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 font-mono">
+      <div className="w-full max-w-sm rounded-2xl border border-amber-500/40 bg-[#060a08] p-5 shadow-[0_0_30px_rgba(245,158,11,0.15)] text-slate-100 space-y-4">
+        <div className="flex items-center justify-between border-b border-amber-500/30 pb-3">
+          <div className="flex items-center gap-2 text-amber-400 font-bold text-sm">
+            <KeyRound className="h-5 w-5" />
+            <span>Cambiar Clave — {player.display_name || "Jugador"}</span>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 text-slate-400 hover:text-white hover:bg-black/50 rounded-full"
+            onClick={onClose}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <form onSubmit={handleSave} className="space-y-4 text-xs">
+          <div className="space-y-1.5">
+            <Label className="text-[10px] uppercase text-slate-400 font-bold">Nueva Contraseña (Mín. 6 caracteres)</Label>
+            <Input
+              type="text"
+              value={nuevaClave}
+              onChange={(e) => setNuevaClave(e.target.value)}
+              placeholder="Ingresa la nueva clave"
+              className="h-10 bg-black border-amber-500/50 text-amber-300 font-bold text-sm text-center"
+              autoFocus
+            />
+          </div>
+
+          <div className="flex gap-2 pt-2">
+            <Button
+              type="submit"
+              disabled={isSaving}
+              className="flex-1 bg-amber-500 hover:bg-amber-600 text-black font-black uppercase tracking-wider h-10 shadow-[0_0_15px_rgba(245,158,11,0.3)] transition-all"
+            >
+              <Save className="w-4 h-4 mr-1.5" />
+              {isSaving ? "GUARDANDO..." : "CAMBIAR CLAVE"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              className="border-amber-500/40 bg-black text-amber-400 hover:bg-amber-500/20 h-10 font-bold"
             >
               Cancelar
             </Button>
@@ -821,7 +936,7 @@ function MovementDetailModal({
         const extra = movement.detallesExtra;
         if (!extra) return;
 
-        // Si es una jugada / ticket, buscamos en la tabla de tickets o apuestas asociadas
+        // 1. Si es ticket o jugada, buscamos en la tabla tickets
         const ticketId = extra.ticket_id || extra.id;
         if (ticketId && (movement.tipo === "ticket" || movement.tipo === "jugada" || movement.tipo === "apuesta")) {
           const { data: ticketData } = await supabase
@@ -836,7 +951,23 @@ function MovementDetailModal({
           }
         }
 
-        // Si viene información en la descripción o metadata
+        // 2. Si es REMATE, buscamos en la tabla remates relacionada o por ID / referencia
+        if (movement.tipo === "remate") {
+          const remateId = extra.referencia_id || extra.id;
+          if (remateId) {
+            const { data: remateData } = await supabase
+              .from("remates")
+              .select("*")
+              .eq("id", remateId)
+              .maybeSingle();
+
+            if (remateData) {
+              setDetallesApuesta(remateData);
+              return;
+            }
+          }
+        }
+
         setDetallesApuesta(extra);
       } catch (err) {
         console.error("Error al cargar detalles de la jugada:", err);
@@ -909,40 +1040,47 @@ function MovementDetailModal({
               </p>
             </div>
 
-            {/* INFORMACIÓN DEL CABALLO JUGADO / DETALLES EXTRA */}
+            {/* INFORMACIÓN DEL CABALLO JUGADO / REMATE / TICKET */}
             <div className="border-t border-emerald-500/20 pt-2.5 mt-2">
               <span className="text-emerald-400 block text-[11px] uppercase font-bold mb-1.5 flex items-center gap-1">
-                🐎 Caballo y Datos del Ticket / Apuesta:
+                🐎 Caballo y Datos de la Operación:
               </span>
               
               {loadingDetalles ? (
                 <p className="text-slate-400 italic text-[11px]">Cargando información del ejemplar...</p>
               ) : detallesApuesta ? (
-                <div className="bg-black/80 rounded-lg p-2.5 border border-emerald-500/30 space-y-1.5 font-mono text-[11px]">
+                <div className="bg-black/80 rounded-lg p-3 border border-emerald-500/30 space-y-2 font-mono text-[11px]">
                   {detallesApuesta.ticket_items && detallesApuesta.ticket_items.length > 0 ? (
                     detallesApuesta.ticket_items.map((item: any, idx: number) => (
                       <div key={idx} className="border-b border-emerald-500/10 pb-1.5 last:border-0 last:pb-0">
-                        <p className="text-[#00ff66] font-bold">
+                        <p className="text-[#00ff66] font-bold text-sm">
                           Ejemplar / Caballo: #{item.numero_caballo || item.caballo_numero || "?"} {item.nombre_caballo || item.caballo_nombre || ""}
                         </p>
                         <p className="text-slate-300">
                           Carrera: {item.carrera || "?"} {item.hipodromo ? `· Hipódromo: ${item.hipodromo}` : ""}
                         </p>
-                        {item.monto_jugado && (
-                          <p className="text-slate-400">Monto apostado: Bs. {bs(item.monto_jugado)}</p>
-                        )}
                       </div>
                     ))
+                  ) : detallesApuesta.caballo_nombre || detallesApuesta.nombre_caballo || detallesApuesta.ejemplar ? (
+                    <div className="space-y-1">
+                      <p className="text-[#00ff66] font-bold text-sm">
+                        Ejemplar / Caballo: #{detallesApuesta.numero || detallesApuesta.caballo_id || "?"} {detallesApuesta.caballo_nombre || detallesApuesta.nombre_caballo || detallesApuesta.ejemplar}
+                      </p>
+                      <p className="text-slate-300">
+                        Carrera: {detallesApuesta.carrera || "?"} {detallesApuesta.hipodromo ? `· Hipódromo: ${detallesApuesta.hipodromo}` : ""}
+                      </p>
+                    </div>
                   ) : (
                     <div className="space-y-1 text-slate-300">
-                      {detallesApuesta.caballo_nombre || detallesApuesta.nombre_caballo ? (
-                        <p className="text-[#00ff66] font-bold">
-                          Caballo: #{detallesApuesta.numero_caballo || ""} {detallesApuesta.caballo_nombre || detallesApuesta.nombre_caballo}
-                        </p>
-                      ) : null}
-                      <p className="text-slate-300 whitespace-pre-wrap">
-                        {JSON.stringify(detallesApuesta, null, 2)}
+                      <p className="text-amber-400 font-bold">
+                        Operación de {movement.tipo.toUpperCase()}
                       </p>
+                      <p className="text-slate-300">
+                        {movement.descripcion}
+                      </p>
+                      {detallesApuesta.referencia_id && (
+                        <p className="text-slate-400 text-[10px]">Ref ID: {detallesApuesta.referencia_id}</p>
+                      )}
                     </div>
                   )}
                 </div>
