@@ -3,7 +3,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useMemo } from "react";
-import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, MessageCircle, ArrowDownCircle, ArrowUpCircle, Ticket, Database, Flame, DollarSign, KeyRound } from "lucide-react";
+import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, MessageCircle, ArrowDownCircle, ArrowUpCircle, Ticket, Database, Flame, DollarSign, KeyRound, ListOrdered } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -517,6 +517,7 @@ function shareMovementWhatsApp(movement: MovimientoAuditoria) {
 
 function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () => void }) {
   const [selectedMovement, setSelectedMovement] = useState<MovimientoAuditoria | null>(null);
+  const [showAllDetailsModal, setShowAllDetailsModal] = useState(false);
   const qc = useQueryClient();
   
   const [filtroTipo, setFiltroTipo] = useState<string>("todos");
@@ -807,7 +808,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           <MessageCircle className="h-4 w-4 fill-black" /> 📱 Enviar Todo el Resumen y Movimientos por WhatsApp
         </Button>
 
-        {/* LISTADO DE MOVIMIENTOS */}
+        {/* LISTADO DE MOVIMIENTOS (LIMPIO, SIN DETALLES EXTRA EN LAS TARJETAS) */}
         <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
           {movsQ.isLoading ? (
             <p className="py-12 text-center text-sm text-cyan-400 animate-pulse">
@@ -881,7 +882,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                       size="icon"
                       variant="outline"
                       className="h-8 w-8 border-cyan-500/40 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-500 hover:text-black shadow-[0_0_10px_rgba(6,182,212,0.2)]"
-                      title="Ver detalle completo y caballo jugado"
+                      title="Ver detalle de este movimiento"
                       onClick={() => setSelectedMovement(m)}
                     >
                       <Eye className="h-4 w-4" />
@@ -893,17 +894,14 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           )}
         </div>
 
-        {/* BOTONES INFERIORES: NUEVO BOTÓN A LA IZQ DE CERRAR AUDITORÍA */}
+        {/* BOTONES INFERIORES: NUEVO BOTÓN A LA IZQ PARA ABRIR EL MODAL CON TODOS LOS DETALLES */}
         <div className="border-t border-cyan-500/20 pt-3 flex justify-end gap-2 shrink-0">
           <Button
             variant="outline"
-            onClick={async () => {
-              await movsQ.refetch();
-              toast.success("Auditoría refrescada correctamente");
-            }}
-            className="border-cyan-500/40 bg-cyan-950/30 text-cyan-300 hover:bg-cyan-500/20 h-10 font-bold px-4 text-xs"
+            onClick={() => setShowAllDetailsModal(true)}
+            className="border-cyan-500/40 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-500 hover:text-black h-10 font-bold px-4 text-xs shadow-[0_0_15px_rgba(6,182,212,0.2)]"
           >
-            <RefreshCw className="h-3.5 w-3.5 mr-1.5" /> Refrescar Lista
+            <ListOrdered className="h-4 w-4 mr-1.5" /> Ver Todos los Movimientos Detallados
           </Button>
           <Button
             variant="outline"
@@ -922,6 +920,100 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           onClose={() => setSelectedMovement(null)}
         />
       )}
+
+      {showAllDetailsModal && (
+        <AllMovementsDetailsModal
+          movimientos={movimientosFiltrados}
+          playerName={playerName}
+          onClose={() => setShowAllDetailsModal(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+// NUEVO MODAL GENERAL PARA VER TODOS LOS MOVIMIENTOS DETALLADOS A FONDO
+function AllMovementsDetailsModal({
+  movimientos,
+  playerName,
+  onClose,
+}: {
+  movimientos: MovimientoAuditoria[];
+  playerName: string;
+  onClose: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/90 backdrop-blur-md p-3 sm:p-5 font-mono">
+      <div className="w-full max-w-3xl rounded-2xl border border-cyan-500/60 bg-[#060a08] p-5 shadow-[0_0_50px_rgba(6,182,212,0.3)] text-slate-100 space-y-4 max-h-[92vh] flex flex-col">
+        
+        <div className="flex items-center justify-between border-b border-cyan-500/30 pb-3 shrink-0">
+          <div className="flex items-center gap-2 text-cyan-400 font-bold text-sm sm:text-base">
+            <FileText className="h-5 w-5 text-cyan-400" />
+            <span>Detalle Completo de Todos los Movimientos — {playerName}</span>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 text-slate-400 hover:text-white hover:bg-black/50 rounded-full"
+            onClick={onClose}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto space-y-3 pr-2">
+          {movimientos.length === 0 ? (
+            <p className="py-12 text-center text-sm text-slate-400">No hay movimientos para mostrar.</p>
+          ) : (
+            movimientos.map((m, index) => {
+              const estadoUpper = String(m.estado || "").toUpperCase();
+              const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON" || estadoUpper === "COBRADO";
+              const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST";
+
+              return (
+                <div key={m.id} className="rounded-xl border border-cyan-500/30 bg-black/80 p-4 space-y-2 text-xs">
+                  <div className="flex items-center justify-between border-b border-cyan-500/20 pb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-cyan-400 font-bold">#{index + 1}</span>
+                      <span className="bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 px-2 py-0.5 rounded text-[10px] font-bold uppercase">
+                        {m.tipo}
+                      </span>
+                      <span className="text-slate-400 text-[10px]">
+                        {m.created_at ? new Date(m.created_at).toLocaleString() : ""}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="font-bold text-white text-sm">Bs. {bs(m.monto)}</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-slate-300">
+                    <div>
+                      <span className="text-slate-400 block text-[9px] uppercase">Descripción:</span>
+                      <p className="font-medium text-slate-100">{m.descripcion}</p>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[9px] uppercase">Resultado / Estado:</span>
+                      <span className={`font-bold uppercase ${esGanador ? 'text-[#00ff66]' : esPerdedor ? 'text-rose-400' : 'text-amber-400'}`}>
+                        {esGanador ? "🏆 GANADOR" : esPerdedor ? "❌ PERDEDOR" : m.estado}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="border-t border-cyan-500/20 pt-3 flex justify-end shrink-0">
+          <Button
+            onClick={onClose}
+            className="bg-cyan-500 hover:bg-cyan-600 text-black font-black uppercase tracking-wider h-10 px-6 shadow-[0_0_15px_rgba(6,182,212,0.3)] transition-all text-xs"
+          >
+            Cerrar Ventana
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -945,7 +1037,6 @@ function MovementDetailModal({
         const extra = movement.detallesExtra;
         if (!extra) return;
 
-        // 1. Si es ticket o jugada, buscamos en la tabla tickets
         const ticketId = extra.ticket_id || extra.id;
         if (ticketId && (movement.tipo === "ticket" || movement.tipo === "jugada" || movement.tipo === "apuesta")) {
           const { data: ticketData } = await supabase
@@ -960,7 +1051,6 @@ function MovementDetailModal({
           }
         }
 
-        // 2. Si es REMATE, buscamos en la tabla remates relacionada o por ID / referencia
         if (movement.tipo === "remate") {
           const remateId = extra.referencia_id || extra.id;
           if (remateId) {
@@ -989,8 +1079,8 @@ function MovementDetailModal({
   }, [movement]);
 
   const estadoUpper = String(movement.estado || "").toUpperCase();
-  const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON" || estadoUpper === "GANÓ" || estadoUpper === "COBRADO";
-  const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST" || estadoUpper === "PERDIÓ";
+  const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON" || estadoUpper === "COBRADO";
+  const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST";
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-md p-3 sm:p-5 font-mono">
@@ -999,7 +1089,7 @@ function MovementDetailModal({
         <div className="flex items-center justify-between border-b border-emerald-500/30 pb-3">
           <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm sm:text-base">
             <FileText className="h-5 w-5 text-emerald-400" />
-            <span>Detalle Completo del Movimiento</span>
+            <span>Detalle de Transacción / Caballo Jugado</span>
           </div>
           <Button
             variant="ghost"
@@ -1030,9 +1120,9 @@ function MovementDetailModal({
                 <span className="font-bold text-slate-200">{playerName}</span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] uppercase">Estatus / Resultado:</span>
+                <span className="text-slate-400 block text-[10px] uppercase">Estatus Resultado:</span>
                 <span className={`font-bold uppercase ${esGanador ? 'text-[#00ff66]' : esPerdedor ? 'text-rose-400' : 'text-amber-400'}`}>
-                  {esGanador ? "🏆 GANÓ / GANADOR" : esPerdedor ? "❌ PERDIÓ / PERDEDOR" : movement.estado}
+                  {esGanador ? "🏆 GANADOR" : esPerdedor ? "❌ PERDEDOR" : movement.estado}
                 </span>
               </div>
             </div>
@@ -1049,40 +1139,33 @@ function MovementDetailModal({
               </p>
             </div>
 
-            {/* INFORMACIÓN DETALLADA DEL EJEMPLAR / CABALLO JUGADO */}
             <div className="border-t border-emerald-500/20 pt-2.5 mt-2">
               <span className="text-emerald-400 block text-[11px] uppercase font-bold mb-1.5 flex items-center gap-1">
-                🐎 Detalle del Ejemplar / Caballo Jugado:
+                🐎 Caballo y Datos de la Operación:
               </span>
               
               {loadingDetalles ? (
-                <p className="text-slate-400 italic text-[11px]">Cargando información detallada del ejemplar...</p>
+                <p className="text-slate-400 italic text-[11px]">Cargando información del ejemplar...</p>
               ) : detallesApuesta ? (
                 <div className="bg-black/80 rounded-lg p-3 border border-emerald-500/30 space-y-2 font-mono text-[11px]">
                   {detallesApuesta.ticket_items && detallesApuesta.ticket_items.length > 0 ? (
                     detallesApuesta.ticket_items.map((item: any, idx: number) => (
-                      <div key={idx} className="border-b border-emerald-500/10 pb-1.5 last:border-0 last:pb-0 space-y-1">
+                      <div key={idx} className="border-b border-emerald-500/10 pb-1.5 last:border-0 last:pb-0">
                         <p className="text-[#00ff66] font-bold text-sm">
-                          Ejemplar / Caballo: #{item.numero_caballo || item.caballo_numero || "?"} — {item.nombre_caballo || item.caballo_nombre || "Sin nombre"}
+                          Ejemplar / Caballo: #{item.numero_caballo || item.caballo_numero || "?"} {item.nombre_caballo || item.caballo_nombre || ""}
                         </p>
                         <p className="text-slate-300">
                           Carrera: {item.carrera || "?"} {item.hipodromo ? `· Hipódromo: ${item.hipodromo}` : ""}
-                        </p>
-                        <p className="text-slate-400">
-                          Resultado de la jugada: <span className={esGanador ? "text-[#00ff66] font-bold" : esPerdedor ? "text-rose-400 font-bold" : "text-amber-400 font-bold"}>{movement.estado.toUpperCase()}</span>
                         </p>
                       </div>
                     ))
                   ) : detallesApuesta.caballo_nombre || detallesApuesta.nombre_caballo || detallesApuesta.ejemplar ? (
                     <div className="space-y-1">
                       <p className="text-[#00ff66] font-bold text-sm">
-                        Ejemplar / Caballo: #{detallesApuesta.numero || detallesApuesta.caballo_id || "?"} — {detallesApuesta.caballo_nombre || detallesApuesta.nombre_caballo || detallesApuesta.ejemplar}
+                        Ejemplar / Caballo: #{detallesApuesta.numero || detallesApuesta.caballo_id || "?"} {detallesApuesta.caballo_nombre || detallesApuesta.nombre_caballo || detallesApuesta.ejemplar}
                       </p>
                       <p className="text-slate-300">
                         Carrera: {detallesApuesta.carrera || "?"} {detallesApuesta.hipodromo ? `· Hipódromo: ${detallesApuesta.hipodromo}` : ""}
-                      </p>
-                      <p className="text-slate-400">
-                        Resultado: <span className={esGanador ? "text-[#00ff66] font-bold" : esPerdedor ? "text-rose-400 font-bold" : "text-amber-400 font-bold"}>{movement.estado.toUpperCase()}</span>
                       </p>
                     </div>
                   ) : (
@@ -1092,9 +1175,6 @@ function MovementDetailModal({
                       </p>
                       <p className="text-slate-300">
                         {movement.descripcion}
-                      </p>
-                      <p className="text-slate-400">
-                        Estado actual: <span className={esGanador ? "text-[#00ff66] font-bold" : esPerdedor ? "text-rose-400 font-bold" : "text-amber-400 font-bold"}>{movement.estado.toUpperCase()}</span>
                       </p>
                     </div>
                   )}
