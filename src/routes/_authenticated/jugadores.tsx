@@ -336,7 +336,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         (detData ?? []).forEach((d) => detMap.set(`${String(d.idhip).trim()}_${d.fecha}_${d.carrera}_${d.nroejem}`, String(d.nombreeje).trim()));
       } catch (e) {}
 
-      // 1. APUESTAS WIN AGRUPADAS POR TICKET (LEYENDO EL TIPO DE JUGADA REAL)
+      // 1. APUESTAS WIN AGRUPADAS POR TICKET
       try {
         const { data: apuestasWin } = await supabase
           .from("apuestas_win")
@@ -435,40 +435,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         });
       } catch (e) {}
 
-      // 3. DETALLES DE REMATE
-      try {
-        let { data: detRemates } = await supabase
-          .from("det_remate")
-          .select("*")
-          .eq("player_id", player.id);
-
-        if (!detRemates || detRemates.length === 0) {
-          const { data: detRematesAlt } = await supabase
-            .from("det_remate")
-            .select("*")
-            .eq("user_id", player.id);
-          detRemates = detRematesAlt;
-        }
-
-        (detRemates ?? []).forEach((dr) => {
-          const montoVal = Number(dr.precio || dr.monto || dr.amount || dr.precio1 || 0);
-          const caballoNum = dr.numero || dr.nroejem || "";
-          const desc = dr.descripcion || `Detalle Remate Ejemplar #${caballoNum} (Bs. ${bs(montoVal)})`;
-
-          lista.push({
-            id: `det-remate-${dr.id}`,
-            tipo: "DETALLE REMATE",
-            monto: montoVal,
-            montoJugado: montoVal,
-            descripcion: desc,
-            estado: dr.estado || "completado",
-            created_at: dr.created_at || new Date().toISOString(),
-            detallesExtra: { origen: "det_remate", rawRecord: dr },
-          });
-        });
-      } catch (e) {}
-
-      // 4. MOVIMIENTOS
+      // 3. MOVIMIENTOS GENERALES (INCLUYENDO DEPÓSITOS, RETIROS, JUGADAS, REMATES, ETC.)
       try {
         const { data: movs, error: movsErr } = await supabase
           .from("movimientos")
@@ -491,11 +458,30 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
               id: `mov-${m.id}`,
               tipo: tipoNormalizado,
               monto: montoVal,
-              montoJugado: (esRemate || tipoNormalizado === "TICKET" || tipoNormalizado === "JUGADA" || tipoNormalizado === "APUESTA") ? montoVal : undefined,
+              montoJugado: (esRemate || tipoNormalizado === "TICKET" || tipoNormalizado === "JUGADA" || tipoNormalizado === "APUESTA") ? Math.abs(montoVal) : undefined,
               descripcion: m.descripcion || `Movimiento de tipo ${m.tipo}`,
               estado: m.estado || "completado",
               created_at: m.created_at,
-              detallesExtra: { origen: "movimientos", ...m },
+              detallesExtra: {
+                origen: "movimientos_general",
+                ...m,
+                // Estructura simulada de lineas para que el modal de tickera abra y muestre los detalles de la jugada/remate si el usuario hace clic en el ojo
+                nroTicket: m.id.substring(0, 8).toUpperCase(),
+                fecha: m.created_at ? m.created_at.split("T")[0] : "",
+                hora: m.created_at ? new Date(m.created_at).toLocaleTimeString() : "",
+                metodoPago: m.tipo,
+                total: Math.abs(montoVal),
+                lineas: [
+                  {
+                    hip: "DETALLE DE OPERACIÓN",
+                    carrera: "1",
+                    tipoJugada: m.tipo,
+                    nro: "1",
+                    nombre: m.descripcion,
+                    monto: Math.abs(montoVal),
+                  }
+                ]
+              },
             });
           });
         }
@@ -527,7 +513,8 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   const totalGanado = movimientos
     .filter((m) => {
       const estadoUpper = String(m.estado || "").toUpperCase();
-      return ["GANADOR", "WON", "COBRADO"].includes(estadoUpper) || m.tipo === "PREMIO" || m.tipo === "REEMBOLSO";
+      const tipoUpper = String(m.tipo || "").toUpperCase();
+      return ["GANADOR", "WON", "COBRADO", "COMPLETADO"].includes(estadoUpper) || tipoUpper === "PREMIO" || tipoUpper === "REEMBOLSO";
     })
     .reduce((acc, m) => acc + (m.montoGanado !== undefined && m.montoGanado > 0 ? Number(m.montoGanado) : Number(m.monto || 0)), 0);
 
@@ -754,7 +741,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
               const isRemate = m.tipo === "REMATE" || m.tipo === "DETALLE REMATE";
               const isDeposito = m.tipo === "DEPOSITO";
               const isRetiro = m.tipo === "RETIRO";
-              const isTicketWin = m.detallesExtra?.origen === "ticket_apuestas_win";
 
               return (
                 <div
@@ -780,7 +766,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                       <p className={`font-mono font-bold text-sm ${isRemate ? "text-amber-400" : isDeposito ? "text-[#00ff66]" : isRetiro ? "text-red-400" : "text-cyan-400"}`}>
                         Bs. {bs(m.montoJugado !== undefined ? m.montoJugado : m.monto)}
                       </p>
-                      <span className={`text-[10px] uppercase font-bold block ${m.estado === 'ganador' || m.estado === 'won' || m.estado === 'WON' ? 'text-[#00ff66]' : m.estado === 'perdedor' || m.estado === 'lost' || m.estado === 'LOST' ? 'text-rose-400' : 'text-amber-400'}`}>
+                      <span className={`text-[10px] uppercase font-bold block ${m.estado === 'ganador' || m.estado === 'won' || m.estado === 'WON' || m.estado === 'completado' || m.estado === 'approved' ? 'text-[#00ff66]' : m.estado === 'perdedor' || m.estado === 'lost' || m.estado === 'LOST' ? 'text-rose-400' : 'text-amber-400'}`}>
                         {m.estado}
                       </span>
                     </div>
@@ -796,19 +782,13 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                       <MessageCircle className="h-4 w-4 fill-current" />
                     </Button>
 
-                    {/* OJO: TICKERA BLANCA */}
+                    {/* OJO: MODAL DE COMPROBANTE / TICKERA PARA CUALQUIER MOVIMIENTO */}
                     <Button
                       size="icon"
                       variant="outline"
                       className="h-8 w-8 border-cyan-500/40 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-500 hover:text-black shadow-[0_0_10px_rgba(6,182,212,0.2)]"
-                      title="Ver Comprobante / Tickera"
-                      onClick={() => {
-                        if (isTicketWin) {
-                          setSelectedTicketModalData(m.detallesExtra);
-                        } else {
-                          toast.info("Este movimiento no es un ticket hípico con formato de tickera.");
-                        }
-                      }}
+                      title="Ver Comprobante / Detalles de la jugada"
+                      onClick={() => setSelectedTicketModalData(m.detallesExtra)}
                     >
                       <Eye className="h-4 w-4" />
                     </Button>
@@ -830,7 +810,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         </div>
       </div>
 
-      {/* MODAL CORREGIDO IDÉNTICO AL DE APUESTAS-HIPICAS.TSX */}
+      {/* MODAL UNIVERSAL DE TICKERA / DETALLES DE JUGADA */}
       {selectedTicketModalData && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 font-mono">
           <style>{`#print-section-ticket { -webkit-print-color-adjust: exact; print-color-adjust: exact; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }`}</style>
@@ -839,7 +819,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             <div className="flex items-center justify-between border-b pb-3 print:hidden">
               <div className="flex items-center gap-2 text-emerald-600 font-bold">
                 <CheckCircle2 className="h-6 w-6" />
-                <span>Comprobante de Ticket</span>
+                <span>Comprobante de Movimiento / Jugada</span>
               </div>
               <Button
                 variant="ghost"
@@ -853,8 +833,8 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
             <div id="print-section-ticket" className="mx-auto w-[54mm] rounded-xl border border-neutral-500 bg-white p-3 space-y-2 text-[11px] leading-[1.18] tracking-[-0.01em] antialiased font-['Arial_Narrow','Roboto_Condensed','Liberation_Sans_Narrow',Arial,sans-serif]">
               <div className="flex justify-between font-bold text-xs">
-                <span>TICKET:</span>
-                <span>{selectedTicketModalData.nroTicket}</span>
+                <span>REF / TICKET:</span>
+                <span>{selectedTicketModalData.nroTicket || selectedTicketModalData.code || "S/N"}</span>
               </div>
               <div className="flex justify-between text-[10px] text-neutral-800 border-b border-neutral-400 pb-1.5">
                 <span>FECHA: {selectedTicketModalData.fecha}</span>
@@ -863,24 +843,24 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
               <div className="text-center font-bold text-black tracking-tight py-0.5">
                 TABLA FIJA SOLUTORRES<br />
-                APUESTAS COMBINADAS
+                AUDITORÍA DE CUENTA
               </div>
 
               <div className="text-[10px] font-bold text-center text-neutral-900 bg-neutral-200 py-0.5 rounded uppercase">
-                PAGO: {selectedTicketModalData.metodoPago}
+                ESTADO: {selectedTicketModalData.status || selectedTicketModalData.estado || "COMPLETADO"}
               </div>
 
               <div className="border-t border-b border-solid border-neutral-400 py-1.5 space-y-1">
-                {selectedTicketModalData.lineas.map((l: any, idx: number) => {
-                  const tipoTxt = (l.tipoJugada || "win").toUpperCase();
+                {(selectedTicketModalData.lineas || []).map((l: any, idx: number) => {
+                  const tipoTxt = (l.tipoJugada || l.tipo || "operacion").toUpperCase();
                   return (
                     <div key={idx} className="space-y-0.5 border-b border-neutral-300 pb-1 last:border-b-0 last:pb-0">
                       <div className="font-bold text-emerald-900 uppercase">
-                        📌 {l.hip} — {l.carrera}ª C. [{tipoTxt}]
+                        📌 {l.hip || "OPERACIÓN"} — {l.carrera ? `${l.carrera}ª C.` : ""} [{tipoTxt}]
                       </div>
                       <div className="flex justify-between items-start text-neutral-950 gap-1">
-                        <span className="break-words">• #{l.nro} {l.nombre}</span>
-                        <span className="font-bold text-black shrink-0">{fmt.format(l.monto)}</span>
+                        <span className="break-words">• {l.nombre}</span>
+                        <span className="font-bold text-black shrink-0">{fmt.format(l.monto || selectedTicketModalData.monto || 0)}</span>
                       </div>
                     </div>
                   );
@@ -888,13 +868,9 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
               </div>
 
               <div className="space-y-0.5 pt-0.5 text-[10px] leading-[1.3]">
-                <div className="flex justify-between text-neutral-800">
-                  <span>({selectedTicketModalData.lineas.length} JUGADAS) SUB:</span>
-                  <span>{fmt.format(selectedTicketModalData.total)}</span>
-                </div>
                 <div className="flex justify-between font-bold text-xs border-t border-neutral-500 pt-0.5 text-black">
                   <span>TOTAL BS.:</span>
-                  <span>{fmt.format(selectedTicketModalData.total)}</span>
+                  <span>{fmt.format(selectedTicketModalData.total || selectedTicketModalData.monto || 0)}</span>
                 </div>
               </div>
 
@@ -908,18 +884,18 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                 className="flex-1 bg-sky-600 hover:bg-sky-700 text-white font-bold uppercase py-3 rounded-xl shadow-lg text-xs"
                 onClick={() => window.print()}
               >
-                <Printer className="w-4 h-4 mr-1.5" /> Imprimir Tickera
+                <Printer className="w-4 h-4 mr-1.5" /> Imprimir
               </Button>
               <Button
                 className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase py-3 rounded-xl shadow-lg text-xs"
                 onClick={() => {
-                  let texto = `*TICKET HÍPICO #${selectedTicketModalData.nroTicket}*\n`;
+                  let texto = `*DETALLE DE MOVIMIENTO*\n`;
+                  texto += `Ref: ${selectedTicketModalData.nroTicket || selectedTicketModalData.code || "S/N"}\n`;
                   texto += `Fecha: ${selectedTicketModalData.fecha} - ${selectedTicketModalData.hora}\n\n`;
-                  selectedTicketModalData.lineas.forEach((l: any) => {
-                    const tipoTxt = (l.tipoJugada || "win").toUpperCase();
-                    texto += `📌 ${l.hip} (${l.carrera}ª) [${tipoTxt}] -> #${l.nro} ${l.nombre}: Bs. ${fmt.format(l.monto)}\n`;
+                  (selectedTicketModalData.lineas || []).forEach((l: any) => {
+                    texto += `📌 ${l.nombre}: Bs. ${fmt.format(l.monto || selectedTicketModalData.monto || 0)}\n`;
                   });
-                  texto += `\n*TOTAL: Bs. ${fmt.format(selectedTicketModalData.total)}*`;
+                  texto += `\n*TOTAL: Bs. ${fmt.format(selectedTicketModalData.total || selectedTicketModalData.monto || 0)}*`;
                   window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`, "_blank");
                 }}
               >
