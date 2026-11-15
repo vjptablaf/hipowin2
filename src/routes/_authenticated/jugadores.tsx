@@ -3,7 +3,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
-import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Calendar as CalendarIcon, ArrowDownCircle, ArrowUpCircle, Ticket, Database, Printer, Ban, DollarSign } from "lucide-react";
+import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, CheckCircle2, Ticket as TicketIcon, MessageCircle, Calendar as CalendarIcon, ArrowDownCircle, ArrowUpCircle, Ticket, Database, Printer, Ban } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -70,7 +70,6 @@ function JugadoresPage() {
   const { data: session } = useSession();
   const qc = useQueryClient();
   const [editingPlayer, setEditingPlayer] = useState<PlayerRow | null>(null);
-  const [editingBalancePlayer, setEditingBalancePlayer] = useState<PlayerRow | null>(null);
   const [auditingPlayer, setAuditingPlayer] = useState<PlayerRow | null>(null);
 
   const playersQ = useQuery({
@@ -192,7 +191,6 @@ function JugadoresPage() {
               <PlayerCard
                 key={p.id}
                 player={p}
-                onEditBalance={(player) => setEditingBalancePlayer(player)}
                 onEditLimits={(player) => setEditingPlayer(player)}
                 onAudit={(player) => setAuditingPlayer(player)}
               />
@@ -216,19 +214,6 @@ function JugadoresPage() {
         />
       )}
 
-      {editingBalancePlayer && (
-        <EditBalanceModal
-          key={editingBalancePlayer.id}
-          player={editingBalancePlayer}
-          banqueroId={session?.userId}
-          onClose={() => setEditingBalancePlayer(null)}
-          onSuccess={() => {
-            setEditingBalancePlayer(null);
-            qc.invalidateQueries({ queryKey: ["my-players", session?.userId] });
-          }}
-        />
-      )}
-
       {auditingPlayer && (
         <AuditPlayerModal
           player={auditingPlayer}
@@ -241,12 +226,10 @@ function JugadoresPage() {
 
 function PlayerCard({
   player,
-  onEditBalance,
   onEditLimits,
   onAudit,
 }: {
   player: PlayerRow;
-  onEditBalance: (player: PlayerRow) => void;
   onEditLimits: (player: PlayerRow) => void;
   onAudit: (player: PlayerRow) => void;
 }) {
@@ -279,15 +262,6 @@ function PlayerCard({
             <Button
               size="icon"
               variant="outline"
-              className="h-8 w-8 border-amber-500/40 bg-amber-950/40 text-amber-400 hover:bg-amber-500 hover:text-black"
-              title="Editar saldo del jugador"
-              onClick={() => onEditBalance(player)}
-            >
-              <DollarSign className="h-4 w-4" />
-            </Button>
-            <Button
-              size="icon"
-              variant="outline"
               className="h-8 w-8 border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
               title="Editar límites de apuesta"
               onClick={() => onEditLimits(player)}
@@ -298,136 +272,6 @@ function PlayerCard({
         </div>
       </div>
     </li>
-  );
-}
-
-function EditBalanceModal({
-  player,
-  banqueroId,
-  onClose,
-  onSuccess,
-}: {
-  player: PlayerRow;
-  banqueroId?: string;
-  onClose: () => void;
-  onSuccess: () => void;
-}) {
-  const [nuevoSaldo, setNuevoSaldo] = useState(String(player.balance ?? 0));
-  const [motivo, setMotivo] = useState("Ajuste manual de saldo por banquero");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const saldoNum = Number(nuevoSaldo);
-    if (isNaN(saldoNum)) {
-      toast.error("Por favor ingrese un monto válido.");
-      return;
-    }
-
-    try {
-      setIsSubmitting(true);
-
-      // 1. Actualizar balance en profiles
-      const { error: errProf } = await supabase
-        .from("profiles")
-        .update({ balance: saldoNum })
-        .eq("id", player.id);
-
-      if (errProf) throw errProf;
-
-      // 2. Registrar movimiento de auditoría
-      const diff = saldoNum - Number(player.balance ?? 0);
-      const tipoMov = diff >= 0 ? "DEPOSITO" : "RETIRO";
-
-      await supabase.from("movimientos").insert({
-        player_id: player.id,
-        banquero_id: banqueroId || null,
-        tipo: tipoMov,
-        monto: Math.abs(diff),
-        descripcion: `${motivo} (Saldo anterior: Bs. ${bs(Number(player.balance ?? 0))} -> Nuevo saldo: Bs. ${bs(saldoNum)})`,
-        estado: "completado",
-        created_at: new Date().toISOString(),
-      });
-
-      toast.success("Saldo actualizado con éxito.");
-      onSuccess();
-    } catch (err: any) {
-      console.error("Error al actualizar saldo:", err);
-      toast.error(err?.message || "No se pudo actualizar el saldo.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 font-mono">
-      <div className="w-full max-w-sm rounded-2xl border border-amber-500/40 bg-[#060a08] p-5 shadow-[0_0_30px_rgba(245,158,11,0.15)] text-slate-100 space-y-4">
-        <div className="flex items-center justify-between border-b border-amber-500/30 pb-3">
-          <div className="flex items-center gap-2 text-amber-400 font-bold text-sm">
-            <DollarSign className="h-5 w-5" />
-            <span>Ajustar Saldo — {player.display_name || "Jugador"}</span>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-slate-400 hover:text-white hover:bg-black/50 rounded-full"
-            onClick={onClose}
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
-          <div className="space-y-1">
-            <Label className="text-[10px] uppercase text-slate-400">Saldo Actual</Label>
-            <div className="font-mono text-sm font-black text-amber-400 bg-black/60 p-2 rounded-xl border border-amber-500/30">
-              Bs. {bs(Number(player.balance ?? 0))}
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <Label className="text-[10px] uppercase text-slate-400">Nuevo Saldo (Bs.)</Label>
-            <Input
-              type="number"
-              step="0.01"
-              value={nuevoSaldo}
-              onChange={(e) => setNuevoSaldo(e.target.value)}
-              className="h-10 bg-black border-amber-500/50 text-amber-300 font-bold text-sm"
-              autoFocus
-            />
-          </div>
-
-          <div className="space-y-1">
-            <Label className="text-[10px] uppercase text-slate-400">Motivo / Descripción</Label>
-            <Input
-              type="text"
-              value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
-              className="h-9 bg-black border-amber-500/30 text-slate-200 text-xs"
-            />
-          </div>
-
-          <div className="flex gap-2 pt-2">
-            <Button
-              type="submit"
-              disabled={isSubmitting}
-              className="flex-1 bg-amber-500 hover:bg-amber-400 text-black font-black uppercase tracking-wider h-10 shadow-[0_0_15px_rgba(245,158,11,0.3)] transition-all"
-            >
-              <Save className="w-4 h-4 mr-1.5" />
-              {isSubmitting ? "GUARDANDO..." : "ACTUALIZAR SALDO"}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              className="border-amber-500/40 bg-black text-amber-400 hover:bg-amber-500/20 h-10 font-bold"
-            >
-              Cancelar
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
   );
 }
 
@@ -492,7 +336,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         (detData ?? []).forEach((d) => detMap.set(`${String(d.idhip).trim()}_${d.fecha}_${d.carrera}_${d.nroejem}`, String(d.nombreeje).trim()));
       } catch (e) {}
 
-      // 1. APUESTAS WIN AGRUPADAS POR TICKET
+      // 1. APUESTAS WIN AGRUPADAS POR TICKET (LEYENDO EL TIPO DE JUGADA REAL)
       try {
         const { data: apuestasWin } = await supabase
           .from("apuestas_win")
@@ -749,6 +593,41 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5 font-mono">
+      
+      <style>{`
+        @media print {
+          @page {
+            margin: 0;
+            size: 58mm auto;
+          }
+          body, html {
+            background: white !important;
+            color: black !important;
+            margin: 0 !important;
+            padding: 0 !important;
+          }
+          body * {
+            visibility: hidden;
+          }
+          #print-section-ticket, #print-section-ticket * {
+            visibility: visible;
+          }
+          #print-section-ticket {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 54mm !important;
+            max-width: 54mm !important;
+            margin: 0 !important;
+            padding: 1mm 2mm 3mm 2mm !important;
+            background: white !important;
+            color: black !important;
+            box-shadow: none !important;
+            border: none !important;
+          }
+        }
+      `}</style>
+
       <div className="w-full max-w-2xl rounded-2xl border border-cyan-500/50 bg-[#060a08] p-5 shadow-[0_0_40px_rgba(6,182,212,0.2)] text-slate-100 space-y-3.5 max-h-[92vh] flex flex-col">
         
         <div className="flex items-center justify-between border-b border-cyan-500/30 pb-3 shrink-0">
@@ -906,6 +785,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                       </span>
                     </div>
 
+                    {/* BOTÓN WHATSAPP INDIVIDUAL */}
                     <Button
                       size="icon"
                       variant="outline"
@@ -916,6 +796,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                       <MessageCircle className="h-4 w-4 fill-current" />
                     </Button>
 
+                    {/* OJO: TICKERA BLANCA */}
                     <Button
                       size="icon"
                       variant="outline"
@@ -949,8 +830,10 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
         </div>
       </div>
 
+      {/* MODAL CORREGIDO IDÉNTICO AL DE APUESTAS-HIPICAS.TSX */}
       {selectedTicketModalData && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 font-mono">
+          <style>{`#print-section-ticket { -webkit-print-color-adjust: exact; print-color-adjust: exact; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }`}</style>
           <div className="w-full max-w-md rounded-2xl bg-white text-black p-6 shadow-2xl space-y-4 font-mono">
             
             <div className="flex items-center justify-between border-b pb-3 print:hidden">
@@ -968,7 +851,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
               </Button>
             </div>
 
-            <div id="print-section-ticket" className="mx-auto w-[54mm] rounded-xl border border-neutral-500 bg-white p-3 space-y-2 text-[11px] leading-[1.18] tracking-[-0.01em]">
+            <div id="print-section-ticket" className="mx-auto w-[54mm] rounded-xl border border-neutral-500 bg-white p-3 space-y-2 text-[11px] leading-[1.18] tracking-[-0.01em] antialiased font-['Arial_Narrow','Roboto_Condensed','Liberation_Sans_Narrow',Arial,sans-serif]">
               <div className="flex justify-between font-bold text-xs">
                 <span>TICKET:</span>
                 <span>{selectedTicketModalData.nroTicket}</span>
