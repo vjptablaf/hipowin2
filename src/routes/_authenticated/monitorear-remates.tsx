@@ -222,6 +222,85 @@ function MonitorearRematesView() {
 
   const todosRematesJornada = allRematesJornadaQ.data ?? [];
 
+  // MUTACIÓN DE GANADOR CON SOLICITUD DE CLAVE SI YA HABÍA SIDO PREMIADO
+  const ganadorMutation = useMutation({
+    mutationFn: async (r: RemateRow) => {
+      if (remateGanador) {
+        const claveIngresada = prompt("⚠️ Esta carrera ya tiene un ganador declarado. Ingrese la clave de administrador para volver a premiar:");
+        if (claveIngresada !== "871EN adm23") {
+          throw new Error("Clave de autorización incorrecta.");
+        }
+      } else {
+        if (!window.confirm(`¿Declarar ganador #${r.numero} ${r.nombre} y acreditar al instante el premio (Bs. ${totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })})?`)) {
+          return null;
+        }
+      }
+      
+      const rawApostador = (r.apostador1 || "").trim();
+      
+      if (!rawApostador || rawApostador.toUpperCase() === "CASA") {
+        await supabase.from("programa").update({ remate_ganador: r.id }).eq("idprog", Number(raceId));
+        return { pagado: totalTabla1, nombreApostador: "CASA" };
+      }
+
+      const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
+      const upperKey = rawApostador.toUpperCase();
+
+      let winnerProf = (perfilesList || []).find((p: any) => {
+        const pId = String(p.id || "").trim().toUpperCase();
+        const pEmail = String(p.email || "").trim().toUpperCase();
+        const pName = String(p.display_name || "").trim().toUpperCase();
+        const pPrefijo = pEmail.split("@")[0].trim().toUpperCase();
+        return pId === upperKey || pEmail === upperKey || pName === upperKey || pPrefijo === upperKey;
+      });
+
+      if (winnerProf) {
+        const targetId = winnerProf.id;
+        const saldoActual = Number(winnerProf.balance) || 0;
+        const nuevoBalance = saldoActual + totalTabla1;
+
+        const { error: upBalErr } = await supabase
+          .from("profiles")
+          .update({ balance: nuevoBalance })
+          .eq("id", targetId);
+
+        if (upBalErr) throw upBalErr;
+
+        try {
+          await supabase.from("movimientos").insert({
+            player_id: targetId,
+            tipo: "premio_remate",
+            monto: totalTabla1,
+            descripcion: `Premio remate - Caballo #${r.numero} ${r.nombre}`,
+            created_at: new Date().toISOString(),
+          });
+        } catch (mErr) {
+          console.warn("⚠️ Advertencia al registrar movimiento de premio:", mErr);
+        }
+      } else {
+        console.warn(`⚠️ No se encontró perfil de usuario para acreditar el premio al apostador: "${rawApostador}"`);
+      }
+
+      const { error: progUpErr } = await supabase
+        .from("programa")
+        .update({ remate_ganador: r.id })
+        .eq("idprog", Number(raceId));
+
+      if (progUpErr) throw progUpErr;
+
+      return { pagado: totalTabla1 };
+    },
+    onSuccess: (d) => {
+      if (!d) return;
+      toast.success(`¡Ganador declarado con éxito! Se acreditó Bs. ${totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })} al saldo del apostador.`);
+      queryClient.invalidateQueries({ queryKey: ["remates-monitor"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
+      queryClient.invalidateQueries({ queryKey: ["all-profiles-map-relacion"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       const msg = remateCerrado
@@ -772,17 +851,35 @@ function MonitorearRematesView() {
                       </div>
                     </div>
 
-                    {isAdmin && !r.retirado && (
-                      <button
-                        type="button"
-                        title="Retirar Ejemplar"
-                        disabled={retirarEjemplarMutation.isPending}
-                        onClick={() => retirarEjemplarMutation.mutate(r)}
-                        className="shrink-0 rounded-lg border-2 border-rose-500 bg-rose-950/40 p-2.5 text-rose-400 hover:bg-rose-900 hover:text-white transition-all shadow-[0_0_10px_rgba(244,63,94,0.3)] cursor-pointer"
-                      >
-                        <Ban className="h-5 w-5" />
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isAdmin && remateCerrado && !r.retirado && (
+                        <button
+                          type="button"
+                          title="Declarar ganador y acreditar"
+                          disabled={ganadorMutation.isPending}
+                          onClick={() => ganadorMutation.mutate(r)}
+                          className={`rounded-lg border-2 p-2.5 transition-all shadow-md cursor-pointer ${
+                            remateGanador === r.id 
+                              ? "border-yellow-400 bg-yellow-400 text-black shadow-[0_0_12px_rgba(250,204,21,0.5)]" 
+                              : "border-yellow-500/80 bg-yellow-950/40 text-yellow-400 hover:bg-yellow-900 hover:text-white"
+                          }`}
+                        >
+                          <Award className="h-5 w-5" />
+                        </button>
+                      )}
+
+                      {isAdmin && !r.retirado && (
+                        <button
+                          type="button"
+                          title="Retirar Ejemplar"
+                          disabled={retirarEjemplarMutation.isPending}
+                          onClick={() => retirarEjemplarMutation.mutate(r)}
+                          className="rounded-lg border-2 border-rose-500 bg-rose-950/40 p-2.5 text-rose-400 hover:bg-rose-900 hover:text-white transition-all shadow-[0_0_10px_rgba(244,63,94,0.3)] cursor-pointer"
+                        >
+                          <Ban className="h-5 w-5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="rounded-xl bg-zinc-950 border-2 border-amber-500/30 p-3 text-center">
