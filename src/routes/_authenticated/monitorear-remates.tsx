@@ -9,7 +9,7 @@ import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Award, Share2, Sparkles, Eye, Ban, Tv, ArrowLeft, FileText, X, Ticket as TicketIcon } from "lucide-react";
+import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Award, Share2, Sparkles, Eye, Ban, Tv, ArrowLeft, FileText, X, Check, Ticket as TicketIcon } from "lucide-react";
 import type { Race } from "@/lib/tabla";
 import { bs } from "@/lib/tabla";
 
@@ -306,7 +306,6 @@ function MonitorearRematesView() {
     };
   }, [remates, userId, userName, porcRetRem, poteCasaConfirmado, perfilesMap]);
 
-  // DIAGNÓSTICO POR CONSOLA: IMPRIME CADA REMATE Y SU DETECTO DE CASA
   const resumenGeneralJornada = useMemo(() => {
     let sumaJugadoGral = 0;
     let sumaRetenidoGral = 0;
@@ -319,20 +318,14 @@ function MonitorearRematesView() {
       let jugadoCarrera = 0;
       let casaRematesCarrera = 0;
 
-      console.group(`🔍 [DIAGNÓSTICO] Carrera #${c.race_number} (ID: ${c.id})`);
       rematesCarrera.forEach((r) => {
         if (r.retirado) return;
         const p1 = Number(r.precio1) || 0;
         jugadoCarrera += p1;
 
         const rawAp = r.apostador1;
-        const apName = obtenerNombreApostador(rawAp);
         const upper = String(rawAp || "").trim().toUpperCase();
-        
-        // Coincidencia amplia para cazar cualquier variante de casa o uuid faltante
         const esCasa = !rawAp || upper === "CASA" || upper.includes("CASA@GMAIL.COM") || upper.includes("3D71993F");
-
-        console.log(`Caballo #${r.numero} (${r.nombre}) | Monto: ${p1} | apostador1 (raw): "${rawAp}" | apName mapeado: "${apName}" | ¿Es Casa?:`, esCasa);
 
         if (esCasa) {
           casaRematesCarrera += p1;
@@ -344,9 +337,6 @@ function MonitorearRematesView() {
       const retenidoCarrera = Math.round(brutoCarrera * (porcRetRem / 100) * 100) / 100;
       const repartirCarrera = Math.round((brutoCarrera - retenidoCarrera) * 100) / 100;
       const casaCarrera = poteC + casaRematesCarrera;
-
-      console.log(`📊 Pote Casa: ${poteC} + Remates Casa: ${casaRematesCarrera} = TOTAL CASA CARRERA: ${casaCarrera}`);
-      console.groupEnd();
 
       sumaJugadoGral += jugadoCarrera;
       sumaRetenidoGral += retenidoCarrera;
@@ -502,63 +492,100 @@ function MonitorearRematesView() {
           </div>
         </div>
 
-        <div className="my-3 space-y-3 rounded-2xl border-2 border-emerald-500/40 bg-neon-card p-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="space-y-1">
-              <label className="block text-xs uppercase tracking-widest text-[#00ff66] font-bold flex items-center gap-1">
-                <CalendarIcon className="h-4 w-4" /> Fecha
-              </label>
-              <Input
-                type="date"
-                value={fecha}
-                onChange={(e) => {
-                  setFecha(e.target.value);
-                  setHip("");
-                  setRaceId("");
-                }}
-                className="neon-input h-12 text-base font-bold"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="block text-xs uppercase tracking-widest text-[#00ff66] font-bold">
-                Hipódromo
-              </label>
-              <select
-                value={hip}
-                onChange={(e) => {
-                  setHip(e.target.value);
-                  setRaceId("");
-                }}
-                className="neon-input h-12 w-full rounded-md px-3 text-base font-bold focus:outline-none"
-              >
-                <option value="" className="bg-zinc-950 text-slate-300">Selecciona hipódromo</option>
-                {hipodromos.map((h) => (
-                  <option key={h.idhip} value={h.idhip} className="bg-zinc-950 text-[#00ff66]">
-                    {h.nomhip.trim()}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="block text-xs uppercase tracking-widest text-[#00ff66] font-bold">
-                Carrera
-              </label>
-              <select
-                value={raceId}
-                onChange={(e) => setRaceId(e.target.value)}
-                className="neon-input h-12 w-full rounded-md px-3 text-base font-bold focus:outline-none"
-              >
-                <option value="" className="bg-zinc-950 text-slate-300">Selecciona carrera</option>
-                {carreras.map((c: any) => (
-                  <option key={c.id} value={c.id} className="bg-zinc-950 text-[#00ff66]">
-                    {c.race_number}ª Carrera {c.status === "closed" ? "(CERRADA)" : ""} {c.hora ? `(${c.hora})` : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
+        {/* SELECTOR DE FECHA */}
+        <div className="my-3 space-y-2 rounded-2xl border-2 border-emerald-500/40 bg-neon-card p-4">
+          <div className="max-w-xs space-y-1">
+            <label className="block text-xs uppercase tracking-widest text-[#00ff66] font-bold flex items-center gap-1">
+              <CalendarIcon className="h-4 w-4" /> Fecha
+            </label>
+            <Input
+              type="date"
+              value={fecha}
+              onChange={(e) => {
+                setFecha(e.target.value);
+                setHip("");
+                setRaceId("");
+              }}
+              className="neon-input h-12 text-base font-bold"
+            />
           </div>
+        </div>
+
+        {/* SELECTOR DE HIPÓDROMOS (BOTONES TIPO PÍLDORA) */}
+        <div className="my-3 space-y-2">
+          <label className="block text-xs uppercase tracking-widest text-amber-400 font-bold mb-1">
+            Selecciona Hipódromo
+          </label>
+          <div className="flex flex-wrap gap-3">
+            {hipodromos.map((h) => {
+              const activo = hip === h.idhip;
+              const nomUpper = h.nomhip.trim().toUpperCase();
+              const esInt = h.tipo === "internacional" || nomUpper.includes("GULFSTREAM") || nomUpper.includes("INT");
+
+              return (
+                <button
+                  key={h.idhip}
+                  type="button"
+                  onClick={() => {
+                    setHip(h.idhip);
+                    setRaceId("");
+                  }}
+                  className={`flex items-center justify-between px-5 py-3.5 rounded-2xl font-black text-sm transition-all border-2 ${
+                    activo
+                      ? "bg-[#00ff66] text-black border-[#00ff66] shadow-[0_0_20px_rgba(0,255,102,0.4)] scale-105"
+                      : "bg-[#0d1310] text-slate-200 border-emerald-500/30 hover:border-emerald-500/70"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="uppercase">{nomUpper}</span>
+                    <span className="text-xs">{esInt ? "🌐 [INT]" : "🇻🇪 [NAC]"}</span>
+                  </div>
+                  {activo && (
+                    <span className="ml-3 grid h-6 w-6 place-items-center rounded-full bg-black text-[#00ff66]">
+                      <Check className="h-4 w-4 stroke-[3]" />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {hipodromos.length === 0 && (
+            <p className="text-xs font-mono text-slate-500">No hay hipódromos con remates válidos para esta fecha.</p>
+          )}
+        </div>
+
+        {/* SELECTOR DE CARRERAS (BOTONES C1, C2, C3...) */}
+        <div className="my-4 space-y-2">
+          <label className="block text-xs uppercase tracking-widest text-amber-400 font-bold mb-1">
+            Selecciona la Carrera
+          </label>
+          <div className="flex flex-wrap gap-2.5">
+            {carreras.map((c: any) => {
+              const activo = String(raceId) === String(c.id);
+              const cerrada = c.status === "closed" || c.bloquea_ok;
+
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setRaceId(String(c.id))}
+                  className={`h-12 px-5 rounded-xl font-black text-sm transition-all border-2 flex items-center gap-2 ${
+                    activo
+                      ? "bg-amber-400 text-black border-amber-300 shadow-[0_0_15px_rgba(251,191,36,0.5)] scale-105"
+                      : cerrada
+                      ? "bg-zinc-900/80 text-zinc-500 border-zinc-800"
+                      : "bg-black text-slate-200 border-zinc-700 hover:border-amber-400/60"
+                  }`}
+                >
+                  <span>C{c.race_number}</span>
+                  {cerrada && <span className="text-[10px] text-rose-400 font-normal">(Cerrada)</span>}
+                </button>
+              );
+            })}
+          </div>
+          {carreras.length === 0 && (
+            <p className="text-xs font-mono text-slate-500">Selecciona un hipódromo para ver las carreras disponibles.</p>
+          )}
         </div>
 
         <div className="my-4 rounded-2xl border-4 border-amber-400 bg-gradient-to-b from-amber-950/60 via-black to-black p-5 shadow-[0_0_35px_rgba(251,191,36,0.35)] space-y-4">
