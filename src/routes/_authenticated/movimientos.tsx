@@ -91,7 +91,7 @@ function MovimientosPage() {
     });
   }, [movimientos, filtroTipo, filtroDesde, filtroHasta]);
 
-  // CÁLCULO ROBUSTO DE RESUMENES PARA LAS TARJETAS
+  // CÁLCULO CLASIFICADO CORRECTAMENTE PARA LAS TARJETAS
   const resumenTotales = useMemo(() => {
     let depositos = 0;
     let retiros = 0;
@@ -100,16 +100,17 @@ function MovimientosPage() {
 
     movimientosFiltrados.forEach((m) => {
       const tipo = String(m.tipo || "").toLowerCase();
+      const desc = String(m.descripcion || "").toLowerCase();
       const monto = Number(m.monto || 0);
 
       if (tipo.includes("deposito") || tipo.includes("reembolso")) {
-        depositos += monto;
+        depositos += Math.abs(monto);
       } else if (tipo.includes("retiro")) {
-        retiros += monto;
-      } else if (tipo.includes("apuesta") || tipo.includes("ticket") || tipo.includes("jugada") || tipo.includes("remate")) {
-        jugadas += monto;
-      } else if (tipo.includes("ganador") || tipo.includes("premio") || tipo.includes("cobrar")) {
-        ganadas += monto;
+        retiros += Math.abs(monto);
+      } else if (tipo.includes("ganador") || tipo.includes("premio") || tipo.includes("cobrar") || tipo.includes("pago") || desc.includes("pagado") || desc.includes("ganador")) {
+        ganadas += Math.abs(monto);
+      } else if (tipo.includes("apuesta") || tipo.includes("ticket") || tipo.includes("jugada") || tipo.includes("remate") || monto < 0) {
+        jugadas += Math.abs(monto);
       }
     });
 
@@ -161,9 +162,7 @@ function MovimientosPage() {
           deposito = monto;
         } else if (tipo.includes("retiro")) {
           retiro = monto;
-        } else if (tipo.includes("apuesta") || tipo.includes("ticket")) {
-          ticketVal = monto;
-        } else if (tipo.includes("ganador") || tipo.includes("cobrar")) {
+        } else if (tipo.includes("ganador") || tipo.includes("pago") || tipo.includes("cobrar")) {
           cobrar = monto;
         } else {
           jugada = monto;
