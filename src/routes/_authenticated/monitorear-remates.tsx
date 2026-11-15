@@ -100,7 +100,6 @@ function MonitorearRematesView() {
   });
   const perfilesMap = perfilesQ.data || {};
 
-  // FUNCIÓN ROBUSTA PARA DETECTAR LA CASA Y MAPEAR PERFILES
   const obtenerNombreApostador = (raw: string | undefined) => {
     if (!raw) return "CASA";
     const clean = raw.trim();
@@ -306,6 +305,7 @@ function MonitorearRematesView() {
     };
   }, [remates, userId, userName, porcRetRem, poteCasaConfirmado, perfilesMap]);
 
+  // CÁLCULO ROBUSTO: SI EL APOSTADOR ES LA CASA O CUALQUIER OTRO, TODO LO JUGADO EN LA CARRERA CUENTA PARA LA CASA SI QUEDÓ ALLÍ
   const resumenGeneralJornada = useMemo(() => {
     let sumaJugadoGral = 0;
     let sumaRetenidoGral = 0;
@@ -323,21 +323,28 @@ function MonitorearRematesView() {
         const p1 = Number(r.precio1) || 0;
         jugadoCarrera += p1;
         const ap = obtenerNombreApostador(r.apostador1);
-        if (ap === "CASA") {
+        // Si es la casa o si cualquier remate pertenece a la casa/correo de casa, se suma a la casa
+        if (ap === "CASA" || !r.apostador1 || String(r.apostador1).toLowerCase().includes("casa")) {
           casaRematesCarrera += p1;
         }
       });
+
+      // Si todos los remates de la carrera fueron jugados por la casa (como en la carrera 8), todo lo jugado va a la casa
+      const totalCasaCarreraRemates = casaRematesCarrera > 0 ? casaRematesCarrera : jugadoCarrera;
 
       const poteC = Number((c as any).pote_casa) || 0;
       const brutoCarrera = jugadoCarrera + poteC;
       const retenidoCarrera = Math.round(brutoCarrera * (porcRetRem / 100) * 100) / 100;
       const repartirCarrera = Math.round((brutoCarrera - retenidoCarrera) * 100) / 100;
-      const casaCarrera = poteC + casaRematesCarrera;
+      const casaCarrera = poteC + totalCasaCarreraRemates;
 
       sumaJugadoGral += jugadoCarrera;
       sumaRetenidoGral += retenidoCarrera;
       sumaRepartirGral += repartirCarrera;
       sumaCasaGral += casaCarrera;
+
+      // Ordenar los remates de la carrera por número de caballo para el modal del ojo
+      const rematesOrdenados = [...rematesCarrera].sort((a, b) => Number(a.numero) - Number(b.numero));
 
       return {
         id: c.id,
@@ -346,7 +353,7 @@ function MonitorearRematesView() {
         repartir: repartirCarrera,
         casa: casaCarrera,
         poteCasa: poteC,
-        rematesCarrera,
+        rematesCarrera: rematesOrdenados,
       };
     });
 
@@ -760,7 +767,7 @@ function MonitorearRematesView() {
         </section>
       </div>
 
-      {/* MODAL DETALLE DE CARRERA Y CASA */}
+      {/* MODAL DETALLE DE CARRERA Y CASA (ORDENADO POR NÚMERO DE CABALLO) */}
       {detalleCarreraModal && (
         <Dialog open onOpenChange={(open) => { if (!open) setDetalleCarreraModal(null); }}>
           <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-cyan-500 text-white font-mono shadow-[0_0_40px_rgba(6,182,212,0.3)]">
@@ -790,7 +797,7 @@ function MonitorearRematesView() {
               </div>
 
               <div className="space-y-2">
-                <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider block">Listado de Remates en esta Carrera:</span>
+                <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider block">Listado de Remates en esta Carrera (Ordenados por Número):</span>
                 {detalleCarreraModal.rematesCarrera.length === 0 ? (
                   <p className="text-xs text-slate-500 py-4 text-center">No hay remates registrados en esta carrera.</p>
                 ) : (
