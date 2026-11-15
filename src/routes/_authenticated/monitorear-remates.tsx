@@ -287,7 +287,7 @@ function MonitorearRematesView() {
             player_id: targetId,
             tipo: "premio_remate",
             monto: totalTabla1,
-            descripcion: `Premio remate - Caballo #${r.numero} ${r.nombre}`,
+            descripcion: `Pago de Remate Ganador de la Última Carrera - Caballo #${r.numero} ${r.nombre}`,
             created_at: new Date().toISOString(),
           });
         } catch (mErr) {
@@ -1015,7 +1015,7 @@ function MonitorearRematesView() {
         </Dialog>
       )}
 
-      {/* MODAL DE REPORTE GENERAL DE REMATES (INCLUYENDO PREMIOS PAGADOS DE MOVIMIENTOS) */}
+      {/* MODAL DE REPORTE GENERAL DE REMATES (INCLUYENDO PREMIOS PAGADOS DESDE MOVIMIENTOS) */}
       {showPlayerReportModal && selectedGlobalPlayerId !== "todos" && (
         <PlayerRematesReportModal
           playerId={selectedGlobalPlayerId}
@@ -1049,12 +1049,12 @@ function PlayerRematesReportModal({
   const playerName = playerObj?.display_name || playerObj?.email || "Jugador";
 
   const reportQ = useQuery({
-    queryKey: ["player-remates-carrera-por-carrera-report-v5", playerId, fecha, hipId],
+    queryKey: ["player-remates-carrera-por-carrera-report-v6", playerId, fecha, hipId],
     queryFn: async () => {
       const raceIds = carreras.map((c) => c.id);
       if (!raceIds.length) return [];
 
-      // 1. Obtener programas y remates ganadores
+      // 1. Obtener los programas de estas carreras para saber cuáles tienen `remate_ganador`
       const { data: programaData, error: progErr } = await supabase
         .from("programa")
         .select("idprog, carrera, remate_ganador, pote_casa")
@@ -1070,17 +1070,17 @@ function PlayerRematesReportModal({
         });
       });
 
-      // 2. Obtener DIRECTAMENTE de la tabla movimientos los premios del jugador
+      // 2. Obtener TODOS los movimientos del jugador para cruzar compras y premios ganados
       const { data: movimientosData, error: movErr } = await supabase
         .from("movimientos")
         .select("id, descripcion, monto, created_at, tipo")
         .eq("player_id", playerId)
-        .eq("tipo", "premio_remate");
+        .order("created_at", { ascending: false });
 
       if (movErr) console.warn("Error consultando movimientos:", movErr);
       const movimientosList = movimientosData ?? [];
 
-      // 3. Obtener remates de la jornada
+      // 3. Obtener todos los remates de la jornada
       const { data: rematesData, error: rErr } = await supabase
         .from("remates")
         .select("*")
@@ -1109,6 +1109,7 @@ function PlayerRematesReportModal({
 
       if (!rematesDelJugador.length) return [];
 
+      // Agrupar por carrera
       const carrerasMap = new Map();
       carreras.forEach((c) => {
         const progInfo = programaMap.get(String(c.id));
@@ -1125,24 +1126,25 @@ function PlayerRematesReportModal({
         if (carreraInfo) {
           const esGanador = carreraInfo.remateGanadorId === String(r.id);
           
+          let montoAdjudicado = Number(r.precio1 || 0);
+
+          // Buscar el premio ganado en movimientos (ej: "Pago de Remate Ganador... Caballo #X")
           let montoPremio = 0;
           if (esGanador) {
-            const movEncontrado = movimientosList.find((m) => {
+            const movPremio = movimientosList.find((m) => {
               const desc = String(m.descripcion || "").toUpperCase();
               const nroStr = `#${r.numero}`;
               const nomStr = String(r.nombre || "").trim().toUpperCase();
-              return desc.includes(nroStr) || (nomStr.length > 2 && desc.includes(nomStr));
+              return (desc.includes(nroStr) || (nomStr.length > 2 && desc.includes(nomStr))) && Number(m.monto) > 0;
             });
-
-            if (movEncontrado) {
-              montoPremio = Number(movEncontrado.monto || 0);
-            } else if (movimientosList.length === 1) {
-              montoPremio = Number(movimientosList[0].monto || 0);
+            if (movPremio) {
+              montoPremio = Number(movPremio.monto || 0);
             }
           }
 
           carreraInfo.remates.push({
             ...r,
+            precio1: montoAdjudicado,
             esGanador,
             montoPremio,
           });
@@ -1185,7 +1187,7 @@ function PlayerRematesReportModal({
 
     const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
     window.open(url, "_blank");
-    toast.success("¡Reporte con montos de premios de la tabla movimientos generado para WhatsApp!");
+    toast.success("¡Reporte con movimientos y premios generado para WhatsApp!");
   };
 
   return (
@@ -1201,7 +1203,7 @@ function PlayerRematesReportModal({
         </DialogHeader>
 
         {reportQ.isLoading ? (
-          <p className="py-12 text-center text-[#00ff66] animate-pulse">Cargando remates y movimientos de premios...</p>
+          <p className="py-12 text-center text-[#00ff66] animate-pulse">Cargando remates y movimientos de la cuenta...</p>
         ) : carrerasReporte.length === 0 ? (
           <p className="py-12 text-center text-slate-400">No se encontraron remates adjudicados para este jugador en esta fecha.</p>
         ) : (
