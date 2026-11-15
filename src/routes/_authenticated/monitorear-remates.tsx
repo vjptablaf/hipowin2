@@ -305,7 +305,7 @@ function MonitorearRematesView() {
     };
   }, [remates, userId, userName, porcRetRem, poteCasaConfirmado, perfilesMap]);
 
-  // CÁLCULO ESTRICTO Y EXACTO DE LA CASA: SOLO SUMA LOS REMATES DONDE EL APOSTADOR ES EXACTAMENTE LA CASA
+  // CÁLCULO PERFECTO Y ROBUSTO DE LA CASA: DETECTA TANTO "CASA" COMO "casa@gmail.com" Y SUMA LAS JUGADAS Y EL POTE
   const resumenGeneralJornada = useMemo(() => {
     let sumaJugadoGral = 0;
     let sumaRetenidoGral = 0;
@@ -322,9 +322,12 @@ function MonitorearRematesView() {
         if (r.retirado) return;
         const p1 = Number(r.precio1) || 0;
         jugadoCarrera += p1;
-        const ap = obtenerNombreApostador(r.apostador1);
-        // SUMA ESTRICTAMENTE LO QUE PERTENECE A LA CASA
-        if (ap === "CASA") {
+
+        const apName = obtenerNombreApostador(r.apostador1);
+        const rawApostador = String(r.apostador1 || "").trim().toUpperCase();
+
+        // Si el nombre procesado es CASA o el valor crudo contiene CASA o casa@gmail.com, se suma a la casa
+        if (apName === "CASA" || rawApostador === "CASA" || rawApostador.includes("CASA@GMAIL.COM") || !r.apostador1) {
           casaRematesCarrera += p1;
         }
       });
