@@ -460,7 +460,7 @@ function TicketDetalleModal({
   onClose: () => void;
 }) {
   const ticketsQ = useQuery({
-    queryKey: ["monitorear-tickets-seguro-v3", modalInfo.raceId, modalInfo.horseId],
+    queryKey: ["monitorear-tickets-seguro-v4", modalInfo.raceId, modalInfo.horseId],
     refetchInterval: 3000,
     queryFn: async () => {
       const { data: ticketsData, error: ticketsErr } = await supabase
@@ -496,7 +496,7 @@ function TicketDetalleModal({
 
   const ticketsList = ticketsQ.data ?? [];
   
-  // Cálculos considerando el premio base de 1000 por tabla jugada
+  // Cálculos de Jugado, Pagado y Saldo considerando cantidad de tablas * 1000
   const totalJugado = ticketsList
     .filter((t) => t.status !== "cancelled" && t.status !== "anulado")
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
@@ -508,8 +508,10 @@ function TicketDetalleModal({
     })
     .reduce((sum, t) => {
       const monto = Number(t.amount || 0);
-      const mult = Number(t.multiplier || t.dividendo || 1000); // 1000 por tabla si no tiene otro multiplicador definido
-      return sum + (monto * (mult > 0 ? mult : 1000));
+      // Cantidad de tablas (si el monto es ej. 2000 y cada tabla es 1000 o 200, asumimos precio base de tabla o calculamos con la cantidad)
+      // Si la cantidad de tablas viene en el ticket o se calcula dividiendo el monto entre el costo unitario de tabla (ej. 1000 o el multiplicador)
+      const cantidadTablas = Number(t.cantidad_tablas || t.tables_count || (monto > 0 ? Math.max(1, Math.round(monto / 1000)) : 1));
+      return sum + (cantidadTablas * 1000);
     }, 0);
 
   const saldoNetoEjemplar = totalJugado - totalPagadoPremios;
@@ -537,7 +539,7 @@ function TicketDetalleModal({
             </div>
 
             <div className="rounded-xl border-2 border-rose-500 bg-black p-3 text-center">
-              <span className="block text-[10px] uppercase text-rose-400 font-bold">Pagado (Premios 1000/tabla)</span>
+              <span className="block text-[10px] uppercase text-rose-400 font-bold">Pagado (Premios)</span>
               <span className="font-black text-rose-300 text-lg">Bs. {bs(totalPagadoPremios)}</span>
             </div>
 
@@ -566,8 +568,11 @@ function TicketDetalleModal({
                 const player = players.find((pl) => pl.id === t.player_id);
                 const playerName = player?.display_name || player?.email || t.player_name || "Apostador Taquilla";
                 const montoApostado = Number(t.amount || 0);
-                const multiplicador = Number(t.multiplier || t.dividendo || 1000);
-                const pagoEstimado = montoApostado * (multiplicador > 0 ? multiplicador : 1000);
+                
+                // Cálculo de la cantidad de tablas jugadas
+                const cantidadTablas = Number(t.cantidad_tablas || t.tables_count || (montoApostado > 0 ? Math.max(1, Math.round(montoApostado / 1000)) : 1));
+                const pagoEstimado = cantidadTablas * 1000;
+                
                 const horaStr = t.created_at ? new Date(t.created_at).toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit" }) : "N/D";
 
                 const estUpper = String(t.status || "").toUpperCase();
@@ -593,8 +598,8 @@ function TicketDetalleModal({
                       </div>
 
                       <div className="bg-black/80 p-3 rounded-lg border border-zinc-800">
-                        <span className="text-xs uppercase text-slate-300 block font-bold">Premio Base / Tabla:</span>
-                        <span className="font-black text-cyan-300 text-lg">1.000,00</span>
+                        <span className="text-xs uppercase text-slate-300 block font-bold">Tablas Jugadas:</span>
+                        <span className="font-black text-cyan-300 text-lg">{cantidadTablas} Tabla(s)</span>
                       </div>
 
                       <div className="bg-black/80 p-3 rounded-lg border border-amber-500/40 col-span-2 sm:col-span-1">
