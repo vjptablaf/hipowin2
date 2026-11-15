@@ -8,7 +8,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Award, Share2, Sparkles, Eye, Ban, Tv, ArrowLeft, FileText } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Award, Share2, Sparkles, Eye, Ban, Tv, ArrowLeft, FileText, X, Ticket as TicketIcon } from "lucide-react";
 import type { Race } from "@/lib/tabla";
 import { bs } from "@/lib/tabla";
 
@@ -54,6 +55,7 @@ function MonitorearRematesView() {
   const [fecha, setFecha] = useState(todayISO);
   const [hip, setHip] = useState("");
   const [raceId, setRaceId] = useState<string>("");
+  const [detalleCarreraModal, setDetalleCarreraModal] = useState<any>(null);
 
   const [poteCasaConfirmado, setPoteCasaConfirmado] = useState<number>(0);
 
@@ -84,7 +86,7 @@ function MonitorearRematesView() {
   };
 
   const perfilesQ = useQuery({
-    queryKey: ["all-profiles-map"],
+    queryKey: ["all-profiles-map-relacion"],
     queryFn: async () => {
       const { data, error } = await supabase.from("profiles").select("id, display_name, email");
       if (error) throw error;
@@ -98,12 +100,15 @@ function MonitorearRematesView() {
   });
   const perfilesMap = perfilesQ.data || {};
 
+  // FUNCIÓN ROBUSTA PARA DETECTAR LA CASA Y MAPEAR PERFILES
   const obtenerNombreApostador = (raw: string | undefined) => {
     if (!raw) return "CASA";
     const clean = raw.trim();
     const upper = clean.toUpperCase();
-    if (!clean || upper === "CASA" || upper.includes("CASA@GMAIL.COM")) return "CASA";
-    return perfilesMap[clean] || clean;
+    if (!clean || upper === "CASA" || upper.includes("CASA@GMAIL.COM")) {
+      return "CASA";
+    }
+    return perfilesMap[clean] || perfilesMap[raw] || clean;
   };
 
   const hipQuery = useQuery({
@@ -252,7 +257,7 @@ function MonitorearRematesView() {
       queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
       queryClient.invalidateQueries({ queryKey: ["remates-jornada-todos"] });
       queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
-      queryClient.invalidateQueries({ queryKey: ["all-profiles-map"] });
+      queryClient.invalidateQueries({ queryKey: ["all-profiles-map-relacion"] });
     },
     onError: (e: Error) => {
       console.error("❌ Error en retiro:", e.message);
@@ -301,7 +306,6 @@ function MonitorearRematesView() {
     };
   }, [remates, userId, userName, porcRetRem, poteCasaConfirmado, perfilesMap]);
 
-  // Resumen general con detección robusta de la Casa (CASA / casa@gmail.com / vacíos)
   const resumenGeneralJornada = useMemo(() => {
     let sumaJugadoGral = 0;
     let sumaRetenidoGral = 0;
@@ -336,10 +340,13 @@ function MonitorearRematesView() {
       sumaCasaGral += casaCarrera;
 
       return {
+        id: c.id,
         carreraNum: c.race_number,
         jugado: jugadoCarrera,
         repartir: repartirCarrera,
         casa: casaCarrera,
+        poteCasa: poteC,
+        rematesCarrera,
       };
     });
 
@@ -604,16 +611,30 @@ function MonitorearRematesView() {
                     <th className="py-1 pr-3">Car</th>
                     <th className="py-1 px-3">Jugado</th>
                     <th className="py-1 px-3">Repartir</th>
-                    <th className="py-1 pl-3">Casa</th>
+                    <th className="py-1 pl-3 flex items-center justify-between">
+                      <span>Casa</span>
+                      <span className="text-[10px] text-zinc-500 font-normal ml-3">Detalle</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-900">
                   {resumenGeneralJornada.carrerasResumen.map((item) => (
-                    <tr key={item.carreraNum} className="hover:bg-cyan-950/20">
+                    <tr key={item.id} className="hover:bg-cyan-950/20">
                       <td className="py-1.5 pr-3 font-bold text-white">{item.carreraNum} |</td>
                       <td className="py-1.5 px-3 text-emerald-400">{item.jugado.toLocaleString("es-VE", { minimumFractionDigits: 2 })} |</td>
                       <td className="py-1.5 px-3 text-cyan-300">{item.repartir.toLocaleString("es-VE", { minimumFractionDigits: 2 })} |</td>
-                      <td className="py-1.5 pl-3 text-amber-300">{item.casa.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</td>
+                      <td className="py-1.5 pl-3 text-amber-300 flex items-center justify-between gap-4">
+                        <span>{item.casa.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          onClick={() => setDetalleCarreraModal(item)}
+                          className="h-7 w-7 border-cyan-500/50 bg-black text-cyan-400 hover:bg-cyan-500 hover:text-black shadow-[0_0_8px_rgba(6,182,212,0.3)] cursor-pointer"
+                          title="Ver detalle de la carrera en la Casa / Remates"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -738,6 +759,70 @@ function MonitorearRematesView() {
           </div>
         </section>
       </div>
+
+      {/* MODAL DETALLE DE CARRERA Y CASA */}
+      {detalleCarreraModal && (
+        <Dialog open onOpenChange={(open) => { if (!open) setDetalleCarreraModal(null); }}>
+          <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-cyan-500 text-white font-mono shadow-[0_0_40px_rgba(6,182,212,0.3)]">
+            <DialogHeader className="border-b border-cyan-500/30 pb-3 flex flex-row items-center justify-between">
+              <div>
+                <DialogTitle className="text-lg sm:text-xl font-black text-cyan-300 flex items-center gap-2">
+                  <FileText className="h-6 w-6 text-cyan-400" /> Detalle Carrera #{detalleCarreraModal.carreraNum} — {hipSeleccionado?.nomhip}
+                </DialogTitle>
+                <p className="text-xs text-slate-400 mt-1">Fecha: {fecha} · Pote Casa: Bs. {detalleCarreraModal.poteCasa.toLocaleString("es-VE")}</p>
+              </div>
+            </DialogHeader>
+
+            <div className="space-y-4 mt-4">
+              <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="bg-black p-3 rounded-xl border border-cyan-500/30">
+                  <span className="block text-[10px] text-slate-400 uppercase">Jugado Carrera</span>
+                  <span className="font-black text-emerald-400 text-base">Bs. {detalleCarreraModal.jugado.toLocaleString("es-VE")}</span>
+                </div>
+                <div className="bg-black p-3 rounded-xl border border-cyan-500/30">
+                  <span className="block text-[10px] text-slate-400 uppercase">A Repartir</span>
+                  <span className="font-black text-cyan-300 text-base">Bs. {detalleCarreraModal.repartir.toLocaleString("es-VE")}</span>
+                </div>
+                <div className="bg-black p-3 rounded-xl border border-cyan-500/30">
+                  <span className="block text-[10px] text-slate-400 uppercase">Total Casa</span>
+                  <span className="font-black text-amber-300 text-base">Bs. {detalleCarreraModal.casa.toLocaleString("es-VE")}</span>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider block">Listado de Remates en esta Carrera:</span>
+                {detalleCarreraModal.rematesCarrera.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4 text-center">No hay remates registrados en esta carrera.</p>
+                ) : (
+                  detalleCarreraModal.rematesCarrera.map((rm: any) => {
+                    const ap = obtenerNombreApostador(rm.apostador1);
+                    return (
+                      <div key={rm.id} className="bg-black p-3 rounded-xl border border-zinc-800 flex items-center justify-between text-sm">
+                        <div>
+                          <span className="font-black text-white">#{rm.numero} {rm.nombre}</span>
+                          <span className={`block text-xs font-bold mt-0.5 ${ap === "CASA" ? "text-amber-400" : "text-[#00ff66]"}`}>
+                            Apostador: {ap} {rm.retirado ? " [RETIRADO]" : ""}
+                          </span>
+                        </div>
+                        <span className="font-black text-amber-300 text-base">Bs. {Number(rm.precio1 || 0).toLocaleString("es-VE")}</span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            <div className="border-t border-cyan-500/30 pt-4 flex justify-end">
+              <Button
+                onClick={() => setDetalleCarreraModal(null)}
+                className="bg-cyan-500 hover:bg-cyan-400 text-black font-black h-10 px-6 text-sm"
+              >
+                Cerrar Detalle
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </main>
   );
 }
