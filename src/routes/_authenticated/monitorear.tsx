@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, Eye, Save, X, Ticket as TicketIcon, Clock, Ban, Flame, Tv } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Unlock, Eye, Save, X, Ticket as TicketIcon, Clock, Ban, Flame, Tv, User, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,6 +45,8 @@ function MonitorearPage() {
   const [selectedHip, setSelectedHip] = useState<string>("");
   const [selectedCarrera, setSelectedCarrera] = useState<number | null>(null);
   const [caballoTicketsModal, setCaballoTicketsModal] = useState<any>(null);
+  const [selectedGlobalPlayerId, setSelectedGlobalPlayerId] = useState<string>("todos");
+  const [showPlayerReportModal, setShowPlayerReportModal] = useState(false);
 
   const { data: allPlayers = [] } = useQuery({
     queryKey: ["monitorear-players"],
@@ -180,7 +182,6 @@ function MonitorearPage() {
         const pagadoShow = estaRetirado ? 0 : showApuestas.filter((a) => String(a.status || "").toLowerCase() === "ganador" || String(a.status || "").toLowerCase() === "won").reduce((sum, a) => sum + Number(a.monto_pagar ?? 0), 0);
         const saldoShow = jugadoShow - pagadoShow;
 
-        // Búsqueda de dividendos directa considerando todas las variaciones de nombres de campo
         const divganVal = ins.divgan ?? ins.div_gan ?? ins.div_ganador ?? ins.div_fijo ?? 0;
         const divplaceVal = ins.divplace ?? ins.div_place ?? ins.place ?? 0;
         const divshowVal = ins.divshow ?? ins.div_show ?? ins.show ?? 0;
@@ -226,34 +227,69 @@ function MonitorearPage() {
         </p>
       </div>
 
-      {/* BOTONES DE NAVEGACIÓN */}
-      <div className="mx-auto max-w-6xl mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <Link
-          to="/carreras"
-          className="h-12 px-4 rounded-xl border border-zinc-700 bg-black/90 text-zinc-300 hover:text-white hover:border-[#00ff66] font-extrabold text-sm flex items-center justify-center gap-2 shadow-md transition-all"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
-        </Link>
-
-        <Link
-          to="/monitorear_TABLA_FIJA"
-          className="h-12 px-4 rounded-xl border-2 border-[#00ff66] bg-[#00ff66]/20 text-[#00ff66] font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(0,255,102,0.3)] transition-all scale-[1.02]"
-        >
-          <Tv className="h-5 w-5 text-[#00ff66]" />
-          <span className="uppercase tracking-wide">🟢 MONITOREAR TABLA FIJA</span>
-        </Link>
-
-        <Link
-          to="/monitorear-remates"
-          className="h-12 px-4 rounded-xl border-2 border-orange-500 bg-orange-500/20 text-orange-400 hover:bg-orange-500/30 font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(249,115,22,0.3)] transition-all"
-        >
-          <Flame className="h-5 w-5 text-orange-400" />
-          <span className="uppercase tracking-wide">🔥 MONITOREAR REMATES</span>
-        </Link>
-      </div>
-
       <div className="mx-auto max-w-6xl space-y-6">
+        {/* SELECT DE JUGADORES AFUERA (GLOBAL PARA LOS VIEJITOS) */}
+        <div className="rounded-2xl border-2 border-[#00ff66] bg-[#060a08] p-5 shadow-[0_0_25px_rgba(0,255,102,0.15)] flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="w-full sm:flex-1 space-y-1.5">
+            <Label className="text-xs uppercase font-black text-[#00ff66] flex items-center gap-1.5">
+              <User className="h-4 w-4" /> Seleccionar Jugador para Reporte General por WhatsApp
+            </Label>
+            <select
+              value={selectedGlobalPlayerId}
+              onChange={(e) => {
+                setSelectedGlobalPlayerId(e.target.value);
+                if (e.target.value !== "todos") {
+                  setShowPlayerReportModal(true);
+                }
+              }}
+              className="h-12 w-full rounded-xl border border-[#00ff66]/60 bg-black px-4 text-sm text-white font-mono font-bold focus:border-[#00ff66] focus:outline-none"
+            >
+              <option value="todos">👥 Selecciona un abuelo / jugador para ver su reporte...</option>
+              {allPlayers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.display_name || p.email}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {selectedGlobalPlayerId !== "todos" && (
+            <Button
+              onClick={() => setShowPlayerReportModal(true)}
+              className="w-full sm:w-auto h-12 px-6 mt-auto bg-[#00ff66] hover:bg-[#00ff66]/80 text-black font-black uppercase text-xs shadow-[0_0_15px_rgba(0,255,102,0.3)]"
+            >
+              Ver Reporte Detallado
+            </Button>
+          )}
+        </div>
+
+        {/* BOTONES DE NAVEGACIÓN */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Link
+            to="/carreras"
+            className="h-12 px-4 rounded-xl border border-zinc-700 bg-black/90 text-zinc-300 hover:text-white hover:border-[#00ff66] font-extrabold text-sm flex items-center justify-center gap-2 shadow-md transition-all"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
+          </Link>
+
+          <Link
+            to="/monitorear_TABLA_FIJA"
+            className="h-12 px-4 rounded-xl border-2 border-[#00ff66] bg-[#00ff66]/20 text-[#00ff66] font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(0,255,102,0.3)] transition-all scale-[1.02]"
+          >
+            <Tv className="h-5 w-5 text-[#00ff66]" />
+            <span className="uppercase tracking-wide">🟢 MONITOREAR TABLA FIJA</span>
+          </Link>
+
+          <Link
+            to="/monitorear-remates"
+            className="h-12 px-4 rounded-xl border-2 border-orange-500 bg-orange-500/20 text-orange-400 hover:bg-orange-500/30 font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(249,115,22,0.3)] transition-all"
+          >
+            <Flame className="h-5 w-5 text-orange-400" />
+            <span className="uppercase tracking-wide">🔥 MONITOREAR REMATES</span>
+          </Link>
+        </div>
+
         <div className="rounded-2xl border border-amber-500/40 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(245,158,11,0.1)]">
           <Label className="text-xs font-bold uppercase tracking-wider text-amber-400 block mb-2">
             1. Selecciona la Fecha de la Jornada
@@ -447,29 +483,6 @@ function MonitorearPage() {
                     </TableFooter>
                   </Table>
                 </div>
-
-                <div className="mt-5 rounded-xl border border-cyan-500/40 bg-black p-4 grid grid-cols-2 sm:grid-cols-4 gap-4 text-center font-mono">
-                  <div className="rounded-lg border border-cyan-500/20 bg-zinc-950 p-3">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Win</span>
-                    <span className="text-base sm:text-lg font-black text-amber-400 mt-1 block">{bs(totalJugadoWin)}</span>
-                  </div>
-                  {!esSoloWin && (
-                    <>
-                      <div className="rounded-lg border border-cyan-500/20 bg-zinc-950 p-3">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Place</span>
-                        <span className="text-base sm:text-lg font-black text-cyan-300 mt-1 block">{bs(totalJugadoPlace)}</span>
-                      </div>
-                      <div className="rounded-lg border border-cyan-500/20 bg-zinc-950 p-3">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Show</span>
-                        <span className="text-base sm:text-lg font-black text-cyan-300 mt-1 block">{bs(totalJugadoShow)}</span>
-                      </div>
-                    </>
-                  )}
-                  <div className="rounded-lg border border-[#00ff66]/40 bg-emerald-950/30 p-3 col-span-2 sm:col-span-1">
-                    <span className="text-[10px] uppercase font-bold text-[#00ff66] block">Gran Total Carrera</span>
-                    <span className="text-base sm:text-lg font-black text-white mt-1 block">{bs(totalGeneralCarrera)}</span>
-                  </div>
-                </div>
               </>
             )}
           </div>
@@ -481,6 +494,16 @@ function MonitorearPage() {
           modalInfo={caballoTicketsModal}
           players={allPlayers}
           onClose={() => setCaballoTicketsModal(null)}
+        />
+      )}
+
+      {showPlayerReportModal && selectedGlobalPlayerId !== "todos" && (
+        <PlayerReportModal
+          playerId={selectedGlobalPlayerId}
+          fecha={fecha}
+          hipId={selectedHip}
+          players={allPlayers}
+          onClose={() => setShowPlayerReportModal(false)}
         />
       )}
     </main>
@@ -700,6 +723,135 @@ function CaballoRowEditor({
   );
 }
 
+function PlayerReportModal({
+  playerId,
+  fecha,
+  hipId,
+  players,
+  onClose,
+}: {
+  playerId: string;
+  fecha: string;
+  hipId: string;
+  players: PlayerRow[];
+  onClose: () => void;
+}) {
+  const playerObj = players.find((p) => p.id === playerId);
+  const playerName = playerObj?.display_name || playerObj?.email || "Abuelo / Jugador";
+
+  const reportQ = useQuery({
+    queryKey: ["player-win-report-jornada", playerId, fecha, hipId],
+    queryFn: async () => {
+      let query = supabase
+        .from("apuestas_win")
+        .select("*")
+        .eq("user_id", playerId)
+        .eq("fecha", fecha);
+
+      if (hipId) {
+        query = query.eq("idhip", hipId.trim());
+      }
+
+      const { data, error } = await query.order("carrera", { ascending: true });
+      if (error) throw error;
+      return (data ?? []).filter((t) => t.status !== "cancelled");
+    },
+  });
+
+  const apuestasList = reportQ.data ?? [];
+
+  const handleEnviarWhatsAppWin = () => {
+    let msg = `🏇 *ESTADO DE CUENTA HÍPICO - SOLUTORRES* 🏇\n` +
+              `👤 Abuelo / Jugador: ${playerName}\n` +
+              `📅 Fecha: ${fecha}\n\n` +
+              `📋 *TICKETS Y APUESTAS REGISTRADAS:*\n`;
+
+    let totalJugadoGral = 0;
+    let totalPremioGral = 0;
+
+    apuestasList.forEach((t: any, idx: number) => {
+      const monto = Number(t.monto || 0);
+      const pagar = Number(t.monto_pagar || 0);
+      totalJugadoGral += monto;
+      if (t.status === "ganador" || t.status === "won") {
+        totalPremioGral += pagar;
+      }
+
+      msg += `\n${idx + 1}. Ticket #${t.nroticket || "N/D"} | ${t.carrera}ª Carrera\n` +
+             `   🐎 Ejemplar #${t.nroejem} (${t.modalidad || "WIN"})\n` +
+             `   💵 Monto: Bs. ${bs(monto)} | Premio: Bs. ${bs(pagar)}\n` +
+             `   📌 Estado: *${String(t.status || "Pendiente").toUpperCase()}*\n`;
+    });
+
+    msg += `\n----------------------------\n` +
+           `💰 *TOTAL JUGADO:* Bs. ${bs(totalJugadoGral)}\n` +
+           `🏆 *TOTAL PREMIOS:* Bs. ${bs(totalPremioGral)}`;
+
+    const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(url, "_blank");
+    toast.success("¡Reporte general para los abuelos generado para WhatsApp!");
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-[#00ff66]/70 text-white font-mono shadow-[0_0_40px_rgba(0,255,102,0.25)]">
+        <DialogHeader className="border-b border-[#00ff66]/30 pb-3 flex flex-row items-center justify-between">
+          <div>
+            <DialogTitle className="text-lg sm:text-xl font-black text-[#00ff66] flex items-center gap-2">
+              <TicketIcon className="h-6 w-6" /> Reporte de Apuestas — {playerName}
+            </DialogTitle>
+            <p className="text-xs text-slate-400 mt-1">Jornada: {fecha}</p>
+          </div>
+        </DialogHeader>
+
+        {reportQ.isLoading ? (
+          <p className="py-12 text-center text-[#00ff66] animate-pulse">Cargando apuestas del jugador...</p>
+        ) : apuestasList.length === 0 ? (
+          <p className="py-12 text-center text-slate-400">No se encontraron apuestas registradas para este jugador en esta fecha.</p>
+        ) : (
+          <div className="space-y-4 mt-3">
+            <Button
+              onClick={handleEnviarWhatsAppWin}
+              className="w-full bg-[#25D366] hover:bg-[#20ba5a] text-black font-black uppercase text-xs h-12 shadow-[0_0_20px_rgba(37,211,102,0.3)] flex items-center justify-center gap-2 font-mono"
+            >
+              <MessageCircle className="h-5 w-5 fill-black" /> 📱 Enviar Reporte por WhatsApp
+            </Button>
+
+            <div className="space-y-2">
+              {apuestasList.map((t: any, idx: number) => {
+                const esGanador = t.status === "ganador" || t.status === "won";
+                return (
+                  <div key={idx} className="rounded-lg bg-zinc-950 p-3 border border-zinc-800 space-y-1 text-xs font-mono">
+                    <div className="flex justify-between items-center">
+                      <span className="font-bold text-[#00ff66] text-sm">
+                        Ticket #{t.nroticket || "N/D"} · {t.carrera}ª Carrera (Ejemplar #{t.nroejem})
+                      </span>
+                      <span className={`font-black uppercase ${esGanador ? "text-[#00ff66]" : "text-amber-400"}`}>
+                        {esGanador ? "🏆 GANADOR" : t.status || "Pendiente"}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-slate-300 pt-1">
+                      <div>Modalidad: <strong className="text-cyan-300 uppercase">{t.modalidad || "WIN"}</strong></div>
+                      <div>Monto: <strong className="text-amber-400">Bs. {bs(t.monto)}</strong></div>
+                      <div>Premio: <strong className="text-[#00ff66]">Bs. {bs(t.monto_pagar)}</strong></div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="border-t border-[#00ff66]/30 pt-4 flex justify-end font-mono">
+          <Button onClick={onClose} className="bg-[#00ff66] text-black font-black h-11 px-6">
+            Cerrar Ventana
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function CaballoJugadoresModal({
   modalInfo,
   players,
@@ -750,7 +902,6 @@ function CaballoJugadoresModal({
           </div>
         </DialogHeader>
 
-        {/* CONTENEDOR DE DIVIDENDOS OFICIALES DEL CABALLO */}
         <div className="grid grid-cols-3 gap-2 mt-3 p-3 rounded-xl border border-amber-500/40 bg-zinc-950 text-center text-xs sm:text-sm">
           <div>
             <span className="block text-[10px] uppercase text-slate-400 font-bold">Div. Ganador</span>
