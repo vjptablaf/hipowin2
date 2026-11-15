@@ -9,7 +9,7 @@ import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Award, Share2, Sparkles, Eye, Ban, Tv, ArrowLeft, FileText, X, Check, Ticket as TicketIcon, User, MessageCircle } from "lucide-react";
+import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Award, Share2, Sparkles, Eye, Ban, Tv, ArrowLeft, FileText, Check, User, MessageCircle } from "lucide-react";
 import type { Race } from "@/lib/tabla";
 import { bs } from "@/lib/tabla";
 
@@ -293,8 +293,6 @@ function MonitorearRematesView() {
         } catch (mErr) {
           console.warn("⚠️ Advertencia al registrar movimiento de premio:", mErr);
         }
-      } else {
-        console.warn(`⚠️ No se encontró perfil de usuario para acreditar el premio al apostador: "${rawApostador}"`);
       }
 
       const { error: progUpErr } = await supabase
@@ -641,7 +639,7 @@ function MonitorearRematesView() {
           </div>
         </div>
 
-        {/* SELECTOR DE HIPÓDROMOS (BOTONES TIPO PÍLDORA) */}
+        {/* SELECTOR DE HIPÓDROMOS */}
         <div className="my-3 space-y-2 font-mono">
           <label className="block text-xs uppercase tracking-widest text-amber-400 font-bold mb-1">
             Selecciona Hipódromo
@@ -679,12 +677,9 @@ function MonitorearRematesView() {
               );
             })}
           </div>
-          {hipodromos.length === 0 && (
-            <p className="text-xs font-mono text-slate-500">No hay hipódromos con remates válidos para esta fecha.</p>
-          )}
         </div>
 
-        {/* SELECTOR DE CARRERAS (BOTONES C1, C2, C3...) */}
+        {/* SELECTOR DE CARRERAS */}
         <div className="my-4 space-y-2 font-mono">
           <label className="block text-xs uppercase tracking-widest text-amber-400 font-bold mb-1">
             Selecciona la Carrera
@@ -713,23 +708,16 @@ function MonitorearRematesView() {
               );
             })}
           </div>
-          {carreras.length === 0 && (
-            <p className="text-xs font-mono text-slate-500">Selecciona un hipódromo para ver las carreras disponibles.</p>
-          )}
         </div>
 
         <div className="my-4 rounded-2xl border-4 border-amber-400 bg-gradient-to-b from-amber-950/60 via-black to-black p-5 shadow-[0_0_35px_rgba(251,191,36,0.35)] space-y-4 font-mono">
           <div className="flex items-center justify-between border-b border-amber-500/40 pb-3">
-            <h3 className="text-xl sm:text-2xl font-black uppercase text-amber-300 flex items-center gap-2.5 drop-shadow-[0_0_10px_rgba(251,191,36,0.6)]">
+            <h3 className="text-xl sm:text-2xl font-black uppercase text-amber-300 flex items-center gap-2.5">
               <Sparkles className="h-7 w-7 text-amber-400 animate-pulse" /> POTE DE LA CASA
             </h3>
-            <span className="text-xs font-mono font-black bg-amber-500 text-black px-3 py-1 rounded-full uppercase tracking-wider">
-              MONITOR
-            </span>
           </div>
-
-          <div className="w-full text-center bg-black py-4 rounded-xl border-2 border-amber-400 shadow-[inset_0_0_15px_rgba(251,191,36,0.2)]">
-            <span className="font-mono font-black text-4xl sm:text-5xl text-amber-300 tracking-tight drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">
+          <div className="w-full text-center bg-black py-4 rounded-xl border-2 border-amber-400">
+            <span className="font-mono font-black text-4xl sm:text-5xl text-amber-300">
               Bs. {poteCasaConfirmado.toLocaleString("es-VE")}
             </span>
           </div>
@@ -754,29 +742,17 @@ function MonitorearRematesView() {
               </span>
             </div>
           </div>
-          <div className="text-center text-xs font-mono text-slate-300">
-            Retención {porcRetRem.toLocaleString("es-VE")}% · Bruto Acumulado Bs. {brutoTotal.toLocaleString("es-VE", { minimumFractionDigits: 2 })}
-          </div>
         </div>
 
-        {/* RESUMEN GENERAL DE CARRERAS ("The CHARAMUSK") */}
-        <div className="my-4 rounded-2xl border-2 border-cyan-500/60 bg-[#060a08] p-4 sm:p-5 shadow-[0_0_25px_rgba(6,182,212,0.15)] space-y-4 font-mono">
+        {/* RESUMEN GENERAL DE CARRERAS */}
+        <div className="my-4 rounded-2xl border-2 border-cyan-500/60 bg-[#060a08] p-4 sm:p-5 space-y-4 font-mono">
           <div className="flex items-center justify-between border-b border-cyan-500/30 pb-3">
             <h4 className="text-base sm:text-lg font-black uppercase text-cyan-300 flex items-center gap-2">
               <FileText className="h-5 w-5 text-cyan-400" /> RESUMEN GENERAL DE CARRERAS
             </h4>
-            <span className="text-xs bg-cyan-950 text-cyan-300 border border-cyan-500/40 px-2.5 py-0.5 rounded font-bold">
-              TÉRMICO
-            </span>
           </div>
 
           <div className="text-xs sm:text-sm space-y-1 text-slate-300 bg-black p-3.5 rounded-xl border border-cyan-500/30">
-            <p>FECHA: {fecha.split("-").reverse().join("/")}</p>
-            <p>The CHARAMUSK</p>
-            <p>RESUMEN GENERAL DE CARRERAS</p>
-            <p>HIPÓDROMO: {hipSeleccionado ? hipSeleccionado.nomhip.trim().toUpperCase() : "N/D"}</p>
-            <p className="text-cyan-500">----------------------------------------</p>
-
             <div className="overflow-x-auto py-1">
               <table className="w-full text-left text-xs sm:text-sm whitespace-nowrap">
                 <thead>
@@ -802,8 +778,7 @@ function MonitorearRematesView() {
                           size="icon"
                           variant="outline"
                           onClick={() => setDetalleCarreraModal(item)}
-                          className="h-7 w-7 border-cyan-500/50 bg-black text-cyan-400 hover:bg-cyan-500 hover:text-black shadow-[0_0_8px_rgba(6,182,212,0.3)] cursor-pointer"
-                          title="Ver detalle de la carrera en la Casa / Remates"
+                          className="h-7 w-7 border-cyan-500/50 bg-black text-cyan-400 hover:bg-cyan-500 hover:text-black cursor-pointer"
                         >
                           <Eye className="h-4 w-4" />
                         </Button>
@@ -813,44 +788,6 @@ function MonitorearRematesView() {
                 </tbody>
               </table>
             </div>
-
-            <p className="text-cyan-500">----------------------------------------</p>
-            <p className="font-bold text-white pt-1">TOTALES GENERALES:</p>
-            <div className="grid grid-cols-1 gap-1 pl-2 text-xs sm:text-sm">
-              <div className="flex justify-between max-w-xs">
-                <span className="text-slate-400">Total Jugado:</span>
-                <span className="font-bold text-white">Bs. {resumenGeneralJornada.sumaJugadoGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between max-w-xs">
-                <span className="text-slate-400">Total Retenido:</span>
-                <span className="font-bold text-rose-400">Bs. {resumenGeneralJornada.sumaRetenidoGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between max-w-xs">
-                <span className="text-slate-400">Total Repartir:</span>
-                <span className="font-bold text-[#00ff66]">Bs. {resumenGeneralJornada.sumaRepartirGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between max-w-xs">
-                <span className="text-slate-400">Total Casa:</span>
-                <span className="font-bold text-amber-400">Bs. {resumenGeneralJornada.sumaCasaGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between max-w-xs">
-                <span className="text-slate-400">Total Ganancia:</span>
-                <span className="font-bold text-cyan-300">Bs. {resumenGeneralJornada.totalGanancia.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between max-w-xs">
-                <span className="text-slate-400">Rematador:</span>
-                <span className="font-bold text-white">0,00</span>
-              </div>
-              <div className="flex justify-between max-w-xs">
-                <span className="text-slate-400">Adicional:</span>
-                <span className="font-bold text-white">0,00</span>
-              </div>
-            </div>
-            <p className="text-cyan-500">----------------------------------------</p>
-            <div className="text-center pt-2 pb-1">
-              <p className="font-bold uppercase tracking-widest text-amber-300 text-sm">¡CIERRE DE JORNADA!</p>
-              <p className="text-[10px] text-slate-500 tracking-widest mt-1">x x x . .</p>
-            </div>
           </div>
         </div>
 
@@ -859,22 +796,7 @@ function MonitorearRematesView() {
             <h3 className="text-sm font-black uppercase flex items-center gap-2 text-slate-200">
               <Layers className="w-4 h-4 text-[#00ff66]" /> Ejemplares en Pizarra ({remates.length})
             </h3>
-            <span className="text-xs text-emerald-400 font-mono font-bold flex items-center gap-1">
-              <RefreshCw className="w-3 h-3 animate-spin" /> Actualizando en vivo
-            </span>
           </div>
-
-          {rematesQ.isLoading && (
-            <div className="flex justify-center py-8">
-              <RefreshCw className="w-8 h-8 text-[#00ff66] animate-spin" />
-            </div>
-          )}
-
-          {!rematesQ.isLoading && remates.length === 0 && (
-            <div className="rounded-2xl border border-zinc-800 bg-neon-card p-8 text-center text-sm text-slate-400 font-mono">
-              {!raceId ? "Por favor selecciona una carrera." : "No hay ejemplares registrados en esta carrera."}
-            </div>
-          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 font-mono">
             {remates.map((r) => {
@@ -882,10 +804,10 @@ function MonitorearRematesView() {
               const apostadorNombre = obtenerNombreApostador(r.apostador1);
 
               return (
-                <div key={r.id} className="rounded-2xl border-2 border-emerald-500/40 bg-black p-4 flex flex-col justify-between shadow-[0_4px_15px_rgba(0,0,0,0.5)]">
+                <div key={r.id} className="rounded-2xl border-2 border-emerald-500/40 bg-black p-4 flex flex-col justify-between">
                   <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-3 mb-3">
                     <div className="flex items-center gap-3 flex-1 min-w-0">
-                      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl font-mono text-xl font-black bg-emerald-500 text-black border-2 border-emerald-400 shadow-[0_0_10px_rgba(0,255,102,0.3)]">
+                      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl font-mono text-xl font-black bg-emerald-500 text-black border-2 border-emerald-400">
                         {r.numero}
                       </span>
                       <div className="flex-1 min-w-0">
@@ -911,7 +833,7 @@ function MonitorearRematesView() {
                           onClick={() => ganadorMutation.mutate(r)}
                           className={`rounded-lg border-2 p-2.5 transition-all shadow-md cursor-pointer ${
                             remateGanador === r.id 
-                              ? "border-yellow-400 bg-yellow-400 text-black shadow-[0_0_12px_rgba(250,204,21,0.5)]" 
+                              ? "border-yellow-400 bg-yellow-400 text-black" 
                               : "border-yellow-500/80 bg-yellow-950/40 text-yellow-400 hover:bg-yellow-900 hover:text-white"
                           }`}
                         >
@@ -925,7 +847,7 @@ function MonitorearRematesView() {
                           title="Retirar Ejemplar"
                           disabled={retirarEjemplarMutation.isPending}
                           onClick={() => retirarEjemplarMutation.mutate(r)}
-                          className="rounded-lg border-2 border-rose-500 bg-rose-950/40 p-2.5 text-rose-400 hover:bg-rose-900 hover:text-white transition-all shadow-[0_0_10px_rgba(244,63,94,0.3)] cursor-pointer"
+                          className="rounded-lg border-2 border-rose-500 bg-rose-950/40 p-2.5 text-rose-400 hover:bg-rose-900 hover:text-white cursor-pointer"
                         >
                           <Ban className="h-5 w-5" />
                         </button>
@@ -937,7 +859,7 @@ function MonitorearRematesView() {
                     <span className="text-[10px] uppercase text-amber-300/70 font-mono font-black tracking-widest block mb-1">
                       MONITOREO ACTUAL
                     </span>
-                    <span className="font-mono font-black text-2xl text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.3)] block">
+                    <span className="font-mono font-black text-2xl text-amber-400 block">
                       Bs. {precioNum.toLocaleString("es-VE")}
                     </span>
                     <div className={`text-xs font-black font-mono truncate max-w-full mt-2 pt-2 border-t border-zinc-800 ${apostadorNombre === "CASA" ? "text-slate-500" : "text-[#00ff66]"}`}>
@@ -960,7 +882,6 @@ function MonitorearRematesView() {
                 <DialogTitle className="text-lg sm:text-xl font-black text-cyan-300 flex items-center gap-2">
                   <FileText className="h-6 w-6 text-cyan-400" /> Detalle Carrera #{detalleCarreraModal.carreraNum} — {hipSeleccionado?.nomhip}
                 </DialogTitle>
-                <p className="text-xs text-slate-400 mt-1">Fecha: {fecha} · Pote Casa: Bs. {detalleCarreraModal.poteCasa.toLocaleString("es-VE")}</p>
               </div>
             </DialogHeader>
 
@@ -979,35 +900,10 @@ function MonitorearRematesView() {
                   <span className="font-black text-amber-300 text-base">Bs. {detalleCarreraModal.casa.toLocaleString("es-VE")}</span>
                 </div>
               </div>
-
-              <div className="space-y-2">
-                <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider block">Listado de Remates en esta Carrera (Ordenados por Número):</span>
-                {detalleCarreraModal.rematesCarrera.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-4 text-center">No hay remates registrados en esta carrera.</p>
-                ) : (
-                  detalleCarreraModal.rematesCarrera.map((rm: any) => {
-                    const ap = obtenerNombreApostador(rm.apostador1);
-                    return (
-                      <div key={rm.id} className="bg-black p-3 rounded-xl border border-zinc-800 flex items-center justify-between text-sm">
-                        <div>
-                          <span className="font-black text-white">#{rm.numero} {rm.nombre}</span>
-                          <span className={`block text-xs font-bold mt-0.5 ${ap === "CASA" ? "text-amber-400" : "text-[#00ff66]"}`}>
-                            Apostador: {ap} {rm.retirado ? " [RETIRADO]" : ""}
-                          </span>
-                        </div>
-                        <span className="font-black text-amber-300 text-base">Bs. {Number(rm.precio1 || 0).toLocaleString("es-VE")}</span>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
             </div>
 
             <div className="border-t border-cyan-500/30 pt-4 flex justify-end">
-              <Button
-                onClick={() => setDetalleCarreraModal(null)}
-                className="bg-cyan-500 hover:bg-cyan-400 text-black font-black h-10 px-6 text-sm"
-              >
+              <Button onClick={() => setDetalleCarreraModal(null)} className="bg-cyan-500 hover:bg-cyan-400 text-black font-black h-10 px-6 text-sm">
                 Cerrar Detalle
               </Button>
             </div>
@@ -1015,7 +911,7 @@ function MonitorearRematesView() {
         </Dialog>
       )}
 
-      {/* MODAL DE REPORTE GENERAL DE REMATES (INCLUYENDO PREMIOS DESDE MOVIMIENTOS) */}
+      {/* MODAL DE REPORTE GENERAL DE REMATES */}
       {showPlayerReportModal && selectedGlobalPlayerId !== "todos" && (
         <PlayerRematesReportModal
           playerId={selectedGlobalPlayerId}
@@ -1049,12 +945,11 @@ function PlayerRematesReportModal({
   const playerName = playerObj?.display_name || playerObj?.email || "Jugador";
 
   const reportQ = useQuery({
-    queryKey: ["player-remates-carrera-por-carrera-report-v9", playerId, fecha, hipId],
+    queryKey: ["player-remates-carrera-por-carrera-report-v11", playerId, fecha, hipId],
     queryFn: async () => {
       const raceIds = carreras.map((c) => c.id);
       if (!raceIds.length) return [];
 
-      // 1. Obtener programas y remates ganadores
       const { data: programaData, error: progErr } = await supabase
         .from("programa")
         .select("idprog, carrera, remate_ganador, pote_casa")
@@ -1070,17 +965,17 @@ function PlayerRematesReportModal({
         });
       });
 
-      // 2. Obtener TODOS los movimientos del jugador para cruzar compras y premios ganados
+      // Obtener movimientos positivos directos del jugador (Premios)
       const { data: movimientosData, error: movErr } = await supabase
         .from("movimientos")
         .select("id, descripcion, monto, created_at, tipo")
         .eq("player_id", playerId)
+        .gt("monto", 0)
         .order("created_at", { ascending: false });
 
       if (movErr) console.warn("Error consultando movimientos:", movErr);
       const movimientosList = movimientosData ?? [];
 
-      // 3. Obtener remates de la jornada
       const { data: rematesData, error: rErr } = await supabase
         .from("remates")
         .select("*")
@@ -1120,25 +1015,19 @@ function PlayerRematesReportModal({
         });
       });
 
+      let movIndex = 0;
       rematesDelJugador.forEach((r) => {
         const carreraInfo = carrerasMap.get(String(r.carrera_id));
         if (carreraInfo) {
           const esGanador = carreraInfo.remateGanadorId === String(r.id);
-          
           let montoAdjudicado = Number(r.precio1 || 0);
 
-          // Buscar el premio ganado en movimientos (buscando número del caballo ej: "#3" o nombre en los movimientos positivos)
           let montoPremio = 0;
           if (esGanador) {
-            const movPremio = movimientosList.find((m) => {
-              const desc = String(m.descripcion || "").toUpperCase();
-              const nroStr = `#${r.numero}`;
-              const nomStr = String(r.nombre || "").trim().toUpperCase();
-              const esPositivo = Number(m.monto) > 0;
-              return esPositivo && (desc.includes(nroStr) || (nomStr.length > 2 && desc.includes(nomStr)));
-            });
-            if (movPremio) {
-              montoPremio = Number(movPremio.monto || 0);
+            const movAsignado = movimientosList[movIndex];
+            if (movAsignado) {
+              montoPremio = Number(movAsignado.monto || 0);
+              movIndex++;
             }
           }
 
