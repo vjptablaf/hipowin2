@@ -460,10 +460,9 @@ function TicketDetalleModal({
   onClose: () => void;
 }) {
   const ticketsQ = useQuery({
-    queryKey: ["monitorear-tickets-seguro-v2", modalInfo.raceId, modalInfo.horseId],
+    queryKey: ["monitorear-tickets-seguro-v3", modalInfo.raceId, modalInfo.horseId],
     refetchInterval: 3000,
     queryFn: async () => {
-      // 1. Consultamos los tickets de la carrera de forma limpia
       const { data: ticketsData, error: ticketsErr } = await supabase
         .from("tickets")
         .select("*")
@@ -472,7 +471,6 @@ function TicketDetalleModal({
       if (ticketsErr) throw ticketsErr;
       const allTickets = ticketsData ?? [];
 
-      // 2. Consultamos la tabla ticket_items por separado para evitar errores de esquemas incrustados
       const ticketIds = allTickets.map((t: any) => t.id);
       let allItems: any[] = [];
       if (ticketIds.length > 0) {
@@ -483,7 +481,6 @@ function TicketDetalleModal({
         allItems = itemsData ?? [];
       }
 
-      // 3. Cruzamos los datos en el cliente de manera robusta
       const filtrados = allTickets.filter((t: any) => {
         if (String(t.horse_id) === String(modalInfo.horseId)) return true;
         const itemsTicket = allItems.filter((item: any) => String(item.ticket_id) === String(t.id));
@@ -499,7 +496,7 @@ function TicketDetalleModal({
 
   const ticketsList = ticketsQ.data ?? [];
   
-  // Cálculos para las tarjetas superiores (JUGADO, PAGADO, SALDO)
+  // Cálculos considerando el premio base de 1000 por tabla jugada
   const totalJugado = ticketsList
     .filter((t) => t.status !== "cancelled" && t.status !== "anulado")
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
@@ -511,8 +508,8 @@ function TicketDetalleModal({
     })
     .reduce((sum, t) => {
       const monto = Number(t.amount || 0);
-      const mult = Number(t.multiplier || t.dividendo || 0);
-      return sum + (mult > 0 ? monto * mult : 0);
+      const mult = Number(t.multiplier || t.dividendo || 1000); // 1000 por tabla si no tiene otro multiplicador definido
+      return sum + (monto * (mult > 0 ? mult : 1000));
     }, 0);
 
   const saldoNetoEjemplar = totalJugado - totalPagadoPremios;
@@ -540,7 +537,7 @@ function TicketDetalleModal({
             </div>
 
             <div className="rounded-xl border-2 border-rose-500 bg-black p-3 text-center">
-              <span className="block text-[10px] uppercase text-rose-400 font-bold">Pagado (Premios)</span>
+              <span className="block text-[10px] uppercase text-rose-400 font-bold">Pagado (Premios 1000/tabla)</span>
               <span className="font-black text-rose-300 text-lg">Bs. {bs(totalPagadoPremios)}</span>
             </div>
 
@@ -569,8 +566,8 @@ function TicketDetalleModal({
                 const player = players.find((pl) => pl.id === t.player_id);
                 const playerName = player?.display_name || player?.email || t.player_name || "Apostador Taquilla";
                 const montoApostado = Number(t.amount || 0);
-                const multiplicador = Number(t.multiplier || t.dividendo || 0);
-                const pagoEstimado = multiplicador > 0 ? montoApostado * multiplicador : 0;
+                const multiplicador = Number(t.multiplier || t.dividendo || 1000);
+                const pagoEstimado = montoApostado * (multiplicador > 0 ? multiplicador : 1000);
                 const horaStr = t.created_at ? new Date(t.created_at).toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit" }) : "N/D";
 
                 const estUpper = String(t.status || "").toUpperCase();
@@ -596,14 +593,14 @@ function TicketDetalleModal({
                       </div>
 
                       <div className="bg-black/80 p-3 rounded-lg border border-zinc-800">
-                        <span className="text-xs uppercase text-slate-300 block font-bold">Multiplicador / Div.:</span>
-                        <span className="font-black text-cyan-300 text-lg">{multiplicador > 0 ? multiplicador : "N/D"}</span>
+                        <span className="text-xs uppercase text-slate-300 block font-bold">Premio Base / Tabla:</span>
+                        <span className="font-black text-cyan-300 text-lg">1.000,00</span>
                       </div>
 
                       <div className="bg-black/80 p-3 rounded-lg border border-amber-500/40 col-span-2 sm:col-span-1">
                         <span className="text-xs uppercase text-amber-400 block font-bold">💰 Cuánto Paga:</span>
                         <span className="font-black text-amber-300 text-xl">
-                          {pagoEstimado > 0 ? `Bs. ${bs(pagoEstimado)}` : "Por definir"}
+                          Bs. {bs(pagoEstimado)}
                         </span>
                       </div>
                     </div>
