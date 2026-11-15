@@ -123,7 +123,7 @@ function MonitorearTablaFijaPage() {
 
   const { data: listaEjemplares = [], isLoading: loadingEjemplares } = useQuery({
     enabled: selectedCarreraNum !== null && !!carreraActualObj,
-    queryKey: ["monitorear-horses-tickets-v2", carreraActualObj?.id],
+    queryKey: ["monitorear-horses-tickets-v3", carreraActualObj?.id],
     refetchInterval: 5000,
     queryFn: async () => {
       if (!carreraActualObj) return [];
@@ -142,20 +142,21 @@ function MonitorearTablaFijaPage() {
         .eq("race_id", carreraActualObj.id);
 
       const ticketsList = ticketsData ?? [];
-      const valorPremioTabla = Number(carreraActualObj.premio_tabla) || 1000;
 
       const resultado = (horsesData ?? []).map((horse) => {
         const estaRetirado = horse.retired === true;
+        
+        // Buscamos los tickets de este caballo (por horse_id directo o en ticket_items si aplicara)
         const ticketsHorse = ticketsList.filter(
           (t) => String(t.horse_id) === String(horse.id) && t.status !== "cancelled" && t.status !== "anulado"
         );
         
         const montoVendido = estaRetirado ? 0 : ticketsHorse.reduce((sum, t) => sum + Number(t.amount ?? 0), 0);
         
-        // Cálculo del expuesto igual que en carreras.tsx
+        // Premio expuesto = suma de la cantidad de tablas de cada ticket multiplicada por 1000
         const expuesto = estaRetirado ? 0 : ticketsHorse.reduce((sum, t) => {
-          const cant = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier) || 1;
-          return sum + (cant * valorPremioTabla);
+          const cantTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier ?? 1);
+          return sum + (cantTablas * 1000);
         }, 0);
 
         return {
@@ -410,7 +411,7 @@ function HorseRowEditor({
 
       setRetirado(nuevoVal);
       toast.success(`Ejemplar #${horse.numero} actualizado correctamente`);
-      void qc.invalidateQueries({ queryKey: ["monitorear-horses-tickets-v2"] });
+      void qc.invalidateQueries({ queryKey: ["monitorear-horses-tickets-v3"] });
     } catch (err: any) {
       toast.error("Error al actualizar el ejemplar: " + err.message);
     }
@@ -424,9 +425,9 @@ function HorseRowEditor({
       <TableCell className="font-bold text-slate-100 text-base">
         {horse.nombre}
         <div className="text-xs text-zinc-400 mt-0.5 font-mono">
-          Factor: <span className="text-[#00ff66] font-bold">{Number(horse.factor || 0).toFixed(2)}</span> · Expuesto: Bs {bs(horse.expuesto)} · {horse.ticketsCount} jugada(s)
+          Factor (Precio Tabla): <span className="text-[#00ff66] font-bold">Bs {bs(horse.factor)}</span> · Expuesto: Bs {bs(horse.expuesto)} · {horse.ticketsCount} jugada(s)
         </div>
-        {retirado && <span className="text-rose-500 text-xs font-black uppercase">[RETIRADO]</span>}
+        {retirado && <span className="text-rose-500 text-xs font-black uppercase ml-2">[RETIRADO]</span>}
       </TableCell>
 
       <TableCell className={`text-right font-mono font-bold ${montoColor}`}>
@@ -473,9 +474,10 @@ function TicketDetalleModal({
   onClose: () => void;
 }) {
   const ticketsQ = useQuery({
-    queryKey: ["monitorear-tickets-seguro-v5", modalInfo.raceId, modalInfo.horseId],
+    queryKey: ["monitorear-tickets-seguro-v6", modalInfo.raceId, modalInfo.horseId],
     refetchInterval: 3000,
     queryFn: async () => {
+      // 1. Consultar todos los tickets de la carrera
       const { data: ticketsData, error: ticketsErr } = await supabase
         .from("tickets")
         .select("*")
@@ -484,6 +486,7 @@ function TicketDetalleModal({
       if (ticketsErr) throw ticketsErr;
       const allTickets = ticketsData ?? [];
 
+      // 2. Consultar los ticket_items correspondientes por separado para evitar el error de esquema
       const ticketIds = allTickets.map((t: any) => t.id);
       let allItems: any[] = [];
       if (ticketIds.length > 0) {
@@ -494,6 +497,7 @@ function TicketDetalleModal({
         allItems = itemsData ?? [];
       }
 
+      // 3. Filtrar los tickets que correspondan a este ejemplar
       const filtrados = allTickets.filter((t: any) => {
         if (String(t.horse_id) === String(modalInfo.horseId)) return true;
         const itemsTicket = allItems.filter((item: any) => String(item.ticket_id) === String(t.id));
@@ -509,6 +513,7 @@ function TicketDetalleModal({
 
   const ticketsList = ticketsQ.data ?? [];
   
+  // Totales superiores del modal: Jugado, Pagado y Saldo
   const totalJugado = ticketsList
     .filter((t) => t.status !== "cancelled" && t.status !== "anulado")
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
@@ -519,9 +524,8 @@ function TicketDetalleModal({
       return ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(est);
     })
     .reduce((sum, t) => {
-      const monto = Number(t.amount || 0);
-      const cantidadTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier) || (monto > 0 ? Math.max(1, Math.round(monto / 1000)) : 1);
-      return sum + (cantidadTablas * 1000);
+      const cantidadTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier ?? 1);
+      return sum + (cantidadTablas * 1000); // 1000 por cada tabla jugada
     }, 0);
 
   const saldoNetoEjemplar = totalJugado - totalPagadoPremios;
@@ -579,7 +583,8 @@ function TicketDetalleModal({
                 const playerName = player?.display_name || player?.email || t.player_name || "Apostador Taquilla";
                 const montoApostado = Number(t.amount || 0);
                 
-                const cantidadTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier) || (montoApostado > 0 ? Math.max(1, Math.round(montoApostado / 1000)) : 1);
+                // Cantidad de tablas (multiplier / quantity / cantidad_tablas)
+                const cantidadTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier ?? 1);
                 const pagoEstimado = cantidadTablas * 1000;
                 
                 const horaStr = t.created_at ? new Date(t.created_at).toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit" }) : "N/D";
