@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Layers } from "lucide-react";
+import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
@@ -74,10 +74,12 @@ function MovimientosPage() {
 
   const movimientosFiltrados = useMemo(() => {
     return movimientos.filter((m) => {
-      const tipoNormalizado = m.tipo === "apuesta" ? "ticket" : m.tipo;
+      const tipoLower = String(m.tipo || "").toLowerCase();
 
-      if (filtroTipo !== "todos" && tipoNormalizado !== filtroTipo) {
-        return false;
+      if (filtroTipo !== "todos") {
+        if (filtroTipo === "deposito" && !tipoLower.includes("deposito") && !tipoLower.includes("reembolso")) return false;
+        if (filtroTipo === "retiro" && !tipoLower.includes("retiro")) return false;
+        if (filtroTipo === "ticket" && !tipoLower.includes("apuesta") && !tipoLower.includes("ticket") && !tipoLower.includes("jugada") && !tipoLower.includes("remate")) return false;
       }
 
       if (!m.created_at) return true;
@@ -89,31 +91,28 @@ function MovimientosPage() {
     });
   }, [movimientos, filtroTipo, filtroDesde, filtroHasta]);
 
-  // CÁLCULO DE RESUMENES PARA LOS VIEJITOS (TOTALES CLAROS)
+  // CÁLCULO ROBUSTO DE RESUMENES PARA LAS TARJETAS
   const resumenTotales = useMemo(() => {
     let depositos = 0;
     let retiros = 0;
     let jugadas = 0;
     let ganadas = 0;
-    let perdidas = 0;
 
     movimientosFiltrados.forEach((m) => {
       const tipo = String(m.tipo || "").toLowerCase();
       const monto = Number(m.monto || 0);
 
-      if (tipo === "deposito" || tipo === "reembolso") {
+      if (tipo.includes("deposito") || tipo.includes("reembolso")) {
         depositos += monto;
-      } else if (tipo === "retiro") {
+      } else if (tipo.includes("retiro")) {
         retiros += monto;
-      } else if (tipo === "jugada" || tipo === "apuesta" || tipo === "ticket" || tipo === "remate") {
+      } else if (tipo.includes("apuesta") || tipo.includes("ticket") || tipo.includes("jugada") || tipo.includes("remate")) {
         jugadas += monto;
-        // Si el monto de jugada se registró en negativo (cobro/débito), asumimos pérdida temporal si no hay premio asociado, o sumamos al volumen
-      } else if (tipo === "ganador" || tipo === "cobrar" || tipo === "premio_remate") {
+      } else if (tipo.includes("ganador") || tipo.includes("premio") || tipo.includes("cobrar")) {
         ganadas += monto;
       }
     });
 
-    // Estimación sencilla o cálculo directo basado en montos netos
     const saldoNeto = (depositos + ganadas) - (retiros + jugadas);
 
     return {
@@ -126,7 +125,6 @@ function MovimientosPage() {
     };
   }, [movimientosFiltrados]);
 
-  // EXPORTAR A EXCEL / CSV CON FÓRMULA DE SALDO
   function exportarAExcel() {
     if (movimientosFiltrados.length === 0) {
       toast.error("No hay datos para exportar con los filtros seleccionados.");
@@ -159,15 +157,13 @@ function MovimientosPage() {
 
         const tipo = String(m.tipo || "").toLowerCase();
 
-        if (tipo === "deposito" || tipo === "reembolso") {
+        if (tipo.includes("deposito") || tipo.includes("reembolso")) {
           deposito = monto;
-        } else if (tipo === "retiro") {
+        } else if (tipo.includes("retiro")) {
           retiro = monto;
-        } else if (tipo === "jugada" || tipo === "apuesta_win") {
-          jugada = monto;
-        } else if (tipo === "ticket" || tipo === "apuesta") {
+        } else if (tipo.includes("apuesta") || tipo.includes("ticket")) {
           ticketVal = monto;
-        } else if (tipo === "ganador" || tipo === "cobrar") {
+        } else if (tipo.includes("ganador") || tipo.includes("cobrar")) {
           cobrar = monto;
         } else {
           jugada = monto;
@@ -216,7 +212,7 @@ function MovimientosPage() {
 
     movimientosFiltrados.forEach((m, index) => {
       const fechaCorta = m.created_at ? m.created_at.split("T")[0] : "";
-      const tipoIcono = m.tipo === "deposito" ? "📥" : m.tipo === "retiro" ? "📤" : "🎟️";
+      const tipoIcono = m.tipo.includes("deposito") ? "📥" : m.tipo.includes("retiro") ? "📤" : "🎟️";
 
       mensaje += `${index + 1}. ${tipoIcono} *${m.tipo.toUpperCase()}* | ${fechaCorta}%0A`;
       mensaje += `   ${m.descripcion}%0A`;
@@ -276,9 +272,8 @@ function MovimientosPage() {
           </div>
         </div>
 
-        {/* 🌟 TARJETAS DE RESUMEN SÚPER CLARAS PARA LOS VIEJITOS */}
+        {/* 🌟 TARJETAS DE RESUMEN CLARAS */}
         <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {/* Depósitos */}
           <div className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 shadow-[0_0_15px_rgba(0,255,102,0.15)] flex flex-col justify-between">
             <div className="flex items-center justify-between text-emerald-400 mb-1">
               <span className="text-[11px] font-black uppercase tracking-wider">Depósitos</span>
@@ -289,7 +284,6 @@ function MovimientosPage() {
             </span>
           </div>
 
-          {/* Retiros */}
           <div className="rounded-2xl border-2 border-rose-500/60 bg-rose-950/20 p-3.5 shadow-[0_0_15px_rgba(244,63,94,0.15)] flex flex-col justify-between">
             <div className="flex items-center justify-between text-rose-400 mb-1">
               <span className="text-[11px] font-black uppercase tracking-wider">Retiros</span>
@@ -300,7 +294,6 @@ function MovimientosPage() {
             </span>
           </div>
 
-          {/* Jugadas */}
           <div className="rounded-2xl border-2 border-amber-500/60 bg-amber-950/20 p-3.5 shadow-[0_0_15px_rgba(245,158,11,0.15)] flex flex-col justify-between">
             <div className="flex items-center justify-between text-amber-400 mb-1">
               <span className="text-[11px] font-black uppercase tracking-wider">Jugadas</span>
@@ -311,7 +304,6 @@ function MovimientosPage() {
             </span>
           </div>
 
-          {/* Ganadas */}
           <div className="rounded-2xl border-2 border-[#00ff66]/80 bg-[#00ff66]/10 p-3.5 shadow-[0_0_15px_rgba(0,255,102,0.2)] flex flex-col justify-between">
             <div className="flex items-center justify-between text-[#00ff66] mb-1">
               <span className="text-[11px] font-black uppercase tracking-wider">Ganadas</span>
@@ -322,7 +314,6 @@ function MovimientosPage() {
             </span>
           </div>
 
-          {/* Perdidas */}
           <div className="rounded-2xl border-2 border-orange-500/60 bg-orange-950/20 p-3.5 shadow-[0_0_15px_rgba(249,115,22,0.15)] flex flex-col justify-between">
             <div className="flex items-center justify-between text-orange-400 mb-1">
               <span className="text-[11px] font-black uppercase tracking-wider">Pérdidas</span>
@@ -333,7 +324,6 @@ function MovimientosPage() {
             </span>
           </div>
 
-          {/* Balance / Saldo Neto */}
           <div className="rounded-2xl border-2 border-cyan-400 bg-cyan-950/30 p-3.5 shadow-[0_0_20px_rgba(34,211,238,0.25)] flex flex-col justify-between col-span-2 sm:col-span-1">
             <div className="flex items-center justify-between text-cyan-300 mb-1">
               <span className="text-[11px] font-black uppercase tracking-wider">Movimiento Neto</span>
@@ -415,8 +405,9 @@ function MovimientosPage() {
             {movimientosVisuales.map((m) => {
               const fechaCorta = m.created_at ? m.created_at.split("T")[0] : "";
               const horaCorta = m.created_at ? new Date(m.created_at).toLocaleTimeString() : "";
-              const isDeposito = m.tipo === "deposito" || m.tipo === "reembolso";
-              const isRetiro = m.tipo === "retiro";
+              const tipoLower = String(m.tipo || "").toLowerCase();
+              const isDeposito = tipoLower.includes("deposito") || tipoLower.includes("reembolso");
+              const isRetiro = tipoLower.includes("retiro");
 
               return (
                 <li key={m.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 hover:bg-[#00ff66]/5 transition-colors">
