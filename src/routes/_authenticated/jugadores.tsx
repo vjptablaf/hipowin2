@@ -311,25 +311,12 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
         if (!movsErr && movs) {
           movs.forEach((m) => {
-            const tipoRaw = String(m.tipo || "").toLowerCase();
-            const descLower = String(m.descripcion || "").toLowerCase();
-            
-            let tipoNormalizado = String(m.tipo || "").toUpperCase();
-            if (tipoRaw.includes("remate") || descLower.includes("remate")) {
-              tipoNormalizado = "REMATE";
-            } else if (tipoRaw === "apuesta" || tipoRaw === "ticket") {
-              tipoNormalizado = "TICKET";
-            } else if (tipoRaw === "deposito" || tipoRaw === "reembolso") {
-              tipoNormalizado = "DEPOSITO";
-            } else if (tipoRaw === "retiro") {
-              tipoNormalizado = "RETIRO";
-            }
-
+            const tipoOriginal = String(m.tipo || "movimiento");
             const montoVal = Number(m.monto || 0);
 
             lista.push({
               id: `mov-${m.id}`,
-              tipo: tipoNormalizado,
+              tipo: tipoOriginal,
               monto: montoVal,
               montoJugado: montoVal,
               descripcion: m.descripcion || `Movimiento de tipo ${m.tipo}`,
@@ -352,9 +339,9 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
 
   const movimientosFiltrados = useMemo(() => {
     return todosMovimientos.filter((m) => {
-      const tipoNormalizado = m.tipo === "APUESTA" ? "TICKET" : m.tipo;
+      const tipoNormalizado = m.tipo === "apuesta" ? "ticket" : m.tipo;
 
-      if (filtroTipo !== "todos" && tipoNormalizado !== filtroTipo) {
+      if (filtroTipo !== "todos" && String(tipoNormalizado).toLowerCase() !== String(filtroTipo).toLowerCase()) {
         return false;
       }
 
@@ -368,25 +355,29 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   }, [todosMovimientos, filtroTipo, fechaDesde, fechaHasta]);
 
   const movimientosVisuales = useMemo(() => {
-    return [...movimientosFiltrados];
+    return [...movimientosFiltrados].reverse();
   }, [movimientosFiltrados]);
 
   const totalJugado = movimientosFiltrados
     .filter((m) => {
-      const t = String(m.tipo || "").toUpperCase();
-      return ["TICKET TABLA FIJA", "APUESTA_WIN", "REMATE", "JUGADA", "APUESTA", "TICKET"].includes(t) && m.estado !== "cancelado";
+      const t = String(m.tipo || "").toLowerCase();
+      return ["ticket", "apuesta", "jugada", "remate", "apuesta_win"].includes(t) && m.estado !== "cancelado";
     })
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
   const totalGanado = movimientosFiltrados
     .filter((m) => {
       const estadoUpper = String(m.estado || "").toUpperCase();
-      return ["GANADOR", "WON", "COBRADO", "COMPLETADO"].includes(estadoUpper) || m.tipo === "PREMIO" || m.tipo === "REEMBOLSO";
+      const t = String(m.tipo || "").toLowerCase();
+      return ["GANADOR", "WON", "COBRADO", "COMPLETADO"].includes(estadoUpper) || t === "ganador" || t === "cobrar" || t === "reembolso";
     })
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
   const totalDeposito = movimientosFiltrados
-    .filter((m) => String(m.tipo || "").toLowerCase() === "deposito" && m.estado !== "cancelado")
+    .filter((m) => {
+      const t = String(m.tipo || "").toLowerCase();
+      return (t === "deposito" || t === "reembolso") && m.estado !== "cancelado";
+    })
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
   const totalRetiro = movimientosFiltrados
@@ -468,7 +459,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           </Button>
         </div>
 
-        {/* CONTROLES DE FILTROS */}
+        {/* CONTROLES DE FILTROS IDÉNTICOS A MOVIMIENTOS */}
         <div className="rounded-xl border border-cyan-500/30 bg-black/70 p-3 space-y-3 shrink-0">
           <div className="space-y-1">
             <Label htmlFor="tipo" className="text-[10px] uppercase font-bold text-cyan-400 tracking-wider block">
@@ -481,10 +472,10 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
               className="h-9 w-full rounded-xl border border-cyan-500/40 bg-black px-3 text-xs text-cyan-300 font-mono focus:border-cyan-500 focus:outline-none"
             >
               <option value="todos">Todos los movimientos</option>
-              <option value="DEPOSITO">Depósitos</option>
-              <option value="RETIRO">Retiros</option>
-              <option value="TICKET">Jugadas / Tickets</option>
-              <option value="REMATE">Remates</option>
+              <option value="deposito">Depósitos</option>
+              <option value="retiro">Retiros</option>
+              <option value="ticket">Jugadas / Tickets</option>
+              <option value="remate">Remates</option>
             </select>
           </div>
 
@@ -587,9 +578,10 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             movimientosVisuales.map((m) => {
               const fechaCorta = m.created_at ? m.created_at.split("T")[0] : "";
               const horaCorta = m.created_at ? new Date(m.created_at).toLocaleTimeString() : "";
-              const isDeposito = String(m.tipo).toLowerCase() === "deposito" || String(m.tipo).toLowerCase() === "reembolso";
-              const isRetiro = String(m.tipo).toLowerCase() === "retiro";
-              const isRemate = String(m.tipo).toUpperCase().includes("REMATE");
+              const tLower = String(m.tipo).toLowerCase();
+              const isDeposito = tLower === "deposito" || tLower === "reembolso";
+              const isRetiro = tLower === "retiro";
+              const isRemate = tLower.includes("remate");
 
               return (
                 <div
@@ -609,7 +601,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-cyan-300 bg-cyan-950/60 border border-cyan-500/30 px-2 py-0.5 rounded text-[10px]">
-                          {m.tipo}
+                          {m.tipo.toUpperCase()}
                         </span>
                         <span className="text-[10px] text-slate-400 font-mono">
                           {fechaCorta} {horaCorta && `· ${horaCorta}`}
