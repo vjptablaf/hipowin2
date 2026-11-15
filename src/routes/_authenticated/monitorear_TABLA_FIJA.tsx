@@ -460,18 +460,16 @@ function TicketDetalleModal({
   onClose: () => void;
 }) {
   const ticketsQ = useQuery({
-    queryKey: ["monitorear-tickets-detalle", modalInfo.raceId, modalInfo.horseId],
-    refetchInterval: 5000,
+    queryKey: ["monitorear-tickets-detalle-seguro", modalInfo.raceId, modalInfo.horseId],
+    refetchInterval: 3000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tickets")
         .select("*, ticket_items(*)")
-        .eq("race_id", modalInfo.raceId)
-        .order("created_at", { ascending: false });
+        .eq("race_id", modalInfo.raceId);
 
       if (error) throw error;
       
-      // Filtramos en cliente los tickets que contengan este caballo (por horse_id o ticket_items)
       const filtrados = (data ?? []).filter((t: any) => {
         if (String(t.horse_id) === String(modalInfo.horseId)) return true;
         if (t.ticket_items && t.ticket_items.some((item: any) => String(item.horse_id) === String(modalInfo.horseId))) {
@@ -485,9 +483,24 @@ function TicketDetalleModal({
   });
 
   const ticketsList = ticketsQ.data ?? [];
-  const totalRecaudadoEjemplar = ticketsList
+  
+  // Cálculos para las tarjetas superiores (JUGADO, PAGADO, SALDO)
+  const totalJugado = ticketsList
     .filter((t) => t.status !== "cancelled" && t.status !== "anulado")
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+
+  const totalPagadoPremios = ticketsList
+    .filter((t) => {
+      const est = String(t.status || "").toUpperCase();
+      return ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(est);
+    })
+    .reduce((sum, t) => {
+      const monto = Number(t.amount || 0);
+      const mult = Number(t.multiplier || t.dividendo || 0);
+      return sum + (mult > 0 ? monto * mult : 0);
+    }, 0);
+
+  const saldoNetoEjemplar = totalJugado - totalPagadoPremios;
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -495,7 +508,7 @@ function TicketDetalleModal({
         <DialogHeader className="border-b border-[#00ff66]/30 pb-3 flex flex-row items-center justify-between">
           <div>
             <DialogTitle className="text-lg sm:text-xl font-black text-[#00ff66] flex items-center gap-2">
-              <TicketIcon className="h-6 w-6" /> Detalle de Apuestas y Pagos — #{modalInfo.numero} {modalInfo.nombre}
+              <TicketIcon className="h-6 w-6" /> Detalle de Apuestas — #{modalInfo.numero} {modalInfo.nombre}
             </DialogTitle>
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300 mt-1">
               <span>{modalInfo.selectedTrack} · {modalInfo.carreraNum}ª Carrera</span>
@@ -503,15 +516,28 @@ function TicketDetalleModal({
           </div>
         </DialogHeader>
 
+        {/* JUGADO, PAGADO Y SALDO ARRIBA EN EL MODAL */}
         {!ticketsQ.isLoading && !ticketsQ.isError && ticketsList.length > 0 && (
-          <div className="mt-4 p-4 rounded-xl border-2 border-[#00ff66]/40 bg-black text-center">
-            <span className="block text-xs uppercase text-slate-300 font-bold">Total Apostado en este Ejemplar</span>
-            <span className="font-black text-amber-400 text-2xl">{bs(totalRecaudadoEjemplar)}</span>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+            <div className="rounded-xl border border-cyan-400 bg-black p-3 text-center">
+              <span className="block text-[10px] uppercase text-cyan-300 font-bold">Jugado</span>
+              <span className="font-black text-white text-lg">Bs. {bs(totalJugado)}</span>
+            </div>
+
+            <div className="rounded-xl border border-rose-500 bg-black p-3 text-center">
+              <span className="block text-[10px] uppercase text-rose-400 font-bold">Pagado (Premios)</span>
+              <span className="font-black text-rose-300 text-lg">Bs. {bs(totalPagadoPremios)}</span>
+            </div>
+
+            <div className="rounded-xl border border-[#00ff66] bg-[#00ff66]/10 p-3 text-center">
+              <span className="block text-[10px] uppercase text-[#00ff66] font-bold">Saldo / Balance</span>
+              <span className="font-black text-white text-lg">Bs. {bs(saldoNetoEjemplar)}</span>
+            </div>
           </div>
         )}
 
         {ticketsQ.isLoading ? (
-          <p className="py-8 text-center text-[#00ff66] text-base animate-pulse">Cargando detalle de tickets...</p>
+          <p className="py-12 text-center text-[#00ff66] text-base animate-pulse">Cargando detalle de tickets...</p>
         ) : ticketsQ.isError ? (
           <div className="py-8 text-center text-rose-400 space-y-2">
             <p>Error al cargar los datos: {ticketsQ.error.message}</p>
@@ -529,7 +555,6 @@ function TicketDetalleModal({
                 const playerName = player?.display_name || player?.email || t.player_name || "Apostador Taquilla";
                 const montoApostado = Number(t.amount || 0);
                 const multiplicador = Number(t.multiplier || t.dividendo || 0);
-                // Cuánto paga si gana (Monto x Multiplicador o estimación)
                 const pagoEstimado = multiplicador > 0 ? montoApostado * multiplicador : 0;
                 const horaStr = t.created_at ? new Date(t.created_at).toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit" }) : "N/D";
 
@@ -541,35 +566,35 @@ function TicketDetalleModal({
                   <div key={t.id} className="rounded-xl border-2 border-[#00ff66]/30 bg-black p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between border-b border-[#00ff66]/20 pb-2 gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="bg-[#00ff66]/20 text-[#00ff66] font-black px-2 py-0.5 rounded text-xs border border-[#00ff66]/40">
+                        <span className="bg-[#00ff66]/20 text-[#00ff66] font-black px-2.5 py-1 rounded text-xs border border-[#00ff66]/40">
                           {t.code || "TICKET"}
                         </span>
                         <span className="font-bold text-white text-base">{playerName}</span>
                       </div>
-                      <span className="text-xs text-slate-400">📅 {horaStr}</span>
+                      <span className="text-xs text-slate-300">📅 {horaStr}</span>
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
-                      <div className="bg-black/80 p-2.5 rounded-lg border border-zinc-800">
-                        <span className="text-[10px] uppercase text-slate-400 block font-bold">Monto Apostado:</span>
-                        <span className="font-black text-white text-base">Bs. {bs(montoApostado)}</span>
+                      <div className="bg-black/80 p-3 rounded-lg border border-zinc-800">
+                        <span className="text-xs uppercase text-slate-300 block font-bold">Monto Apostado:</span>
+                        <span className="font-black text-white text-lg">Bs. {bs(montoApostado)}</span>
                       </div>
 
-                      <div className="bg-black/80 p-2.5 rounded-lg border border-zinc-800">
-                        <span className="text-[10px] uppercase text-slate-400 block font-bold">Multiplicador / Div.:</span>
-                        <span className="font-black text-cyan-300 text-base">{multiplicador > 0 ? multiplicador : "N/D"}</span>
+                      <div className="bg-black/80 p-3 rounded-lg border border-zinc-800">
+                        <span className="text-xs uppercase text-slate-300 block font-bold">Multiplicador / Div.:</span>
+                        <span className="font-black text-cyan-300 text-lg">{multiplicador > 0 ? multiplicador : "N/D"}</span>
                       </div>
 
-                      <div className="bg-black/80 p-2.5 rounded-lg border border-amber-500/30 col-span-2 sm:col-span-1">
-                        <span className="text-[10px] uppercase text-amber-400 block font-bold">💰 Cuánto Paga (Premio):</span>
-                        <span className="font-black text-amber-300 text-lg">
+                      <div className="bg-black/80 p-3 rounded-lg border border-amber-500/40 col-span-2 sm:col-span-1">
+                        <span className="text-xs uppercase text-amber-400 block font-bold">💰 Cuánto Paga:</span>
+                        <span className="font-black text-amber-300 text-xl">
                           {pagoEstimado > 0 ? `Bs. ${bs(pagoEstimado)}` : "Por definir"}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-xs pt-1 border-t border-zinc-900">
-                      <span className="text-slate-400">Estado del Ticket:</span>
+                    <div className="flex items-center justify-between text-xs sm:text-sm pt-1 border-t border-zinc-900">
+                      <span className="text-slate-300">Estado del Ticket:</span>
                       <span className={`font-black uppercase ${esGanador ? "text-[#00ff66]" : esPerdedor ? "text-rose-400" : "text-amber-300"}`}>
                         {esGanador ? "🏆 GANADOR" : esPerdedor ? "❌ PERDEDOR" : t.status || "Pendiente"}
                       </span>
