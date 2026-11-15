@@ -9,7 +9,7 @@ import { useSession } from "@/hooks/useSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Award, Share2, Sparkles, Eye, Ban, Tv, ArrowLeft, FileText, X, Check, Ticket as TicketIcon } from "lucide-react";
+import { Layers, RefreshCw, Calendar as CalendarIcon, Trophy, Wallet, Award, Share2, Sparkles, Eye, Ban, Tv, ArrowLeft, FileText, X, Check, Ticket as TicketIcon, User, MessageCircle } from "lucide-react";
 import type { Race } from "@/lib/tabla";
 import { bs } from "@/lib/tabla";
 
@@ -35,6 +35,12 @@ type RemateRow = {
   created_at: string;
 };
 
+type PlayerRow = {
+  id: string;
+  display_name: string | null;
+  email: string | null;
+};
+
 function todayISO() {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
@@ -56,6 +62,8 @@ function MonitorearRematesView() {
   const [hip, setHip] = useState("");
   const [raceId, setRaceId] = useState<string>("");
   const [detalleCarreraModal, setDetalleCarreraModal] = useState<any>(null);
+  const [selectedGlobalPlayerId, setSelectedGlobalPlayerId] = useState<string>("todos");
+  const [showPlayerReportModal, setShowPlayerReportModal] = useState(false);
 
   const [poteCasaConfirmado, setPoteCasaConfirmado] = useState<number>(0);
 
@@ -84,6 +92,15 @@ function MonitorearRematesView() {
     setPulling(false);
     setTouchStartY(0);
   };
+
+  const { data: allPlayers = [] } = useQuery({
+    queryKey: ["monitorear-remates-players"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("profiles").select("id, display_name, email");
+      if (error) throw error;
+      return data as PlayerRow[];
+    },
+  });
 
   const perfilesQ = useQuery({
     queryKey: ["all-profiles-map-relacion"],
@@ -222,7 +239,6 @@ function MonitorearRematesView() {
 
   const todosRematesJornada = allRematesJornadaQ.data ?? [];
 
-  // MUTACIÓN DE GANADOR CON SOLICITUD DE CLAVE SI YA HABÍA SIDO PREMIADO
   const ganadorMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (remateGanador) {
@@ -505,10 +521,45 @@ function MonitorearRematesView() {
           </div>
         )}
 
+        {/* SELECT DE JUGADORES AFUERA (GLOBAL) */}
+        <div className="my-4 rounded-2xl border-2 border-[#00ff66] bg-[#060a08] p-5 shadow-[0_0_25px_rgba(0,255,102,0.15)] flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="w-full sm:flex-1 space-y-1.5">
+            <label className="text-xs uppercase font-black text-[#00ff66] flex items-center gap-1.5 font-mono">
+              <User className="h-4 w-4" /> Seleccionar Jugador para Reporte de Remates por WhatsApp
+            </label>
+            <select
+              value={selectedGlobalPlayerId}
+              onChange={(e) => {
+                setSelectedGlobalPlayerId(e.target.value);
+                if (e.target.value !== "todos") {
+                  setShowPlayerReportModal(true);
+                }
+              }}
+              className="h-12 w-full rounded-xl border border-[#00ff66]/60 bg-black px-4 text-sm text-white font-mono font-bold focus:border-[#00ff66] focus:outline-none"
+            >
+              <option value="todos">👥 Selecciona un jugador para ver su reporte...</option>
+              {allPlayers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.display_name || p.email}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {selectedGlobalPlayerId !== "todos" && (
+            <Button
+              onClick={() => setShowPlayerReportModal(true)}
+              className="w-full sm:w-auto h-12 px-6 mt-auto bg-[#00ff66] hover:bg-[#00ff66]/80 text-black font-black uppercase text-xs shadow-[0_0_15px_rgba(0,255,102,0.3)] font-mono"
+            >
+              Ver Reporte
+            </Button>
+          )}
+        </div>
+
         <div className="my-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Link
             to="/carreras"
-            className="h-12 px-4 rounded-xl border border-zinc-700 bg-black/90 text-zinc-300 hover:text-white hover:border-emerald-500 font-extrabold text-sm flex items-center justify-center gap-2 shadow-md transition-all"
+            className="h-12 px-4 rounded-xl border border-zinc-700 bg-black/90 text-zinc-300 hover:text-white hover:border-emerald-500 font-extrabold text-sm flex items-center justify-center gap-2 shadow-md transition-all font-mono"
           >
             <ArrowLeft className="h-4 w-4" />
             <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
@@ -516,7 +567,7 @@ function MonitorearRematesView() {
 
           <Link
             to="/monitorear_TABLA_FIJA"
-            className="h-12 px-4 rounded-xl border border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/10 font-bold text-sm flex items-center justify-center gap-2 transition-all"
+            className="h-12 px-4 rounded-xl border border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/10 font-bold text-sm flex items-center justify-center gap-2 transition-all font-mono"
           >
             <Tv className="h-5 w-5 text-[#00ff66]" />
             <span className="uppercase tracking-wide">MONITOREAR TABLA FIJA</span>
@@ -524,14 +575,14 @@ function MonitorearRematesView() {
 
           <Link
             to="/remates"
-            className="h-12 px-4 rounded-xl border-2 border-amber-400 bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(251,191,36,0.4)] hover:scale-[1.02] transition-all"
+            className="h-12 px-4 rounded-xl border-2 border-amber-400 bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(251,191,36,0.4)] hover:scale-[1.02] transition-all font-mono"
           >
             <Trophy className="h-5 w-5 text-black animate-bounce" />
             <span className="uppercase tracking-wide">🏆 PREMIAR REMATE</span>
           </Link>
         </div>
 
-        <div className="my-3 flex items-center justify-between gap-2 flex-wrap">
+        <div className="my-3 flex items-center justify-between gap-2 flex-wrap font-mono">
           <div className="text-base font-mono text-slate-300 truncate flex items-center gap-3 flex-wrap">
             <div className="flex items-center gap-1.5 bg-blue-950/40 border border-blue-500/50 px-2.5 py-1 rounded-full text-blue-400">
               <Eye className="h-4 w-4" />
@@ -551,7 +602,7 @@ function MonitorearRematesView() {
             <Button
               variant="outline"
               size="sm"
-              className="h-11 px-3 bg-black border-emerald-500 text-[#00ff66] hover:bg-emerald-950 font-black text-sm"
+              className="h-11 px-3 bg-black border-emerald-500 text-[#00ff66] hover:bg-emerald-950 font-black text-sm font-mono"
               onClick={compartirWhatsApp}
             >
               <Share2 className="h-4 w-4 text-[#00ff66] mr-1" />
@@ -561,7 +612,7 @@ function MonitorearRematesView() {
             <Button
               variant="outline"
               size="sm"
-              className="h-11 px-3 bg-black border-emerald-500 text-[#00ff66] hover:bg-emerald-950 font-black text-sm"
+              className="h-11 px-3 bg-black border-emerald-500 text-[#00ff66] hover:bg-emerald-950 font-black text-sm font-mono"
               disabled={isRefreshing}
               onClick={() => { void rematesQ.refetch(); void carrerasQuery.refetch(); void allRematesJornadaQ.refetch(); }}
             >
@@ -572,7 +623,7 @@ function MonitorearRematesView() {
         </div>
 
         {/* SELECTOR DE FECHA */}
-        <div className="my-3 space-y-2 rounded-2xl border-2 border-emerald-500/40 bg-neon-card p-4">
+        <div className="my-3 space-y-2 rounded-2xl border-2 border-emerald-500/40 bg-neon-card p-4 font-mono">
           <div className="max-w-xs space-y-1">
             <label className="block text-xs uppercase tracking-widest text-[#00ff66] font-bold flex items-center gap-1">
               <CalendarIcon className="h-4 w-4" /> Fecha
@@ -591,7 +642,7 @@ function MonitorearRematesView() {
         </div>
 
         {/* SELECTOR DE HIPÓDROMOS (BOTONES TIPO PÍLDORA) */}
-        <div className="my-3 space-y-2">
+        <div className="my-3 space-y-2 font-mono">
           <label className="block text-xs uppercase tracking-widest text-amber-400 font-bold mb-1">
             Selecciona Hipódromo
           </label>
@@ -634,7 +685,7 @@ function MonitorearRematesView() {
         </div>
 
         {/* SELECTOR DE CARRERAS (BOTONES C1, C2, C3...) */}
-        <div className="my-4 space-y-2">
+        <div className="my-4 space-y-2 font-mono">
           <label className="block text-xs uppercase tracking-widest text-amber-400 font-bold mb-1">
             Selecciona la Carrera
           </label>
@@ -667,7 +718,7 @@ function MonitorearRematesView() {
           )}
         </div>
 
-        <div className="my-4 rounded-2xl border-4 border-amber-400 bg-gradient-to-b from-amber-950/60 via-black to-black p-5 shadow-[0_0_35px_rgba(251,191,36,0.35)] space-y-4">
+        <div className="my-4 rounded-2xl border-4 border-amber-400 bg-gradient-to-b from-amber-950/60 via-black to-black p-5 shadow-[0_0_35px_rgba(251,191,36,0.35)] space-y-4 font-mono">
           <div className="flex items-center justify-between border-b border-amber-500/40 pb-3">
             <h3 className="text-xl sm:text-2xl font-black uppercase text-amber-300 flex items-center gap-2.5 drop-shadow-[0_0_10px_rgba(251,191,36,0.6)]">
               <Sparkles className="h-7 w-7 text-amber-400 animate-pulse" /> POTE DE LA CASA
@@ -684,7 +735,7 @@ function MonitorearRematesView() {
           </div>
         </div>
 
-        <div className="my-4 rounded-2xl border-2 border-emerald-500 bg-[#040806] p-4 shadow-[0_0_20px_rgba(0,255,102,0.15)] space-y-3">
+        <div className="my-4 rounded-2xl border-2 border-emerald-500 bg-[#040806] p-4 shadow-[0_0_20px_rgba(0,255,102,0.15)] space-y-3 font-mono">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-500/30 pb-3">
             <h4 className="text-base font-black uppercase text-[#00ff66] flex items-center gap-2">
               <Trophy className="h-5 w-5" /> Resumen de la Tabla
@@ -804,7 +855,7 @@ function MonitorearRematesView() {
         </div>
 
         <section className="space-y-4">
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
+          <div className="flex items-center justify-between border-b border-zinc-800 pb-2 font-mono">
             <h3 className="text-sm font-black uppercase flex items-center gap-2 text-slate-200">
               <Layers className="w-4 h-4 text-[#00ff66]" /> Ejemplares en Pizarra ({remates.length})
             </h3>
@@ -825,7 +876,7 @@ function MonitorearRematesView() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 font-mono">
             {remates.map((r) => {
               const precioNum = Number(r.precio1) || 0;
               const apostadorNombre = obtenerNombreApostador(r.apostador1);
@@ -963,6 +1014,185 @@ function MonitorearRematesView() {
           </DialogContent>
         </Dialog>
       )}
+
+      {/* MODAL DE REPORTE GENERAL DE REMATES CARRERA POR CARRERA PARA WHATSAPP */}
+      {showPlayerReportModal && selectedGlobalPlayerId !== "todos" && (
+        <PlayerRematesReportModal
+          playerId={selectedGlobalPlayerId}
+          fecha={fecha}
+          hipId={hip}
+          players={allPlayers}
+          carreras={carreras}
+          onClose={() => setShowPlayerReportModal(false)}
+        />
+      )}
     </main>
+  );
+}
+
+function PlayerRematesReportModal({
+  playerId,
+  fecha,
+  hipId,
+  players,
+  carreras,
+  onClose,
+}: {
+  playerId: string;
+  fecha: string;
+  hipId: string;
+  players: PlayerRow[];
+  carreras: any[];
+  onClose: () => void;
+}) {
+  const playerObj = players.find((p) => p.id === playerId);
+  const playerName = playerObj?.display_name || playerObj?.email || "Jugador";
+
+  const reportQ = useQuery({
+    queryKey: ["player-remates-carrera-por-carrera-report", playerId, fecha, hipId],
+    queryFn: async () => {
+      const raceIds = carreras.map((c) => c.id);
+      if (!raceIds.length) return [];
+
+      const { data: rematesData, error: rErr } = await supabase
+        .from("remates")
+        .select("*")
+        .in("carrera_id", raceIds)
+        .order("numero", { ascending: true });
+
+      if (rErr) throw rErr;
+      if (!rematesData || rematesData.length === 0) return [];
+
+      // Filtrar los remates donde el apostador sea este usuario (por id, email o display_name)
+      const userUpper = String(playerId || "").trim().toUpperCase();
+      const emailUpper = String(playerObj?.email || "").trim().toUpperCase();
+      const nameUpper = String(playerObj?.display_name || "").trim().toUpperCase();
+      const prefijoUpper = emailUpper.split("@")[0].trim().toUpperCase();
+
+      const rematesDelJugador = rematesData.filter((r) => {
+        const rawAp = String(r.apostador1 || "").trim().toUpperCase();
+        if (!rawAp || rawAp === "CASA") return false;
+        return (
+          rawAp === userUpper ||
+          rawAp === emailUpper ||
+          rawAp === nameUpper ||
+          rawAp === prefijoUpper ||
+          playerId === r.apostador1
+        );
+      });
+
+      if (!rematesDelJugador.length) return [];
+
+      // Agrupar por carrera
+      const carrerasMap = new Map();
+      carreras.forEach((c) => {
+        carrerasMap.set(String(c.id), {
+          raceNumber: c.race_number,
+          track: hipId,
+          remates: [],
+        });
+      });
+
+      rematesDelJugador.forEach((r) => {
+        const carreraInfo = carrerasMap.get(String(r.carrera_id));
+        if (carreraInfo) {
+          carreraInfo.remates.push(r);
+        }
+      });
+
+      return Array.from(carrerasMap.values()).filter((c) => c.remates.length > 0);
+    },
+  });
+
+  const carrerasReporte = reportQ.data ?? [];
+
+  const handleEnviarWhatsAppRemates = () => {
+    let msg = `🏇 *ESTADO DE CUENTA DE REMATES - SOLUTORRES* 🏇\n` +
+              `👤 Jugador: ${playerName}\n` +
+              `📅 Fecha: ${fecha}\n\n` +
+              `🏁 *DETALLE DE REMATES CARRERA POR CARRERA:*\n`;
+
+    let totalGeneralRemates = 0;
+
+    carrerasReporte.forEach((c) => {
+      msg += `\n📌 *${c.raceNumber}ª Carrera*\n`;
+      c.remates.forEach((r: any) => {
+        const precio = Number(r.precio1 || 0);
+        totalGeneralRemates += precio;
+        msg += `   • Caballo #${r.numero} ${r.nombre}\n` +
+               `     💵 Monto Adjudicado: Bs. ${bs(precio)} ${r.retirado ? "[RETIRADO]" : ""}\n`;
+      });
+    });
+
+    msg += `\n----------------------------\n` +
+           `💰 *TOTAL REMATES ADJUDICADOS:* Bs. ${bs(totalGeneralRemates)}`;
+
+    const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(url, "_blank");
+    toast.success("¡Reporte de remates generado para WhatsApp!");
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-[#00ff66]/70 text-white font-mono shadow-[0_0_40px_rgba(0,255,102,0.25)]">
+        <DialogHeader className="border-b border-[#00ff66]/30 pb-3 flex flex-row items-center justify-between">
+          <div>
+            <DialogTitle className="text-lg sm:text-xl font-black text-[#00ff66] flex items-center gap-2">
+              <Trophy className="h-6 w-6" /> Reporte de Remates — {playerName}
+            </DialogTitle>
+            <p className="text-xs text-slate-400 mt-1">Jornada: {fecha}</p>
+          </div>
+        </DialogHeader>
+
+        {reportQ.isLoading ? (
+          <p className="py-12 text-center text-[#00ff66] animate-pulse">Cargando remates del jugador...</p>
+        ) : carrerasReporte.length === 0 ? (
+          <p className="py-12 text-center text-slate-400">No se encontraron remates adjudicados para este jugador en esta fecha.</p>
+        ) : (
+          <div className="space-y-4 mt-3">
+            <Button
+              onClick={handleEnviarWhatsAppRemates}
+              className="w-full bg-[#25D366] hover:bg-[#20ba5a] text-black font-black uppercase text-xs h-12 shadow-[0_0_20px_rgba(37,211,102,0.3)] flex items-center justify-center gap-2 font-mono"
+            >
+              <MessageCircle className="h-5 w-5 fill-black" /> 📱 Enviar Reporte de Remates por WhatsApp
+            </Button>
+
+            {carrerasReporte.map((c: any, idx: number) => (
+              <div key={idx} className="rounded-xl border border-[#00ff66]/30 bg-black p-4 space-y-3 font-mono">
+                <h3 className="text-sm font-black text-amber-400 uppercase border-b border-[#00ff66]/20 pb-1">
+                  🏁 {c.raceNumber}ª Carrera
+                </h3>
+                <div className="space-y-2.5">
+                  {c.remates.map((r: any, rIdx: number) => {
+                    const precio = Number(r.precio1 || 0);
+                    return (
+                      <div key={rIdx} className="rounded-lg bg-zinc-950 p-3 border border-zinc-800 space-y-1 text-xs font-mono">
+                        <div className="flex justify-between items-center">
+                          <span className="font-bold text-[#00ff66] text-sm">
+                            🐎 Caballo #{r.numero} {r.nombre}
+                          </span>
+                          <span className={`font-black uppercase ${r.retirado ? "text-rose-400" : "text-amber-300"}`}>
+                            {r.retirado ? "[RETIRADO]" : "ADJUDICADO"}
+                          </span>
+                        </div>
+                        <div className="text-slate-300 pt-1">
+                          Precio Tabla: <strong className="text-amber-400 font-mono">Bs. {bs(precio)}</strong>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="border-t border-[#00ff66]/30 pt-4 flex justify-end font-mono">
+          <Button onClick={onClose} className="bg-[#00ff66] text-black font-black h-11 px-6">
+            Cerrar Ventana
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
