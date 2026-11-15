@@ -592,13 +592,36 @@ function ApuestasHipicasPage() {
       const nroTicket = Date.now().toString().slice(-8);
       const horaActual = new Date().toLocaleTimeString();
 
+      // 1. PRIMERO INTENTAMOS INSERTAR LAS APUESTAS (Garantiza que el ticket sea válido antes de descontar dinero)
+      const jugadasToInsert = ticket.map((l) => ({
+        nroticket: nroTicket,
+        idprog: l.idprog,
+        idhip: l.idhip,
+        fecha: fecha,
+        carrera: l.carrera,
+        nroejem: l.nro,
+        monto: l.monto,
+        user_id: userId,
+        tipo_jugada: l.tipoJugada,
+        modalidad: l.tipoJugada,
+      }));
+
+      const { error: insertErr } = await supabase.from("apuestas_win").insert(jugadasToInsert);
+      if (insertErr) throw new Error(`Error al registrar las apuestas: ${insertErr.message}`);
+
+      // 2. SI LAS APUESTAS PASARON EXITOSAMENTE, DESCONTAMOS EL SALDO EN PROFILES
       const { error: updateProfErr } = await supabase
         .from("profiles")
         .update({ balance: nuevoSaldo })
         .eq("id", userId);
 
-      if (updateProfErr) throw new Error(`Error al actualizar saldo: ${updateProfErr.message}`);
+      if (updateProfErr) {
+        // Si por alguna razón falla el descuento posterior, limpiamos las apuestas insertadas para mantener consistencia
+        await supabase.from("apuestas_win").delete().eq("nroticket", nroTicket);
+        throw new Error(`Error al actualizar saldo: ${updateProfErr.message}`);
+      }
 
+      // 3. REGISTRAMOS EL MOVIMIENTO FINANCIERO
       const movimientoPayload = {
         player_id: userId,
         banquero_id: profData.banquero_id || banqueroIdUsuario || null,
@@ -614,22 +637,6 @@ function ApuestasHipicasPage() {
       if (movErr) {
         console.warn("Aviso al registrar movimiento financiero:", movErr.message);
       }
-
-      const jugadasToInsert = ticket.map((l) => ({
-        nroticket: nroTicket,
-        idprog: l.idprog,
-        idhip: l.idhip,
-        fecha: fecha,
-        carrera: l.carrera,
-        nroejem: l.nro,
-        monto: l.monto,
-        user_id: userId,
-        tipo_jugada: l.tipoJugada,
-        modalidad: l.tipoJugada,
-      }));
-
-      const { error: insertErr } = await supabase.from("apuestas_win").insert(jugadasToInsert);
-      if (insertErr) throw insertErr;
 
       return { nroTicket, fecha, hora: horaActual, lineas: [...ticket], total, nuevoSaldo, metodoPago };
     },
