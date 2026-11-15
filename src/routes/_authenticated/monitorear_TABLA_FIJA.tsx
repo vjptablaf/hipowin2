@@ -460,19 +460,34 @@ function TicketDetalleModal({
   onClose: () => void;
 }) {
   const ticketsQ = useQuery({
-    queryKey: ["monitorear-tickets-detalle-seguro", modalInfo.raceId, modalInfo.horseId],
+    queryKey: ["monitorear-tickets-seguro-v2", modalInfo.raceId, modalInfo.horseId],
     refetchInterval: 3000,
     queryFn: async () => {
-      const { data, error } = await supabase
+      // 1. Consultamos los tickets de la carrera de forma limpia
+      const { data: ticketsData, error: ticketsErr } = await supabase
         .from("tickets")
-        .select("*, ticket_items(*)")
+        .select("*")
         .eq("race_id", modalInfo.raceId);
 
-      if (error) throw error;
-      
-      const filtrados = (data ?? []).filter((t: any) => {
+      if (ticketsErr) throw ticketsErr;
+      const allTickets = ticketsData ?? [];
+
+      // 2. Consultamos la tabla ticket_items por separado para evitar errores de esquemas incrustados
+      const ticketIds = allTickets.map((t: any) => t.id);
+      let allItems: any[] = [];
+      if (ticketIds.length > 0) {
+        const { data: itemsData } = await supabase
+          .from("ticket_items")
+          .select("*")
+          .in("ticket_id", ticketIds);
+        allItems = itemsData ?? [];
+      }
+
+      // 3. Cruzamos los datos en el cliente de manera robusta
+      const filtrados = allTickets.filter((t: any) => {
         if (String(t.horse_id) === String(modalInfo.horseId)) return true;
-        if (t.ticket_items && t.ticket_items.some((item: any) => String(item.horse_id) === String(modalInfo.horseId))) {
+        const itemsTicket = allItems.filter((item: any) => String(item.ticket_id) === String(t.id));
+        if (itemsTicket.some((item: any) => String(item.horse_id) === String(modalInfo.horseId))) {
           return true;
         }
         return false;
@@ -516,20 +531,20 @@ function TicketDetalleModal({
           </div>
         </DialogHeader>
 
-        {/* JUGADO, PAGADO Y SALDO ARRIBA EN EL MODAL */}
+        {/* TARJETAS SUPERIORES: JUGADO, PAGADO Y SALDO */}
         {!ticketsQ.isLoading && !ticketsQ.isError && ticketsList.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
-            <div className="rounded-xl border border-cyan-400 bg-black p-3 text-center">
+            <div className="rounded-xl border-2 border-cyan-400 bg-black p-3 text-center">
               <span className="block text-[10px] uppercase text-cyan-300 font-bold">Jugado</span>
               <span className="font-black text-white text-lg">Bs. {bs(totalJugado)}</span>
             </div>
 
-            <div className="rounded-xl border border-rose-500 bg-black p-3 text-center">
+            <div className="rounded-xl border-2 border-rose-500 bg-black p-3 text-center">
               <span className="block text-[10px] uppercase text-rose-400 font-bold">Pagado (Premios)</span>
               <span className="font-black text-rose-300 text-lg">Bs. {bs(totalPagadoPremios)}</span>
             </div>
 
-            <div className="rounded-xl border border-[#00ff66] bg-[#00ff66]/10 p-3 text-center">
+            <div className="rounded-xl border-2 border-[#00ff66] bg-[#00ff66]/10 p-3 text-center">
               <span className="block text-[10px] uppercase text-[#00ff66] font-bold">Saldo / Balance</span>
               <span className="font-black text-white text-lg">Bs. {bs(saldoNetoEjemplar)}</span>
             </div>
