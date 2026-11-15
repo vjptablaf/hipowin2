@@ -101,7 +101,7 @@ function MonitorearRematesView() {
   const obtenerNombreApostador = (raw: string | undefined) => {
     if (!raw) return "CASA";
     const clean = raw.trim();
-    if (clean.toUpperCase() === "CASA") return "CASA";
+    if (clean.toUpperCase() === "CASA" || clean.toLowerCase().includes("casa@gmail.com")) return "CASA";
     return perfilesMap[clean] || clean;
   };
 
@@ -200,7 +200,6 @@ function MonitorearRematesView() {
   const isAdmin = rolQ.data?.isAdmin === true;
   const saldoActualUsuario = rolQ.data?.saldoActual ?? 0;
 
-  // Consulta para obtener todos los remates de la jornada actual (para el resumen general de carreras)
   const allRematesJornadaQ = useQuery({
     queryKey: ["remates-jornada-todos", hip, fecha, carreras.map(c => c.id).join(",")],
     enabled: !!hip && carreras.length > 0,
@@ -217,7 +216,6 @@ function MonitorearRematesView() {
 
   const todosRematesJornada = allRematesJornadaQ.data ?? [];
 
-  // MUTACIÓN DE RETIRO USANDO LA FUNCIÓN RPC DE SUPABASE
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       const msg = remateCerrado
@@ -287,7 +285,9 @@ function MonitorearRematesView() {
       const p1 = Number(r.precio1) || 0;
       t1 += p1;
 
-      if (r.apostador1 === userId || String(r.apostador1 || "").toUpperCase() === String(userName).toUpperCase()) {
+      const apName = obtenerNombreApostador(r.apostador1);
+      const esUsuarioActual = r.apostador1 === userId || String(r.apostador1 || "").toUpperCase() === String(userName).toUpperCase();
+      if (esUsuarioActual && apName !== "CASA") {
         usuarioTotal += p1;
       }
     });
@@ -298,9 +298,9 @@ function MonitorearRematesView() {
       montoJugadoUsuario: usuarioTotal,
       brutoTotal: t1 + poteCasaConfirmado,
     };
-  }, [remates, userId, userName, porcRetRem, poteCasaConfirmado]);
+  }, [remates, userId, userName, porcRetRem, poteCasaConfirmado, perfilesMap]);
 
-  // Cálculo para el resumen general estilo ticket térmico basado en la imagen
+  // Resumen general con manejo correcto de la Casa (cuando apostador es casa@gmail.com o CASA)
   const resumenGeneralJornada = useMemo(() => {
     let sumaJugadoGral = 0;
     let sumaRetenidoGral = 0;
@@ -309,12 +309,25 @@ function MonitorearRematesView() {
 
     const carrerasResumen = carreras.map((c) => {
       const rematesCarrera = todosRematesJornada.filter((r) => String(r.carrera_id) === String(c.id));
-      const jugadoCarrera = rematesCarrera.reduce((acc, r) => acc + (r.retirado ? 0 : (Number(r.precio1) || 0)), 0);
+      
+      let jugadoCarrera = 0;
+      let casaRematesCarrera = 0;
+
+      rematesCarrera.forEach((r) => {
+        if (r.retirado) return;
+        const p1 = Number(r.precio1) || 0;
+        jugadoCarrera += p1;
+        const ap = obtenerNombreApostador(r.apostador1);
+        if (ap === "CASA") {
+          casaRematesCarrera += p1;
+        }
+      });
+
       const poteC = Number((c as any).pote_casa) || 0;
       const brutoCarrera = jugadoCarrera + poteC;
       const retenidoCarrera = Math.round(brutoCarrera * (porcRetRem / 100) * 100) / 100;
       const repartirCarrera = Math.round((brutoCarrera - retenidoCarrera) * 100) / 100;
-      const casaCarrera = poteC;
+      const casaCarrera = poteC + casaRematesCarrera;
 
       sumaJugadoGral += jugadoCarrera;
       sumaRetenidoGral += retenidoCarrera;
@@ -339,7 +352,7 @@ function MonitorearRematesView() {
       sumaCasaGral,
       totalGanancia,
     };
-  }, [carreras, todosRematesJornada, porcRetRem]);
+  }, [carreras, todosRematesJornada, porcRetRem, perfilesMap]);
 
   const compartirWhatsApp = () => {
     if (!hipSeleccionado || !carreraSeleccionada) {
@@ -416,7 +429,6 @@ function MonitorearRematesView() {
             <span className="uppercase tracking-wide">MONITOREAR TABLA FIJA</span>
           </Link>
 
-          {/* BOTÓN LLAMATIVO PREMIAR REMATE */}
           <Link
             to="/remates"
             className="h-12 px-4 rounded-xl border-2 border-amber-400 bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(251,191,36,0.4)] hover:scale-[1.02] transition-all"
@@ -566,9 +578,7 @@ function MonitorearRematesView() {
           </div>
         </div>
 
-        {/* ========================================================== */}
-        {/* NUEVO: RESUMEN GENERAL DE CARRERAS (ESTILO TICKET TÉRMICO) */}
-        {/* ========================================================== */}
+        {/* RESUMEN GENERAL DE CARRERAS ("The CHARAMUSK") */}
         <div className="my-4 rounded-2xl border-2 border-cyan-500/60 bg-[#060a08] p-4 sm:p-5 shadow-[0_0_25px_rgba(6,182,212,0.15)] space-y-4 font-mono">
           <div className="flex items-center justify-between border-b border-cyan-500/30 pb-3">
             <h4 className="text-base sm:text-lg font-black uppercase text-cyan-300 flex items-center gap-2">
@@ -581,12 +591,11 @@ function MonitorearRematesView() {
 
           <div className="text-xs sm:text-sm space-y-1 text-slate-300 bg-black p-3.5 rounded-xl border border-cyan-500/30">
             <p>FECHA: {fecha.split("-").reverse().join("/")}</p>
-            <p>REMATE EL MESON DE LUIS</p>
+            <p>The CHARAMUSK</p>
             <p>RESUMEN GENERAL DE CARRERAS</p>
             <p>HIPÓDROMO: {hipSeleccionado ? hipSeleccionado.nomhip.trim().toUpperCase() : "N/D"}</p>
             <p className="text-cyan-500">----------------------------------------</p>
 
-            {/* TABLA DESGLOSE */}
             <div className="overflow-x-auto py-1">
               <table className="w-full text-left text-xs sm:text-sm whitespace-nowrap">
                 <thead>
@@ -713,7 +722,7 @@ function MonitorearRematesView() {
 
                   <div className="rounded-xl bg-zinc-950 border-2 border-amber-500/30 p-3 text-center">
                     <span className="text-[10px] uppercase text-amber-300/70 font-mono font-black tracking-widest block mb-1">
-                      MONTO ACTUAL
+                      MONITOREO ACTUAL
                     </span>
                     <span className="font-mono font-black text-2xl text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.3)] block">
                       Bs. {precioNum.toLocaleString("es-VE")}
