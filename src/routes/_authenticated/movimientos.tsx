@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet } from "lucide-react";
+import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Layers } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
@@ -89,6 +89,43 @@ function MovimientosPage() {
     });
   }, [movimientos, filtroTipo, filtroDesde, filtroHasta]);
 
+  // CÁLCULO DE RESUMENES PARA LOS VIEJITOS (TOTALES CLAROS)
+  const resumenTotales = useMemo(() => {
+    let depositos = 0;
+    let retiros = 0;
+    let jugadas = 0;
+    let ganadas = 0;
+    let perdidas = 0;
+
+    movimientosFiltrados.forEach((m) => {
+      const tipo = String(m.tipo || "").toLowerCase();
+      const monto = Number(m.monto || 0);
+
+      if (tipo === "deposito" || tipo === "reembolso") {
+        depositos += monto;
+      } else if (tipo === "retiro") {
+        retiros += monto;
+      } else if (tipo === "jugada" || tipo === "apuesta" || tipo === "ticket" || tipo === "remate") {
+        jugadas += monto;
+        // Si el monto de jugada se registró en negativo (cobro/débito), asumimos pérdida temporal si no hay premio asociado, o sumamos al volumen
+      } else if (tipo === "ganador" || tipo === "cobrar" || tipo === "premio_remate") {
+        ganadas += monto;
+      }
+    });
+
+    // Estimación sencilla o cálculo directo basado en montos netos
+    const saldoNeto = (depositos + ganadas) - (retiros + jugadas);
+
+    return {
+      depositos,
+      retiros,
+      jugadas,
+      ganadas,
+      perdidas: jugadas > ganadas ? jugadas - ganadas : 0,
+      saldoNeto,
+    };
+  }, [movimientosFiltrados]);
+
   // EXPORTAR A EXCEL / CSV CON FÓRMULA DE SALDO
   function exportarAExcel() {
     if (movimientosFiltrados.length === 0) {
@@ -100,13 +137,12 @@ function MovimientosPage() {
       const rangoDesde = filtroDesde || "INICIO";
       const rangoHasta = filtroHasta || "HOY";
 
-      // Encabezado del reporte
       let csvContent = "ESTADO DE CUENTA - TABLA FIJA SOLUTORRES\n";
       csvContent += `JUGADOR: ${nombreJugador.toUpperCase()}\n`;
       csvContent += `RANGO DE FECHAS: DESDE ${rangoDesde} HASTA ${rangoHasta}\n\n`;
       csvContent += "FECHA;HORA;CONCEPTO;DEPOSITO;RETIRO;JUGADAS;TICKETS;COBRAR;SALDO\n";
 
-      const startRow = 6; // Fila 6 en Excel donde empiezan los datos
+      const startRow = 6;
 
       movimientosFiltrados.forEach((m, index) => {
         const rowNum = startRow + index;
@@ -137,7 +173,6 @@ function MovimientosPage() {
           jugada = monto;
         }
 
-        // Fórmula de Saldo Excel: DEPOSITO - RETIRO - JUGADAS - TICKETS + COBRAR
         const formulaSaldo = rowNum === startRow
           ? `=D${rowNum}-E${rowNum}-F${rowNum}-G${rowNum}+H${rowNum}`
           : `=I${rowNum - 1}+D${rowNum}-E${rowNum}-F${rowNum}-G${rowNum}+H${rowNum}`;
@@ -147,7 +182,6 @@ function MovimientosPage() {
         csvContent += `${fecha};${hora};"${conceptoLimpio}";${deposito};${retiro};${jugada};${ticketVal};${cobrar};"${formulaSaldo}"\n`;
       });
 
-      // Crear archivo con soporte UTF-8 BOM para apertura correcta en Microsoft Excel
       const blob = new Blob(["\ufeff" + csvContent], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -172,11 +206,12 @@ function MovimientosPage() {
       return;
     }
 
-    let mensaje = `*HISTORIAL DE MOVIMIENTOS - TABLA FIJA*%0A`;
+    let mensaje = `*RESUMEN DE CUENTA - TABLA FIJA*%0A`;
     mensaje += `Jugador: ${nombreJugador}%0A`;
-    if (filtroTipo !== "todos") mensaje += `Tipo: ${filtroTipo.toUpperCase()}%0A`;
-    if (filtroDesde) mensaje += `Desde: ${filtroDesde}%0A`;
-    if (filtroHasta) mensaje += `Hasta: ${filtroHasta}%0A`;
+    mensaje += `📥 Depósitos: Bs ${bs(resumenTotales.depositos)}%0A`;
+    mensaje += `📤 Retiros: Bs ${bs(resumenTotales.retiros)}%0A`;
+    mensaje += `🎟️ Jugadas: Bs ${bs(resumenTotales.jugadas)}%0A`;
+    mensaje += `🏆 Ganadas: Bs ${bs(resumenTotales.ganadas)}%0A`;
     mensaje += `----------------------------------%0A`;
 
     movimientosFiltrados.forEach((m, index) => {
@@ -189,7 +224,6 @@ function MovimientosPage() {
       mensaje += `----------------------------------%0A`;
     });
 
-    mensaje += `Total registros: ${movimientosFiltrados.length}`;
     window.open(`https://api.whatsapp.com/send?text=${mensaje}`, "_blank");
   }
 
@@ -198,7 +232,7 @@ function MovimientosPage() {
   }, [movimientosFiltrados]);
 
   return (
-    <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20">
+    <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20 select-none">
       <div className="mx-auto w-full max-w-2xl space-y-5 pt-4">
         
         <AppNav title="Movimientos" subtitle="Historial Financiero" />
@@ -206,7 +240,7 @@ function MovimientosPage() {
         <div className="flex flex-wrap items-center justify-between border-b border-[#00ff66]/30 pb-3 gap-2">
           <h2 className="text-lg sm:text-xl font-black text-white uppercase tracking-tight flex items-center gap-2">
             <span className="text-[#00ff66] drop-shadow-[0_0_8px_rgba(0,255,102,0.6)]">●</span>
-            Historial General
+            Resumen de Cuenta
           </h2>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -241,6 +275,75 @@ function MovimientosPage() {
             </Button>
           </div>
         </div>
+
+        {/* 🌟 TARJETAS DE RESUMEN SÚPER CLARAS PARA LOS VIEJITOS */}
+        <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {/* Depósitos */}
+          <div className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 shadow-[0_0_15px_rgba(0,255,102,0.15)] flex flex-col justify-between">
+            <div className="flex items-center justify-between text-emerald-400 mb-1">
+              <span className="text-[11px] font-black uppercase tracking-wider">Depósitos</span>
+              <ArrowDownCircle className="h-5 w-5" />
+            </div>
+            <span className="text-base sm:text-lg font-black font-mono text-emerald-300 truncate">
+              Bs. {bs(resumenTotales.depositos)}
+            </span>
+          </div>
+
+          {/* Retiros */}
+          <div className="rounded-2xl border-2 border-rose-500/60 bg-rose-950/20 p-3.5 shadow-[0_0_15px_rgba(244,63,94,0.15)] flex flex-col justify-between">
+            <div className="flex items-center justify-between text-rose-400 mb-1">
+              <span className="text-[11px] font-black uppercase tracking-wider">Retiros</span>
+              <ArrowUpCircle className="h-5 w-5" />
+            </div>
+            <span className="text-base sm:text-lg font-black font-mono text-rose-300 truncate">
+              Bs. {bs(resumenTotales.retiros)}
+            </span>
+          </div>
+
+          {/* Jugadas */}
+          <div className="rounded-2xl border-2 border-amber-500/60 bg-amber-950/20 p-3.5 shadow-[0_0_15px_rgba(245,158,11,0.15)] flex flex-col justify-between">
+            <div className="flex items-center justify-between text-amber-400 mb-1">
+              <span className="text-[11px] font-black uppercase tracking-wider">Jugadas</span>
+              <Ticket className="h-5 w-5" />
+            </div>
+            <span className="text-base sm:text-lg font-black font-mono text-amber-300 truncate">
+              Bs. {bs(resumenTotales.jugadas)}
+            </span>
+          </div>
+
+          {/* Ganadas */}
+          <div className="rounded-2xl border-2 border-[#00ff66]/80 bg-[#00ff66]/10 p-3.5 shadow-[0_0_15px_rgba(0,255,102,0.2)] flex flex-col justify-between">
+            <div className="flex items-center justify-between text-[#00ff66] mb-1">
+              <span className="text-[11px] font-black uppercase tracking-wider">Ganadas</span>
+              <Trophy className="h-5 w-5" />
+            </div>
+            <span className="text-base sm:text-lg font-black font-mono text-[#00ff66] truncate">
+              Bs. {bs(resumenTotales.ganadas)}
+            </span>
+          </div>
+
+          {/* Perdidas */}
+          <div className="rounded-2xl border-2 border-orange-500/60 bg-orange-950/20 p-3.5 shadow-[0_0_15px_rgba(249,115,22,0.15)] flex flex-col justify-between">
+            <div className="flex items-center justify-between text-orange-400 mb-1">
+              <span className="text-[11px] font-black uppercase tracking-wider">Pérdidas</span>
+              <TrendingDown className="h-5 w-5" />
+            </div>
+            <span className="text-base sm:text-lg font-black font-mono text-orange-300 truncate">
+              Bs. {bs(resumenTotales.perdidas)}
+            </span>
+          </div>
+
+          {/* Balance / Saldo Neto */}
+          <div className="rounded-2xl border-2 border-cyan-400 bg-cyan-950/30 p-3.5 shadow-[0_0_20px_rgba(34,211,238,0.25)] flex flex-col justify-between col-span-2 sm:col-span-1">
+            <div className="flex items-center justify-between text-cyan-300 mb-1">
+              <span className="text-[11px] font-black uppercase tracking-wider">Movimiento Neto</span>
+              <Wallet className="h-5 w-5" />
+            </div>
+            <span className="text-base sm:text-lg font-black font-mono text-cyan-200 truncate">
+              Bs. {bs(resumenTotales.saldoNeto)}
+            </span>
+          </div>
+        </section>
 
         {/* CONTROLES DE FILTROS */}
         <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 sm:p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)] space-y-4">
