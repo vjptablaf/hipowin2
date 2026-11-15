@@ -3,7 +3,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useMemo } from "react";
-import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, MessageCircle, ArrowDownCircle, ArrowUpCircle, Ticket, Database, Flame } from "lucide-react";
+import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, MessageCircle, ArrowDownCircle, ArrowUpCircle, Ticket, Database, Flame, DollarSign } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -68,6 +68,7 @@ function JugadoresPage() {
   const qc = useQueryClient();
   const [editingPlayer, setEditingPlayer] = useState<PlayerRow | null>(null);
   const [auditingPlayer, setAuditingPlayer] = useState<PlayerRow | null>(null);
+  const [editingBalancePlayer, setEditingBalancePlayer] = useState<PlayerRow | null>(null);
 
   const playersQ = useQuery({
     queryKey: ["my-players", session?.userId],
@@ -190,6 +191,7 @@ function JugadoresPage() {
                 player={p}
                 onEditLimits={(player) => setEditingPlayer(player)}
                 onAudit={(player) => setAuditingPlayer(player)}
+                onEditBalance={(player) => setEditingBalancePlayer(player)}
               />
             ))}
             {players.length === 0 && (
@@ -211,6 +213,17 @@ function JugadoresPage() {
         />
       )}
 
+      {editingBalancePlayer && (
+        <EditBalanceModal
+          player={editingBalancePlayer}
+          onClose={() => setEditingBalancePlayer(null)}
+          onUpdated={() => {
+            setEditingBalancePlayer(null);
+            qc.invalidateQueries({ queryKey: ["my-players", session?.userId] });
+          }}
+        />
+      )}
+
       {auditingPlayer && (
         <AuditPlayerModal
           player={auditingPlayer}
@@ -225,10 +238,12 @@ function PlayerCard({
   player,
   onEditLimits,
   onAudit,
+  onEditBalance,
 }: {
   player: PlayerRow;
   onEditLimits: (player: PlayerRow) => void;
   onAudit: (player: PlayerRow) => void;
+  onEditBalance: (player: PlayerRow) => void;
 }) {
   return (
     <li className="rounded-xl border border-[#00ff66]/30 bg-black/80 p-3.5 shadow-[0_0_10px_rgba(0,255,102,0.05)] hover:border-[#00ff66]/60 transition-colors">
@@ -260,6 +275,15 @@ function PlayerCard({
               size="icon"
               variant="outline"
               className="h-8 w-8 border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
+              title="Modificar saldo del jugador"
+              onClick={() => onEditBalance(player)}
+            >
+              <DollarSign className="h-4 w-4" />
+            </Button>
+            <Button
+              size="icon"
+              variant="outline"
+              className="h-8 w-8 border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
               title="Editar límites de apuesta"
               onClick={() => onEditLimits(player)}
             >
@@ -269,6 +293,99 @@ function PlayerCard({
         </div>
       </div>
     </li>
+  );
+}
+
+function EditBalanceModal({
+  player,
+  onClose,
+  onUpdated,
+}: {
+  player: PlayerRow;
+  onClose: () => void;
+  onUpdated: () => void;
+}) {
+  const [nuevoSaldo, setNuevoSaldo] = useState(String(player.balance ?? 0));
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setIsSaving(true);
+      const val = Number(nuevoSaldo);
+      if (isNaN(val)) {
+        toast.error("Ingresa un monto válido.");
+        return;
+      }
+
+      const { error } = await supabase
+        .from("profiles")
+        .update({ balance: val })
+        .eq("id", player.id);
+
+      if (error) throw error;
+
+      toast.success(`Saldo actualizado exitosamente a Bs. ${bs(val)}`);
+      onUpdated();
+    } catch (err: any) {
+      toast.error(err?.message || "Error al actualizar el saldo.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 font-mono">
+      <div className="w-full max-w-sm rounded-2xl border border-[#00ff66]/40 bg-[#060a08] p-5 shadow-[0_0_30px_rgba(0,255,102,0.15)] text-slate-100 space-y-4">
+        <div className="flex items-center justify-between border-b border-[#00ff66]/30 pb-3">
+          <div className="flex items-center gap-2 text-[#00ff66] font-bold text-sm">
+            <DollarSign className="h-5 w-5" />
+            <span>Modificar Saldo — {player.display_name || "Jugador"}</span>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 text-slate-400 hover:text-white hover:bg-black/50 rounded-full"
+            onClick={onClose}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <form onSubmit={handleSave} className="space-y-4 text-xs">
+          <div className="space-y-1.5">
+            <Label className="text-[10px] uppercase text-slate-400 font-bold">Nuevo Saldo (Bs.)</Label>
+            <Input
+              type="number"
+              step="0.01"
+              value={nuevoSaldo}
+              onChange={(e) => setNuevoSaldo(e.target.value)}
+              className="h-10 bg-black border-[#00ff66]/50 text-[#00ff66] font-bold text-base text-center"
+              autoFocus
+            />
+          </div>
+
+          <div className="flex gap-2 pt-2">
+            <Button
+              type="submit"
+              disabled={isSaving}
+              className="flex-1 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider h-10 shadow-[0_0_15px_rgba(0,255,102,0.3)] transition-all"
+            >
+              <Save className="w-4 h-4 mr-1.5" />
+              {isSaving ? "GUARDANDO..." : "ACTUALIZAR SALDO"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              className="border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/20 h-10 font-bold"
+            >
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 
@@ -367,7 +484,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
     });
   }, [todosMovimientos, filtroTipo, fechaDesde, fechaHasta]);
 
-  // CÁLCULOS SEPARADOS Y LIMPIOS (REMATE NO ES JUGADA)
   const totalJugado = movimientosFiltrados
     .filter((m) => ["ticket", "apuesta", "jugada", "apuesta_win"].includes(m.tipo) && m.estado !== "cancelado")
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
@@ -391,7 +507,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
     .filter((m) => m.tipo === "retiro" && m.estado !== "cancelado")
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
-  // SALDO NETO EXACTO: Depósitos + Ganados - Retiros - Jugados - Remates
   const saldoFiltroNeto = totalDeposito + totalGanado - totalRetiro - totalJugado - totalRemates;
   const saldoActualJugador = (fechaDesde || fechaHasta || filtroTipo !== "todos") ? saldoFiltroNeto : Number(player.balance ?? 0);
   const playerName = player.display_name || player.email || "Jugador";
@@ -521,7 +636,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           )}
         </div>
 
-        {/* RESUMEN FINANCIERO CON REMATES SEPARADOS */}
+        {/* RESUMEN FINANCIERO */}
         <div className="grid grid-cols-6 gap-1 rounded-xl border border-cyan-500/30 bg-black/80 p-2 text-center shrink-0 text-[10px]">
           <div>
             <span className="text-[8px] uppercase tracking-wider text-slate-400 block font-bold">Jugado</span>
@@ -653,7 +768,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
                       size="icon"
                       variant="outline"
                       className="h-8 w-8 border-cyan-500/40 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-500 hover:text-black shadow-[0_0_10px_rgba(6,182,212,0.2)]"
-                      title="Ver detalle completo"
+                      title="Ver detalle completo y caballo jugado"
                       onClick={() => setSelectedMovement(m)}
                     >
                       <Eye className="h-4 w-4" />
@@ -696,6 +811,43 @@ function MovementDetailModal({
   playerName: string;
   onClose: () => void;
 }) {
+  const [detallesApuesta, setDetallesApuesta] = useState<any>(null);
+  const [loadingDetalles, setLoadingDetalles] = useState(false);
+
+  useEffect(() => {
+    async function fetchTicketOrBetDetails() {
+      try {
+        setLoadingDetalles(true);
+        const extra = movement.detallesExtra;
+        if (!extra) return;
+
+        // Si es una jugada / ticket, buscamos en la tabla de tickets o apuestas asociadas
+        const ticketId = extra.ticket_id || extra.id;
+        if (ticketId && (movement.tipo === "ticket" || movement.tipo === "jugada" || movement.tipo === "apuesta")) {
+          const { data: ticketData } = await supabase
+            .from("tickets")
+            .select("*, ticket_items(*)")
+            .eq("id", ticketId)
+            .maybeSingle();
+
+          if (ticketData) {
+            setDetallesApuesta(ticketData);
+            return;
+          }
+        }
+
+        // Si viene información en la descripción o metadata
+        setDetallesApuesta(extra);
+      } catch (err) {
+        console.error("Error al cargar detalles de la jugada:", err);
+      } finally {
+        setLoadingDetalles(false);
+      }
+    }
+
+    fetchTicketOrBetDetails();
+  }, [movement]);
+
   const estadoUpper = String(movement.estado || "").toUpperCase();
   const esGanador = estadoUpper === "GANADOR" || estadoUpper === "WON";
   const esPerdedor = estadoUpper === "PERDEDOR" || estadoUpper === "LOST";
@@ -707,7 +859,7 @@ function MovementDetailModal({
         <div className="flex items-center justify-between border-b border-emerald-500/30 pb-3">
           <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm sm:text-base">
             <FileText className="h-5 w-5 text-emerald-400" />
-            <span>Detalle de Transacción / Auditoría</span>
+            <span>Detalle de Transacción / Caballo Jugado</span>
           </div>
           <Button
             variant="ghost"
@@ -720,7 +872,7 @@ function MovementDetailModal({
         </div>
 
         <div className="space-y-3 text-xs">
-          <div className="rounded-xl border border-emerald-500/30 bg-black/60 p-3.5 space-y-2">
+          <div className="rounded-xl border border-emerald-500/30 bg-black/60 p-3.5 space-y-2.5">
             <div className="grid grid-cols-2 gap-2 border-b border-emerald-500/20 pb-2">
               <div>
                 <span className="text-slate-400 block text-[10px] uppercase">Tipo de Operación:</span>
@@ -755,6 +907,48 @@ function MovementDetailModal({
               <p className="text-slate-200 bg-black p-2 rounded border border-emerald-500/20 mt-1 font-sans">
                 {movement.descripcion}
               </p>
+            </div>
+
+            {/* INFORMACIÓN DEL CABALLO JUGADO / DETALLES EXTRA */}
+            <div className="border-t border-emerald-500/20 pt-2.5 mt-2">
+              <span className="text-emerald-400 block text-[11px] uppercase font-bold mb-1.5 flex items-center gap-1">
+                🐎 Caballo y Datos del Ticket / Apuesta:
+              </span>
+              
+              {loadingDetalles ? (
+                <p className="text-slate-400 italic text-[11px]">Cargando información del ejemplar...</p>
+              ) : detallesApuesta ? (
+                <div className="bg-black/80 rounded-lg p-2.5 border border-emerald-500/30 space-y-1.5 font-mono text-[11px]">
+                  {detallesApuesta.ticket_items && detallesApuesta.ticket_items.length > 0 ? (
+                    detallesApuesta.ticket_items.map((item: any, idx: number) => (
+                      <div key={idx} className="border-b border-emerald-500/10 pb-1.5 last:border-0 last:pb-0">
+                        <p className="text-[#00ff66] font-bold">
+                          Ejemplar / Caballo: #{item.numero_caballo || item.caballo_numero || "?"} {item.nombre_caballo || item.caballo_nombre || ""}
+                        </p>
+                        <p className="text-slate-300">
+                          Carrera: {item.carrera || "?"} {item.hipodromo ? `· Hipódromo: ${item.hipodromo}` : ""}
+                        </p>
+                        {item.monto_jugado && (
+                          <p className="text-slate-400">Monto apostado: Bs. {bs(item.monto_jugado)}</p>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <div className="space-y-1 text-slate-300">
+                      {detallesApuesta.caballo_nombre || detallesApuesta.nombre_caballo ? (
+                        <p className="text-[#00ff66] font-bold">
+                          Caballo: #{detallesApuesta.numero_caballo || ""} {detallesApuesta.caballo_nombre || detallesApuesta.nombre_caballo}
+                        </p>
+                      ) : null}
+                      <p className="text-slate-300 whitespace-pre-wrap">
+                        {JSON.stringify(detallesApuesta, null, 2)}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="text-slate-400 italic text-[11px]">No hay detalles adicionales de ejemplares para este registro.</p>
+              )}
             </div>
           </div>
 
