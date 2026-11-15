@@ -113,7 +113,7 @@ function MonitorearRematesView() {
   const hipQuery = useQuery({
     queryKey: ["remates-hips", fecha],
     queryFn: async () => {
-      const { data: progs, error: progError } = await supabase.from("programa").select("idhip").eq("fecha", fecha);
+      const { data: progs, error: progError } = await supabase.from("programa").select("idhip").eq("fecha", fecha).eq("valida_remate", 1);
       if (progError) throw progError;
       const ids = Array.from(new Set((progs ?? []).map((p) => p.idhip)));
       if (!ids.length) return [];
@@ -139,9 +139,10 @@ function MonitorearRematesView() {
       if (!hip) return [];
       const { data: progData, error: progErr } = await supabase
         .from("programa")
-        .select("idprog, carrera, hora, bloquea_ok, remate_cerrado, remate_ganador, pote_casa")
+        .select("idprog, carrera, hora, bloquea_ok, remate_cerrado, remate_ganador, pote_casa, valida_remate")
         .eq("idhip", hip)
         .eq("fecha", fecha)
+        .eq("valida_remate", 1)
         .order("carrera");
 
       if (progErr) throw progErr;
