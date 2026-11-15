@@ -100,22 +100,14 @@ function MonitorearRematesView() {
   });
   const perfilesMap = perfilesQ.data || {};
 
-  // FUNCIÓN UNIFICADA: SI ES CASA O INCLUYE CASA@GMAIL.COM DEVUELVE "CASA"
   const obtenerNombreApostador = (raw: string | undefined) => {
     if (!raw) return "CASA";
     const clean = raw.trim();
     const upper = clean.toUpperCase();
-    if (!clean || upper === "CASA" || upper.includes("CASA@GMAIL.COM") || upper === "CASA@GMAIL.COM") {
+    if (!clean || upper === "CASA" || upper.includes("CASA@GMAIL.COM")) {
       return "CASA";
     }
     return perfilesMap[clean] || perfilesMap[raw] || clean;
-  };
-
-  // FUNCIÓN AUXILIAR PARA VERIFICAR SI UN REGISTRO ES DE LA CASA
-  const esRemateDeCasa = (rawApostador: string | undefined) => {
-    if (!rawApostador) return true;
-    const upper = rawApostador.trim().toUpperCase();
-    return upper === "CASA" || upper.includes("CASA@GMAIL.COM") || upper === "CASA@GMAIL.COM";
   };
 
   const hipQuery = useQuery({
@@ -313,7 +305,7 @@ function MonitorearRematesView() {
     };
   }, [remates, userId, userName, porcRetRem, poteCasaConfirmado, perfilesMap]);
 
-  // CÁLCULO TOTALMENTE BLINDADO: SUMA EL POTE + CUALQUIER REMATE CUYO APOSTADOR SEA CASA O CASA@GMAIL.COM
+  // DIAGNÓSTICO POR CONSOLA: IMPRIME CADA REMATE Y SU DETECTO DE CASA
   const resumenGeneralJornada = useMemo(() => {
     let sumaJugadoGral = 0;
     let sumaRetenidoGral = 0;
@@ -326,13 +318,22 @@ function MonitorearRematesView() {
       let jugadoCarrera = 0;
       let casaRematesCarrera = 0;
 
+      console.group(`🔍 [DIAGNÓSTICO] Carrera #${c.race_number} (ID: ${c.id})`);
       rematesCarrera.forEach((r) => {
         if (r.retirado) return;
         const p1 = Number(r.precio1) || 0;
         jugadoCarrera += p1;
 
-        // VERIFICACIÓN DIRECTA USANDO LA FUNCIÓN ROBUSTA DE CASA
-        if (esRemateDeCasa(r.apostador1)) {
+        const rawAp = r.apostador1;
+        const apName = obtenerNombreApostador(rawAp);
+        const upper = String(rawAp || "").trim().toUpperCase();
+        
+        // Coincidencia amplia para cazar cualquier variante de casa o uuid faltante
+        const esCasa = !rawAp || upper === "CASA" || upper.includes("CASA@GMAIL.COM") || upper.includes("3D71993F");
+
+        console.log(`Caballo #${r.numero} (${r.nombre}) | Monto: ${p1} | apostador1 (raw): "${rawAp}" | apName mapeado: "${apName}" | ¿Es Casa?:`, esCasa);
+
+        if (esCasa) {
           casaRematesCarrera += p1;
         }
       });
@@ -343,12 +344,14 @@ function MonitorearRematesView() {
       const repartirCarrera = Math.round((brutoCarrera - retenidoCarrera) * 100) / 100;
       const casaCarrera = poteC + casaRematesCarrera;
 
+      console.log(`📊 Pote Casa: ${poteC} + Remates Casa: ${casaRematesCarrera} = TOTAL CASA CARRERA: ${casaCarrera}`);
+      console.groupEnd();
+
       sumaJugadoGral += jugadoCarrera;
       sumaRetenidoGral += retenidoCarrera;
       sumaRepartirGral += repartirCarrera;
       sumaCasaGral += casaCarrera;
 
-      // Ordenar los remates de la carrera por número de caballo para el modal del ojo
       const rematesOrdenados = [...rematesCarrera].sort((a, b) => Number(a.numero) - Number(b.numero));
 
       return {
