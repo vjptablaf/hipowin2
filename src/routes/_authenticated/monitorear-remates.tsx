@@ -100,14 +100,22 @@ function MonitorearRematesView() {
   });
   const perfilesMap = perfilesQ.data || {};
 
+  // FUNCIÓN UNIFICADA: SI ES CASA O INCLUYE CASA@GMAIL.COM DEVUELVE "CASA"
   const obtenerNombreApostador = (raw: string | undefined) => {
     if (!raw) return "CASA";
     const clean = raw.trim();
     const upper = clean.toUpperCase();
-    if (!clean || upper === "CASA" || upper.includes("CASA@GMAIL.COM")) {
+    if (!clean || upper === "CASA" || upper.includes("CASA@GMAIL.COM") || upper === "CASA@GMAIL.COM") {
       return "CASA";
     }
     return perfilesMap[clean] || perfilesMap[raw] || clean;
+  };
+
+  // FUNCIÓN AUXILIAR PARA VERIFICAR SI UN REGISTRO ES DE LA CASA
+  const esRemateDeCasa = (rawApostador: string | undefined) => {
+    if (!rawApostador) return true;
+    const upper = rawApostador.trim().toUpperCase();
+    return upper === "CASA" || upper.includes("CASA@GMAIL.COM") || upper === "CASA@GMAIL.COM";
   };
 
   const hipQuery = useQuery({
@@ -305,7 +313,7 @@ function MonitorearRematesView() {
     };
   }, [remates, userId, userName, porcRetRem, poteCasaConfirmado, perfilesMap]);
 
-  // CÁLCULO PERFECTO Y ROBUSTO DE LA CASA: DETECTA TANTO "CASA" COMO "casa@gmail.com" Y SUMA LAS JUGADAS Y EL POTE
+  // CÁLCULO TOTALMENTE BLINDADO: SUMA EL POTE + CUALQUIER REMATE CUYO APOSTADOR SEA CASA O CASA@GMAIL.COM
   const resumenGeneralJornada = useMemo(() => {
     let sumaJugadoGral = 0;
     let sumaRetenidoGral = 0;
@@ -323,11 +331,8 @@ function MonitorearRematesView() {
         const p1 = Number(r.precio1) || 0;
         jugadoCarrera += p1;
 
-        const apName = obtenerNombreApostador(r.apostador1);
-        const rawApostador = String(r.apostador1 || "").trim().toUpperCase();
-
-        // Si el nombre procesado es CASA o el valor crudo contiene CASA o casa@gmail.com, se suma a la casa
-        if (apName === "CASA" || rawApostador === "CASA" || rawApostador.includes("CASA@GMAIL.COM") || !r.apostador1) {
+        // VERIFICACIÓN DIRECTA USANDO LA FUNCIÓN ROBUSTA DE CASA
+        if (esRemateDeCasa(r.apostador1)) {
           casaRematesCarrera += p1;
         }
       });
