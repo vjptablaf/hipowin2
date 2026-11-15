@@ -1,10 +1,10 @@
 /* eslint-disable */
 // @ts-nocheck
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Calendar, ArrowLeft, Lock, Unlock, Eye, Save, X, Ticket as TicketIcon, Clock, Flame, Tv, DollarSign } from "lucide-react";
+import { Calendar, ArrowLeft, Lock, Eye, Ticket as TicketIcon, Flame, Tv } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -81,7 +81,7 @@ function MonitorearTablaFijaPage() {
     queryFn: async () => {
       const { data: racesData, error: errRaces } = await supabase
         .from("races")
-        .select("id, race_number, status, track, race_date, premio_tabla")
+        .select("id, race_number, status, track, race_date, premio_tabla, close_at")
         .eq("track", selectedTrack)
         .eq("race_date", fecha)
         .order("race_number", { ascending: true });
@@ -107,6 +107,7 @@ function MonitorearTablaFijaPage() {
         return {
           ...r,
           carreraNum: r.race_number,
+          premioTabla: Number(r.premio_tabla ?? 1000),
           vendido,
         };
       });
@@ -123,10 +124,12 @@ function MonitorearTablaFijaPage() {
 
   const { data: listaEjemplares = [], isLoading: loadingEjemplares } = useQuery({
     enabled: selectedCarreraNum !== null && !!carreraActualObj,
-    queryKey: ["monitorear-horses-tickets-v3", carreraActualObj?.id],
+    queryKey: ["monitorear-horses-tickets-v4", carreraActualObj?.id],
     refetchInterval: 5000,
     queryFn: async () => {
       if (!carreraActualObj) return [];
+
+      const premioBaseTabla = Number(carreraActualObj.premio_tabla ?? 1000);
 
       const { data: horsesData, error: errHorses } = await supabase
         .from("horses")
@@ -136,28 +139,31 @@ function MonitorearTablaFijaPage() {
 
       if (errHorses) throw errHorses;
 
-      const { data: ticketsData } = await supabase
+      const { data: ticketsData, error: errTickets } = await supabase
         .from("tickets")
-        .select("id, race_id, horse_id, player_id, player_name, code, amount, multiplier, quantity, cantidad_tablas, status, created_at")
+        .select("id, race_id, horse_id, player_id, player_name, code, amount, multiplier, status, payout, created_at")
         .eq("race_id", carreraActualObj.id);
+
+      if (errTickets) throw errTickets;
 
       const ticketsList = ticketsData ?? [];
 
       const resultado = (horsesData ?? []).map((horse) => {
         const estaRetirado = horse.retired === true;
-        
-        // Buscamos los tickets de este caballo (por horse_id directo o en ticket_items si aplicara)
+
         const ticketsHorse = ticketsList.filter(
           (t) => String(t.horse_id) === String(horse.id) && t.status !== "cancelled" && t.status !== "anulado"
         );
-        
+
         const montoVendido = estaRetirado ? 0 : ticketsHorse.reduce((sum, t) => sum + Number(t.amount ?? 0), 0);
-        
-        // Premio expuesto = suma de la cantidad de tablas de cada ticket multiplicada por 1000
-        const expuesto = estaRetirado ? 0 : ticketsHorse.reduce((sum, t) => {
-          const cantTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier ?? 1);
-          return sum + (cantTablas * 1000);
-        }, 0);
+
+        // Premio expuesto = suma de las tablas (multiplier) por el premio_tabla de la carrera
+        const expuesto = estaRetirado
+          ? 0
+          : ticketsHorse.reduce((sum, t) => {
+              const cantTablas = Number(t.multiplier ?? 1);
+              return sum + cantTablas * premioBaseTabla;
+            }, 0);
 
         return {
           ...horse,
@@ -290,12 +296,18 @@ function MonitorearTablaFijaPage() {
                         <span className="text-base sm:text-lg font-black tracking-wide">
                           {c.carreraNum}ª CARRERA
                         </span>
-                        {c.status === "closed" && <Lock className="w-4 h-4 text-rose-500 shrink-0" />}
+                        {(c.status === "closed" || c.status === "settled") && (
+                          <Lock className="w-4 h-4 text-rose-500 shrink-0" />
+                        )}
                       </div>
 
-                      <div className={`p-2 rounded-lg border text-xs font-mono flex justify-between items-center ${
-                        isSelected ? "bg-black/20 border-black/30 text-black" : "bg-zinc-950/80 border-zinc-800 text-[#00ff66]"
-                      }`}>
+                      <div
+                        className={`p-2 rounded-lg border text-xs font-mono flex justify-between items-center ${
+                          isSelected
+                            ? "bg-black/20 border-black/30 text-black"
+                            : "bg-zinc-950/80 border-zinc-800 text-[#00ff66]"
+                        }`}
+                      >
                         <span>Vendido Win:</span>
                         <span className="font-bold">{bs(c.vendido)}</span>
                       </div>
@@ -349,15 +361,18 @@ function MonitorearTablaFijaPage() {
                               selectedTrack,
                               carreraNum: selectedCarreraNum,
                               raceId: carreraActualObj?.id,
+                              premioTabla: Number(carreraActualObj?.premio_tabla ?? 1000),
                             })
                           }
                         />
                       ))}
                     </TableBody>
-                    
+
                     <TableFooter className="bg-black/90 border-t-2 border-[#00ff66]/60 text-white font-mono font-black text-sm sm:text-base">
                       <TableRow>
-                        <TableCell colSpan={2} className="uppercase text-[#00ff66]">TOTAL RECAUDADO EN TABLA FIJA:</TableCell>
+                        <TableCell colSpan={2} className="uppercase text-[#00ff66]">
+                          TOTAL RECAUDADO EN TABLA FIJA:
+                        </TableCell>
                         <TableCell className="text-right text-amber-400">{bs(totalVendidoTablaFija)}</TableCell>
                         <TableCell colSpan={2} className="text-right text-xs text-slate-400"></TableCell>
                       </TableRow>
@@ -395,7 +410,7 @@ function HorseRowEditor({
     const nuevoVal = !retirado;
     if (
       !window.confirm(
-        `¿Seguro que deseas ${nuevoVal ? "retirar" : "activar"} el ejemplar #${horse.numero} · ${horse.name}?`
+        `¿Seguro que deseas ${nuevoVal ? "retirar" : "activar"} el ejemplar #${horse.numero} · ${horse.nombre}?`
       )
     ) {
       return;
@@ -411,7 +426,7 @@ function HorseRowEditor({
 
       setRetirado(nuevoVal);
       toast.success(`Ejemplar #${horse.numero} actualizado correctamente`);
-      void qc.invalidateQueries({ queryKey: ["monitorear-horses-tickets-v3"] });
+      void qc.invalidateQueries({ queryKey: ["monitorear-horses-tickets-v4"] });
     } catch (err: any) {
       toast.error("Error al actualizar el ejemplar: " + err.message);
     }
@@ -473,47 +488,27 @@ function TicketDetalleModal({
   players: PlayerRow[];
   onClose: () => void;
 }) {
+  const premioBaseTabla = Number(modalInfo.premioTabla ?? 1000);
+
   const ticketsQ = useQuery({
-    queryKey: ["monitorear-tickets-seguro-v6", modalInfo.raceId, modalInfo.horseId],
+    queryKey: ["monitorear-tickets-seguro-v7", modalInfo.raceId, modalInfo.horseId],
     refetchInterval: 3000,
     queryFn: async () => {
-      // 1. Consultar todos los tickets de la carrera
       const { data: ticketsData, error: ticketsErr } = await supabase
         .from("tickets")
-        .select("*")
-        .eq("race_id", modalInfo.raceId);
+        .select("id, race_id, horse_id, player_id, player_name, code, amount, multiplier, status, payout, created_at")
+        .eq("race_id", modalInfo.raceId)
+        .eq("horse_id", modalInfo.horseId)
+        .order("created_at", { ascending: false });
 
       if (ticketsErr) throw ticketsErr;
-      const allTickets = ticketsData ?? [];
-
-      // 2. Consultar los ticket_items correspondientes por separado para evitar el error de esquema
-      const ticketIds = allTickets.map((t: any) => t.id);
-      let allItems: any[] = [];
-      if (ticketIds.length > 0) {
-        const { data: itemsData } = await supabase
-          .from("ticket_items")
-          .select("*")
-          .in("ticket_id", ticketIds);
-        allItems = itemsData ?? [];
-      }
-
-      // 3. Filtrar los tickets que correspondan a este ejemplar
-      const filtrados = allTickets.filter((t: any) => {
-        if (String(t.horse_id) === String(modalInfo.horseId)) return true;
-        const itemsTicket = allItems.filter((item: any) => String(item.ticket_id) === String(t.id));
-        if (itemsTicket.some((item: any) => String(item.horse_id) === String(modalInfo.horseId))) {
-          return true;
-        }
-        return false;
-      });
-
-      return filtrados;
+      return ticketsData ?? [];
     },
   });
 
   const ticketsList = ticketsQ.data ?? [];
-  
-  // Totales superiores del modal: Jugado, Pagado y Saldo
+
+  // Totales superiores del modal: Jugado, Pagado (payout real) y Saldo
   const totalJugado = ticketsList
     .filter((t) => t.status !== "cancelled" && t.status !== "anulado")
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
@@ -524,8 +519,9 @@ function TicketDetalleModal({
       return ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(est);
     })
     .reduce((sum, t) => {
-      const cantidadTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier ?? 1);
-      return sum + (cantidadTablas * 1000); // 1000 por cada tabla jugada
+      const pagoReal = Number(t.payout ?? 0);
+      const cantidadTablas = Number(t.multiplier ?? 1);
+      return sum + (pagoReal > 0 ? pagoReal : cantidadTablas * premioBaseTabla);
     }, 0);
 
   const saldoNetoEjemplar = totalJugado - totalPagadoPremios;
@@ -539,7 +535,9 @@ function TicketDetalleModal({
               <TicketIcon className="h-6 w-6" /> Detalle de Apuestas — #{modalInfo.numero} {modalInfo.nombre}
             </DialogTitle>
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300 mt-1">
-              <span>{modalInfo.selectedTrack} · {modalInfo.carreraNum}ª Carrera</span>
+              <span>
+                {modalInfo.selectedTrack} · {modalInfo.carreraNum}ª Carrera
+              </span>
             </div>
           </div>
         </DialogHeader>
@@ -569,7 +567,9 @@ function TicketDetalleModal({
         ) : ticketsQ.isError ? (
           <div className="py-8 text-center text-rose-400 space-y-2">
             <p>Error al cargar los datos: {ticketsQ.error.message}</p>
-            <Button variant="outline" onClick={() => void ticketsQ.refetch()}>Reintentar</Button>
+            <Button variant="outline" onClick={() => void ticketsQ.refetch()}>
+              Reintentar
+            </Button>
           </div>
         ) : (
           <div className="space-y-4 mt-4">
@@ -580,14 +580,21 @@ function TicketDetalleModal({
             ) : (
               ticketsList.map((t: any) => {
                 const player = players.find((pl) => pl.id === t.player_id);
-                const playerName = player?.display_name || player?.email || t.player_name || "Apostador Taquilla";
+                const playerName = t.player_name || player?.display_name || player?.email || "Apostador Taquilla";
                 const montoApostado = Number(t.amount || 0);
-                
-                // Cantidad de tablas (multiplier / quantity / cantidad_tablas)
-                const cantidadTablas = Number(t.quantity ?? t.cantidad_tablas ?? t.multiplier ?? 1);
-                const pagoEstimado = cantidadTablas * 1000;
-                
-                const horaStr = t.created_at ? new Date(t.created_at).toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit" }) : "N/D";
+
+                // Tablas jugadas (multiplier) y pago real (payout o tablas * premio_tabla)
+                const cantidadTablas = Number(t.multiplier ?? 1);
+                const pagoReal = Number(t.payout ?? 0);
+                const pagoMostrar = pagoReal > 0 ? pagoReal : cantidadTablas * premioBaseTabla;
+
+                const horaStr = t.created_at
+                  ? new Date(t.created_at).toLocaleTimeString("es-VE", {
+                      timeZone: "America/Caracas",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })
+                  : "N/D";
 
                 const estUpper = String(t.status || "").toUpperCase();
                 const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper);
@@ -617,16 +624,20 @@ function TicketDetalleModal({
                       </div>
 
                       <div className="bg-black/80 p-3 rounded-lg border border-amber-500/40 col-span-2 sm:col-span-1">
-                        <span className="text-xs uppercase text-amber-400 block font-bold">💰 Cuánto Paga:</span>
-                        <span className="font-black text-amber-300 text-xl">
-                          Bs. {bs(pagoEstimado)}
+                        <span className="text-xs uppercase text-amber-400 block font-bold">
+                          {esGanador ? "💰 Premio Pagado:" : "💰 Cuánto Paga:"}
                         </span>
+                        <span className="font-black text-amber-300 text-xl">Bs. {bs(pagoMostrar)}</span>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between text-xs sm:text-sm pt-1 border-t border-zinc-900">
                       <span className="text-slate-300">Estado del Ticket:</span>
-                      <span className={`font-black uppercase ${esGanador ? "text-[#00ff66]" : esPerdedor ? "text-rose-400" : "text-amber-300"}`}>
+                      <span
+                        className={`font-black uppercase ${
+                          esGanador ? "text-[#00ff66]" : esPerdedor ? "text-rose-400" : "text-amber-300"
+                        }`}
+                      >
                         {esGanador ? "🏆 GANADOR" : esPerdedor ? "❌ PERDEDOR" : t.status || "Pendiente"}
                       </span>
                     </div>
