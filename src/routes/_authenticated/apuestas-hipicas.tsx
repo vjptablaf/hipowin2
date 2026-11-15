@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon, TrendingUp, Trophy } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon, TrendingUp, Trophy, ListOrdered } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -109,7 +109,6 @@ function ApuestasHipicasPage() {
   const qc = useQueryClient();
   const { data: session, isLoading: sessionLoading } = useSession();
 
-  // Referencia para hacer focus automático en el botón de confirmar ticket
   const confirmarBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const rawRole = 
@@ -680,7 +679,7 @@ function ApuestasHipicasPage() {
   const ReturnIcon = returnTarget.icon;
 
   return (
-    <div className="min-h-screen bg-black text-slate-100 p-3 sm:p-5">
+    <div className="min-h-screen bg-black text-slate-100 p-3 sm:p-5 select-none">
       
       <style>{`
         @media print {
@@ -718,7 +717,7 @@ function ApuestasHipicasPage() {
 
       <div className="container mx-auto max-w-6xl space-y-5 print:hidden">
         
-        {/* BARRA SUPERIOR CON BOTÓN VOLVER, JUGAR DUPLETA Y SALDO */}
+        {/* BARRA SUPERIOR CON BOTÓN VOLVER, JUGAR DUPLETA, MOVIMIENTOS Y SALDO */}
         <div className="flex flex-wrap gap-2 items-center justify-between border-b border-amber-500/30 pb-3">
           <div className="flex items-center gap-2">
             <Button
@@ -738,8 +737,17 @@ function ApuestasHipicasPage() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* BOTÓN JUGAR DUPLETA AGREGADO AQUÍ */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 🌟 BOTÓN LLAMATIVO DE MOVIMIENTOS PARA LOS VIEJITOS */}
+            <Button
+              type="button"
+              onClick={() => navigate({ to: "/movimientos" as any })}
+              className="h-10 px-4 text-xs font-black uppercase tracking-wider bg-[#00ff66] hover:bg-[#00ff66]/90 text-black border-2 border-[#00ff66] shadow-[0_0_15px_rgba(0,255,102,0.4)] rounded-xl transition-all gap-1.5"
+            >
+              <ListOrdered className="h-4 w-4 stroke-[3]" />
+              <span>Ver Movimientos</span>
+            </Button>
+
             <Button
               type="button"
               onClick={() => navigate({ to: "/dupleta" as any })}
