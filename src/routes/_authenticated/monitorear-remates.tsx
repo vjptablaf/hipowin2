@@ -305,7 +305,7 @@ function MonitorearRematesView() {
     };
   }, [remates, userId, userName, porcRetRem, poteCasaConfirmado, perfilesMap]);
 
-  // CÁLCULO ROBUSTO: SI EL APOSTADOR ES LA CASA O CUALQUIER OTRO, TODO LO JUGADO EN LA CARRERA CUENTA PARA LA CASA SI QUEDÓ ALLÍ
+  // CÁLCULO ESTRICTO Y EXACTO DE LA CASA: SOLO SUMA LOS REMATES DONDE EL APOSTADOR ES EXACTAMENTE LA CASA
   const resumenGeneralJornada = useMemo(() => {
     let sumaJugadoGral = 0;
     let sumaRetenidoGral = 0;
@@ -323,20 +323,17 @@ function MonitorearRematesView() {
         const p1 = Number(r.precio1) || 0;
         jugadoCarrera += p1;
         const ap = obtenerNombreApostador(r.apostador1);
-        // Si es la casa o si cualquier remate pertenece a la casa/correo de casa, se suma a la casa
-        if (ap === "CASA" || !r.apostador1 || String(r.apostador1).toLowerCase().includes("casa")) {
+        // SUMA ESTRICTAMENTE LO QUE PERTENECE A LA CASA
+        if (ap === "CASA") {
           casaRematesCarrera += p1;
         }
       });
-
-      // Si todos los remates de la carrera fueron jugados por la casa (como en la carrera 8), todo lo jugado va a la casa
-      const totalCasaCarreraRemates = casaRematesCarrera > 0 ? casaRematesCarrera : jugadoCarrera;
 
       const poteC = Number((c as any).pote_casa) || 0;
       const brutoCarrera = jugadoCarrera + poteC;
       const retenidoCarrera = Math.round(brutoCarrera * (porcRetRem / 100) * 100) / 100;
       const repartirCarrera = Math.round((brutoCarrera - retenidoCarrera) * 100) / 100;
-      const casaCarrera = poteC + totalCasaCarreraRemates;
+      const casaCarrera = poteC + casaRematesCarrera;
 
       sumaJugadoGral += jugadoCarrera;
       sumaRetenidoGral += retenidoCarrera;
@@ -767,7 +764,7 @@ function MonitorearRematesView() {
         </section>
       </div>
 
-      {/* MODAL DETALLE DE CARRERA Y CASA (ORDENADO POR NÚMERO DE CABALLO) */}
+      {/* MODAL DETALLE DE CARRERA Y CASA */}
       {detalleCarreraModal && (
         <Dialog open onOpenChange={(open) => { if (!open) setDetalleCarreraModal(null); }}>
           <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-cyan-500 text-white font-mono shadow-[0_0_40px_rgba(6,182,212,0.3)]">
