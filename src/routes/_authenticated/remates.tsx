@@ -390,7 +390,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE GANADOR CON VALIDACIÓN DE CLAVE SI YA HABÍA SIDO PREMIADO
+  // MUTACIÓN DE GANADOR CORREGIDA (USA 'remate' PARA REGISTRAR EN MOVIMIENTOS SIN ERROR 400)
   const ganadorMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (remateGanador) {
@@ -434,19 +434,21 @@ function RematesView() {
 
         if (upBalErr) throw upBalErr;
 
-        try {
-          await supabase.from("movimientos").insert({
-            player_id: targetId,
-            tipo: "premio_remate",
-            monto: totalTabla1,
-            descripcion: `Premio remate - Caballo #${r.numero} ${r.nombre}`,
-            created_at: new Date().toISOString(),
-          });
-        } catch (mErr) {
-          console.warn("⚠️ Advertencia al registrar movimiento de premio:", mErr);
+        // Inserción corregida con tipo 'remate' para evitar rechazo por restricciones de Supabase
+        const { error: movErr } = await supabase.from("movimientos").insert({
+          player_id: targetId,
+          tipo: "remate",
+          monto: totalTabla1,
+          descripcion: `Pago de Remate Ganador de la Última Carrera - Caballo #${r.numero} ${r.nombre}`,
+          created_at: new Date().toISOString(),
+        });
+
+        if (movErr) {
+          console.error("❌ Error al insertar movimiento de premio:", movErr);
+          throw new Error(`Se actualizó el saldo pero falló el registro en movimientos: ${movErr.message}`);
         }
       } else {
-        console.warn(`⚠️ No se encontró perfil de usuario para acreditar el premio al apostador: "${rawApostador}"`);
+        throw new Error(`No se encontró perfil de usuario para acreditar el premio al apostador: "${rawApostador}"`);
       }
 
       const { error: progUpErr } = await supabase
