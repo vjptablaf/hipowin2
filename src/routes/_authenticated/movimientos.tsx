@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, MessageCircle, Filter, X } from "lucide-react";
+import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, MessageCircle, Filter, X, ShieldAlert, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
@@ -438,6 +438,7 @@ function MovimientosPage() {
 
   const userId = session?.userId || session?.profile?.id;
   const nombreJugador = session?.profile?.display_name || session?.profile?.email || session?.email || "JUGADOR";
+  const saldoCartera = Number(session?.profile?.balance || 0);
 
   const movimientosQ = useQuery({
     queryKey: ["movimientos-tabla", userId, fechaConsulta],
@@ -536,58 +537,86 @@ function MovimientosPage() {
     });
   }, [movimientos, categoriaActiva]);
 
-  // 🌟 CÁLCULO DIRECTO PARA REMATES DESDE LOS MOVIMIENTOS
+  // 🌟 CÁLCULO GLOBAL DE ESTADO DE CUENTA Y DEUDA
   const resumenTotales = useMemo(() => {
-    if (categoriaActiva === "remates") {
-      let totalRemates = 0;
-      let totalPremios = 0;
-      movimientos.forEach((m) => {
-        const tipo = String(m.tipo || "").toLowerCase();
-        const desc = String(m.descripcion || "").toLowerCase();
-        if (tipo.includes("remate") || desc.includes("remate")) {
-          const monto = Math.abs(Number(m.monto || 0));
-          if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio")) {
-            totalPremios += monto;
-          } else {
-            totalRemates += monto;
-          }
+    let totalRemates = 0;
+    let totalRematesPremios = 0;
+    movimientos.forEach((m) => {
+      const tipo = String(m.tipo || "").toLowerCase();
+      const desc = String(m.descripcion || "").toLowerCase();
+      if (tipo.includes("remate") || desc.includes("remate")) {
+        const monto = Math.abs(Number(m.monto || 0));
+        if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio")) {
+          totalRematesPremios += monto;
+        } else {
+          totalRemates += monto;
         }
-      });
-      const perdidas = totalRemates > totalPremios ? totalRemates - totalPremios : 0;
-      const saldoNeto = totalPremios - totalRemates;
-      return { depositos: 0, retiros: 0, jugadas: totalRemates, ganadas: totalPremios, perdidas, saldoNeto };
-    }
+      }
+    });
 
+    const tf = tablaFijaQ.data || { totalApostado: 0, totalPremios: 0 };
+    const w = winQ.data || { totalJugado: 0, totalPremios: 0 };
+
+    const totalDepositos = movimientos.filter(m => String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso")).reduce((acc, m) => acc + Number(m.monto || 0), 0);
+    const totalRetiros = movimientos.filter(m => String(m.tipo || "").toLowerCase().includes("retiro")).reduce((acc, m) => acc + Number(m.monto || 0), 0);
+
+    const jugadasTotal = totalRemates + tf.totalApostado + w.totalJugado;
+    const ganadasTotal = totalRematesPremios + tf.totalPremios + w.totalPremios;
+    const perdidasTotal = jugadasTotal > ganadasTotal ? jugadasTotal - ganadasTotal : 0;
+    
+    // Balance neto del día: (Depósitos + Premios) - (Retiros + Jugadas)
+    const saldoNeto = (totalDepositos + ganadasTotal) - (totalRetiros + jugadasTotal);
+
+    if (categoriaActiva === "remates") {
+      const remNeto = totalRematesPremios - totalRemates;
+      return { depositos: totalDepositos, retiros: totalRetiros, jugadas: totalRemates, ganadas: totalRematesPremios, perdidas: totalRemates > totalRematesPremios ? totalRemates - totalRematesPremios : 0, saldoNeto: remNeto };
+    }
     if (categoriaActiva === "tabla_fija") {
-      const tf = tablaFijaQ.data || { totalApostado: 0, totalPremios: 0 };
-      const jugadas = tf.totalApostado;
-      const ganadas = tf.totalPremios;
-      const perdidas = jugadas > ganadas ? jugadas - ganadas : 0;
-      const saldoNeto = ganadas - jugadas;
-      return { depositos: 0, retiros: 0, jugadas, ganadas, perdidas, saldoNeto };
+      const tfNeto = tf.totalPremios - tf.totalApostado;
+      return { depositos: totalDepositos, retiros: totalRetiros, jugadas: tf.totalApostado, ganadas: tf.totalPremios, perdidas: tf.totalApostado > tf.totalPremios ? tf.totalApostado - tf.totalPremios : 0, saldoNeto: tfNeto };
     }
-
     if (categoriaActiva === "win") {
-      const w = winQ.data || { totalJugado: 0, totalPremios: 0 };
-      const jugadas = w.totalJugado;
-      const ganadas = w.totalPremios;
-      const perdidas = jugadas > ganadas ? jugadas - ganadas : 0;
-      const saldoNeto = ganadas - jugadas;
-      return { depositos: 0, retiros: 0, jugadas, ganadas, perdidas, saldoNeto };
+      const wNeto = w.totalPremios - w.totalJugado;
+      return { depositos: totalDepositos, retiros: totalRetiros, jugadas: w.totalJugado, ganadas: w.totalPremios, perdidas: w.totalJugado > w.totalPremios ? w.totalJugado - w.totalPremios : 0, saldoNeto: wNeto };
     }
-
     if (categoriaActiva === "depositos") {
-      const deps = movimientosFiltrados.filter(m => String(m.tipo || "").toLowerCase().includes("deposito")).reduce((acc, m) => acc + Number(m.monto || 0), 0);
-      return { depositos: deps, retiros: 0, jugadas: 0, ganadas: 0, perdidas: 0, saldoNeto: deps };
+      return { depositos: totalDepositos, retiros: 0, jugadas: 0, ganadas: 0, perdidas: 0, saldoNeto: totalDepositos };
     }
-
     if (categoriaActiva === "retiros") {
-      const rets = movimientosFiltrados.filter(m => String(m.tipo || "").toLowerCase().includes("retiro")).reduce((acc, m) => acc + Number(m.monto || 0), 0);
-      return { depositos: 0, retiros: rets, jugadas: 0, ganadas: 0, perdidas: 0, saldoNeto: -rets };
+      return { depositos: 0, retiros: totalRetiros, jugadas: 0, ganadas: 0, perdidas: 0, saldoNeto: -totalRetiros };
     }
 
-    return { depositos: 0, retiros: 0, jugadas: 0, ganadas: 0, perdidas: 0, saldoNeto: 0 };
-  }, [categoriaActiva, movimientos, tablaFijaQ.data, winQ.data, movimientosFiltrados]);
+    return { depositos: totalDepositos, retiros: totalRetiros, jugadas: jugadasTotal, ganadas: ganadasTotal, perdidas: perdidasTotal, saldoNeto };
+  }, [categoriaActiva, movimientos, tablaFijaQ.data, winQ.data]);
+
+  // Auditoría global de deuda frente al banquero para la fecha seleccionada
+  const estatusDeudaBanquero = useMemo(() => {
+    let totalRemates = 0;
+    let totalRematesPremios = 0;
+    movimientos.forEach((m) => {
+      const tipo = String(m.tipo || "").toLowerCase();
+      const desc = String(m.descripcion || "").toLowerCase();
+      if (tipo.includes("remate") || desc.includes("remate")) {
+        const monto = Math.abs(Number(m.monto || 0));
+        if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio")) {
+          totalRematesPremios += monto;
+        } else {
+          totalRemates += monto;
+        }
+      }
+    });
+    const tf = tablaFijaQ.data || { totalApostado: 0, totalPremios: 0 };
+    const w = winQ.data || { totalJugado: 0, totalPremios: 0 };
+    const totalDepositos = movimientos.filter(m => String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso")).reduce((acc, m) => acc + Number(m.monto || 0), 0);
+    const totalRetiros = movimientos.filter(m => String(m.tipo || "").toLowerCase().includes("retiro")).reduce((acc, m) => acc + Number(m.monto || 0), 0);
+    
+    const jugadas = totalRemates + tf.totalApostado + w.totalJugado;
+    const ganadas = totalRematesPremios + tf.totalPremios + w.totalPremios;
+    const neto = (totalDepositos + ganadas) - (totalRetiros + jugadas);
+    
+    const leDebe = saldoCartera < 0 || neto < 0;
+    return { neto, leDebe };
+  }, [movimientos, tablaFijaQ.data, winQ.data, saldoCartera]);
 
   function exportarAExcel() {
     if (movimientosFiltrados.length === 0) {
@@ -667,6 +696,7 @@ function MovimientosPage() {
     mensaje += `📤 Retiros: Bs ${bs(resumenTotales.retiros)}%0A`;
     mensaje += `🎟️ Jugadas: Bs ${bs(resumenTotales.jugadas)}%0A`;
     mensaje += `🏆 Ganadas: Bs ${bs(resumenTotales.ganadas)}%0A`;
+    mensaje += `Estatus: ${estatusDeudaBanquero.leDebe ? "LE DEBE AL BANQUERO" : "SALDO A FAVOR / AL DÍA"}%0A`;
     mensaje += `----------------------------------%0A`;
 
     window.open(`https://api.whatsapp.com/send?text=${mensaje}`, "_blank");
@@ -691,6 +721,33 @@ function MovimientosPage() {
             onChange={(e) => setFechaConsulta(e.target.value)}
             className="h-10 max-w-xs bg-black border-[#00ff66]/60 text-white font-bold text-xs"
           />
+        </div>
+
+        {/* 🌟 TARJETA DE ESTADO DE CUENTA / AUDITORÍA CON EL BANQUERO */}
+        <div className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-3 ${
+          estatusDeudaBanquero.leDebe 
+            ? "border-rose-500 bg-rose-950/30 text-rose-300 shadow-[0_0_20px_rgba(244,63,94,0.3)]" 
+            : "border-[#00ff66] bg-[#00ff66]/10 text-[#00ff66] shadow-[0_0_20px_rgba(0,255,102,0.2)]"
+        }`}>
+          <div className="flex items-center gap-3">
+            {estatusDeudaBanquero.leDebe ? (
+              <ShieldAlert className="h-8 w-8 text-rose-400 shrink-0 animate-pulse" />
+            ) : (
+              <ShieldCheck className="h-8 w-8 text-[#00ff66] shrink-0" />
+            )}
+            <div>
+              <span className="text-[10px] uppercase tracking-wider font-bold block text-slate-300">Estatus frente al Banquero ({fechaConsulta}):</span>
+              <strong className={`text-sm sm:text-base font-black uppercase ${estatusDeudaBanquero.leDebe ? "text-rose-400" : "text-[#00ff66]"}`}>
+                {estatusDeudaBanquero.leDebe ? "⚠️ LE DEBE AL BANQUERO" : "✅ SALDO A FAVOR / AL DÍA"}
+              </strong>
+            </div>
+          </div>
+          <div className="text-right">
+            <span className="text-[10px] uppercase tracking-wider font-bold block text-slate-300">Movimiento Neto:</span>
+            <span className={`text-sm sm:text-base font-black font-mono ${estatusDeudaBanquero.neto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
+              Bs. {bs(estatusDeudaBanquero.neto)}
+            </span>
+          </div>
         </div>
 
         {/* BOTONES DE FILTRO Y MODALES */}
