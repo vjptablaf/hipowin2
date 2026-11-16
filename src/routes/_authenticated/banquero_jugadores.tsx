@@ -4,10 +4,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Users, Eye, ShieldAlert, ShieldCheck, Wallet, ArrowDownCircle, ArrowUpCircle, Ticket, Flame, Tv, Trophy, TrendingDown } from "lucide-react";
+import { RefreshCw, ShieldAlert, ShieldCheck, Wallet, ArrowDownCircle, ArrowUpCircle, Ticket, Flame, Tv, Trophy, TrendingDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
-import { useSession } from "@/hooks/useSession";
 import { bs } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,7 +30,7 @@ function todayISO() {
 }
 
 // ---------------------------------------------------------------------------
-// MODALES AUXILIARES DE DESGLOSE (DEPOSITOS, RETIROS, REMATES, ETC.)
+// MODALES AUXILIARES DE DESGLOSE (DEPÓSITOS, RETIROS, REMATES, ETC.)
 // ---------------------------------------------------------------------------
 function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const q = useQuery({
@@ -408,7 +407,6 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
 // COMPONENTE PRINCIPAL (BANQUERO - SELECCIÓN DE JUGADOR)
 // ---------------------------------------------------------------------------
 function BanqueroJugadoresPage() {
-  const { data: session } = useSession();
   const [fechaConsulta, setFechaConsulta] = useState(todayISO);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>("");
 
@@ -419,10 +417,9 @@ function BanqueroJugadoresPage() {
   const [showTablaFijaModal, setShowTablaFijaModal] = useState(false);
   const [showWinModal, setShowWinModal] = useState(false);
 
-  // Consulta de jugadores vinculados al banquero (o todos si es admin)
+  // Consulta de jugadores
   const playersQ = useQuery({
-    queryKey: ["banquero-players-list", session?.userId],
-    enabled: !!session?.userId,
+    queryKey: ["banquero-players-list"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
@@ -435,7 +432,6 @@ function BanqueroJugadoresPage() {
 
   const players = playersQ.data ?? [];
 
-  // Seleccionar por defecto al primer jugador si hay disponibles
   useMemo(() => {
     if (players.length > 0 && !selectedPlayerId) {
       setSelectedPlayerId(players[0].id);
@@ -446,7 +442,7 @@ function BanqueroJugadoresPage() {
   const nombreJugadorActivo = jugadorActivo?.display_name || jugadorActivo?.email || "JUGADOR";
   const saldoCartera = Number(jugadorActivo?.balance || 0);
 
-  // Consulta de movimientos del jugador seleccionado en la fecha
+  // Consulta de movimientos del jugador seleccionado
   const movimientosQ = useQuery({
     queryKey: ["banquero-player-movimientos", selectedPlayerId, fechaConsulta],
     enabled: !!selectedPlayerId,
@@ -462,7 +458,7 @@ function BanqueroJugadoresPage() {
     },
   });
 
-  // Consulta de Tabla Fija del jugador seleccionado en la fecha
+  // Consulta de Tabla Fija del jugador seleccionado
   const tablaFijaQ = useQuery({
     queryKey: ["banquero-player-tablafija", selectedPlayerId, fechaConsulta],
     enabled: !!selectedPlayerId,
@@ -497,7 +493,7 @@ function BanqueroJugadoresPage() {
     },
   });
 
-  // Consulta de Win del jugador seleccionado en la fecha
+  // Consulta de Win del jugador seleccionado
   const winQ = useQuery({
     queryKey: ["banquero-player-win", selectedPlayerId, fechaConsulta],
     enabled: !!selectedPlayerId,
@@ -522,7 +518,6 @@ function BanqueroJugadoresPage() {
   const tfData = tablaFijaQ.data ?? { totalApostado: 0, totalPremios: 0 };
   const winData = winQ.data ?? { totalJugado: 0, totalPremios: 0 };
 
-  // Cálculo de totales y estatus financiero del jugador seleccionado
   const resumenJugador = useMemo(() => {
     let totalRemates = 0;
     let totalRematesPremios = 0;
@@ -552,7 +547,6 @@ function BanqueroJugadoresPage() {
     const ganadasTotal = totalRematesPremios + tfData.totalPremios + winData.totalPremios;
     const perdidasTotal = jugadasTotal > ganadasTotal ? jugadasTotal - ganadasTotal : 0;
     
-    // Movimiento neto: (Depósitos + Premios) - (Retiros + Inversión/Jugadas)
     const saldoNeto = (totalDepositos + ganadasTotal) - (totalRetiros + jugadasTotal);
     const leDebe = saldoCartera < 0 || saldoNeto < 0;
 
@@ -648,7 +642,7 @@ function BanqueroJugadoresPage() {
               </div>
             </div>
 
-            {/* LAS 6 TARJETAS EXACTAS IGUALES A LA REFERENCIA (AL HACER CLIC ABREN SU MODAL) */}
+            {/* LAS 6 TARJETAS EXACTAS (AL HACER CLIC ABREN SU MODAL) */}
             <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               
               {/* 1. DEPÓSITOS */}
