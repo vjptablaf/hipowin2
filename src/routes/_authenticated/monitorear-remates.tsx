@@ -1009,7 +1009,7 @@ function MonitorearRematesView() {
         </Dialog>
       )}
 
-      {/* MODAL DE REPORTE GENERAL DE REMATES (CON TOTALES Y SALDO ABAJO) */}
+      {/* MODAL DE REPORTE GENERAL DE REMATES */}
       {showPlayerReportModal && selectedGlobalPlayerId !== "todos" && (
         <PlayerRematesReportModal
           playerId={selectedGlobalPlayerId}
@@ -1043,7 +1043,7 @@ function PlayerRematesReportModal({
   const playerName = playerObj?.display_name || playerObj?.email || "Jugador";
 
   const reportQ = useQuery({
-    queryKey: ["player-remates-carrera-por-carrera-report-v7", playerId, fecha, hipId],
+    queryKey: ["player-remates-carrera-por-carrera-report-v8", playerId, fecha, hipId],
     queryFn: async () => {
       const raceIds = carreras.map((c) => c.id);
       if (!raceIds.length) return { carrerasReporte: [], saldoJugador: 0 };
@@ -1138,7 +1138,7 @@ function PlayerRematesReportModal({
   const carrerasReporte = dataRes?.carrerasReporte ?? [];
   const saldoJugador = dataRes?.saldoJugador ?? 0;
 
-  // Calcular totales generales para mostrar abajo en el modal
+  // Calcular totales generales para los abuelos
   let totalGeneralRemates = 0;
   let totalPremiosRemates = 0;
   carrerasReporte.forEach((c) => {
@@ -1150,11 +1150,14 @@ function PlayerRematesReportModal({
     });
   });
 
+  // Resultado de la jornada para el abuelo (Premios ganados menos lo gastado en remates)
+  const resultadoRemates = totalPremiosRemates - totalGeneralRemates;
+
   const handleEnviarWhatsAppRemates = () => {
     let msg = `🏇 *ESTADO DE CUENTA DE REMATES - SOLUTORRES* 🏇\n` +
               `👤 Jugador: ${playerName}\n` +
               `📅 Fecha: ${fecha}\n` +
-              `💰 Saldo Actual: Bs. ${bs(saldoJugador)}\n\n` +
+              `💰 Resultado Remates: Bs. ${bs(resultadoRemates)}\n\n` +
               `🏁 *DETALLE DE REMATES CARRERA POR CARRERA:*\n`;
 
     carrerasReporte.forEach((c) => {
@@ -1169,12 +1172,12 @@ function PlayerRematesReportModal({
 
     msg += `\n----------------------------\n` +
            `💰 *TOTAL REMATES:* Bs. ${bs(totalGeneralRemates)}\n` +
-           `🏆 *TOTAL PREMIOS PAGADOS:* Bs. ${bs(totalPremiosRemates)}\n` +
-           `💳 *SALDO DISPONIBLE:* Bs. ${bs(saldoJugador)}`;
+           `🏆 *TOTAL PREMIOS:* Bs. ${bs(totalPremiosRemates)}\n` +
+           `🎯 *RESULTADO JORNADA:* Bs. ${bs(resultadoRemates)}`;
 
     const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
     window.open(url, "_blank");
-    toast.success("¡Reporte con saldo y premios generado para WhatsApp!");
+    toast.success("¡Reporte con resultado de remates generado para WhatsApp!");
   };
 
   return (
@@ -1187,15 +1190,15 @@ function PlayerRematesReportModal({
             </DialogTitle>
             <div className="flex items-center gap-2 mt-1 text-xs">
               <span className="text-slate-400">Jornada: {fecha}</span>
-              <span className="text-[#00ff66] bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-500/40 font-bold">
-                Saldo: Bs. {bs(saldoJugador)}
+              <span className={`px-2.5 py-0.5 rounded-full border font-bold ${resultadoRemates >= 0 ? "text-[#00ff66] bg-emerald-950/60 border-emerald-500/40" : "text-rose-400 bg-rose-950/60 border-rose-500/40"}`}>
+                Resultado: Bs. {bs(resultadoRemates)}
               </span>
             </div>
           </div>
         </DialogHeader>
 
         {reportQ.isLoading ? (
-          <p className="py-12 text-center text-[#00ff66] animate-pulse">Cargando remates y saldo del jugador...</p>
+          <p className="py-12 text-center text-[#00ff66] animate-pulse">Cargando remates y cálculo de la jornada...</p>
         ) : carrerasReporte.length === 0 ? (
           <p className="py-12 text-center text-slate-400">No se encontraron remates adjudicados para este jugador en esta fecha.</p>
         ) : (
@@ -1238,12 +1241,12 @@ function PlayerRematesReportModal({
           </div>
         )}
 
-        {/* TOTALES Y SALDO ABAJO AL LADO DEL BOTÓN CERRAR VENTANA */}
+        {/* TOTALES Y RESULTADO NETO ABAJO AL LADO DEL BOTÓN CERRAR VENTANA */}
         <div className="border-t border-[#00ff66]/30 pt-4 mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 font-mono bg-black/60 p-3 rounded-xl">
           <div className="text-xs space-y-0.5 text-slate-300">
             <div>Total Remates: <strong className="text-amber-400">Bs. {bs(totalGeneralRemates)}</strong></div>
             <div>Total Premios: <strong className="text-[#00ff66]">Bs. {bs(totalPremiosRemates)}</strong></div>
-            <div>Saldo Disponible: <strong className="text-cyan-300 font-black">Bs. {bs(saldoJugador)}</strong></div>
+            <div>Resultado Jornada: <strong className={`font-black text-sm ${resultadoRemates >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>Bs. {bs(resultadoRemates)}</strong></div>
           </div>
           <Button onClick={onClose} className="bg-[#00ff66] hover:bg-[#00ff66]/80 text-black font-black h-11 px-6 uppercase text-xs">
             Cerrar Ventana
