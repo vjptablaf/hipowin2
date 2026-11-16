@@ -315,49 +315,6 @@ function MonitorearRematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const retirarEjemplarMutation = useMutation({
-    mutationFn: async (r: RemateRow) => {
-      const msg = remateCerrado
-        ? `¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se reembolsará el monto al saldo del apostador.`
-        : `¿Retirar al ejemplar #${r.numero} ${r.nombre}? (Remate abierto).`;
-
-      if (!window.confirm(msg)) return null;
-
-      const precioOriginal = Number(r.precio1) || 0;
-      const rawApostador = (r.apostador1 || "").trim();
-
-      const { error: rpcErr } = await supabase.rpc("retirar_ejemplar_admin", {
-        p_remate_id: r.id,
-        p_carrera_id: Number(r.carrera_id),
-        p_monto_reembolso: remateCerrado ? precioOriginal : 0,
-        p_apostador: rawApostador,
-      });
-
-      if (rpcErr) throw new Error(rpcErr.message);
-
-      return { r, reembolsadoOk: remateCerrado && precioOriginal > 0, montoReembolsado: precioOriginal };
-    },
-    onSuccess: (res) => {
-      if (!res) return;
-      const { r, reembolsadoOk, montoReembolsado } = res;
-      if (reembolsadoOk) {
-        toast.success(`Ejemplar #${r.numero} retirado. Se reembolsaron Bs. ${montoReembolsado.toLocaleString("es-VE")} al saldo del apostador.`);
-      } else {
-        toast.success(`Ejemplar #${r.numero} retirado correctamente.`);
-      }
-      queryClient.invalidateQueries({ queryKey: ["remates-monitor"] });
-      queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
-      queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
-      queryClient.invalidateQueries({ queryKey: ["remates-jornada-todos"] });
-      queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
-      queryClient.invalidateQueries({ queryKey: ["all-profiles-map-relacion"] });
-    },
-    onError: (e: Error) => {
-      console.error("❌ Error en retiro:", e.message);
-      toast.error(e.message);
-    },
-  });
-
   const rematesQ = useQuery({
     queryKey: ["remates-monitor", hip, fecha, raceId],
     enabled: !!raceId && raceId !== "",
@@ -489,36 +446,8 @@ function MonitorearRematesView() {
   };
 
   return (
-    <main 
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      className="min-h-screen bg-black text-slate-100 pb-24 select-none"
-    >
-      <style>{`
-        :root {
-          --neon-green: #00ff66;
-          --neon-border: rgba(0, 255, 102, 0.4);
-        }
-        .bg-neon-card {
-          background: #060a08;
-          border: 1px solid var(--neon-border);
-          box-shadow: 0 0 15px rgba(0, 255, 102, 0.08);
-        }
-        .neon-input {
-          background: #030504 !important;
-          border: 2px solid var(--neon-border) !important;
-          color: #00ff66 !important;
-        }
-      `}</style>
-
+    <main className="min-h-screen bg-black text-slate-100 pb-24 select-none">
       <div className="mx-auto w-full max-w-4xl px-2 sm:px-4 pt-4">
-        {pulling && (
-          <div className="py-2 text-center text-xs font-mono text-[#00ff66] animate-pulse bg-emerald-950/40 rounded-lg mb-2">
-            ↓ Suelta para actualizar monitor...
-          </div>
-        )}
-
         {/* SELECT DE JUGADORES AFUERA (GLOBAL) */}
         <div className="my-4 rounded-2xl border-2 border-[#00ff66] bg-[#060a08] p-5 shadow-[0_0_25px_rgba(0,255,102,0.15)] flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="w-full sm:flex-1 space-y-1.5">
@@ -589,11 +518,6 @@ function MonitorearRematesView() {
             <div>
               Usuario: <strong className="text-[#00ff66] text-lg">{userName}</strong> {isAdmin && <span className="text-amber-400 font-bold ml-1 text-sm">(ADMIN)</span>}
             </div>
-            <div className="bg-emerald-950/60 border border-emerald-500/60 px-3 py-1 rounded-full flex items-center gap-1.5 shadow-[0_0_10px_rgba(0,255,102,0.15)]">
-              <Wallet className="h-4 w-4 text-[#00ff66]" />
-              <span className="text-xs uppercase font-bold text-slate-300">Saldo:</span>
-              <strong className="text-[#00ff66] text-base font-mono">Bs. {saldoActualUsuario.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</strong>
-            </div>
           </div>
           
           <div className="flex items-center gap-2 shrink-0">
@@ -605,17 +529,6 @@ function MonitorearRematesView() {
             >
               <Share2 className="h-4 w-4 text-[#00ff66] mr-1" />
               WhatsApp
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-11 px-3 bg-black border-emerald-500 text-[#00ff66] hover:bg-emerald-950 font-black text-sm font-mono"
-              disabled={isRefreshing}
-              onClick={() => { void rematesQ.refetch(); void carrerasQuery.refetch(); void allRematesJornadaQ.refetch(); }}
-            >
-              <RefreshCw className={`h-4 w-4 text-[#00ff66] mr-1 ${isRefreshing ? "animate-spin" : ""}`} />
-              {isRefreshing ? "..." : "Sincronizar"}
             </Button>
           </div>
         </div>
@@ -648,8 +561,6 @@ function MonitorearRematesView() {
             {hipodromos.map((h) => {
               const activo = hip === h.idhip;
               const nomUpper = h.nomhip.trim().toUpperCase();
-              const esInt = h.tipo === "internacional" || nomUpper.includes("GULFSTREAM") || nomUpper.includes("INT");
-
               return (
                 <button
                   key={h.idhip}
@@ -664,10 +575,7 @@ function MonitorearRematesView() {
                       : "bg-[#0d1310] text-slate-200 border-emerald-500/30 hover:border-emerald-500/70"
                   }`}
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="uppercase">{nomUpper}</span>
-                    <span className="text-xs">{esInt ? "🌐 [INT]" : "🇻🇪 [NAC]"}</span>
-                  </div>
+                  <span className="uppercase">{nomUpper}</span>
                   {activo && (
                     <span className="ml-3 grid h-6 w-6 place-items-center rounded-full bg-black text-[#00ff66]">
                       <Check className="h-4 w-4 stroke-[3]" />
@@ -687,8 +595,6 @@ function MonitorearRematesView() {
           <div className="flex flex-wrap gap-2.5">
             {carreras.map((c: any) => {
               const activo = String(raceId) === String(c.id);
-              const cerrada = c.status === "closed" || c.bloquea_ok;
-
               return (
                 <button
                   key={c.id}
@@ -697,97 +603,13 @@ function MonitorearRematesView() {
                   className={`h-12 px-5 rounded-xl font-black text-sm transition-all border-2 flex items-center gap-2 ${
                     activo
                       ? "bg-amber-400 text-black border-amber-300 shadow-[0_0_15px_rgba(251,191,36,0.5)] scale-105"
-                      : cerrada
-                      ? "bg-zinc-900/80 text-zinc-500 border-zinc-800"
                       : "bg-black text-slate-200 border-zinc-700 hover:border-amber-400/60"
                   }`}
                 >
                   <span>C{c.race_number}</span>
-                  {cerrada && <span className="text-[10px] text-rose-400 font-normal">(Cerrada)</span>}
                 </button>
               );
             })}
-          </div>
-        </div>
-
-        <div className="my-4 rounded-2xl border-4 border-amber-400 bg-gradient-to-b from-amber-950/60 via-black to-black p-5 shadow-[0_0_35px_rgba(251,191,36,0.35)] space-y-4 font-mono">
-          <div className="flex items-center justify-between border-b border-amber-500/40 pb-3">
-            <h3 className="text-xl sm:text-2xl font-black uppercase text-amber-300 flex items-center gap-2.5">
-              <Sparkles className="h-7 w-7 text-amber-400 animate-pulse" /> POTE DE LA CASA
-            </h3>
-          </div>
-          <div className="w-full text-center bg-black py-4 rounded-xl border-2 border-amber-400">
-            <span className="font-mono font-black text-4xl sm:text-5xl text-amber-300">
-              Bs. {poteCasaConfirmado.toLocaleString("es-VE")}
-            </span>
-          </div>
-        </div>
-
-        <div className="my-4 rounded-2xl border-2 border-emerald-500 bg-[#040806] p-4 shadow-[0_0_20px_rgba(0,255,102,0.15)] space-y-3 font-mono">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-500/30 pb-3">
-            <h4 className="text-base font-black uppercase text-[#00ff66] flex items-center gap-2">
-              <Trophy className="h-5 w-5" /> Resumen de la Tabla
-            </h4>
-            <div className="flex items-center gap-2 text-sm font-mono text-slate-200 bg-black/80 px-3 py-1.5 rounded-full border border-emerald-500/40">
-              <Wallet className="h-4 w-4 text-[#00ff66]" />
-              <span>Tu monto global: <strong className="text-[#00ff66] font-black text-base">Bs. {montoJugadoUsuario.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</strong></span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-2 text-center">
-            <div className="rounded-xl bg-black border-2 border-emerald-500/50 p-4 shadow-inner">
-              <span className="text-sm uppercase font-mono text-slate-400 font-bold block mb-1">TOTAL TABLA NETA A REPARTIR</span>
-              <span className="font-display text-3xl sm:text-4xl font-black text-[#00ff66] truncate block">
-                Bs. {totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* RESUMEN GENERAL DE CARRERAS */}
-        <div className="my-4 rounded-2xl border-2 border-cyan-500/60 bg-[#060a08] p-4 sm:p-5 space-y-4 font-mono">
-          <div className="flex items-center justify-between border-b border-cyan-500/30 pb-3">
-            <h4 className="text-base sm:text-lg font-black uppercase text-cyan-300 flex items-center gap-2">
-              <FileText className="h-5 w-5 text-cyan-400" /> RESUMEN GENERAL DE CARRERAS
-            </h4>
-          </div>
-
-          <div className="text-xs sm:text-sm space-y-1 text-slate-300 bg-black p-3.5 rounded-xl border border-cyan-500/30">
-            <div className="overflow-x-auto py-1">
-              <table className="w-full text-left text-xs sm:text-sm whitespace-nowrap">
-                <thead>
-                  <tr className="border-b border-zinc-800 text-cyan-400">
-                    <th className="py-1 pr-3">Car</th>
-                    <th className="py-1 px-3">Jugado</th>
-                    <th className="py-1 px-3">Repartir</th>
-                    <th className="py-1 pl-3 flex items-center justify-between">
-                      <span>Casa</span>
-                      <span className="text-[10px] text-zinc-500 font-normal ml-3">Detalle</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-900">
-                  {resumenGeneralJornada.carrerasResumen.map((item) => (
-                    <tr key={item.id} className="hover:bg-cyan-950/20">
-                      <td className="py-1.5 pr-3 font-bold text-white">{item.carreraNum} |</td>
-                      <td className="py-1.5 px-3 text-emerald-400">{item.jugado.toLocaleString("es-VE", { minimumFractionDigits: 2 })} |</td>
-                      <td className="py-1.5 px-3 text-cyan-300">{item.repartir.toLocaleString("es-VE", { minimumFractionDigits: 2 })} |</td>
-                      <td className="py-1.5 pl-3 text-amber-300 flex items-center justify-between gap-4">
-                        <span>{item.casa.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          onClick={() => setDetalleCarreraModal(item)}
-                          className="h-7 w-7 border-cyan-500/50 bg-black text-cyan-400 hover:bg-cyan-500 hover:text-black cursor-pointer"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
           </div>
         </div>
 
@@ -812,58 +634,21 @@ function MonitorearRematesView() {
                       </span>
                       <div className="flex-1 min-w-0">
                         <p className="font-black text-lg uppercase truncate text-white leading-tight">{r.nombre}</p>
-                        {r.retirado ? (
-                          <span className="text-[10px] font-black text-rose-400 bg-rose-950/50 px-2 py-0.5 rounded border border-rose-500 mt-1 inline-block">
-                            RETIRADO
-                          </span>
-                        ) : remateGanador === r.id ? (
+                        {remateGanador === r.id && (
                           <span className="text-[10px] font-black text-yellow-900 bg-yellow-400 px-2 py-0.5 rounded mt-1 inline-flex items-center gap-1">
                             <Award className="w-3 h-3" /> GANADOR OFICIAL
                           </span>
-                        ) : null}
+                        )}
                       </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {isAdmin && remateCerrado && !r.retirado && (
-                        <button
-                          type="button"
-                          title="Declarar ganador y acreditar"
-                          disabled={ganadorMutation.isPending}
-                          onClick={() => ganadorMutation.mutate(r)}
-                          className={`rounded-lg border-2 p-2.5 transition-all shadow-md cursor-pointer ${
-                            remateGanador === r.id 
-                              ? "border-yellow-400 bg-yellow-400 text-black" 
-                              : "border-yellow-500/80 bg-yellow-950/40 text-yellow-400 hover:bg-yellow-900 hover:text-white"
-                          }`}
-                        >
-                          <Award className="h-5 w-5" />
-                        </button>
-                      )}
-
-                      {isAdmin && !r.retirado && (
-                        <button
-                          type="button"
-                          title="Retirar Ejemplar"
-                          disabled={retirarEjemplarMutation.isPending}
-                          onClick={() => retirarEjemplarMutation.mutate(r)}
-                          className="rounded-lg border-2 border-rose-500 bg-rose-950/40 p-2.5 text-rose-400 hover:bg-rose-900 hover:text-white cursor-pointer"
-                        >
-                          <Ban className="h-5 w-5" />
-                        </button>
-                      )}
                     </div>
                   </div>
 
                   <div className="rounded-xl bg-zinc-950 border-2 border-amber-500/30 p-3 text-center">
-                    <span className="text-[10px] uppercase text-amber-300/70 font-mono font-black tracking-widest block mb-1">
-                      MONITOREO ACTUAL
-                    </span>
                     <span className="font-mono font-black text-2xl text-amber-400 block">
                       Bs. {precioNum.toLocaleString("es-VE")}
                     </span>
-                    <div className={`text-xs font-black font-mono truncate max-w-full mt-2 pt-2 border-t border-zinc-800 ${apostadorNombre === "CASA" ? "text-slate-500" : "text-[#00ff66]"}`}>
-                      {r.retirado ? "---" : apostadorNombre}
+                    <div className="text-xs font-black font-mono text-[#00ff66] mt-2 pt-2 border-t border-zinc-800">
+                      {apostadorNombre}
                     </div>
                   </div>
                 </div>
@@ -872,44 +657,6 @@ function MonitorearRematesView() {
           </div>
         </section>
       </div>
-
-      {/* MODAL DETALLE DE CARRERA Y CASA */}
-      {detalleCarreraModal && (
-        <Dialog open onOpenChange={(open) => { if (!open) setDetalleCarreraModal(null); }}>
-          <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-cyan-500 text-white font-mono shadow-[0_0_40px_rgba(6,182,212,0.3)]">
-            <DialogHeader className="border-b border-cyan-500/30 pb-3 flex flex-row items-center justify-between">
-              <div>
-                <DialogTitle className="text-lg sm:text-xl font-black text-cyan-300 flex items-center gap-2">
-                  <FileText className="h-6 w-6 text-cyan-400" /> Detalle Carrera #{detalleCarreraModal.carreraNum} — {hipSeleccionado?.nomhip}
-                </DialogTitle>
-              </div>
-            </DialogHeader>
-
-            <div className="space-y-4 mt-4">
-              <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="bg-black p-3 rounded-xl border border-cyan-500/30">
-                  <span className="block text-[10px] text-slate-400 uppercase">Jugado Carrera</span>
-                  <span className="font-black text-emerald-400 text-base">Bs. {detalleCarreraModal.jugado.toLocaleString("es-VE")}</span>
-                </div>
-                <div className="bg-black p-3 rounded-xl border border-cyan-500/30">
-                  <span className="block text-[10px] text-slate-400 uppercase">A Repartir</span>
-                  <span className="font-black text-cyan-300 text-base">Bs. {detalleCarreraModal.repartir.toLocaleString("es-VE")}</span>
-                </div>
-                <div className="bg-black p-3 rounded-xl border border-cyan-500/30">
-                  <span className="block text-[10px] text-slate-400 uppercase">Total Casa</span>
-                  <span className="font-black text-amber-300 text-base">Bs. {detalleCarreraModal.casa.toLocaleString("es-VE")}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t border-cyan-500/30 pt-4 flex justify-end">
-              <Button onClick={() => setDetalleCarreraModal(null)} className="bg-cyan-500 hover:bg-cyan-400 text-black font-black h-10 px-6 text-sm">
-                Cerrar Detalle
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
 
       {/* MODAL DE REPORTE GENERAL DE REMATES */}
       {showPlayerReportModal && selectedGlobalPlayerId !== "todos" && (
@@ -945,14 +692,14 @@ function PlayerRematesReportModal({
   const playerName = playerObj?.display_name || playerObj?.email || "Jugador";
 
   const reportQ = useQuery({
-    queryKey: ["player-remates-carrera-por-carrera-report-v11", playerId, fecha, hipId],
+    queryKey: ["player-remates-carrera-por-carrera-report-v13", playerId, fecha, hipId],
     queryFn: async () => {
       const raceIds = carreras.map((c) => c.id);
       if (!raceIds.length) return [];
 
       const { data: programaData, error: progErr } = await supabase
         .from("programa")
-        .select("idprog, carrera, remate_ganador, pote_casa")
+        .select("idprog, carrera, remate_ganador")
         .in("idprog", raceIds.map((id) => Number(id)));
 
       if (progErr) throw progErr;
@@ -961,15 +708,15 @@ function PlayerRematesReportModal({
       (programaData ?? []).forEach((p) => {
         programaMap.set(String(p.idprog), {
           remateGanadorId: p.remate_ganador ? String(p.remate_ganador) : null,
-          poteCasa: Number(p.pote_casa || 0),
         });
       });
 
-      // Obtener movimientos positivos directos del jugador (Premios)
+      // 1. Obtener los movimientos usando directamente el player_id con tipo 'remate' y monto positivo
       const { data: movimientosData, error: movErr } = await supabase
         .from("movimientos")
         .select("id, descripcion, monto, created_at, tipo")
         .eq("player_id", playerId)
+        .eq("tipo", "remate")
         .gt("monto", 0)
         .order("created_at", { ascending: false });
 
@@ -1015,7 +762,6 @@ function PlayerRematesReportModal({
         });
       });
 
-      let movIndex = 0;
       rematesDelJugador.forEach((r) => {
         const carreraInfo = carrerasMap.get(String(r.carrera_id));
         if (carreraInfo) {
@@ -1024,10 +770,15 @@ function PlayerRematesReportModal({
 
           let montoPremio = 0;
           if (esGanador) {
-            const movAsignado = movimientosList[movIndex];
-            if (movAsignado) {
-              montoPremio = Number(movAsignado.monto || 0);
-              movIndex++;
+            // Buscamos en los movimientos del jugador el que contenga el número del caballo (ej: "#3")
+            const nroCaballoStr = `#${r.numero}`;
+            const movEncontrado = movimientosList.find((m) => {
+              const desc = String(m.descripcion || "").toUpperCase();
+              return desc.includes(nroCaballoStr);
+            });
+
+            if (movEncontrado) {
+              montoPremio = Number(movEncontrado.monto || 0);
             }
           }
 
@@ -1118,8 +869,8 @@ function PlayerRematesReportModal({
                           <span className="font-bold text-[#00ff66] text-sm">
                             🐎 Caballo #${r.numero} ${r.nombre}
                           </span>
-                          <span className={`font-black uppercase ${r.esGanador ? "text-[#00ff66]" : r.retirado ? "text-rose-400" : "text-amber-300"}`}>
-                            {r.esGanador ? "🏆 GANADOR" : r.retirado ? "[RETIRADO]" : "ADJUDICADO"}
+                          <span className={`font-black uppercase ${r.esGanador ? "text-[#00ff66]" : "text-amber-300"}`}>
+                            {r.esGanador ? "🏆 GANADOR" : "ADJUDICADO"}
                           </span>
                         </div>
                         <div className="grid grid-cols-2 gap-2 text-slate-300 pt-1">
