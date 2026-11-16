@@ -760,22 +760,32 @@ function PlayerReportModal({
 
   const apuestasList = reportQ.data ?? [];
 
+  // Calcular totales generales para los abuelos
+  let totalJugadoGral = 0;
+  let totalPremioGral = 0;
+  apuestasList.forEach((t: any) => {
+    const monto = Number(t.monto || 0);
+    const pagar = Number(t.monto_pagar || 0);
+    totalJugadoGral += monto;
+    if (t.status === "ganador" || t.status === "won") {
+      totalPremioGral += pagar;
+    }
+  });
+
+  // Resultado de la jornada para el abuelo (Premios menos lo jugado)
+  const resultadoWin = totalPremioGral - totalJugadoGral;
+
   const handleEnviarWhatsAppWin = () => {
     let msg = `🏇 *ESTADO DE CUENTA HÍPICO - SOLUTORRES* 🏇\n` +
               `👤 Abuelo / Jugador: ${playerName}\n` +
-              `📅 Fecha: ${fecha}\n\n` +
+              `📅 Fecha: ${fecha}\n` +
+              `🎯 Resultado Jornada: Bs. ${bs(resultadoWin)}\n\n` +
               `📋 *TICKETS Y APUESTAS REGISTRADAS:*\n`;
-
-    let totalJugadoGral = 0;
-    let totalPremioGral = 0;
 
     apuestasList.forEach((t: any, idx: number) => {
       const monto = Number(t.monto || 0);
       const pagar = Number(t.monto_pagar || 0);
-      totalJugadoGral += monto;
-      if (t.status === "ganador" || t.status === "won") {
-        totalPremioGral += pagar;
-      }
+      const esGanador = t.status === "ganador" || t.status === "won";
 
       msg += `\n${idx + 1}. Ticket #${t.nroticket || "N/D"} | ${t.carrera}ª Carrera\n` +
              `   🐎 Ejemplar #${t.nroejem} (${t.modalidad || "WIN"})\n` +
@@ -785,7 +795,8 @@ function PlayerReportModal({
 
     msg += `\n----------------------------\n` +
            `💰 *TOTAL JUGADO:* Bs. ${bs(totalJugadoGral)}\n` +
-           `🏆 *TOTAL PREMIOS:* Bs. ${bs(totalPremioGral)}`;
+           `🏆 *TOTAL PREMIOS:* Bs. ${bs(totalPremioGral)}\n` +
+           `🎯 *RESULTADO JORNADA:* Bs. ${bs(resultadoWin)}`;
 
     const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
     window.open(url, "_blank");
@@ -800,7 +811,12 @@ function PlayerReportModal({
             <DialogTitle className="text-lg sm:text-xl font-black text-[#00ff66] flex items-center gap-2">
               <TicketIcon className="h-6 w-6" /> Reporte de Apuestas — {playerName}
             </DialogTitle>
-            <p className="text-xs text-slate-400 mt-1">Jornada: {fecha}</p>
+            <div className="flex items-center gap-2 mt-1 text-xs">
+              <span className="text-slate-400">Jornada: {fecha}</span>
+              <span className={`px-2.5 py-0.5 rounded-full border font-bold ${resultadoWin >= 0 ? "text-[#00ff66] bg-emerald-950/60 border-emerald-500/40" : "text-rose-400 bg-rose-950/60 border-rose-500/40"}`}>
+                Resultado: Bs. {bs(resultadoWin)}
+              </span>
+            </div>
           </div>
         </DialogHeader>
 
@@ -842,8 +858,14 @@ function PlayerReportModal({
           </div>
         )}
 
-        <div className="border-t border-[#00ff66]/30 pt-4 flex justify-end font-mono">
-          <Button onClick={onClose} className="bg-[#00ff66] text-black font-black h-11 px-6">
+        {/* TOTALES Y RESULTADO NETO ABAJO AL LADO DEL BOTÓN CERRAR VENTANA */}
+        <div className="border-t border-[#00ff66]/30 pt-4 mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 font-mono bg-black/60 p-3 rounded-xl">
+          <div className="text-xs space-y-0.5 text-slate-300">
+            <div>Total Jugado: <strong className="text-amber-400">Bs. {bs(totalJugadoGral)}</strong></div>
+            <div>Total Premios: <strong className="text-[#00ff66]">Bs. {bs(totalPremioGral)}</strong></div>
+            <div>Resultado Jornada: <strong className={`font-black text-sm ${resultadoWin >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>Bs. {bs(resultadoWin)}</strong></div>
+          </div>
+          <Button onClick={onClose} className="bg-[#00ff66] hover:bg-[#00ff66]/80 text-black font-black h-11 px-6 uppercase text-xs">
             Cerrar Ventana
           </Button>
         </div>
