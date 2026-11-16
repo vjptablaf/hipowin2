@@ -641,7 +641,7 @@ function MonitorearRematesView() {
           </div>
         </div>
 
-        {/* SELECTOR DE HIPÓDROMOS (BOTONES TIPO PÍLDORA) */}
+        {/* SELECTOR DE HIPÓDROMOS */}
         <div className="my-3 space-y-2 font-mono">
           <label className="block text-xs uppercase tracking-widest text-amber-400 font-bold mb-1">
             Selecciona Hipódromo
@@ -679,12 +679,9 @@ function MonitorearRematesView() {
               );
             })}
           </div>
-          {hipodromos.length === 0 && (
-            <p className="text-xs font-mono text-slate-500">No hay hipódromos con remates válidos para esta fecha.</p>
-          )}
         </div>
 
-        {/* SELECTOR DE CARRERAS (BOTONES C1, C2, C3...) */}
+        {/* SELECTOR DE CARRERAS */}
         <div className="my-4 space-y-2 font-mono">
           <label className="block text-xs uppercase tracking-widest text-amber-400 font-bold mb-1">
             Selecciona la Carrera
@@ -713,9 +710,6 @@ function MonitorearRematesView() {
               );
             })}
           </div>
-          {carreras.length === 0 && (
-            <p className="text-xs font-mono text-slate-500">Selecciona un hipódromo para ver las carreras disponibles.</p>
-          )}
         </div>
 
         <div className="my-4 rounded-2xl border-4 border-amber-400 bg-gradient-to-b from-amber-950/60 via-black to-black p-5 shadow-[0_0_35px_rgba(251,191,36,0.35)] space-y-4 font-mono">
@@ -1015,7 +1009,7 @@ function MonitorearRematesView() {
         </Dialog>
       )}
 
-      {/* MODAL DE REPORTE GENERAL DE REMATES (CON PREMIO DIRECTO DEL PROGRAMA Y SALDO) */}
+      {/* MODAL DE REPORTE GENERAL DE REMATES (CON TOTALES Y SALDO ABAJO) */}
       {showPlayerReportModal && selectedGlobalPlayerId !== "todos" && (
         <PlayerRematesReportModal
           playerId={selectedGlobalPlayerId}
@@ -1049,7 +1043,7 @@ function PlayerRematesReportModal({
   const playerName = playerObj?.display_name || playerObj?.email || "Jugador";
 
   const reportQ = useQuery({
-    queryKey: ["player-remates-carrera-por-carrera-report-v6", playerId, fecha, hipId],
+    queryKey: ["player-remates-carrera-por-carrera-report-v7", playerId, fecha, hipId],
     queryFn: async () => {
       const raceIds = carreras.map((c) => c.id);
       if (!raceIds.length) return { carrerasReporte: [], saldoJugador: 0 };
@@ -1144,6 +1138,18 @@ function PlayerRematesReportModal({
   const carrerasReporte = dataRes?.carrerasReporte ?? [];
   const saldoJugador = dataRes?.saldoJugador ?? 0;
 
+  // Calcular totales generales para mostrar abajo en el modal
+  let totalGeneralRemates = 0;
+  let totalPremiosRemates = 0;
+  carrerasReporte.forEach((c) => {
+    c.remates.forEach((r: any) => {
+      totalGeneralRemates += Number(r.precio1 || 0);
+      if (r.esGanador) {
+        totalPremiosRemates += Number(r.montoPremio || 0);
+      }
+    });
+  });
+
   const handleEnviarWhatsAppRemates = () => {
     let msg = `🏇 *ESTADO DE CUENTA DE REMATES - SOLUTORRES* 🏇\n` +
               `👤 Jugador: ${playerName}\n` +
@@ -1151,18 +1157,10 @@ function PlayerRematesReportModal({
               `💰 Saldo Actual: Bs. ${bs(saldoJugador)}\n\n` +
               `🏁 *DETALLE DE REMATES CARRERA POR CARRERA:*\n`;
 
-    let totalGeneralRemates = 0;
-    let totalPremiosRemates = 0;
-
     carrerasReporte.forEach((c) => {
       msg += `\n📌 *${c.raceNumber}ª Carrera*\n`;
       c.remates.forEach((r: any) => {
         const precio = Number(r.precio1 || 0);
-        totalGeneralRemates += precio;
-        if (r.esGanador) {
-          totalPremiosRemates += Number(r.montoPremio || 0);
-        }
-
         msg += `   • Caballo #${r.numero} ${r.nombre}\n` +
                `     💵 Precio Tabla: Bs. ${bs(precio)}\n` +
                `     💰 Premio Pagado: Bs. ${bs(r.montoPremio)}\n`;
@@ -1240,8 +1238,14 @@ function PlayerRematesReportModal({
           </div>
         )}
 
-        <div className="border-t border-[#00ff66]/30 pt-4 flex justify-end font-mono">
-          <Button onClick={onClose} className="bg-[#00ff66] text-black font-black h-11 px-6">
+        {/* TOTALES Y SALDO ABAJO AL LADO DEL BOTÓN CERRAR VENTANA */}
+        <div className="border-t border-[#00ff66]/30 pt-4 mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 font-mono bg-black/60 p-3 rounded-xl">
+          <div className="text-xs space-y-0.5 text-slate-300">
+            <div>Total Remates: <strong className="text-amber-400">Bs. {bs(totalGeneralRemates)}</strong></div>
+            <div>Total Premios: <strong className="text-[#00ff66]">Bs. {bs(totalPremiosRemates)}</strong></div>
+            <div>Saldo Disponible: <strong className="text-cyan-300 font-black">Bs. {bs(saldoJugador)}</strong></div>
+          </div>
+          <Button onClick={onClose} className="bg-[#00ff66] hover:bg-[#00ff66]/80 text-black font-black h-11 px-6 uppercase text-xs">
             Cerrar Ventana
           </Button>
         </div>
