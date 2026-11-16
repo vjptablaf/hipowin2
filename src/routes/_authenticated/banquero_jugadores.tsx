@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Users, Eye, ShieldAlert, ShieldCheck, Wallet, Search, ArrowDownCircle, ArrowUpCircle, Ticket, Flame, Tv, Filter } from "lucide-react";
+import { RefreshCw, Users, Eye, ShieldAlert, ShieldCheck, Wallet, Search, ArrowDownCircle, ArrowUpCircle, Ticket, Flame, Tv, Filter, Trophy, TrendingDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { bs } from "@/lib/tabla";
@@ -404,55 +404,129 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
 }
 
 // ---------------------------------------------------------------------------
-// MODAL DE AUDITORÍA GENERAL (EL DEL OJO)
+// MODAL DE AUDITORÍA GENERAL (EL DEL OJO) CON LAS 6 TARJETAS IGUALES A LA IMAGEN
 // ---------------------------------------------------------------------------
-function ResumenAuditoriaModal({ fecha, datos, onClose }: { fecha: string; datos: any; onClose: () => void }) {
+function ResumenAuditoriaModal({ fecha, datos, onClose, onOpenCategoryModal }: { fecha: string; datos: any; onClose: () => void; onOpenCategoryModal: (tipo: string) => void }) {
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-[#00ff66] text-white font-mono shadow-[0_0_30px_rgba(0,255,102,0.3)]">
         <DialogHeader className="border-b border-[#00ff66]/30 pb-3 flex flex-row items-center justify-between">
           <DialogTitle className="text-lg font-black text-[#00ff66] flex items-center gap-2">
-            <Wallet className="h-5 w-5" /> Resumen Financiero — {datos.nombre} ({fecha})
+            <Wallet className="h-5 w-5" /> Resumen de Cuenta — {datos.nombre} ({fecha})
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 py-2 text-xs">
-          <div className="bg-black/60 p-3 rounded-xl border border-zinc-800 space-y-1">
-            <span className="font-bold text-slate-300 uppercase block mb-1">📥 Depósitos y Retiros:</span>
-            <div className="flex justify-between"><span>Depósitos:</span> <strong className="text-emerald-400">Bs. {bs(datos.depositos)}</strong></div>
-            <div className="flex justify-between"><span>Retiros:</span> <strong className="text-rose-400">Bs. {bs(datos.retiros)}</strong></div>
+        {/* 6 TARJETAS EXACTAS IGUALES A LA IMAGEN DE REFERENCIA */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 py-2">
+          
+          {/* 1. DEPÓSITOS */}
+          <div 
+            onClick={() => onOpenCategoryModal("depositos")}
+            className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-emerald-400 transition-all"
+          >
+            <div className="flex items-center justify-between text-emerald-400 mb-1">
+              <span className="text-[11px] font-black uppercase tracking-wider">Depósitos</span>
+              <ArrowDownCircle className="h-5 w-5" />
+            </div>
+            <span className="text-base font-black font-mono text-emerald-300 truncate">
+              Bs. {bs(datos.depositos)}
+            </span>
           </div>
 
+          {/* 2. RETIROS */}
+          <div 
+            onClick={() => onOpenCategoryModal("retiros")}
+            className="rounded-2xl border-2 border-rose-500/60 bg-rose-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-rose-400 transition-all"
+          >
+            <div className="flex items-center justify-between text-rose-400 mb-1">
+              <span className="text-[11px] font-black uppercase tracking-wider">Retiros</span>
+              <ArrowUpCircle className="h-5 w-5" />
+            </div>
+            <span className="text-base font-black font-mono text-rose-300 truncate">
+              Bs. {bs(datos.retiros)}
+            </span>
+          </div>
+
+          {/* 3. JUGADAS */}
+          <div 
+            onClick={() => onOpenCategoryModal("tabla_fija")}
+            className="rounded-2xl border-2 border-amber-500/60 bg-amber-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-amber-400 transition-all"
+          >
+            <div className="flex items-center justify-between text-amber-400 mb-1">
+              <span className="text-[11px] font-black uppercase tracking-wider">Jugadas</span>
+              <Ticket className="h-5 w-5" />
+            </div>
+            <span className="text-base font-black font-mono text-amber-300 truncate">
+              Bs. {bs(datos.totalJugadas)}
+            </span>
+          </div>
+
+          {/* 4. GANADAS */}
+          <div 
+            onClick={() => onOpenCategoryModal("tabla_fija")}
+            className="rounded-2xl border-2 border-[#00ff66]/80 bg-[#00ff66]/10 p-3.5 flex flex-col justify-between cursor-pointer hover:border-[#00ff66] transition-all"
+          >
+            <div className="flex items-center justify-between text-[#00ff66] mb-1">
+              <span className="text-[11px] font-black uppercase tracking-wider">Ganadas</span>
+              <Trophy className="h-5 w-5" />
+            </div>
+            <span className="text-base font-black font-mono text-[#00ff66] truncate">
+              Bs. {bs(datos.totalGanadas)}
+            </span>
+          </div>
+
+          {/* 5. PÉRDIDAS */}
+          <div className="rounded-2xl border-2 border-orange-500/60 bg-orange-950/20 p-3.5 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-orange-400 mb-1">
+              <span className="text-[11px] font-black uppercase tracking-wider">Pérdidas</span>
+              <TrendingDown className="h-5 w-5" />
+            </div>
+            <span className="text-base font-black font-mono text-orange-300 truncate">
+              Bs. {bs(datos.totalJugadas > datos.totalGanadas ? datos.totalJugadas - datos.totalGanadas : 0)}
+            </span>
+          </div>
+
+          {/* 6. MOVIMIENTO NETO */}
+          <div className="rounded-2xl border-2 border-cyan-400 bg-cyan-950/30 p-3.5 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-cyan-300 mb-1">
+              <span className="text-[11px] font-black uppercase tracking-wider">Movimiento Neto</span>
+              <Wallet className="h-5 w-5" />
+            </div>
+            <span className="text-base font-black font-mono text-cyan-200 truncate">
+              Bs. {bs(datos.netoGlobal)}
+            </span>
+          </div>
+
+        </div>
+
+        {/* DESGLOSE ADICIONAL */}
+        <div className="space-y-3 pt-2 text-xs">
           <div className="bg-black/60 p-3 rounded-xl border border-zinc-800 space-y-2">
             <span className="font-bold text-slate-300 uppercase block mb-1">📊 Desglose por Modalidad:</span>
             
-            <div className="flex justify-between items-center border-b border-zinc-900 pb-1.5">
+            <div 
+              onClick={() => onOpenCategoryModal("remates")} 
+              className="flex justify-between items-center border-b border-zinc-900 pb-1.5 cursor-pointer hover:bg-orange-950/20 p-1 rounded transition-colors"
+            >
               <span className="text-orange-400 font-bold">🟠 Remates:</span>
               <span className="text-right">Jugados: Bs. {bs(datos.rematesJugados)} | Ganados: Bs. {bs(datos.rematesGanados)} <span className="block font-bold text-[#00ff66]">(Neta: +Bs. {bs(datos.rematesGanados - datos.rematesJugados)})</span></span>
             </div>
 
-            <div className="flex justify-between items-center border-b border-zinc-900 pb-1.5">
+            <div 
+              onClick={() => onOpenCategoryModal("tabla_fija")}
+              className="flex justify-between items-center border-b border-zinc-900 pb-1.5 cursor-pointer hover:bg-emerald-950/20 p-1 rounded transition-colors"
+            >
               <span className="text-[#00ff66] font-bold">🟢 Tabla Fija:</span>
               <span className="text-right">Jugados: Bs. {bs(datos.tfJugado)} | Ganados: Bs. {bs(datos.tfGanado)} <span className="block font-bold text-[#00ff66]">(Neta: +Bs. {bs(datos.tfGanado - datos.tfJugado)})</span></span>
             </div>
 
-            <div className="flex justify-between items-center">
+            <div 
+              onClick={() => onOpenCategoryModal("win")}
+              className="flex justify-between items-center cursor-pointer hover:bg-cyan-950/20 p-1 rounded transition-colors"
+            >
               <span className="text-cyan-400 font-bold">📺 Win / Place / Show:</span>
               <span className="text-right">Jugados: Bs. {bs(datos.winJugado)} | Ganados: Bs. {bs(datos.winGanado)} <span className="block font-bold text-[#00ff66]">(Neta: +Bs. {bs(datos.winGanado - datos.winJugado)})</span></span>
             </div>
-          </div>
-
-          <div className="bg-black/60 p-3 rounded-xl border border-zinc-800 space-y-1">
-            <span className="font-bold text-slate-300 uppercase block mb-1">💼 Totales Consolidados:</span>
-            <div className="flex justify-between"><span>Total Jugado:</span> <strong className="text-amber-400">Bs. {bs(datos.totalJugadas)}</strong></div>
-            <div className="flex justify-between"><span>Total Ganado:</span> <strong className="text-[#00ff66]">Bs. {bs(datos.totalGanadas)}</strong></div>
-          </div>
-
-          <div className="bg-[#00ff66]/10 p-3 rounded-xl border border-[#00ff66]/40 flex justify-between items-center">
-            <span className="font-bold text-white uppercase">Movimiento Neto:</span>
-            <strong className={`text-sm sm:text-base font-black ${datos.netoGlobal >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
-              {datos.netoGlobal >= 0 ? "+" : ""}Bs. {bs(datos.netoGlobal)}
-            </strong>
           </div>
         </div>
 
@@ -472,8 +546,6 @@ function BanqueroJugadoresPage() {
   const [busqueda, setBusqueda] = useState("");
   const [categoriaActiva, setCategoriaActiva] = useState<string>("todos");
   const [jugadorSeleccionadoOjo, setJugadorSeleccionadoOjo] = useState<any | null>(null);
-  
-  // Estado para controlar qué modal de categoría abrir al hacer clic en los botones
   const [modalCategoriaActiva, setModalCategoriaActiva] = useState<{ tipo: string; jugador: any } | null>(null);
 
   const profilesQ = useQuery({
@@ -572,12 +644,12 @@ function BanqueroJugadoresPage() {
       const totalGanadas = rematesGanados + tfGanado + winGanado;
       const netoGlobal = (depositos + totalGanadas) - (retiros + totalJugadas);
 
-      let netoFiltrado = netoGlobal;
-      if (categoriaActiva === "depositos") netoFiltrado = depositos;
-      else if (categoriaActiva === "retiros") netoFiltrado = -retiros;
-      else if (categoriaActiva === "remates") netoFiltrado = rematesGanados - rematesJugados;
-      else if (categoriaActiva === "tabla_fija") netoFiltrado = tfGanado - tfJugado;
-      else if (categoriaActiva === "win") netoFiltrado = winGanado - winJugado;
+      let valorMostrado = netoGlobal;
+      if (categoriaActiva === "depositos") valorMostrado = depositos;
+      else if (categoriaActiva === "retiros") valorMostrado = retiros;
+      else if (categoriaActiva === "remates") valorMostrado = rematesGanados - rematesJugados;
+      else if (categoriaActiva === "tabla_fija") valorMostrado = tfGanado - tfJugado;
+      else if (categoriaActiva === "win") valorMostrado = winGanado - winJugado;
 
       const leDebe = saldoCartera < 0 || netoGlobal < 0;
 
@@ -595,7 +667,7 @@ function BanqueroJugadoresPage() {
         winGanado,
         totalJugadas,
         totalGanadas,
-        neto: netoFiltrado,
+        neto: valorMostrado,
         netoGlobal,
         leDebe,
       };
@@ -798,16 +870,20 @@ function BanqueroJugadoresPage() {
 
       </div>
 
-      {/* MODAL DEL OJO (AUDITORÍA GENERAL) */}
+      {/* MODAL DEL OJO (AUDITORÍA GENERAL CON 6 TARJETAS EXACTAS) */}
       {jugadorSeleccionadoOjo && (
         <ResumenAuditoriaModal
           fecha={fechaConsulta}
           datos={jugadorSeleccionadoOjo}
           onClose={() => setJugadorSeleccionadoOjo(null)}
+          onOpenCategoryModal={(tipo) => {
+            setJugadorSeleccionadoOjo(null);
+            setModalCategoriaActiva({ tipo, jugador: jugadorSeleccionadoOjo });
+          }}
         />
       )}
 
-      {/* MODALES DE CATEGORÍA AL CLICKEAR EN LOS FILTROS */}
+      {/* MODALES DE CATEGORÍA AL CLICKEAR EN LOS FILTROS O EN LAS TARJETAS */}
       {modalCategoriaActiva?.tipo === "depositos" && (
         <PlayerDepositosModal playerId={modalCategoriaActiva.jugador.id} playerName={modalCategoriaActiva.jugador.nombre} fecha={fechaConsulta} onClose={() => setModalCategoriaActiva(null)} />
       )}
