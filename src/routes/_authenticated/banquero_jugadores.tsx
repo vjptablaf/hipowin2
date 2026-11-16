@@ -158,11 +158,19 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     if (fechaRemateCaracas(m.created_at) !== fecha || !(tipo.includes("remate") || desc.includes("remate"))) continue;
     const valor = Number(m.monto || 0);
     const reembolso = tipo.includes("reembolso") || desc.includes("reembolso");
-    // El cobro de cierre es un débito, no un premio, aunque diga "Cobro".
-    const esPremio = !reembolso && valor > 0 && (tipo === "remate_premio" || /premio|ganador|pago de remate/.test(desc));
+    
+    // 🎯 Ajuste definitivo: Cualquier valor positivo en movimientos de remate (que no sea reembolso) es un premio o abono ganado
+    const esPremio = !reembolso && valor > 0;
+    
     if (esPremio) totalPremios += valor;
     else if (!reembolso && valor < 0) totalRemates += Math.abs(valor);
-    lista.push({ ...m, esPremio, esCredito: valor > 0, etiqueta: reembolso ? "Reembolso" : esPremio ? "PREMIO / GANADOR" : "Adjudicado / Cierre" });
+    
+    lista.push({ 
+      ...m, 
+      esPremio, 
+      esCredito: valor > 0, 
+      etiqueta: reembolso ? "Reembolso" : esPremio ? "PREMIO / GANADOR" : "Adjudicado / Cierre" 
+    });
   }
   const normalizar = (v: any) => String(v ?? "").trim().toUpperCase();
   for (const r of remates) {
@@ -173,7 +181,6 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
       if (!apostador || apostador === "CASA" || ![normalizar(playerId), normalizar(playerName)].includes(apostador)) continue;
       const monto = Number(r[`precio${tabla}`] || 0);
       if (monto <= 0) continue;
-      // Los cierres se contabilizan desde movimientos; la adjudicación se muestra solo como detalle.
       if (!carrera.remate_cerrado) totalRemates += monto;
       lista.push({ id: `puja-${r.id}-${tabla}`, monto: -monto, esPremio: false, esCredito: false,
         descripcion: `${carrera.idhip} · Carrera #${carrera.carrera} · Caballo #${r.numero} ${r.nombre} · Tabla ${tabla}`,
