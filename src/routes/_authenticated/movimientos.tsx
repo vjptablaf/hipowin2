@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, MessageCircle, Award } from "lucide-react";
+import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, MessageCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
@@ -50,10 +50,12 @@ function MovimientosPage() {
   const [filtroDesde, setFiltroDesde] = useState("");
   const [filtroHasta, setFiltroHasta] = useState("");
 
-  // Estados para abrir los 3 modales de consultas específicas
+  // Estados para abrir los modales de consultas específicas
   const [showRemateModal, setShowRemateModal] = useState(false);
   const [showTablaFijaModal, setShowTablaFijaModal] = useState(false);
   const [showWinModal, setShowWinModal] = useState(false);
+  const [showDepositosModal, setShowDepositosModal] = useState(false);
+  const [showRetirosModal, setShowRetirosModal] = useState(false);
   const [fechaConsulta, setFechaConsulta] = useState(todayISO);
 
   const userId = session?.userId || session?.profile?.id;
@@ -127,13 +129,14 @@ function MovimientosPage() {
     });
 
     const saldoNeto = (depositos + ganadas) - (retiros + jugadas);
+    const perdidas = jugadas > ganadas ? jugadas - ganadas : 0;
 
     return {
       depositos,
       retiros,
       jugadas,
       ganadas,
-      perdidas: jugadas > ganadas ? jugadas - ganadas : 0,
+      perdidas,
       saldoNeto,
     };
   }, [movimientosFiltrados]);
@@ -244,7 +247,7 @@ function MovimientosPage() {
         
         <AppNav title="Movimientos" subtitle="Historial Financiero" />
 
-        {/* 🌟 SELECTOR DE FECHA RÁPIDO PARA LAS CONSULTAS */}
+        {/* SELECTOR DE FECHA RÁPIDO PARA LAS CONSULTAS */}
         <div className="rounded-xl border border-[#00ff66]/40 bg-[#060a08] p-3 flex items-center justify-between gap-3">
           <Label className="text-xs font-bold text-[#00ff66] uppercase">Fecha de Consulta:</Label>
           <Input
@@ -255,30 +258,46 @@ function MovimientosPage() {
           />
         </div>
 
-        {/* 🌟 3 BOTONES DE CONSULTA ESPECÍFICOS (REMATE, TABLA FIJA Y WIN) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {/* 🌟 BOTONES DE CONSULTA (DEPÓSITOS, RETIROS, REMATE, TABLA FIJA Y WIN) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <Button
+            onClick={() => setShowDepositosModal(true)}
+            className="h-11 px-2 rounded-xl border-2 border-emerald-500 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-900/40 font-black text-xs flex items-center justify-center gap-1.5 shadow-[0_0_15px_rgba(16,185,129,0.3)] uppercase font-mono"
+          >
+            <ArrowDownCircle className="h-4 w-4 text-emerald-400" />
+            <span>Consultar Depósitos</span>
+          </Button>
+
+          <Button
+            onClick={() => setShowRetirosModal(true)}
+            className="h-11 px-2 rounded-xl border-2 border-rose-500 bg-rose-950/30 text-rose-300 hover:bg-rose-900/40 font-black text-xs flex items-center justify-center gap-1.5 shadow-[0_0_15px_rgba(244,63,94,0.3)] uppercase font-mono"
+          >
+            <ArrowUpCircle className="h-4 w-4 text-rose-400" />
+            <span>Consultar Retiros</span>
+          </Button>
+
           <Button
             onClick={() => setShowRemateModal(true)}
-            className="h-12 px-3 rounded-xl border-2 border-orange-500 bg-orange-500/20 text-orange-400 hover:bg-orange-500/30 font-black text-xs flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(249,115,22,0.3)] uppercase font-mono"
+            className="h-11 px-2 rounded-xl border-2 border-orange-500 bg-orange-950/30 text-orange-300 hover:bg-orange-900/40 font-black text-xs flex items-center justify-center gap-1.5 shadow-[0_0_15px_rgba(249,115,22,0.3)] uppercase font-mono"
           >
             <Flame className="h-4 w-4 text-orange-400" />
-            <span>Mis Jugadas Remate</span>
+            <span>Jugadas Remate</span>
           </Button>
 
           <Button
             onClick={() => setShowTablaFijaModal(true)}
-            className="h-12 px-3 rounded-xl border-2 border-[#00ff66] bg-[#00ff66]/20 text-[#00ff66] font-black text-xs flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(0,255,102,0.3)] uppercase font-mono"
+            className="h-11 px-2 rounded-xl border-2 border-[#00ff66] bg-[#00ff66]/20 text-[#00ff66] font-black text-xs flex items-center justify-center gap-1.5 shadow-[0_0_15px_rgba(0,255,102,0.3)] uppercase font-mono"
           >
             <Ticket className="h-4 w-4 text-[#00ff66]" />
-            <span>Mis Jugadas Tabla Fija</span>
+            <span>Jugadas Tabla Fija</span>
           </Button>
 
           <Button
             onClick={() => setShowWinModal(true)}
-            className="h-12 px-3 rounded-xl border-2 border-cyan-400 bg-cyan-950/30 text-cyan-300 hover:bg-cyan-900/40 font-black text-xs flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(34,211,238,0.3)] uppercase font-mono"
+            className="h-11 px-2 rounded-xl border-2 border-cyan-400 bg-cyan-950/30 text-cyan-300 hover:bg-cyan-900/40 font-black text-xs flex items-center justify-center gap-1.5 shadow-[0_0_15px_rgba(34,211,238,0.3)] uppercase font-mono col-span-2 sm:col-span-2"
           >
             <Tv className="h-4 w-4 text-cyan-300" />
-            <span>Mis Jugadas Win</span>
+            <span>Jugadas Win / Place / Show</span>
           </Button>
         </div>
 
@@ -321,7 +340,7 @@ function MovimientosPage() {
           </div>
         </div>
 
-        {/* TARJETAS DE RESUMEN CLARAS */}
+        {/* TARJETAS DE RESUMEN CLARAS (IGUALITAS A TU IMAGEN) */}
         <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 shadow-[0_0_15px_rgba(0,255,102,0.15)] flex flex-col justify-between">
             <div className="flex items-center justify-between text-emerald-400 mb-1">
@@ -474,32 +493,119 @@ function MovimientosPage() {
 
       </div>
 
-      {/* 🌟 MODAL DE REMATES (CONSULTA EXACTA A MONITOREAR-REMATES) */}
-      {showRemateModal && (
-        <PlayerRematesModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowRemateModal(false)} />
-      )}
-
-      {/* 🌟 MODAL DE TABLA FIJA (CONSULTA EXACTA A MONITOREAR_TABLA_FIJA) */}
-      {showTablaFijaModal && (
-        <PlayerTablaFijaModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowTablaFijaModal(false)} />
-      )}
-
-      {/* 🌟 MODAL DE WIN (CONSULTA EXACTA A MONITOREAR) */}
-      {showWinModal && (
-        <PlayerWinModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowWinModal(false)} />
-      )}
+      {/* MODALES DE CONSULTA */}
+      {showDepositosModal && <PlayerDepositosModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowDepositosModal(false)} />}
+      {showRetirosModal && <PlayerRetirosModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowRetirosModal(false)} />}
+      {showRemateModal && <PlayerRematesModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowRemateModal(false)} />}
+      {showTablaFijaModal && <PlayerTablaFijaModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowTablaFijaModal(false)} />}
+      {showWinModal && <PlayerWinModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowWinModal(false)} />}
     </main>
   );
 }
 
 // ---------------------------------------------------------------------------
-// 1. MODAL REMATES (Lógica exacta de monitorear-remates (4).tsx)
+// 1. MODAL DEPÓSITOS
+// ---------------------------------------------------------------------------
+function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+  const q = useQuery({
+    queryKey: ["player-depositos", playerId],
+    queryFn: async () => {
+      const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
+      return (data ?? []).filter((m: any) => String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso"));
+    },
+  });
+  const lista = q.data ?? [];
+  const total = lista.reduce((acc, m) => acc + Number(m.monto || 0), 0);
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-emerald-500 text-white font-mono shadow-[0_0_30px_rgba(16,185,129,0.3)]">
+        <DialogHeader className="border-b border-emerald-500/30 pb-3 flex flex-row items-center justify-between">
+          <DialogTitle className="text-lg font-black text-emerald-400 flex items-center gap-2">
+            <ArrowDownCircle className="h-5 w-5" /> Depósitos — {playerName}
+          </DialogTitle>
+        </DialogHeader>
+        {q.isLoading ? (
+          <p className="py-8 text-center text-emerald-400 animate-pulse">Cargando depósitos...</p>
+        ) : lista.length === 0 ? (
+          <p className="py-8 text-center text-slate-400">No hay depósitos registrados.</p>
+        ) : (
+          <div className="space-y-2 mt-3">
+            {lista.map((m: any, idx: number) => (
+              <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 flex justify-between items-center text-xs">
+                <div>
+                  <span className="font-bold text-white">{m.descripcion || m.tipo}</span>
+                  <span className="block text-[10px] text-slate-400">{m.created_at?.split("T")[0]}</span>
+                </div>
+                <span className="text-emerald-400 font-bold text-sm">+ Bs. {bs(m.monto)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="border-t border-emerald-500/30 pt-4 mt-4 flex items-center justify-between bg-black/60 p-3 rounded-xl text-xs">
+          <div>Total Depósitos: <strong className="text-emerald-400 text-sm">Bs. {bs(total)}</strong></div>
+          <Button onClick={onClose} className="bg-emerald-500 text-black font-black h-9 px-5 uppercase text-xs">Cerrar</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 2. MODAL RETIROS
+// ---------------------------------------------------------------------------
+function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+  const q = useQuery({
+    queryKey: ["player-retiros", playerId],
+    queryFn: async () => {
+      const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
+      return (data ?? []).filter((m: any) => String(m.tipo || "").toLowerCase().includes("retiro"));
+    },
+  });
+  const lista = q.data ?? [];
+  const total = lista.reduce((acc, m) => acc + Number(m.monto || 0), 0);
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-rose-500 text-white font-mono shadow-[0_0_30px_rgba(244,63,94,0.3)]">
+        <DialogHeader className="border-b border-rose-500/30 pb-3 flex flex-row items-center justify-between">
+          <DialogTitle className="text-lg font-black text-rose-400 flex items-center gap-2">
+            <ArrowUpCircle className="h-5 w-5" /> Retiros — {playerName}
+          </DialogTitle>
+        </DialogHeader>
+        {q.isLoading ? (
+          <p className="py-8 text-center text-rose-400 animate-pulse">Cargando retiros...</p>
+        ) : lista.length === 0 ? (
+          <p className="py-8 text-center text-slate-400">No hay retiros registrados.</p>
+        ) : (
+          <div className="space-y-2 mt-3">
+            {lista.map((m: any, idx: number) => (
+              <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 flex justify-between items-center text-xs">
+                <div>
+                  <span className="font-bold text-white">{m.descripcion || m.tipo}</span>
+                  <span className="block text-[10px] text-slate-400">{m.created_at?.split("T")[0]}</span>
+                </div>
+                <span className="text-rose-400 font-bold text-sm">- Bs. {bs(m.monto)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="border-t border-rose-500/30 pt-4 mt-4 flex items-center justify-between bg-black/60 p-3 rounded-xl text-xs">
+          <div>Total Retiros: <strong className="text-rose-400 text-sm">Bs. {bs(total)}</strong></div>
+          <Button onClick={onClose} className="bg-rose-500 text-black font-black h-9 px-5 uppercase text-xs">Cerrar</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 3. MODAL REMATES
 // ---------------------------------------------------------------------------
 function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const reportQ = useQuery({
     queryKey: ["player-remates-modal", playerId, fecha],
     queryFn: async () => {
-      // Buscar programa / carreras de la fecha con valida_remate = 1
       const { data: progData } = await supabase.from("programa").select("idprog, carrera, remate_ganador, premio_remate").eq("fecha", fecha).eq("valida_remate", 1);
       if (!progData || progData.length === 0) return { carrerasReporte: [] };
 
@@ -535,8 +641,7 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
         }
       });
 
-      const carrerasReporte = Array.from(carrerasMap.values()).filter((c) => c.remates.length > 0);
-      return { carrerasReporte };
+      return { carrerasReporte: Array.from(carrerasMap.values()).filter((c: any) => c.remates.length > 0) };
     },
   });
 
@@ -602,25 +707,45 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
 }
 
 // ---------------------------------------------------------------------------
-// 2. MODAL TABLA FIJA (Lógica exacta de monitorear_TABLA_FIJA (5).tsx)
+// 4. MODAL TABLA FIJA (Consulta exacta y robusta a la tabla "tickets" y "races")
 // ---------------------------------------------------------------------------
 function PlayerTablaFijaModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const reportQ = useQuery({
     queryKey: ["player-tabla-fija-modal", playerId, fecha],
     queryFn: async () => {
-      const { data: racesData } = await supabase.from("races").select("id, race_number, track, premio_tabla").eq("race_date", fecha);
+      // 1. Buscar carreras de la fecha en la tabla "races"
+      const { data: racesData, error: racesErr } = await supabase.from("races").select("id, race_number, track, premio_tabla").eq("race_date", fecha);
+      if (racesErr) throw racesErr;
       if (!racesData || racesData.length === 0) return [];
       const raceIds = racesData.map((r) => r.id);
 
-      const { data: ticketsData } = await supabase.from("tickets").select("*").eq("player_id", playerId).in("race_id", raceIds);
+      // 2. Buscar tickets del jugador en esas carreras
+      const { data: ticketsData, error: tErr } = await supabase
+        .from("tickets")
+        .select("id, race_id, horse_id, player_id, amount, multiplier, status, payout, code, created_at")
+        .eq("player_id", playerId)
+        .in("race_id", raceIds);
+
+      if (tErr) throw tErr;
       if (!ticketsData || ticketsData.length === 0) return [];
 
-      const { data: horsesData } = await supabase.from("horses").select("id, number, name").in("race_id", raceIds);
+      // 3. Buscar caballos de esas carreras para los nombres
+      const { data: horsesData, error: hErr } = await supabase
+        .from("horses")
+        .select("id, number, name")
+        .in("race_id", raceIds);
+
+      if (hErr) throw hErr;
       const horsesMap = new Map((horsesData ?? []).map((h) => [h.id, h]));
 
       const carrerasMap = new Map();
       racesData.forEach((r) => {
-        carrerasMap.set(r.id, { raceNumber: r.race_number, track: r.track, premioTabla: Number(r.premio_tabla ?? 1000), tickets: [] });
+        carrerasMap.set(r.id, {
+          raceNumber: r.race_number,
+          track: r.track,
+          premioTabla: Number(r.premio_tabla ?? 1000),
+          tickets: [],
+        });
       });
 
       ticketsData.forEach((t: any) => {
@@ -628,7 +753,11 @@ function PlayerTablaFijaModal({ playerId, playerName, fecha, onClose }: { player
         const carreraInfo = carrerasMap.get(t.race_id);
         if (carreraInfo) {
           const horse = horsesMap.get(t.horse_id);
-          carreraInfo.tickets.push({ ...t, horseNumber: horse?.number ?? "?", horseName: horse?.name ?? "Ejemplar" });
+          carreraInfo.tickets.push({
+            ...t,
+            horseNumber: horse?.number ?? "?",
+            horseName: horse?.name ?? "Ejemplar",
+          });
         }
       });
 
@@ -644,7 +773,8 @@ function PlayerTablaFijaModal({ playerId, playerName, fecha, onClose }: { player
       const cantTablas = Number(t.multiplier ?? 1);
       const pagoReal = Number(t.payout ?? 0);
       const pagoMostrar = pagoReal > 0 ? pagoReal : cantTablas * c.premioTabla;
-      const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(String(t.status || "").toUpperCase());
+      const estUpper = String(t.status || "").toUpperCase();
+      const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper);
 
       totalJugado += Number(t.amount || 0);
       if (esGanador) totalPremios += pagoMostrar;
@@ -657,7 +787,7 @@ function PlayerTablaFijaModal({ playerId, playerName, fecha, onClose }: { player
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-[#00ff66] text-white font-mono shadow-[0_0_30px_rgba(0,255,102,0.3)]">
         <DialogHeader className="border-b border-[#00ff66]/30 pb-3 flex flex-row items-center justify-between">
           <DialogTitle className="text-lg font-black text-[#00ff66] flex items-center gap-2">
-            <TicketIcon className="h-5 w-5" /> Mis Jugadas Tabla Fija — {playerName} ({fecha})
+            <Ticket className="h-5 w-5" /> Mis Jugadas Tabla Fija — {playerName} ({fecha})
           </DialogTitle>
         </DialogHeader>
 
@@ -674,7 +804,8 @@ function PlayerTablaFijaModal({ playerId, playerName, fecha, onClose }: { player
                   const cantTablas = Number(t.multiplier ?? 1);
                   const pagoReal = Number(t.payout ?? 0);
                   const pagoMostrar = pagoReal > 0 ? pagoReal : cantTablas * c.premioTabla;
-                  const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(String(t.status || "").toUpperCase());
+                  const estUpper = String(t.status || "").toUpperCase();
+                  const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper);
 
                   return (
                     <div key={tIdx} className="flex justify-between items-center bg-zinc-950 p-2 rounded border border-zinc-900">
@@ -710,7 +841,7 @@ function PlayerTablaFijaModal({ playerId, playerName, fecha, onClose }: { player
 }
 
 // ---------------------------------------------------------------------------
-// 3. MODAL WIN (Lógica exacta de monitorear (2).tsx)
+// 5. MODAL WIN (Lógica exacta de monitorear (2).tsx)
 // ---------------------------------------------------------------------------
 function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const reportQ = useQuery({
