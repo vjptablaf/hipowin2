@@ -18,6 +18,10 @@ export const Route = createFileRoute("/_authenticated/banquero-jugadores")({
     meta: [
       { title: "Control de Jugadores — Tabla Fija" },
       { name: "description", content: "Control financiero de jugadores para el banquero." },
+      { property: "og:title", content: "Control de Jugadores — Tabla Fija" },
+      { property: "og:description", content: "Control financiero de jugadores para el banquero." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: BanqueroJugadoresPage,
@@ -128,35 +132,81 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
   );
 }
 
-function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
-  const q = useQuery({
-    queryKey: ["player-remates-movimientos", playerId, fecha],
-    queryFn: async () => {
-      const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
-      return (data ?? []).filter((m: any) => {
-        if (!m.created_at || !m.created_at.startsWith(fecha)) return false;
-        const tipoLower = String(m.tipo || "").toLowerCase();
-        const descLower = String(m.descripcion || "").toLowerCase();
-        const esRemate = tipoLower.includes("remate") || descLower.includes("remate") || descLower.includes("cierre de remate");
-        return esRemate;
-      });
-    },
-  });
+function fechaRemateCaracas(iso: string) {
+  if (!iso || Number.isNaN(Date.parse(iso))) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
+  return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t)?.value ?? "").join("-");
+}
 
-  const lista = q.data ?? [];
+async function paginasRemates(crearConsulta: () => any) {
+  const filas: any[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await crearConsulta().range(offset, offset + 999);
+    if (error) throw error;
+    filas.push(...(data ?? []));
+    if ((data ?? []).length < 1000) return filas;
+  }
+}
+
+function armarRematesJugador(movimientos: any[], remates: any[], programas: any[], playerId: string, playerName: string, fecha: string) {
+  const lista: any[] = [];
   let totalRemates = 0;
   let totalPremios = 0;
-
-  lista.forEach((m: any) => {
+  for (const m of movimientos) {
+    const tipo = String(m.tipo || "").toLowerCase();
     const desc = String(m.descripcion || "").toLowerCase();
-    const monto = Math.abs(Number(m.monto || 0));
-    if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio") || desc.includes("cobrar")) {
-      totalPremios += monto;
-    } else {
-      totalRemates += monto;
+    if (fechaRemateCaracas(m.created_at) !== fecha || !(tipo.includes("remate") || desc.includes("remate"))) continue;
+    const valor = Number(m.monto || 0);
+    const reembolso = tipo.includes("reembolso") || desc.includes("reembolso");
+    // El cobro de cierre es un débito, no un premio, aunque diga "Cobro".
+    const esPremio = !reembolso && valor > 0 && (tipo === "remate_premio" || /premio|ganador|pago de remate/.test(desc));
+    if (esPremio) totalPremios += valor;
+    else if (!reembolso && valor < 0) totalRemates += Math.abs(valor);
+    lista.push({ ...m, esPremio, esCredito: valor > 0, etiqueta: reembolso ? "Reembolso" : esPremio ? "PREMIO / GANADOR" : "Adjudicado / Cierre" });
+  }
+  const normalizar = (v: any) => String(v ?? "").trim().toUpperCase();
+  for (const r of remates) {
+    const carrera = programas.find((p) => String(p.idprog) === String(r.carrera_id));
+    if (!carrera || carrera.fecha !== fecha || r.retirado) continue;
+    for (let tabla = 1; tabla <= Number(carrera.remate_tablas ?? 4); tabla++) {
+      const apostador = normalizar(r[`apostador${tabla}`]);
+      if (!apostador || apostador === "CASA" || ![normalizar(playerId), normalizar(playerName)].includes(apostador)) continue;
+      const monto = Number(r[`precio${tabla}`] || 0);
+      if (monto <= 0) continue;
+      // Los cierres se contabilizan desde movimientos; la adjudicación se muestra solo como detalle.
+      if (!carrera.remate_cerrado) totalRemates += monto;
+      lista.push({ id: `puja-${r.id}-${tabla}`, monto: -monto, esPremio: false, esCredito: false,
+        descripcion: `${carrera.idhip} · Carrera #${carrera.carrera} · Caballo #${r.numero} ${r.nombre} · Tabla ${tabla}`,
+        etiqueta: carrera.remate_cerrado ? "Adjudicación cerrada (detalle; no suma otra vez)" : "Puja actual / Remate abierto",
+        estado: carrera.remate_cerrado ? "cerrado" : "abierto", created_at: r.created_at });
     }
-  });
+  }
+  return { lista, totalRemates, totalPremios };
+}
 
+async function cargarRematesJugador(playerId: string, playerName: string, fecha: string) {
+  const desde = new Date(`${fecha}T00:00:00-04:00`).toISOString();
+  const hasta = new Date(Date.parse(desde) + 86400000).toISOString();
+  const [movimientos, programas] = await Promise.all([
+    paginasRemates(() => supabase.from("movimientos").select("*").eq("player_id", playerId).gte("created_at", desde).lt("created_at", hasta).order("created_at").order("id")),
+    paginasRemates(() => supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").eq("fecha", fecha).order("idprog")),
+  ]);
+  const remates: any[] = [];
+  for (let i = 0; i < programas.length; i += 100) {
+    const ids = programas.slice(i, i + 100).map((p) => p.idprog);
+    remates.push(...await paginasRemates(() => supabase.from("remates").select("*").in("carrera_id", ids).order("id")));
+  }
+  return armarRematesJugador(movimientos, remates, programas, playerId, playerName, fecha);
+}
+
+function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+  const q = useQuery({
+    queryKey: ["player-remates-unificados", playerId, playerName, fecha],
+    queryFn: () => cargarRematesJugador(playerId, playerName, fecha),
+    refetchInterval: 5000,
+    refetchIntervalInBackground: true,
+  });
+  const { lista, totalRemates, totalPremios } = q.data ?? { lista: [], totalRemates: 0, totalPremios: 0 };
   const resultado = totalPremios - totalRemates;
 
   return (
@@ -170,19 +220,21 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
 
         {q.isLoading ? (
           <p className="py-12 text-center text-orange-400 animate-pulse">Consultando remates...</p>
+        ) : q.error ? (
+          <p className="py-12 text-center text-destructive">No se pudieron cargar los remates: {q.error.message}</p>
         ) : lista.length === 0 ? (
           <p className="py-12 text-center text-slate-400">No hay remates registrados en esta fecha.</p>
         ) : (
           <div className="space-y-2 mt-3">
             {lista.map((m: any, idx: number) => {
-              const desc = String(m.descripcion || "").toLowerCase();
-              const esPremio = desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio") || desc.includes("cobrar");
+              const esPremio = m.esCredito;
               return (
                 <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 flex justify-between items-center text-xs">
                   <div>
                     <span className="font-bold text-white">{m.descripcion || m.tipo}</span>
+                    <span className="block text-xs text-muted-foreground">{m.estado} · {m.created_at ? new Date(m.created_at).toLocaleString("es-VE", { timeZone: "America/Caracas" }) : fecha}</span>
                     <span className={`block font-bold ${esPremio ? "text-[#00ff66]" : "text-amber-300"}`}>
-                      {esPremio ? "🏆 PREMIO / GANADOR" : "Adjudicado / Cierre"}
+                      {m.etiqueta}
                     </span>
                   </div>
                   <span className={`font-bold text-sm ${esPremio ? "text-[#00ff66]" : "text-amber-400"}`}>
@@ -510,26 +562,21 @@ function BanqueroJugadoresPage() {
     },
   });
 
+  const rematesQ = useQuery({
+    queryKey: ["player-remates-unificados", selectedPlayerId, nombreJugadorActivo, fechaConsulta],
+    enabled: !!selectedPlayerId,
+    queryFn: () => cargarRematesJugador(selectedPlayerId, nombreJugadorActivo, fechaConsulta),
+    refetchInterval: 5000,
+    refetchIntervalInBackground: true,
+  });
+
   const movimientos = movimientosQ.data ?? [];
   const tfData = tablaFijaQ.data ?? { totalApostado: 0, totalPremios: 0 };
   const winData = winQ.data ?? { totalJugado: 0, totalPremios: 0 };
 
   const resumenJugador = useMemo(() => {
-    let totalRemates = 0;
-    let totalRematesPremios = 0;
-
-    movimientos.forEach((m: any) => {
-      const tipo = String(m.tipo || "").toLowerCase();
-      const desc = String(m.descripcion || "").toLowerCase();
-      if (tipo.includes("remate") || desc.includes("remate") || desc.includes("cierre de remate")) {
-        const monto = Math.abs(Number(m.monto || 0));
-        if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio") || desc.includes("cobrar")) {
-          totalRematesPremios += monto;
-        } else {
-          totalRemates += monto;
-        }
-      }
-    });
+    const totalRemates = rematesQ.data?.totalRemates ?? 0;
+    const totalRematesPremios = rematesQ.data?.totalPremios ?? 0;
 
     const totalDepositos = movimientos
       .filter((m: any) => String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso"))
@@ -561,7 +608,7 @@ function BanqueroJugadoresPage() {
       saldoNeto,
       leDebe,
     };
-  }, [movimientos, tfData, winData, saldoCartera]);
+  }, [movimientos, tfData, winData, saldoCartera, rematesQ.data]);
 
   async function handleRefresh() {
     await Promise.all([
@@ -569,6 +616,7 @@ function BanqueroJugadoresPage() {
       movimientosQ.refetch(),
       tablaFijaQ.refetch(),
       winQ.refetch(),
+      rematesQ.refetch(),
     ]);
     toast.success("Datos actualizados");
   }
@@ -636,6 +684,7 @@ function BanqueroJugadoresPage() {
               </div>
             </div>
 
+            {rematesQ.error && <p className="text-sm text-destructive">No se pudieron cargar los remates: {rematesQ.error.message}</p>}
             <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div 
                 onClick={() => setShowDepositosModal(true)}
