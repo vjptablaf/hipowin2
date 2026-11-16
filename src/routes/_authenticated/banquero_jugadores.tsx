@@ -39,7 +39,12 @@ function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { player
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
         if (!m.created_at) return false;
-        const fechaMov = m.created_at.split("T")[0];
+        const fechaMov = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "America/Caracas",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(new Date(m.created_at));
         const esDep = String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso");
         return esDep && fechaMov === fecha;
       });
@@ -89,7 +94,12 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
         if (!m.created_at) return false;
-        const fechaMov = m.created_at.split("T")[0];
+        const fechaMov = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "America/Caracas",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(new Date(m.created_at));
         const esRetiro = String(m.tipo || "").toLowerCase().includes("retiro");
         return esRetiro && fechaMov === fecha;
       });
@@ -149,22 +159,29 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
         throw error;
       }
 
-      console.log("📦 [REMATES DEBUG] Todos los movimientos devueltos por Supabase para este jugador:", data);
+      console.log("📦 [REMATES DEBUG] Todos los movimientos devueltos por Supabase:", data);
 
       const filtrados = (data ?? []).filter((m: any) => {
         if (!m.created_at) return false;
-        const fechaMov = m.created_at.split("T")[0];
+        
+        // Conversión exacta a hora local de Venezuela (-04:00)
+        const fechaMov = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "America/Caracas",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(new Date(m.created_at));
+
         const tipoLower = String(m.tipo || "").toLowerCase();
         const descLower = String(m.descripcion || "").toLowerCase();
         const esRemate = tipoLower.includes("remate") || descLower.includes("remate");
         const coincideFecha = fechaMov === fecha;
 
         if (esRemate) {
-          console.log("🐎 [REMATES DEBUG] Movimiento tipo remate evaluado:", {
-            tipo: m.tipo,
+          console.log("🐎 [REMATES DEBUG] Evaluando remate:", {
             descripcion: m.descripcion,
-            created_at: m.created_at,
-            fechaMov,
+            created_at_original: m.created_at,
+            fechaMovLocal: fechaMov,
             fechaBuscada: fecha,
             coincideFecha,
           });
@@ -476,7 +493,7 @@ function BanqueroJugadoresPage() {
   const nombreJugadorActivo = jugadorActivo?.display_name || jugadorActivo?.email || "JUGADOR";
   const saldoCartera = Number(jugadorActivo?.balance || 0);
 
-  // Consulta principal de movimientos alineada con el SQL exacto
+  // Consulta principal de movimientos sincronizada con hora local de Caracas
   const movimientosQ = useQuery({
     queryKey: ["banquero-player-movimientos", selectedPlayerId, fechaConsulta],
     enabled: !!selectedPlayerId,
@@ -494,7 +511,12 @@ function BanqueroJugadoresPage() {
 
       return (data ?? []).filter((m: any) => {
         if (!m.created_at) return false;
-        const fechaMov = m.created_at.split("T")[0];
+        const fechaMov = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "America/Caracas",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(new Date(m.created_at));
         return fechaMov === fechaConsulta;
       });
     },
