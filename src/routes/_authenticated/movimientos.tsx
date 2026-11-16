@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown } from "lucide-react";
+import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, MessageCircle, Award } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
@@ -12,6 +12,7 @@ import { bs } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type MovimientoRow = {
   id: string;
@@ -35,6 +36,12 @@ export const Route = createFileRoute("/_authenticated/movimientos")({
   component: MovimientosPage,
 });
 
+function todayISO() {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
 function MovimientosPage() {
   const { data: session } = useSession();
   const qc = useQueryClient();
@@ -42,6 +49,12 @@ function MovimientosPage() {
   const [filtroTipo, setFiltroTipo] = useState<string>("todos");
   const [filtroDesde, setFiltroDesde] = useState("");
   const [filtroHasta, setFiltroHasta] = useState("");
+
+  // Estados para abrir los 3 modales de consultas específicas
+  const [showRemateModal, setShowRemateModal] = useState(false);
+  const [showTablaFijaModal, setShowTablaFijaModal] = useState(false);
+  const [showWinModal, setShowWinModal] = useState(false);
+  const [fechaConsulta, setFechaConsulta] = useState(todayISO);
 
   const userId = session?.userId || session?.profile?.id;
   const nombreJugador = session?.profile?.display_name || session?.profile?.email || session?.email || "JUGADOR";
@@ -91,7 +104,6 @@ function MovimientosPage() {
     });
   }, [movimientos, filtroTipo, filtroDesde, filtroHasta]);
 
-  // CÁLCULO CLASIFICADO CORRECTAMENTE PARA LAS TARJETAS
   const resumenTotales = useMemo(() => {
     let depositos = 0;
     let retiros = 0;
@@ -232,6 +244,44 @@ function MovimientosPage() {
         
         <AppNav title="Movimientos" subtitle="Historial Financiero" />
 
+        {/* 🌟 SELECTOR DE FECHA RÁPIDO PARA LAS CONSULTAS */}
+        <div className="rounded-xl border border-[#00ff66]/40 bg-[#060a08] p-3 flex items-center justify-between gap-3">
+          <Label className="text-xs font-bold text-[#00ff66] uppercase">Fecha de Consulta:</Label>
+          <Input
+            type="date"
+            value={fechaConsulta}
+            onChange={(e) => setFechaConsulta(e.target.value)}
+            className="h-10 max-w-xs bg-black border-[#00ff66]/60 text-white font-bold text-xs"
+          />
+        </div>
+
+        {/* 🌟 3 BOTONES DE CONSULTA ESPECÍFICOS (REMATE, TABLA FIJA Y WIN) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Button
+            onClick={() => setShowRemateModal(true)}
+            className="h-12 px-3 rounded-xl border-2 border-orange-500 bg-orange-500/20 text-orange-400 hover:bg-orange-500/30 font-black text-xs flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(249,115,22,0.3)] uppercase font-mono"
+          >
+            <Flame className="h-4 w-4 text-orange-400" />
+            <span>Mis Jugadas Remate</span>
+          </Button>
+
+          <Button
+            onClick={() => setShowTablaFijaModal(true)}
+            className="h-12 px-3 rounded-xl border-2 border-[#00ff66] bg-[#00ff66]/20 text-[#00ff66] font-black text-xs flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(0,255,102,0.3)] uppercase font-mono"
+          >
+            <Ticket className="h-4 w-4 text-[#00ff66]" />
+            <span>Mis Jugadas Tabla Fija</span>
+          </Button>
+
+          <Button
+            onClick={() => setShowWinModal(true)}
+            className="h-12 px-3 rounded-xl border-2 border-cyan-400 bg-cyan-950/30 text-cyan-300 hover:bg-cyan-900/40 font-black text-xs flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(34,211,238,0.3)] uppercase font-mono"
+          >
+            <Tv className="h-4 w-4 text-cyan-300" />
+            <span>Mis Jugadas Win</span>
+          </Button>
+        </div>
+
         <div className="flex flex-wrap items-center justify-between border-b border-[#00ff66]/30 pb-3 gap-2">
           <h2 className="text-lg sm:text-xl font-black text-white uppercase tracking-tight flex items-center gap-2">
             <span className="text-[#00ff66] drop-shadow-[0_0_8px_rgba(0,255,102,0.6)]">●</span>
@@ -271,7 +321,7 @@ function MovimientosPage() {
           </div>
         </div>
 
-        {/* 🌟 TARJETAS DE RESUMEN CLARAS */}
+        {/* TARJETAS DE RESUMEN CLARAS */}
         <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 shadow-[0_0_15px_rgba(0,255,102,0.15)] flex flex-col justify-between">
             <div className="flex items-center justify-between text-emerald-400 mb-1">
@@ -379,23 +429,6 @@ function MovimientosPage() {
               />
             </div>
           </div>
-
-          {(filtroTipo !== "todos" || filtroDesde || filtroHasta) && (
-            <div className="flex justify-end pt-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 text-xs text-slate-400 hover:text-[#00ff66] hover:bg-transparent uppercase tracking-wider underline transition-colors"
-                onClick={() => {
-                  setFiltroTipo("todos");
-                  setFiltroDesde("");
-                  setFiltroHasta("");
-                }}
-              >
-                Limpiar todos los filtros
-              </Button>
-            </div>
-          )}
         </section>
 
         {/* LISTA DE MOVIMIENTOS */}
@@ -429,31 +462,321 @@ function MovimientosPage() {
                     </div>
                   </div>
                   <div className="text-right shrink-0 pl-9 sm:pl-0">
-                    <span
-                      className={`font-mono text-base font-black ${
-                        isDeposito
-                          ? "text-[#00ff66]"
-                          : isRetiro
-                          ? "text-red-400"
-                          : "text-amber-400"
-                      }`}
-                    >
+                    <span className={`font-mono text-base font-black ${isDeposito ? "text-[#00ff66]" : isRetiro ? "text-red-400" : "text-amber-400"}`}>
                       {isDeposito ? "+" : isRetiro ? "-" : ""} Bs. {bs(Number(m.monto))}
                     </span>
                   </div>
                 </li>
               );
             })}
-
-            {movimientosVisuales.length === 0 && (
-              <li className="px-4 py-10 text-center text-xs text-slate-400 font-mono">
-                No se encontraron movimientos registrados con los filtros seleccionados.
-              </li>
-            )}
           </ul>
         </section>
 
       </div>
+
+      {/* 🌟 MODAL DE REMATES (CONSULTA EXACTA A MONITOREAR-REMATES) */}
+      {showRemateModal && (
+        <PlayerRematesModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowRemateModal(false)} />
+      )}
+
+      {/* 🌟 MODAL DE TABLA FIJA (CONSULTA EXACTA A MONITOREAR_TABLA_FIJA) */}
+      {showTablaFijaModal && (
+        <PlayerTablaFijaModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowTablaFijaModal(false)} />
+      )}
+
+      {/* 🌟 MODAL DE WIN (CONSULTA EXACTA A MONITOREAR) */}
+      {showWinModal && (
+        <PlayerWinModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowWinModal(false)} />
+      )}
     </main>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 1. MODAL REMATES (Lógica exacta de monitorear-remates (4).tsx)
+// ---------------------------------------------------------------------------
+function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+  const reportQ = useQuery({
+    queryKey: ["player-remates-modal", playerId, fecha],
+    queryFn: async () => {
+      // Buscar programa / carreras de la fecha con valida_remate = 1
+      const { data: progData } = await supabase.from("programa").select("idprog, carrera, remate_ganador, premio_remate").eq("fecha", fecha).eq("valida_remate", 1);
+      if (!progData || progData.length === 0) return { carrerasReporte: [] };
+
+      const raceIds = progData.map((p) => String(p.idprog));
+      const programaMap = new Map();
+      progData.forEach((p) => {
+        programaMap.set(String(p.idprog), {
+          remateGanadorId: p.remate_ganador ? String(p.remate_ganador) : null,
+          premioRemate: Number(p.premio_remate || 0),
+        });
+      });
+
+      const { data: rematesData } = await supabase.from("remates").select("*").in("carrera_id", raceIds);
+      if (!rematesData || rematesData.length === 0) return { carrerasReporte: [] };
+
+      const userUpper = String(playerId || "").trim().toUpperCase();
+      const rematesDelJugador = rematesData.filter((r) => {
+        const rawAp = String(r.apostador1 || "").trim().toUpperCase();
+        return rawAp === userUpper || playerId === r.apostador1;
+      });
+
+      const carrerasMap = new Map();
+      progData.forEach((c) => {
+        carrerasMap.set(String(c.idprog), { raceNumber: c.carrera, remates: [], progInfo: programaMap.get(String(c.idprog)) });
+      });
+
+      rematesDelJugador.forEach((r) => {
+        const carreraInfo = carrerasMap.get(String(r.carrera_id));
+        if (carreraInfo) {
+          const esGanador = carreraInfo.progInfo?.remateGanadorId === String(r.id);
+          const montoPremio = esGanador ? carreraInfo.progInfo.premioRemate : 0;
+          carreraInfo.remates.push({ ...r, esGanador, montoPremio });
+        }
+      });
+
+      const carrerasReporte = Array.from(carrerasMap.values()).filter((c) => c.remates.length > 0);
+      return { carrerasReporte };
+    },
+  });
+
+  const carrerasReporte = reportQ.data?.carrerasReporte ?? [];
+  let totalRemates = 0;
+  let totalPremios = 0;
+  carrerasReporte.forEach((c: any) => {
+    c.remates.forEach((r: any) => {
+      totalRemates += Number(r.precio1 || 0);
+      if (r.esGanador) totalPremios += Number(r.montoPremio || 0);
+    });
+  });
+  const resultado = totalPremios - totalRemates;
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-orange-500 text-white font-mono shadow-[0_0_30px_rgba(249,115,22,0.3)]">
+        <DialogHeader className="border-b border-orange-500/30 pb-3 flex flex-row items-center justify-between">
+          <DialogTitle className="text-lg font-black text-orange-400 flex items-center gap-2">
+            <Flame className="h-5 w-5" /> Mis Remates — {playerName} ({fecha})
+          </DialogTitle>
+        </DialogHeader>
+
+        {reportQ.isLoading ? (
+          <p className="py-12 text-center text-orange-400 animate-pulse">Consultando remates...</p>
+        ) : carrerasReporte.length === 0 ? (
+          <p className="py-12 text-center text-slate-400">No tienes remates adjudicados en esta fecha.</p>
+        ) : (
+          <div className="space-y-3 mt-3">
+            {carrerasReporte.map((c: any, idx: number) => (
+              <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 space-y-2 text-xs">
+                <span className="font-bold text-amber-400 uppercase">🏁 {c.raceNumber}ª Carrera</span>
+                {c.remates.map((r: any, rIdx: number) => (
+                  <div key={rIdx} className="flex justify-between items-center bg-zinc-950 p-2 rounded border border-zinc-900">
+                    <div>
+                      <span className="font-bold text-white">Caballo #${r.numero} {r.nombre}</span>
+                      <span className={`block font-bold ${r.esGanador ? "text-[#00ff66]" : "text-amber-300"}`}>
+                        {r.esGanador ? "🏆 GANADOR" : "Adjudicado"}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-amber-400 block">Precio: Bs. {bs(r.precio1)}</span>
+                      {r.esGanador && <span className="text-[#00ff66] font-bold">Premio: Bs. {bs(r.montoPremio)}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="border-t border-orange-500/30 pt-4 mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 bg-black/60 p-3 rounded-xl">
+          <div className="text-xs space-y-0.5 text-slate-300">
+            <div>Total Remates: <strong className="text-amber-400">Bs. {bs(totalRemates)}</strong></div>
+            <div>Total Premios: <strong className="text-[#00ff66]">Bs. {bs(totalPremios)}</strong></div>
+            <div>Resultado: <strong className={`font-black ${resultado >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>Bs. {bs(resultado)}</strong></div>
+          </div>
+          <Button onClick={onClose} className="bg-orange-500 hover:bg-orange-600 text-black font-black h-10 px-6 uppercase text-xs">Cerrar Ventana</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 2. MODAL TABLA FIJA (Lógica exacta de monitorear_TABLA_FIJA (5).tsx)
+// ---------------------------------------------------------------------------
+function PlayerTablaFijaModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+  const reportQ = useQuery({
+    queryKey: ["player-tabla-fija-modal", playerId, fecha],
+    queryFn: async () => {
+      const { data: racesData } = await supabase.from("races").select("id, race_number, track, premio_tabla").eq("race_date", fecha);
+      if (!racesData || racesData.length === 0) return [];
+      const raceIds = racesData.map((r) => r.id);
+
+      const { data: ticketsData } = await supabase.from("tickets").select("*").eq("player_id", playerId).in("race_id", raceIds);
+      if (!ticketsData || ticketsData.length === 0) return [];
+
+      const { data: horsesData } = await supabase.from("horses").select("id, number, name").in("race_id", raceIds);
+      const horsesMap = new Map((horsesData ?? []).map((h) => [h.id, h]));
+
+      const carrerasMap = new Map();
+      racesData.forEach((r) => {
+        carrerasMap.set(r.id, { raceNumber: r.race_number, track: r.track, premioTabla: Number(r.premio_tabla ?? 1000), tickets: [] });
+      });
+
+      ticketsData.forEach((t: any) => {
+        if (t.status === "cancelled" || t.status === "anulado") return;
+        const carreraInfo = carrerasMap.get(t.race_id);
+        if (carreraInfo) {
+          const horse = horsesMap.get(t.horse_id);
+          carreraInfo.tickets.push({ ...t, horseNumber: horse?.number ?? "?", horseName: horse?.name ?? "Ejemplar" });
+        }
+      });
+
+      return Array.from(carrerasMap.values()).filter((c: any) => c.tickets.length > 0);
+    },
+  });
+
+  const carrerasReporte = reportQ.data ?? [];
+  let totalJugado = 0;
+  let totalPremios = 0;
+  carrerasReporte.forEach((c: any) => {
+    c.tickets.forEach((t: any) => {
+      const cantTablas = Number(t.multiplier ?? 1);
+      const pagoReal = Number(t.payout ?? 0);
+      const pagoMostrar = pagoReal > 0 ? pagoReal : cantTablas * c.premioTabla;
+      const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(String(t.status || "").toUpperCase());
+
+      totalJugado += Number(t.amount || 0);
+      if (esGanador) totalPremios += pagoMostrar;
+    });
+  });
+  const resultado = totalPremios - totalJugado;
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-[#00ff66] text-white font-mono shadow-[0_0_30px_rgba(0,255,102,0.3)]">
+        <DialogHeader className="border-b border-[#00ff66]/30 pb-3 flex flex-row items-center justify-between">
+          <DialogTitle className="text-lg font-black text-[#00ff66] flex items-center gap-2">
+            <TicketIcon className="h-5 w-5" /> Mis Jugadas Tabla Fija — {playerName} ({fecha})
+          </DialogTitle>
+        </DialogHeader>
+
+        {reportQ.isLoading ? (
+          <p className="py-12 text-center text-[#00ff66] animate-pulse">Consultando tickets de tabla fija...</p>
+        ) : carrerasReporte.length === 0 ? (
+          <p className="py-12 text-center text-slate-400">No tienes jugadas de tabla fija registradas en esta fecha.</p>
+        ) : (
+          <div className="space-y-3 mt-3">
+            {carrerasReporte.map((c: any, idx: number) => (
+              <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 space-y-2 text-xs">
+                <span className="font-bold text-amber-400 uppercase">🏁 {c.raceNumber}ª Carrera ({c.track})</span>
+                {c.tickets.map((t: any, tIdx: number) => {
+                  const cantTablas = Number(t.multiplier ?? 1);
+                  const pagoReal = Number(t.payout ?? 0);
+                  const pagoMostrar = pagoReal > 0 ? pagoReal : cantTablas * c.premioTabla;
+                  const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(String(t.status || "").toUpperCase());
+
+                  return (
+                    <div key={tIdx} className="flex justify-between items-center bg-zinc-950 p-2 rounded border border-zinc-900">
+                      <div>
+                        <span className="font-bold text-white">Caballo #${t.horseNumber} {t.horseName} ({cantTablas} Tabla/s)</span>
+                        <span className={`block font-bold ${esGanador ? "text-[#00ff66]" : "text-amber-300"}`}>
+                          {esGanador ? "🏆 GANADOR" : "Pendiente"}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-amber-400 block">Apostado: Bs. {bs(t.amount)}</span>
+                        <span className="text-[#00ff66] font-bold">Premio: Bs. {bs(pagoMostrar)}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="border-t border-[#00ff66]/30 pt-4 mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 bg-black/60 p-3 rounded-xl">
+          <div className="text-xs space-y-0.5 text-slate-300">
+            <div>Total Apostado: <strong className="text-amber-400">Bs. {bs(totalJugado)}</strong></div>
+            <div>Total Premios: <strong className="text-[#00ff66]">Bs. {bs(totalPremios)}</strong></div>
+            <div>Resultado: <strong className={`font-black ${resultado >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>Bs. {bs(resultado)}</strong></div>
+          </div>
+          <Button onClick={onClose} className="bg-[#00ff66] hover:bg-[#00ff66]/80 text-black font-black h-10 px-6 uppercase text-xs">Cerrar Ventana</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 3. MODAL WIN (Lógica exacta de monitorear (2).tsx)
+// ---------------------------------------------------------------------------
+function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+  const reportQ = useQuery({
+    queryKey: ["player-win-modal", playerId, fecha],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("apuestas_win").select("*").eq("user_id", playerId).eq("fecha", fecha);
+      if (error) throw error;
+      return (data ?? []).filter((t) => t.status !== "cancelled");
+    },
+  });
+
+  const apuestasList = reportQ.data ?? [];
+  let totalJugado = 0;
+  let totalPremios = 0;
+  apuestasList.forEach((t: any) => {
+    totalJugado += Number(t.monto || 0);
+    if (t.status === "ganador" || t.status === "won") {
+      totalPremios += Number(t.monto_pagar || 0);
+    }
+  });
+  const resultado = totalPremios - totalJugado;
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-cyan-400 text-white font-mono shadow-[0_0_30px_rgba(34,211,238,0.3)]">
+        <DialogHeader className="border-b border-cyan-500/30 pb-3 flex flex-row items-center justify-between">
+          <DialogTitle className="text-lg font-black text-cyan-300 flex items-center gap-2">
+            <Tv className="h-5 w-5" /> Mis Jugadas Win — {playerName} ({fecha})
+          </DialogTitle>
+        </DialogHeader>
+
+        {reportQ.isLoading ? (
+          <p className="py-12 text-center text-cyan-300 animate-pulse">Consultando apuestas Win...</p>
+        ) : apuestasList.length === 0 ? (
+          <p className="py-12 text-center text-slate-400">No tienes apuestas Win registradas en esta fecha.</p>
+        ) : (
+          <div className="space-y-2 mt-3">
+            {apuestasList.map((t: any, idx: number) => {
+              const esGanador = t.status === "ganador" || t.status === "won";
+              return (
+                <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 flex justify-between items-center text-xs">
+                  <div>
+                    <span className="font-bold text-white">Ticket #{t.nroticket || "N/D"} · {t.carrera}ª Carrera (Ejemplar #${t.nroejem})</span>
+                    <span className={`block font-bold uppercase ${esGanador ? "text-[#00ff66]" : "text-amber-300"}`}>
+                      {esGanador ? "🏆 GANADOR" : t.status || "Pendiente"}
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-amber-400 block">Monto: Bs. {bs(t.monto)}</span>
+                    <span className="text-[#00ff66] font-bold">Premio: Bs. {bs(t.monto_pagar)}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="border-t border-cyan-500/30 pt-4 mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 bg-black/60 p-3 rounded-xl">
+          <div className="text-xs space-y-0.5 text-slate-300">
+            <div>Total Jugado: <strong className="text-amber-400">Bs. {bs(totalJugado)}</strong></div>
+            <div>Total Premios: <strong className="text-[#00ff66]">Bs. {bs(totalPremios)}</strong></div>
+            <div>Resultado: <strong className={`font-black ${resultado >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>Bs. {bs(resultado)}</strong></div>
+          </div>
+          <Button onClick={onClose} className="bg-cyan-400 hover:bg-cyan-500 text-black font-black h-10 px-6 uppercase text-xs">Cerrar Ventana</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
