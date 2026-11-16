@@ -38,8 +38,10 @@ function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { player
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
+        if (!m.created_at) return false;
+        const fechaMov = m.created_at.split("T")[0];
         const esDep = String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso");
-        return esDep && m.created_at && m.created_at.startsWith(fecha);
+        return esDep && fechaMov === fecha;
       });
     },
   });
@@ -86,8 +88,10 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
+        if (!m.created_at) return false;
+        const fechaMov = m.created_at.split("T")[0];
         const esRetiro = String(m.tipo || "").toLowerCase().includes("retiro");
-        return esRetiro && m.created_at && m.created_at.startsWith(fecha);
+        return esRetiro && fechaMov === fecha;
       });
     },
   });
@@ -132,13 +136,45 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
   const q = useQuery({
     queryKey: ["player-remates-movimientos", playerId, fecha],
     queryFn: async () => {
-      const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
-      return (data ?? []).filter((m: any) => {
+      console.log("🔍 [REMATES DEBUG] Consultando movimientos para:", { playerId, fecha });
+
+      const { data, error } = await supabase
+        .from("movimientos")
+        .select("*")
+        .eq("player_id", playerId)
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        console.error("❌ [REMATES DEBUG] Error en Supabase:", error);
+        throw error;
+      }
+
+      console.log("📦 [REMATES DEBUG] Todos los movimientos devueltos por Supabase para este jugador:", data);
+
+      const filtrados = (data ?? []).filter((m: any) => {
+        if (!m.created_at) return false;
+        const fechaMov = m.created_at.split("T")[0];
         const tipoLower = String(m.tipo || "").toLowerCase();
         const descLower = String(m.descripcion || "").toLowerCase();
         const esRemate = tipoLower.includes("remate") || descLower.includes("remate");
-        return esRemate && m.created_at && m.created_at.startsWith(fecha);
+        const coincideFecha = fechaMov === fecha;
+
+        if (esRemate) {
+          console.log("🐎 [REMATES DEBUG] Movimiento tipo remate evaluado:", {
+            tipo: m.tipo,
+            descripcion: m.descripcion,
+            created_at: m.created_at,
+            fechaMov,
+            fechaBuscada: fecha,
+            coincideFecha,
+          });
+        }
+
+        return esRemate && coincideFecha;
       });
+
+      console.log("✅ [REMATES DEBUG] Movimientos de remates filtrados finales:", filtrados);
+      return filtrados;
     },
   });
 
@@ -410,14 +446,12 @@ function BanqueroJugadoresPage() {
   const [fechaConsulta, setFechaConsulta] = useState(todayISO);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>("");
 
-  // Estados para abrir las modales de desglose al hacer clic en las 6 tarjetas
   const [showDepositosModal, setShowDepositosModal] = useState(false);
   const [showRetirosModal, setShowRetirosModal] = useState(false);
   const [showRematesModal, setShowRematesModal] = useState(false);
   const [showTablaFijaModal, setShowTablaFijaModal] = useState(false);
   const [showWinModal, setShowWinModal] = useState(false);
 
-  // Consulta de jugadores
   const playersQ = useQuery({
     queryKey: ["banquero-players-list"],
     queryFn: async () => {
@@ -442,7 +476,7 @@ function BanqueroJugadoresPage() {
   const nombreJugadorActivo = jugadorActivo?.display_name || jugadorActivo?.email || "JUGADOR";
   const saldoCartera = Number(jugadorActivo?.balance || 0);
 
-  // Consulta de movimientos del jugador seleccionado
+  // Consulta principal de movimientos alineada con el SQL exacto
   const movimientosQ = useQuery({
     queryKey: ["banquero-player-movimientos", selectedPlayerId, fechaConsulta],
     enabled: !!selectedPlayerId,
@@ -453,12 +487,19 @@ function BanqueroJugadoresPage() {
         .eq("player_id", selectedPlayerId)
         .order("created_at", { ascending: true });
 
-      if (error) return [];
-      return (data ?? []).filter((m: any) => m.created_at && m.created_at.startsWith(fechaConsulta));
+      if (error) {
+        console.error("❌ Error al cargar movimientos:", error);
+        return [];
+      }
+
+      return (data ?? []).filter((m: any) => {
+        if (!m.created_at) return false;
+        const fechaMov = m.created_at.split("T")[0];
+        return fechaMov === fechaConsulta;
+      });
     },
   });
 
-  // Consulta de Tabla Fija del jugador seleccionado
   const tablaFijaQ = useQuery({
     queryKey: ["banquero-player-tablafija", selectedPlayerId, fechaConsulta],
     enabled: !!selectedPlayerId,
@@ -493,7 +534,6 @@ function BanqueroJugadoresPage() {
     },
   });
 
-  // Consulta de Win del jugador seleccionado
   const winQ = useQuery({
     queryKey: ["banquero-player-win", selectedPlayerId, fechaConsulta],
     enabled: !!selectedPlayerId,
@@ -525,9 +565,13 @@ function BanqueroJugadoresPage() {
     movimientos.forEach((m: any) => {
       const tipo = String(m.tipo || "").toLowerCase();
       const desc = String(m.descripcion || "").toLowerCase();
-      if (tipo.includes("remate") || desc.includes("remate")) {
+      
+      const esRemate = tipo.includes("remate") || desc.includes("remate");
+      const esPremioRemate = desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio");
+
+      if (esRemate) {
         const monto = Math.abs(Number(m.monto || 0));
-        if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio")) {
+        if (esPremioRemate) {
           totalRematesPremios += monto;
         } else {
           totalRemates += monto;
@@ -583,7 +627,6 @@ function BanqueroJugadoresPage() {
         
         <AppNav title="Control de Jugadores" subtitle="Panel del Banquero" />
 
-        {/* SELECTOR DE FECHA Y SELECTOR DE JUGADOR */}
         <div className="rounded-xl border border-[#00ff66]/40 bg-[#060a08] p-3.5 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
@@ -615,7 +658,6 @@ function BanqueroJugadoresPage() {
 
         {selectedPlayerId ? (
           <>
-            {/* TARJETA DE ESTATUS DE CUENTA DEL JUGADOR SELECCIONADO */}
             <div className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-3 ${
               resumenJugador.leDebe 
                 ? "border-rose-500 bg-rose-950/30 text-rose-300 shadow-[0_0_20px_rgba(244,63,94,0.3)]" 
@@ -642,10 +684,7 @@ function BanqueroJugadoresPage() {
               </div>
             </div>
 
-            {/* LAS 6 TARJETAS EXACTAS (AL HACER CLIC ABREN SU MODAL) */}
             <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              
-              {/* 1. DEPÓSITOS */}
               <div 
                 onClick={() => setShowDepositosModal(true)}
                 className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-emerald-400 transition-all"
@@ -659,7 +698,6 @@ function BanqueroJugadoresPage() {
                 </span>
               </div>
 
-              {/* 2. RETIROS */}
               <div 
                 onClick={() => setShowRetirosModal(true)}
                 className="rounded-2xl border-2 border-rose-500/60 bg-rose-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-rose-400 transition-all"
@@ -673,7 +711,6 @@ function BanqueroJugadoresPage() {
                 </span>
               </div>
 
-              {/* 3. JUGADAS */}
               <div 
                 onClick={() => setShowTablaFijaModal(true)}
                 className="rounded-2xl border-2 border-amber-500/60 bg-amber-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-amber-400 transition-all"
@@ -687,7 +724,6 @@ function BanqueroJugadoresPage() {
                 </span>
               </div>
 
-              {/* 4. GANADAS */}
               <div 
                 onClick={() => setShowTablaFijaModal(true)}
                 className="rounded-2xl border-2 border-[#00ff66]/80 bg-[#00ff66]/10 p-3.5 flex flex-col justify-between cursor-pointer hover:border-[#00ff66] transition-all"
@@ -701,7 +737,6 @@ function BanqueroJugadoresPage() {
                 </span>
               </div>
 
-              {/* 5. PÉRDIDAS */}
               <div className="rounded-2xl border-2 border-orange-500/60 bg-orange-950/20 p-3.5 flex flex-col justify-between">
                 <div className="flex items-center justify-between text-orange-400 mb-1">
                   <span className="text-[11px] font-black uppercase tracking-wider">Pérdidas</span>
@@ -712,7 +747,6 @@ function BanqueroJugadoresPage() {
                 </span>
               </div>
 
-              {/* 6. MOVIMIENTO NETO */}
               <div className="rounded-2xl border-2 border-cyan-400 bg-cyan-950/30 p-3.5 flex flex-col justify-between col-span-2 sm:col-span-1">
                 <div className="flex items-center justify-between text-cyan-300 mb-1">
                   <span className="text-[11px] font-black uppercase tracking-wider">Movimiento Neto</span>
@@ -722,10 +756,8 @@ function BanqueroJugadoresPage() {
                   Bs. {bs(resumenJugador.saldoNeto)}
                 </span>
               </div>
-
             </section>
 
-            {/* BOTONES RÁPIDOS PARA ABRIR CADA MODAL DE DESGLOSE */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#00ff66]/30 pb-3 pt-2">
               <h3 className="text-sm font-black text-white uppercase tracking-tight">Desglose y Accesos Rápidos:</h3>
               <div className="flex flex-wrap gap-2">
@@ -747,7 +779,6 @@ function BanqueroJugadoresPage() {
 
       </div>
 
-      {/* MODALES DE DESGLOSE PARA EL JUGADOR SELECCIONADO */}
       {showDepositosModal && selectedPlayerId && (
         <PlayerDepositosModal playerId={selectedPlayerId} playerName={nombreJugadorActivo} fecha={fechaConsulta} onClose={() => setShowDepositosModal(false)} />
       )}
