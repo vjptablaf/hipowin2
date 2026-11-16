@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, MessageCircle, Filter, X, ShieldAlert, ShieldCheck } from "lucide-react";
+import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, MessageCircle, Filter, X, ShieldAlert, ShieldCheck, Eye } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
@@ -417,6 +417,71 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
 }
 
 // ---------------------------------------------------------------------------
+// MODAL DE DETALLE / AUDITORÍA FINANCIERA (EL RESUMEN DEL DÍA)
+// ---------------------------------------------------------------------------
+function ResumenAuditoriaModal({ fecha, datos, onClose }: { fecha: string; datos: any; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-[#00ff66] text-white font-mono shadow-[0_0_30px_rgba(0,255,102,0.3)]">
+        <DialogHeader className="border-b border-[#00ff66]/30 pb-3 flex flex-row items-center justify-between">
+          <DialogTitle className="text-lg font-black text-[#00ff66] flex items-center gap-2">
+            <Wallet className="h-5 w-5" /> Resumen Financiero ({fecha})
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2 text-xs">
+          {/* Depósitos y Retiros */}
+          <div className="bg-black/60 p-3 rounded-xl border border-zinc-800 space-y-1">
+            <span className="font-bold text-slate-300 uppercase block mb-1">📥 Depósitos y Retiros:</span>
+            <div className="flex justify-between"><span>Depósitos:</span> <strong className="text-emerald-400">Bs. {bs(datos.depositos)}</strong></div>
+            <div className="flex justify-between"><span>Retiros:</span> <strong className="text-rose-400">Bs. {bs(datos.retiros)}</strong></div>
+          </div>
+
+          {/* Desglose por Modalidad */}
+          <div className="bg-black/60 p-3 rounded-xl border border-zinc-800 space-y-2">
+            <span className="font-bold text-slate-300 uppercase block mb-1">📊 Desglose por Modalidad:</span>
+            
+            <div className="flex justify-between items-center border-b border-zinc-900 pb-1.5">
+              <span className="text-orange-400 font-bold">🟠 Remates:</span>
+              <span className="text-right">Jugados: Bs. {bs(datos.rematesJugados)} | Ganados: Bs. {bs(datos.rematesGanados)} <span className="block font-bold text-[#00ff66]">(Neta: +Bs. {bs(datos.rematesGanados - datos.rematesJugados)})</span></span>
+            </div>
+
+            <div className="flex justify-between items-center border-b border-zinc-900 pb-1.5">
+              <span className="text-[#00ff66] font-bold">🟢 Tabla Fija:</span>
+              <span className="text-right">Jugados: Bs. {bs(datos.tfJugado)} | Ganados: Bs. {bs(datos.tfGanado)} <span className="block font-bold text-[#00ff66]">(Neta: +Bs. {bs(datos.tfGanado - datos.tfJugado)})</span></span>
+            </div>
+
+            <div className="flex justify-between items-center">
+              <span className="text-cyan-400 font-bold">📺 Win / Place / Show:</span>
+              <span className="text-right">Jugados: Bs. {bs(datos.winJugado)} | Ganados: Bs. {bs(datos.winGanado)} <span className="block font-bold text-[#00ff66]">(Neta: +Bs. {bs(datos.winGanado - datos.winJugado)})</span></span>
+            </div>
+          </div>
+
+          {/* Totales Consolidados */}
+          <div className="bg-black/60 p-3 rounded-xl border border-zinc-800 space-y-1">
+            <span className="font-bold text-slate-300 uppercase block mb-1">💼 Totales Consolidados de la Jornada:</span>
+            <div className="flex justify-between"><span>Total Jugado (Inversión):</span> <strong className="text-amber-400">Bs. {bs(datos.totalJugadas)}</strong></div>
+            <div className="flex justify-between"><span>Total Ganado (Premios):</span> <strong className="text-[#00ff66]">Bs. {bs(datos.totalGanadas)}</strong></div>
+          </div>
+
+          {/* Movimiento Neto */}
+          <div className="bg-[#00ff66]/10 p-3 rounded-xl border border-[#00ff66]/40 flex justify-between items-center">
+            <span className="font-bold text-white uppercase">Movimiento Neto:</span>
+            <strong className={`text-sm sm:text-base font-black ${datos.neto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
+              {datos.neto >= 0 ? "+" : ""}Bs. {bs(datos.neto)}
+            </strong>
+          </div>
+        </div>
+
+        <div className="border-t border-[#00ff66]/30 pt-3 flex justify-end">
+          <Button onClick={onClose} className="bg-[#00ff66] text-black font-black h-9 px-6 uppercase text-xs hover:bg-[#00ff66]/80">Cerrar Ventana</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // COMPONENTE PRINCIPAL
 // ---------------------------------------------------------------------------
 function MovimientosPage() {
@@ -434,6 +499,7 @@ function MovimientosPage() {
   const [showWinModal, setShowWinModal] = useState(false);
   const [showDepositosModal, setShowDepositosModal] = useState(false);
   const [showRetirosModal, setShowRetirosModal] = useState(false);
+  const [showAuditoriaModal, setShowAuditoriaModal] = useState(false); // 🌟 Estado para el modal de auditoría
   const [fechaConsulta, setFechaConsulta] = useState(todayISO);
 
   const userId = session?.userId || session?.profile?.id;
@@ -564,7 +630,6 @@ function MovimientosPage() {
     const ganadasTotal = totalRematesPremios + tf.totalPremios + w.totalPremios;
     const perdidasTotal = jugadasTotal > ganadasTotal ? jugadasTotal - ganadasTotal : 0;
     
-    // Balance neto del día: (Depósitos + Premios) - (Retiros + Jugadas)
     const saldoNeto = (totalDepositos + ganadasTotal) - (totalRetiros + jugadasTotal);
 
     if (categoriaActiva === "remates") {
@@ -589,7 +654,7 @@ function MovimientosPage() {
     return { depositos: totalDepositos, retiros: totalRetiros, jugadas: jugadasTotal, ganadas: ganadasTotal, perdidas: perdidasTotal, saldoNeto };
   }, [categoriaActiva, movimientos, tablaFijaQ.data, winQ.data]);
 
-  // Auditoría global de deuda frente al banquero para la fecha seleccionada
+  // Auditoría global de deuda frente al banquero para la fecha seleccionada (datos para el modal)
   const estatusDeudaBanquero = useMemo(() => {
     let totalRemates = 0;
     let totalRematesPremios = 0;
@@ -615,7 +680,20 @@ function MovimientosPage() {
     const neto = (totalDepositos + ganadas) - (totalRetiros + jugadas);
     
     const leDebe = saldoCartera < 0 || neto < 0;
-    return { neto, leDebe };
+    return {
+      depositos: totalDepositos,
+      retiros: totalRetiros,
+      rematesJugados: totalRemates,
+      rematesGanados: totalRematesPremios,
+      tfJugado: tf.totalApostado,
+      tfGanado: tf.totalPremios,
+      winJugado: w.totalJugado,
+      winGanado: w.totalPremios,
+      totalJugadas: jugadas,
+      totalGanadas: ganadas,
+      neto,
+      leDebe
+    };
   }, [movimientos, tablaFijaQ.data, winQ.data, saldoCartera]);
 
   function exportarAExcel() {
@@ -723,7 +801,7 @@ function MovimientosPage() {
           />
         </div>
 
-        {/* 🌟 TARJETA DE ESTADO DE CUENTA / AUDITORÍA CON EL BANQUERO */}
+        {/* 🌟 TARJETA DE ESTADO DE CUENTA / AUDITORÍA CON EL BANQUERO + ÍCONO DE OJO */}
         <div className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-3 ${
           estatusDeudaBanquero.leDebe 
             ? "border-rose-500 bg-rose-950/30 text-rose-300 shadow-[0_0_20px_rgba(244,63,94,0.3)]" 
@@ -742,11 +820,24 @@ function MovimientosPage() {
               </strong>
             </div>
           </div>
-          <div className="text-right">
-            <span className="text-[10px] uppercase tracking-wider font-bold block text-slate-300">Movimiento Neto:</span>
-            <span className={`text-sm sm:text-base font-black font-mono ${estatusDeudaBanquero.neto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
-              Bs. {bs(estatusDeudaBanquero.neto)}
-            </span>
+          
+          <div className="flex items-center gap-3">
+            <div className="text-right">
+              <span className="text-[10px] uppercase tracking-wider font-bold block text-slate-300">Movimiento Neto:</span>
+              <span className={`text-sm sm:text-base font-black font-mono ${estatusDeudaBanquero.neto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
+                Bs. {bs(estatusDeudaBanquero.neto)}
+              </span>
+            </div>
+            {/* Botón con el ícono de Ojo para abrir el Modal de Resumen Financiero */}
+            <Button
+              onClick={() => setShowAuditoriaModal(true)}
+              variant="outline"
+              size="icon"
+              className="h-10 w-10 rounded-xl border-[#00ff66]/60 bg-black/60 text-[#00ff66] hover:bg-[#00ff66]/20 hover:text-white shrink-0 shadow-[0_0_10px_rgba(0,255,102,0.3)]"
+              title="Ver Resumen Financiero Detallado"
+            >
+              <Eye className="h-5 w-5" />
+            </Button>
           </div>
         </div>
 
@@ -993,6 +1084,7 @@ function MovimientosPage() {
       {showRemateModal && <PlayerRematesModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowRemateModal(false)} />}
       {showTablaFijaModal && <PlayerTablaFijaModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowTablaFijaModal(false)} />}
       {showWinModal && <PlayerWinModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowWinModal(false)} />}
+      {showAuditoriaModal && <ResumenAuditoriaModal fecha={fechaConsulta} datos={estatusDeudaBanquero} onClose={() => setShowAuditoriaModal(false)} />}
     </main>
   );
 }
