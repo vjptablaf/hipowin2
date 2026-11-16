@@ -467,7 +467,7 @@ function BanqueroPage() {
             size="sm"
             className="h-9 px-3 bg-[#060a08] hover:bg-[#00ff66]/20 text-[#00ff66] border border-[#00ff66]/60 font-black uppercase tracking-wider text-xs shadow-[0_0_15px_rgba(0,255,102,0.2)] gap-1.5 transition-all"
           >
-            <Link to="/banquero-jugadores">
+            <Link to="/banquero_jugadores">
               <Users className="h-4 w-4 text-[#00ff66]" />
               <span>JUGADORES</span>
             </Link>
