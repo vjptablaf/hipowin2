@@ -142,57 +142,33 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
 }
 
 function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
-  const reportQ = useQuery({
-    queryKey: ["player-remates-modal", playerId, fecha],
+  const q = useQuery({
+    queryKey: ["player-remates-movimientos", playerId, fecha],
     queryFn: async () => {
-      const { data: progData } = await supabase.from("programa").select("idprog, carrera, remate_ganador, premio_remate").eq("fecha", fecha).eq("valida_remate", 1);
-      if (!progData || progData.length === 0) return { carrerasReporte: [] };
-
-      const raceIds = progData.map((p) => String(p.idprog));
-      const programaMap = new Map();
-      progData.forEach((p) => {
-        programaMap.set(String(p.idprog), {
-          remateGanadorId: p.remate_ganador ? String(p.remate_ganador) : null,
-          premioRemate: Number(p.premio_remate || 0),
-        });
+      const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
+      return (data ?? []).filter((m: any) => {
+        const tipoLower = String(m.tipo || "").toLowerCase();
+        const descLower = String(m.descripcion || "").toLowerCase();
+        const esRemate = tipoLower.includes("remate") || descLower.includes("remate");
+        return esRemate && m.created_at && m.created_at.startsWith(fecha);
       });
-
-      const { data: rematesData } = await supabase.from("remates").select("*").in("carrera_id", raceIds);
-      if (!rematesData || rematesData.length === 0) return { carrerasReporte: [] };
-
-      const userUpper = String(playerId || "").trim().toUpperCase();
-      const rematesDelJugador = rematesData.filter((r) => {
-        const rawAp = String(r.apostador1 || "").trim().toUpperCase();
-        return rawAp === userUpper || playerId === r.apostador1;
-      });
-
-      const carrerasMap = new Map();
-      progData.forEach((c) => {
-        carrerasMap.set(String(c.idprog), { raceNumber: c.carrera, remates: [], progInfo: programaMap.get(String(c.idprog)) });
-      });
-
-      rematesDelJugador.forEach((r) => {
-        const carreraInfo = carrerasMap.get(String(r.carrera_id));
-        if (carreraInfo) {
-          const esGanador = carreraInfo.progInfo?.remateGanadorId === String(r.id);
-          const montoPremio = esGanador ? carreraInfo.progInfo.premioRemate : 0;
-          carreraInfo.remates.push({ ...r, esGanador, montoPremio });
-        }
-      });
-
-      return { carrerasReporte: Array.from(carrerasMap.values()).filter((c: any) => c.remates.length > 0) };
     },
   });
 
-  const carrerasReporte = reportQ.data?.carrerasReporte ?? [];
+  const lista = q.data ?? [];
   let totalRemates = 0;
   let totalPremios = 0;
-  carrerasReporte.forEach((c: any) => {
-    c.remates.forEach((r: any) => {
-      totalRemates += Number(r.precio1 || 0);
-      if (r.esGanador) totalPremios += Number(r.montoPremio || 0);
-    });
+
+  lista.forEach((m: any) => {
+    const desc = String(m.descripcion || "").toLowerCase();
+    const monto = Math.abs(Number(m.monto || 0));
+    if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio")) {
+      totalPremios += monto;
+    } else {
+      totalRemates += monto;
+    }
   });
+
   const resultado = totalPremios - totalRemates;
 
   return (
@@ -204,31 +180,29 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
           </DialogTitle>
         </DialogHeader>
 
-        {reportQ.isLoading ? (
+        {q.isLoading ? (
           <p className="py-12 text-center text-orange-400 animate-pulse">Consultando remates...</p>
-        ) : carrerasReporte.length === 0 ? (
-          <p className="py-12 text-center text-slate-400">No tienes remates adjudicados en esta fecha.</p>
+        ) : lista.length === 0 ? (
+          <p className="py-12 text-center text-slate-400">No tienes remates registrados en esta fecha.</p>
         ) : (
-          <div className="space-y-3 mt-3">
-            {carrerasReporte.map((c: any, idx: number) => (
-              <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 space-y-2 text-xs">
-                <span className="font-bold text-amber-400 uppercase">🏁 {c.raceNumber}ª Carrera</span>
-                {c.remates.map((r: any, rIdx: number) => (
-                  <div key={rIdx} className="flex justify-between items-center bg-zinc-950 p-2 rounded border border-zinc-900">
-                    <div>
-                      <span className="font-bold text-white">Caballo #${r.numero} {r.nombre}</span>
-                      <span className={`block font-bold ${r.esGanador ? "text-[#00ff66]" : "text-amber-300"}`}>
-                        {r.esGanador ? "🏆 GANADOR" : "Adjudicado"}
-                      </span>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-amber-400 block">Precio: Bs. {bs(r.precio1)}</span>
-                      {r.esGanador && <span className="text-[#00ff66] font-bold">Premio: Bs. {bs(r.montoPremio)}</span>}
-                    </div>
+          <div className="space-y-2 mt-3">
+            {lista.map((m: any, idx: number) => {
+              const desc = String(m.descripcion || "").toLowerCase();
+              const esPremio = desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio");
+              return (
+                <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 flex justify-between items-center text-xs">
+                  <div>
+                    <span className="font-bold text-white">{m.descripcion || m.tipo}</span>
+                    <span className={`block font-bold ${esPremio ? "text-[#00ff66]" : "text-amber-300"}`}>
+                      {esPremio ? "🏆 PREMIO / GANADOR" : "Adjudicado / Cierre"}
+                    </span>
                   </div>
-                ))}
-              </div>
-            ))}
+                  <span className={`font-bold text-sm ${esPremio ? "text-[#00ff66]" : "text-amber-400"}`}>
+                    {esPremio ? "+" : "-"} Bs. {bs(Math.abs(Number(m.monto)))}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -453,7 +427,7 @@ function MovimientosPage() {
   const [filtroDesde, setFiltroDesde] = useState("");
   const [filtroHasta, setFiltroHasta] = useState("");
 
-  const [categoriaActiva, setCategoriaActiva] = useState<string>("remates"); // Por defecto consultamos Remates para que muestre datos de inmediato
+  const [categoriaActiva, setCategoriaActiva] = useState<string>("remates");
 
   const [showRemateModal, setShowRemateModal] = useState(false);
   const [showTablaFijaModal, setShowTablaFijaModal] = useState(false);
@@ -480,44 +454,6 @@ function MovimientosPage() {
         return [];
       }
       return (data ?? []).filter((m: any) => m.created_at && m.created_at.startsWith(fechaConsulta)) as MovimientoRow[];
-    },
-  });
-
-  const rematesQ = useQuery({
-    queryKey: ["resumen-remates-card", userId, fechaConsulta],
-    enabled: !!userId,
-    queryFn: async () => {
-      const { data: progData } = await supabase.from("programa").select("idprog, remate_ganador, premio_remate").eq("fecha", fechaConsulta).eq("valida_remate", 1);
-      if (!progData || progData.length === 0) return { totalRemates: 0, totalPremios: 0 };
-
-      const raceIds = progData.map((p) => String(p.idprog));
-      const programaMap = new Map();
-      progData.forEach((p) => {
-        programaMap.set(String(p.idprog), {
-          remateGanadorId: p.remate_ganador ? String(p.remate_ganador) : null,
-          premioRemate: Number(p.premio_remate || 0),
-        });
-      });
-
-      const { data: rematesData } = await supabase.from("remates").select("*").in("carrera_id", raceIds);
-      if (!rematesData || rematesData.length === 0) return { totalRemates: 0, totalPremios: 0 };
-
-      const userUpper = String(userId || "").trim().toUpperCase();
-      const rematesDelJugador = rematesData.filter((r) => {
-        const rawAp = String(r.apostador1 || "").trim().toUpperCase();
-        return rawAp === userUpper || playerId === r.apostador1;
-      });
-
-      let totalRemates = 0;
-      let totalPremios = 0;
-      rematesDelJugador.forEach((r) => {
-        totalRemates += Number(r.precio1 || 0);
-        const progInfo = programaMap.get(String(r.carrera_id));
-        if (progInfo && progInfo.remateGanadorId === String(r.id)) {
-          totalPremios += progInfo.premioRemate;
-        }
-      });
-      return { totalRemates, totalPremios };
     },
   });
 
@@ -580,7 +516,6 @@ function MovimientosPage() {
 
   async function handleRefresh() {
     await movimientosQ.refetch();
-    await rematesQ.refetch();
     await tablaFijaQ.refetch();
     await winQ.refetch();
     toast.success("Movimientos actualizados");
@@ -601,15 +536,26 @@ function MovimientosPage() {
     });
   }, [movimientos, categoriaActiva]);
 
-  // 🌟 CONEXIÓN DIRECTA: Las tarjetas toman el resultado exacto de la consulta de Remates, Tabla Fija o Win
+  // 🌟 CÁLCULO DIRECTO PARA REMATES DESDE LOS MOVIMIENTOS
   const resumenTotales = useMemo(() => {
     if (categoriaActiva === "remates") {
-      const r = rematesQ.data || { totalRemates: 0, totalPremios: 0 };
-      const jugadas = r.totalRemates;
-      const ganadas = r.totalPremios;
-      const perdidas = jugadas > ganadas ? jugadas - ganadas : 0;
-      const saldoNeto = ganadas - jugadas;
-      return { depositos: 0, retiros: 0, jugadas, ganadas, perdidas, saldoNeto };
+      let totalRemates = 0;
+      let totalPremios = 0;
+      movimientos.forEach((m) => {
+        const tipo = String(m.tipo || "").toLowerCase();
+        const desc = String(m.descripcion || "").toLowerCase();
+        if (tipo.includes("remate") || desc.includes("remate")) {
+          const monto = Math.abs(Number(m.monto || 0));
+          if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio")) {
+            totalPremios += monto;
+          } else {
+            totalRemates += monto;
+          }
+        }
+      });
+      const perdidas = totalRemates > totalPremios ? totalRemates - totalPremios : 0;
+      const saldoNeto = totalPremios - totalRemates;
+      return { depositos: 0, retiros: 0, jugadas: totalRemates, ganadas: totalPremios, perdidas, saldoNeto };
     }
 
     if (categoriaActiva === "tabla_fija") {
@@ -641,7 +587,7 @@ function MovimientosPage() {
     }
 
     return { depositos: 0, retiros: 0, jugadas: 0, ganadas: 0, perdidas: 0, saldoNeto: 0 };
-  }, [categoriaActiva, rematesQ.data, tablaFijaQ.data, winQ.data, movimientosFiltrados]);
+  }, [categoriaActiva, movimientos, tablaFijaQ.data, winQ.data, movimientosFiltrados]);
 
   function exportarAExcel() {
     if (movimientosFiltrados.length === 0) {
@@ -872,7 +818,7 @@ function MovimientosPage() {
           </div>
         </div>
 
-        {/* TARJETAS DE RESUMEN ALIMENTADAS DIRECTAMENTE POR LA CONSULTA */}
+        {/* TARJETAS DE RESUMEN */}
         <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 flex flex-col justify-between">
             <div className="flex items-center justify-between text-emerald-400 mb-1">
