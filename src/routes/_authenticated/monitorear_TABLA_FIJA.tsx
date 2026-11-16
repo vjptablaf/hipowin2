@@ -558,14 +558,31 @@ function PlayerReportModal({
 
   const carrerasReporte = reportQ.data ?? [];
 
+  // Calcular totales generales para los abuelos
+  let totalGeneralJugado = 0;
+  let totalGeneralPremios = 0;
+  carrerasReporte.forEach((c) => {
+    c.tickets.forEach((t: any) => {
+      const cantTablas = Number(t.multiplier ?? 1);
+      const pagoReal = Number(t.payout ?? 0);
+      const pagoMostrar = pagoReal > 0 ? pagoReal : cantTablas * c.premioTabla;
+      const estUpper = String(t.status || "").toUpperCase();
+      const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper);
+
+      totalGeneralJugado += Number(t.amount || 0);
+      if (esGanador) totalGeneralPremios += pagoMostrar;
+    });
+  });
+
+  // Resultado de la jornada para el abuelo (Premios ganados menos lo jugado)
+  const resultadoTablaFija = totalGeneralPremios - totalGeneralJugado;
+
   const handleEnviarWhatsAppGlobal = () => {
     let msg = `🏇 *ESTADO DE CUENTA Y JUGADAS - SOLUTORRES* 🏇\n` +
               `👤 Jugador: ${playerName}\n` +
-              `📅 Fecha: ${fecha} ${track ? `· Pista: ${track}` : ""}\n\n` +
+              `📅 Fecha: ${fecha} ${track ? `· Pista: ${track}` : ""}\n` +
+              `🎯 Resultado Jornada: Bs. ${bs(resultadoTablaFija)}\n\n` +
               `🏁 *DETALLE CARRERA POR CARRERA:*\n`;
-
-    let totalGeneralJugado = 0;
-    let totalGeneralPremios = 0;
 
     carrerasReporte.forEach((c) => {
       msg += `\n📌 *${c.raceNumber}ª Carrera (${c.track})*\n`;
@@ -576,9 +593,6 @@ function PlayerReportModal({
         const estUpper = String(t.status || "").toUpperCase();
         const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper);
 
-        totalGeneralJugado += Number(t.amount || 0);
-        if (esGanador) totalGeneralPremios += pagoMostrar;
-
         msg += `   • Caballo #${t.horseNumber} ${t.horseName}\n` +
                `     💵 Monto: Bs. ${bs(t.amount)} | 📌 ${cantTablas} Tabla(s)\n` +
                `     💰 Premio: Bs. ${bs(pagoMostrar)} | ${esGanador ? "🏆 GANADOR" : "Pendiente"}\n`;
@@ -588,7 +602,7 @@ function PlayerReportModal({
     msg += `\n----------------------------\n` +
            `💰 *TOTAL JUGADO:* Bs. ${bs(totalGeneralJugado)}\n` +
            `🏆 *TOTAL PREMIOS:* Bs. ${bs(totalGeneralPremios)}\n` +
-           `💡 *SALDO NETO:* Bs. ${bs(totalGeneralJugado - totalGeneralPremios)}`;
+           `🎯 *RESULTADO JORNADA:* Bs. ${bs(resultadoTablaFija)}`;
 
     const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
     window.open(url, "_blank");
@@ -603,7 +617,12 @@ function PlayerReportModal({
             <DialogTitle className="text-lg sm:text-xl font-black text-[#00ff66] flex items-center gap-2">
               <TicketIcon className="h-6 w-6" /> Reporte General — {playerName}
             </DialogTitle>
-            <p className="text-xs text-slate-400 mt-1">Jornada: {fecha} {track ? `· ${track}` : ""}</p>
+            <div className="flex items-center gap-2 mt-1 text-xs">
+              <span className="text-slate-400">Jornada: {fecha} {track ? `· ${track}` : ""}</span>
+              <span className={`px-2.5 py-0.5 rounded-full border font-bold ${resultadoTablaFija >= 0 ? "text-[#00ff66] bg-emerald-950/60 border-emerald-500/40" : "text-rose-400 bg-rose-950/60 border-rose-500/40"}`}>
+                Resultado: Bs. {bs(resultadoTablaFija)}
+              </span>
+            </div>
           </div>
         </DialogHeader>
 
@@ -637,7 +656,7 @@ function PlayerReportModal({
                       <div key={tIdx} className="rounded-lg bg-zinc-950 p-3 border border-zinc-800 space-y-1 text-xs">
                         <div className="flex justify-between items-center">
                           <span className="font-bold text-[#00ff66] text-sm">
-                            🐎 Caballo #{t.horseNumber} {t.horseName}
+                            🐎 Caballo #${t.horseNumber} {t.horseName}
                           </span>
                           <span className={`font-black uppercase ${esGanador ? "text-[#00ff66]" : "text-amber-400"}`}>
                             {esGanador ? "🏆 GANADOR" : t.status || "Pendiente"}
@@ -657,8 +676,14 @@ function PlayerReportModal({
           </div>
         )}
 
-        <div className="border-t border-[#00ff66]/30 pt-4 flex justify-end">
-          <Button onClick={onClose} className="bg-[#00ff66] text-black font-black h-11 px-6">
+        {/* TOTALES Y RESULTADO NETO ABAJO AL LADO DEL BOTÓN CERRAR VENTANA */}
+        <div className="border-t border-[#00ff66]/30 pt-4 mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 font-mono bg-black/60 p-3 rounded-xl">
+          <div className="text-xs space-y-0.5 text-slate-300">
+            <div>Total Jugado: <strong className="text-amber-400">Bs. {bs(totalGeneralJugado)}</strong></div>
+            <div>Total Premios: <strong className="text-[#00ff66]">Bs. {bs(totalGeneralPremios)}</strong></div>
+            <div>Resultado Jornada: <strong className={`font-black text-sm ${resultadoTablaFija >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>Bs. {bs(resultadoTablaFija)}</strong></div>
+          </div>
+          <Button onClick={onClose} className="bg-[#00ff66] hover:bg-[#00ff66]/80 text-black font-black h-11 px-6 uppercase text-xs">
             Cerrar Ventana
           </Button>
         </div>
@@ -694,7 +719,7 @@ function TicketDetalleModal({ modalInfo, players, onClose }: { modalInfo: any; p
   const totalPagadoPremios = ticketsFiltrados
     .filter((t) => ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(String(t.status || "").toUpperCase()))
     .reduce((sum, t) => sum + (Number(t.payout ?? 0) > 0 ? Number(t.payout) : Number(t.multiplier ?? 1) * premioBaseTabla), 0);
-  const saldoNetoEjemplar = totalJugado - totalPagadoPremios;
+  const saldoNetoEjemplar = totalPagadoPremios - totalJugado;
 
   const handleEnviarMovimientosWhatsApp = async () => {
     if (selectedPlayerId === "todos") {
@@ -765,7 +790,7 @@ function TicketDetalleModal({ modalInfo, players, onClose }: { modalInfo: any; p
               <span className="font-black text-rose-300 text-lg">Bs. {bs(totalPagadoPremios)}</span>
             </div>
             <div className="rounded-xl border-2 border-[#00ff66] bg-[#00ff66]/10 p-3 text-center">
-              <span className="block text-[10px] uppercase text-[#00ff66] font-bold">Saldo</span>
+              <span className="block text-[10px] uppercase text-[#00ff66] font-bold">Resultado</span>
               <span className="font-black text-white text-lg">Bs. {bs(saldoNetoEjemplar)}</span>
             </div>
           </div>
