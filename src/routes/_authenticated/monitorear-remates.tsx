@@ -556,7 +556,7 @@ function MonitorearRematesView() {
           )}
         </div>
 
-        <div className="my-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="my-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Link
             to="/carreras"
             className="h-12 px-4 rounded-xl border border-zinc-700 bg-black/90 text-zinc-300 hover:text-white hover:border-emerald-500 font-extrabold text-sm flex items-center justify-center gap-2 shadow-md transition-all font-mono"
@@ -571,14 +571,6 @@ function MonitorearRematesView() {
           >
             <Tv className="h-5 w-5 text-[#00ff66]" />
             <span className="uppercase tracking-wide">MONITOREAR TABLA FIJA</span>
-          </Link>
-
-          <Link
-            to="/remates"
-            className="h-12 px-4 rounded-xl border-2 border-amber-400 bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(251,191,36,0.4)] hover:scale-[1.02] transition-all font-mono"
-          >
-            <Trophy className="h-5 w-5 text-black animate-bounce" />
-            <span className="uppercase tracking-wide">🏆 PREMIAR REMATE</span>
           </Link>
         </div>
 
@@ -1048,7 +1040,6 @@ function PlayerRematesReportModal({
       const raceIds = carreras.map((c) => c.id);
       if (!raceIds.length) return { carrerasReporte: [], saldoJugador: 0 };
 
-      // 1. Obtener saldo actual del perfil del jugador
       const { data: perfilData } = await supabase
         .from("profiles")
         .select("balance")
@@ -1057,7 +1048,6 @@ function PlayerRematesReportModal({
 
       const saldoJugador = Number(perfilData?.balance || 0);
 
-      // 2. Obtener programas, remates ganadores y premio_remate directo
       const { data: programaData, error: progErr } = await supabase
         .from("programa")
         .select("idprog, carrera, remate_ganador, premio_remate, pote_casa")
@@ -1074,7 +1064,6 @@ function PlayerRematesReportModal({
         });
       });
 
-      // 3. Obtener remates de la jornada
       const { data: rematesData, error: rErr } = await supabase
         .from("remates")
         .select("*")
@@ -1138,7 +1127,6 @@ function PlayerRematesReportModal({
   const carrerasReporte = dataRes?.carrerasReporte ?? [];
   const saldoJugador = dataRes?.saldoJugador ?? 0;
 
-  // Calcular totales generales para los abuelos
   let totalGeneralRemates = 0;
   let totalPremiosRemates = 0;
   carrerasReporte.forEach((c) => {
@@ -1150,7 +1138,6 @@ function PlayerRematesReportModal({
     });
   });
 
-  // Resultado de la jornada para el abuelo (Premios ganados menos lo gastado en remates)
   const resultadoRemates = totalPremiosRemates - totalGeneralRemates;
 
   const handleEnviarWhatsAppRemates = () => {
@@ -1241,7 +1228,6 @@ function PlayerRematesReportModal({
           </div>
         )}
 
-        {/* TOTALES Y RESULTADO NETO ABAJO AL LADO DEL BOTÓN CERRAR VENTANA */}
         <div className="border-t border-[#00ff66]/30 pt-4 mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 font-mono bg-black/60 p-3 rounded-xl">
           <div className="text-xs space-y-0.5 text-slate-300">
             <div>Total Remates: <strong className="text-amber-400">Bs. {bs(totalGeneralRemates)}</strong></div>
