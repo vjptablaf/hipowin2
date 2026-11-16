@@ -43,14 +43,18 @@ function todayISO() {
 }
 
 // ---------------------------------------------------------------------------
-// MODALES AUXILIARES
+// MODALES AUXILIARES FILTRADOS POR FECHA
 // ---------------------------------------------------------------------------
 function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const q = useQuery({
     queryKey: ["player-depositos", playerId, fecha],
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
-      return (data ?? []).filter((m: any) => String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso"));
+      return (data ?? []).filter((m: any) => {
+        const esDep = String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso");
+        const coincideFecha = m.created_at && m.created_at.startsWith(fecha);
+        return esDep && coincideFecha;
+      });
     },
   });
   const lista = q.data ?? [];
@@ -61,13 +65,13 @@ function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { player
       <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-emerald-500 text-white font-mono shadow-[0_0_30px_rgba(16,185,129,0.3)]">
         <DialogHeader className="border-b border-emerald-500/30 pb-3 flex flex-row items-center justify-between">
           <DialogTitle className="text-lg font-black text-emerald-400 flex items-center gap-2">
-            <ArrowDownCircle className="h-5 w-5" /> Depósitos — {playerName}
+            <ArrowDownCircle className="h-5 w-5" /> Depósitos — {playerName} ({fecha})
           </DialogTitle>
         </DialogHeader>
         {q.isLoading ? (
           <p className="py-8 text-center text-emerald-400 animate-pulse">Cargando depósitos...</p>
         ) : lista.length === 0 ? (
-          <p className="py-8 text-center text-slate-400">No hay depósitos registrados.</p>
+          <p className="py-8 text-center text-slate-400">No hay depósitos registrados en esta fecha.</p>
         ) : (
           <div className="space-y-2 mt-3">
             {lista.map((m: any, idx: number) => (
@@ -95,7 +99,11 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
     queryKey: ["player-retiros", playerId, fecha],
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
-      return (data ?? []).filter((m: any) => String(m.tipo || "").toLowerCase().includes("retiro"));
+      return (data ?? []).filter((m: any) => {
+        const esRetiro = String(m.tipo || "").toLowerCase().includes("retiro");
+        const coincideFecha = m.created_at && m.created_at.startsWith(fecha);
+        return esRetiro && coincideFecha;
+      });
     },
   });
   const lista = q.data ?? [];
@@ -106,13 +114,13 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
       <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-rose-500 text-white font-mono shadow-[0_0_30px_rgba(244,63,94,0.3)]">
         <DialogHeader className="border-b border-rose-500/30 pb-3 flex flex-row items-center justify-between">
           <DialogTitle className="text-lg font-black text-rose-400 flex items-center gap-2">
-            <ArrowUpCircle className="h-5 w-5" /> Retiros — {playerName}
+            <ArrowUpCircle className="h-5 w-5" /> Retiros — {playerName} ({fecha})
           </DialogTitle>
         </DialogHeader>
         {q.isLoading ? (
           <p className="py-8 text-center text-rose-400 animate-pulse">Cargando retiros...</p>
         ) : lista.length === 0 ? (
-          <p className="py-8 text-center text-slate-400">No hay retiros registrados.</p>
+          <p className="py-8 text-center text-slate-400">No hay retiros registrados en esta fecha.</p>
         ) : (
           <div className="space-y-2 mt-3">
             {lista.map((m: any, idx: number) => (
@@ -437,7 +445,7 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
 }
 
 // ---------------------------------------------------------------------------
-// COMPONENTE PRINCIPAL
+// COMPONENTE PRINCIPAL CON FILTRADO ESTRICTO DE FECHA
 // ---------------------------------------------------------------------------
 function MovimientosPage() {
   const { data: session } = useSession();
@@ -459,8 +467,9 @@ function MovimientosPage() {
   const userId = session?.userId || session?.profile?.id;
   const nombreJugador = session?.profile?.display_name || session?.profile?.email || session?.email || "JUGADOR";
 
+  // 1. Movimientos generales filtrados estrictamente por `fechaConsulta`
   const movimientosQ = useQuery({
-    queryKey: ["movimientos-tabla", userId],
+    queryKey: ["movimientos-tabla", userId, fechaConsulta],
     enabled: !!userId,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -473,11 +482,12 @@ function MovimientosPage() {
         console.error("Error al cargar movimientos:", error);
         return [];
       }
-      return (data ?? []) as MovimientoRow[];
+      // Filtrar estrictamente por la fecha seleccionada en el día (YYYY-MM-DD)
+      return (data ?? []).filter((m: any) => m.created_at && m.created_at.startsWith(fechaConsulta)) as MovimientoRow[];
     },
   });
 
-  // Consulta de remates filtrada estrictamente por la fecha seleccionada
+  // 2. Remates filtrados por fechaConsulta
   const rematesQ = useQuery({
     queryKey: ["resumen-remates-card", userId, fechaConsulta],
     enabled: !!userId,
@@ -516,7 +526,7 @@ function MovimientosPage() {
     },
   });
 
-  // Consulta de tabla fija filtrada estrictamente por la fecha seleccionada
+  // 3. Tabla Fija filtrada por fechaConsulta
   const tablaFijaQ = useQuery({
     queryKey: ["resumen-tablafija-card", userId, fechaConsulta],
     enabled: !!userId,
@@ -551,7 +561,7 @@ function MovimientosPage() {
     },
   });
 
-  // Consulta de Win filtrada estrictamente por la fecha seleccionada
+  // 4. Win filtrado por fechaConsulta
   const winQ = useQuery({
     queryKey: ["resumen-win-card", userId, fechaConsulta],
     enabled: !!userId,
@@ -577,6 +587,9 @@ function MovimientosPage() {
 
   async function handleRefresh() {
     await movimientosQ.refetch();
+    await rematesQ.refetch();
+    await tablaFijaQ.refetch();
+    await winQ.refetch();
     toast.success("Movimientos actualizados");
   }
 
@@ -668,12 +681,12 @@ function MovimientosPage() {
     }
 
     try {
-      const rangoDesde = filtroDesde || "INICIO";
-      const rangoHasta = filtroHasta || "HOY";
+      const rangoDesde = filtroDesde || fechaConsulta;
+      const rangoHasta = filtroHasta || fechaConsulta;
 
       let csvContent = "ESTADO DE CUENTA - TABLA FIJA SOLUTORRES\n";
       csvContent += `JUGADOR: ${nombreJugador.toUpperCase()}\n`;
-      csvContent += `RANGO DE FECHAS: DESDE ${rangoDesde} HASTA ${rangoHasta}\n\n`;
+      csvContent += `FECHA: ${fechaConsulta}\n\n`;
       csvContent += "FECHA;HORA;CONCEPTO;DEPOSITO;RETIRO;JUGADAS;TICKETS;COBRAR;SALDO\n";
 
       const startRow = 6;
@@ -715,7 +728,7 @@ function MovimientosPage() {
       const blob = new Blob(["\ufeff" + csvContent], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      const nombreArchivo = `Movimientos_${nombreJugador.replace(/\s+/g, "_")}_${rangoDesde}_${rangoHasta}.csv`;
+      const nombreArchivo = `Movimientos_${nombreJugador.replace(/\s+/g, "_")}_${fechaConsulta}.csv`;
 
       link.setAttribute("href", url);
       link.setAttribute("download", nombreArchivo);
@@ -736,7 +749,7 @@ function MovimientosPage() {
       return;
     }
 
-    let mensaje = `*RESUMEN DE CUENTA - TABLA FIJA*%0A`;
+    let mensaje = `*RESUMEN DE CUENTA - ${fechaConsulta}*%0A`;
     mensaje += `Jugador: ${nombreJugador}%0A`;
     mensaje += `📥 Depósitos: Bs ${bs(resumenTotales.depositos)}%0A`;
     mensaje += `📤 Retiros: Bs ${bs(resumenTotales.retiros)}%0A`;
@@ -875,7 +888,7 @@ function MovimientosPage() {
         <div className="flex flex-wrap items-center justify-between border-b border-[#00ff66]/30 pb-3 gap-2">
           <h2 className="text-lg sm:text-xl font-black text-white uppercase tracking-tight flex items-center gap-2">
             <span className="text-[#00ff66] drop-shadow-[0_0_8px_rgba(0,255,102,0.6)]">●</span>
-            Resumen de Cuenta {categoriaActiva !== "todos" && `(Filtro: ${categoriaActiva.toUpperCase()})`}
+            Resumen de Cuenta — {fechaConsulta} {categoriaActiva !== "todos" && `(${categoriaActiva.toUpperCase()})`}
           </h2>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -911,7 +924,7 @@ function MovimientosPage() {
           </div>
         </div>
 
-        {/* TARJETAS DE RESUMEN */}
+        {/* TARJETAS DE RESUMEN FILTRADAS */}
         <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 shadow-[0_0_15px_rgba(0,255,102,0.15)] flex flex-col justify-between">
             <div className="flex items-center justify-between text-emerald-400 mb-1">
@@ -1005,7 +1018,7 @@ function MovimientosPage() {
                     </div>
                   </div>
                   <div className="text-right shrink-0 pl-9 sm:pl-0">
-                    <span className={`font-mono text-base font-black ${isDeposito ? "text-[#00ff66]" : isRetiro ? "text-red-400" : "text-amber-400"}`}>
+                    <span className={`font-mono text-base font-black ${isDeposito ? "+" : isRetiro ? "-" : ""} ${isDeposito ? "text-[#00ff66]" : isRetiro ? "text-red-400" : "text-amber-400"}`}>
                       {isDeposito ? "+" : isRetiro ? "-" : ""} Bs. {bs(Number(m.monto))}
                     </span>
                   </div>
@@ -1015,7 +1028,7 @@ function MovimientosPage() {
 
             {movimientosVisuales.length === 0 && (
               <li className="px-4 py-10 text-center text-xs text-slate-400 font-mono">
-                No se encontraron movimientos para el filtro seleccionado.
+                No hay movimientos registrados para la fecha {fechaConsulta}. Todo en cero.
               </li>
             )}
           </ul>
