@@ -43,7 +43,7 @@ function todayISO() {
 }
 
 // ---------------------------------------------------------------------------
-// MODALES AUXILIARES FILTRADOS POR FECHA
+// MODALES AUXILIARES
 // ---------------------------------------------------------------------------
 function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const q = useQuery({
@@ -52,8 +52,7 @@ function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { player
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
         const esDep = String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso");
-        const coincideFecha = m.created_at && m.created_at.startsWith(fecha);
-        return esDep && coincideFecha;
+        return esDep && m.created_at && m.created_at.startsWith(fecha);
       });
     },
   });
@@ -87,7 +86,7 @@ function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { player
         )}
         <div className="border-t border-emerald-500/30 pt-4 mt-4 flex items-center justify-between bg-black/60 p-3 rounded-xl text-xs">
           <div>Total Depósitos: <strong className="text-emerald-400 text-sm">Bs. {bs(total)}</strong></div>
-          <Button onClick={onClose} className="bg-emerald-500 text-black font-black h-9 px-5 uppercase text-xs">Cerrar</Button>
+          <Button onClick={onClose} className="bg-emerald-500 text-black font-black h-9 px-5 uppercase text-xs">Cerrar Ventana</Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -101,8 +100,7 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
         const esRetiro = String(m.tipo || "").toLowerCase().includes("retiro");
-        const coincideFecha = m.created_at && m.created_at.startsWith(fecha);
-        return esRetiro && coincideFecha;
+        return esRetiro && m.created_at && m.created_at.startsWith(fecha);
       });
     },
   });
@@ -136,7 +134,7 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
         )}
         <div className="border-t border-rose-500/30 pt-4 mt-4 flex items-center justify-between bg-black/60 p-3 rounded-xl text-xs">
           <div>Total Retiros: <strong className="text-rose-400 text-sm">Bs. {bs(total)}</strong></div>
-          <Button onClick={onClose} className="bg-rose-500 text-black font-black h-9 px-5 uppercase text-xs">Cerrar</Button>
+          <Button onClick={onClose} className="bg-rose-500 text-black font-black h-9 px-5 uppercase text-xs">Cerrar Ventana</Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -445,7 +443,7 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
 }
 
 // ---------------------------------------------------------------------------
-// COMPONENTE PRINCIPAL CON FILTRADO ESTRICTO DE FECHA
+// COMPONENTE PRINCIPAL
 // ---------------------------------------------------------------------------
 function MovimientosPage() {
   const { data: session } = useSession();
@@ -467,7 +465,6 @@ function MovimientosPage() {
   const userId = session?.userId || session?.profile?.id;
   const nombreJugador = session?.profile?.display_name || session?.profile?.email || session?.email || "JUGADOR";
 
-  // 1. Movimientos generales filtrados estrictamente por `fechaConsulta`
   const movimientosQ = useQuery({
     queryKey: ["movimientos-tabla", userId, fechaConsulta],
     enabled: !!userId,
@@ -482,12 +479,10 @@ function MovimientosPage() {
         console.error("Error al cargar movimientos:", error);
         return [];
       }
-      // Filtrar estrictamente por la fecha seleccionada en el día (YYYY-MM-DD)
       return (data ?? []).filter((m: any) => m.created_at && m.created_at.startsWith(fechaConsulta)) as MovimientoRow[];
     },
   });
 
-  // 2. Remates filtrados por fechaConsulta
   const rematesQ = useQuery({
     queryKey: ["resumen-remates-card", userId, fechaConsulta],
     enabled: !!userId,
@@ -526,7 +521,6 @@ function MovimientosPage() {
     },
   });
 
-  // 3. Tabla Fija filtrada por fechaConsulta
   const tablaFijaQ = useQuery({
     queryKey: ["resumen-tablafija-card", userId, fechaConsulta],
     enabled: !!userId,
@@ -561,7 +555,6 @@ function MovimientosPage() {
     },
   });
 
-  // 4. Win filtrado por fechaConsulta
   const winQ = useQuery({
     queryKey: ["resumen-win-card", userId, fechaConsulta],
     enabled: !!userId,
@@ -619,6 +612,7 @@ function MovimientosPage() {
     });
   }, [movimientos, categoriaActiva, filtroTipo, filtroDesde, filtroHasta]);
 
+  // 🌟 CÁLCULO EXACTO SINCRONIZADO CON LOS MODALES Y LA VISTA PRINCIPAL
   const resumenTotales = useMemo(() => {
     if (categoriaActiva === "remates") {
       const r = rematesQ.data || { totalRemates: 0, totalPremios: 0 };
@@ -647,6 +641,7 @@ function MovimientosPage() {
       return { depositos: 0, retiros: 0, jugadas, ganadas, perdidas, saldoNeto };
     }
 
+    // Por defecto (Todos): Sumamos los movimientos asegurando que premios/pagos de remate vayan a GANADAS
     let depositos = 0;
     let retiros = 0;
     let jugadas = 0;
@@ -661,9 +656,24 @@ function MovimientosPage() {
         depositos += Math.abs(monto);
       } else if (tipo.includes("retiro")) {
         retiros += Math.abs(monto);
-      } else if (tipo.includes("ganador") || tipo.includes("premio") || tipo.includes("cobrar") || tipo.includes("pago") || desc.includes("pagado") || desc.includes("ganador")) {
+      } else if (
+        tipo.includes("ganador") || 
+        tipo.includes("premio") || 
+        tipo.includes("cobrar") || 
+        tipo.includes("pago") || 
+        desc.includes("pago de remate") || 
+        desc.includes("pagado") || 
+        desc.includes("ganador")
+      ) {
         ganadas += Math.abs(monto);
-      } else if (tipo.includes("apuesta") || tipo.includes("ticket") || tipo.includes("jugada") || tipo.includes("remate") || monto < 0) {
+      } else if (
+        tipo.includes("apuesta") || 
+        tipo.includes("ticket") || 
+        tipo.includes("jugada") || 
+        tipo.includes("remate") || 
+        desc.includes("cierre de remate") || 
+        monto < 0
+      ) {
         jugadas += Math.abs(monto);
       }
     });
@@ -681,9 +691,6 @@ function MovimientosPage() {
     }
 
     try {
-      const rangoDesde = filtroDesde || fechaConsulta;
-      const rangoHasta = filtroHasta || fechaConsulta;
-
       let csvContent = "ESTADO DE CUENTA - TABLA FIJA SOLUTORRES\n";
       csvContent += `JUGADOR: ${nombreJugador.toUpperCase()}\n`;
       csvContent += `FECHA: ${fechaConsulta}\n\n`;
@@ -810,7 +817,7 @@ function MovimientosPage() {
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             <Button
               onClick={() => {
-                setCategoriaActiva(categoriaActiva === "depositos" ? "todos" : "depositos");
+                setCategoriaActiva("depositos");
                 setShowDepositosModal(true);
               }}
               className={`h-11 px-2 rounded-xl border-2 font-black text-xs flex items-center justify-center gap-1.5 uppercase font-mono transition-all ${
@@ -825,7 +832,7 @@ function MovimientosPage() {
 
             <Button
               onClick={() => {
-                setCategoriaActiva(categoriaActiva === "retiros" ? "todos" : "retiros");
+                setCategoriaActiva("retiros");
                 setShowRetirosModal(true);
               }}
               className={`h-11 px-2 rounded-xl border-2 font-black text-xs flex items-center justify-center gap-1.5 uppercase font-mono transition-all ${
@@ -840,7 +847,7 @@ function MovimientosPage() {
 
             <Button
               onClick={() => {
-                setCategoriaActiva(categoriaActiva === "remates" ? "todos" : "remates");
+                setCategoriaActiva("remates");
                 setShowRemateModal(true);
               }}
               className={`h-11 px-2 rounded-xl border-2 font-black text-xs flex items-center justify-center gap-1.5 uppercase font-mono transition-all ${
@@ -855,7 +862,7 @@ function MovimientosPage() {
 
             <Button
               onClick={() => {
-                setCategoriaActiva(categoriaActiva === "tabla_fija" ? "todos" : "tabla_fija");
+                setCategoriaActiva("tabla_fija");
                 setShowTablaFijaModal(true);
               }}
               className={`h-11 px-2 rounded-xl border-2 font-black text-xs flex items-center justify-center gap-1.5 uppercase font-mono transition-all ${
@@ -870,7 +877,7 @@ function MovimientosPage() {
 
             <Button
               onClick={() => {
-                setCategoriaActiva(categoriaActiva === "win" ? "todos" : "win");
+                setCategoriaActiva("win");
                 setShowWinModal(true);
               }}
               className={`h-11 px-2 rounded-xl border-2 font-black text-xs flex items-center justify-center gap-1.5 uppercase font-mono transition-all col-span-2 sm:col-span-2 ${
@@ -924,7 +931,7 @@ function MovimientosPage() {
           </div>
         </div>
 
-        {/* TARJETAS DE RESUMEN FILTRADAS */}
+        {/* TARJETAS DE RESUMEN SINCRONIZADAS */}
         <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 shadow-[0_0_15px_rgba(0,255,102,0.15)] flex flex-col justify-between">
             <div className="flex items-center justify-between text-emerald-400 mb-1">
@@ -1018,7 +1025,7 @@ function MovimientosPage() {
                     </div>
                   </div>
                   <div className="text-right shrink-0 pl-9 sm:pl-0">
-                    <span className={`font-mono text-base font-black ${isDeposito ? "+" : isRetiro ? "-" : ""} ${isDeposito ? "text-[#00ff66]" : isRetiro ? "text-red-400" : "text-amber-400"}`}>
+                    <span className={`font-mono text-base font-black ${isDeposito ? "text-[#00ff66]" : isRetiro ? "text-red-400" : "text-amber-400"}`}>
                       {isDeposito ? "+" : isRetiro ? "-" : ""} Bs. {bs(Number(m.monto))}
                     </span>
                   </div>
