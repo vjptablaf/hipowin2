@@ -30,7 +30,7 @@ function todayISO() {
 }
 
 // ---------------------------------------------------------------------------
-// MODALES AUXILIARES DE DESGLOSE (IDÉNTICOS A MOVIMIENTOS)
+// MODALES AUXILIARES DE DESGLOSE
 // ---------------------------------------------------------------------------
 function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const q = useQuery({
@@ -134,10 +134,11 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
+        if (!m.created_at || !m.created_at.startsWith(fecha)) return false;
         const tipoLower = String(m.tipo || "").toLowerCase();
         const descLower = String(m.descripcion || "").toLowerCase();
-        const esRemate = tipoLower.includes("remate") || descLower.includes("remate");
-        return esRemate && m.created_at && m.created_at.startsWith(fecha);
+        const esRemate = tipoLower.includes("remate") || descLower.includes("remate") || descLower.includes("cierre de remate");
+        return esRemate;
       });
     },
   });
@@ -149,7 +150,7 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
   lista.forEach((m: any) => {
     const desc = String(m.descripcion || "").toLowerCase();
     const monto = Math.abs(Number(m.monto || 0));
-    if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio")) {
+    if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio") || desc.includes("cobrar")) {
       totalPremios += monto;
     } else {
       totalRemates += monto;
@@ -175,7 +176,7 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
           <div className="space-y-2 mt-3">
             {lista.map((m: any, idx: number) => {
               const desc = String(m.descripcion || "").toLowerCase();
-              const esPremio = desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio");
+              const esPremio = desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio") || desc.includes("cobrar");
               return (
                 <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 flex justify-between items-center text-xs">
                   <div>
@@ -440,7 +441,6 @@ function BanqueroJugadoresPage() {
   const nombreJugadorActivo = jugadorActivo?.display_name || jugadorActivo?.email || "JUGADOR";
   const saldoCartera = Number(jugadorActivo?.balance || 0);
 
-  // 🎯 CONSULTA IDÉNTICA A MOVIMIENTOS.TSX (USA .startsWith(fechaConsulta))
   const movimientosQ = useQuery({
     queryKey: ["banquero-player-movimientos", selectedPlayerId, fechaConsulta],
     enabled: !!selectedPlayerId,
@@ -451,10 +451,7 @@ function BanqueroJugadoresPage() {
         .eq("player_id", selectedPlayerId)
         .order("created_at", { ascending: true });
 
-      if (error) {
-        console.error("Error al cargar movimientos:", error);
-        return [];
-      }
+      if (error) return [];
       return (data ?? []).filter((m: any) => m.created_at && m.created_at.startsWith(fechaConsulta));
     },
   });
@@ -524,9 +521,9 @@ function BanqueroJugadoresPage() {
     movimientos.forEach((m: any) => {
       const tipo = String(m.tipo || "").toLowerCase();
       const desc = String(m.descripcion || "").toLowerCase();
-      if (tipo.includes("remate") || desc.includes("remate")) {
+      if (tipo.includes("remate") || desc.includes("remate") || desc.includes("cierre de remate")) {
         const monto = Math.abs(Number(m.monto || 0));
-        if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio")) {
+        if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio") || desc.includes("cobrar")) {
           totalRematesPremios += monto;
         } else {
           totalRemates += monto;
