@@ -374,7 +374,7 @@ function RematesView() {
       
       const { error } = await supabase
         .from("programa")
-        .update({ remate_cerrado: false, remate_ganador: null })
+        .update({ remate_cerrado: false, remate_ganador: null, premio_remate: 0 })
         .eq("idprog", Number(raceId));
 
       if (error) throw error;
@@ -390,7 +390,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE GANADOR CORREGIDA (USA 'remate' PARA REGISTRAR EN MOVIMIENTOS SIN ERROR 400)
+  // MUTACIÓN DE GANADOR ACTUALIZADA CON UPDATE premio_remate = totalTabla1
   const ganadorMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (remateGanador) {
@@ -407,7 +407,7 @@ function RematesView() {
       const rawApostador = (r.apostador1 || "").trim();
       
       if (!rawApostador || rawApostador.toUpperCase() === "CASA") {
-        await supabase.from("programa").update({ remate_ganador: r.id }).eq("idprog", Number(raceId));
+        await supabase.from("programa").update({ remate_ganador: r.id, premio_remate: totalTabla1 }).eq("idprog", Number(raceId));
         return { pagado: totalTabla1, nombreApostador: "CASA" };
       }
 
@@ -434,7 +434,6 @@ function RematesView() {
 
         if (upBalErr) throw upBalErr;
 
-        // Inserción corregida con tipo 'remate' para evitar rechazo por restricciones de Supabase
         const { error: movErr } = await supabase.from("movimientos").insert({
           player_id: targetId,
           tipo: "remate",
@@ -453,7 +452,7 @@ function RematesView() {
 
       const { error: progUpErr } = await supabase
         .from("programa")
-        .update({ remate_ganador: r.id })
+        .update({ remate_ganador: r.id, premio_remate: totalTabla1 })
         .eq("idprog", Number(raceId));
 
       if (progUpErr) throw progUpErr;
