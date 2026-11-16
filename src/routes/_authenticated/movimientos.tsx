@@ -43,7 +43,7 @@ function todayISO() {
 }
 
 // ---------------------------------------------------------------------------
-// MODALES AUXILIARES DEFINIDOS FUERA PARA EVITAR ERRORES DE REFERENCIA
+// MODALES AUXILIARES DEFINIDOS FUERA
 // ---------------------------------------------------------------------------
 function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const q = useQuery({
@@ -459,6 +459,7 @@ function MovimientosPage() {
   const userId = session?.userId || session?.profile?.id;
   const nombreJugador = session?.profile?.display_name || session?.profile?.email || session?.email || "JUGADOR";
 
+  // 1. Consultar movimientos generales
   const movimientosQ = useQuery({
     queryKey: ["movimientos-tabla", userId],
     enabled: !!userId,
@@ -477,6 +478,101 @@ function MovimientosPage() {
     },
   });
 
+  // 2. Consultar datos específicos de REMATES para alimentar las tarjetas cuando se seleccione
+  const rematesQ = useQuery({
+    queryKey: ["resumen-remates-card", userId, fechaConsulta],
+    enabled: !!userId,
+    queryFn: async () => {
+      const { data: progData } = await supabase.from("programa").select("idprog, remate_ganador, premio_remate").eq("fecha", fechaConsulta).eq("valida_remate", 1);
+      if (!progData || progData.length === 0) return { totalRemates: 0, totalPremios: 0 };
+
+      const raceIds = progData.map((p) => String(p.idprog));
+      const programaMap = new Map();
+      progData.forEach((p) => {
+        programaMap.set(String(p.idprog), {
+          remateGanadorId: p.remate_ganador ? String(p.remate_ganador) : null,
+          premioRemate: Number(p.premio_remate || 0),
+        });
+      });
+
+      const { data: rematesData } = await supabase.from("remates").select("*").in("carrera_id", raceIds);
+      if (!rematesData || rematesData.length === 0) return { totalRemates: 0, totalPremios: 0 };
+
+      const userUpper = String(userId || "").trim().toUpperCase();
+      const rematesDelJugador = rematesData.filter((r) => {
+        const rawAp = String(r.apostador1 || "").trim().toUpperCase();
+        return rawAp === userUpper || playerId === r.apostador1;
+      });
+
+      let totalRemates = 0;
+      let totalPremios = 0;
+      rematesDelJugador.forEach((r) => {
+        totalRemates += Number(r.precio1 || 0);
+        const progInfo = programaMap.get(String(r.carrera_id));
+        if (progInfo && progInfo.remateGanadorId === String(r.id)) {
+          totalPremios += progInfo.premioRemate;
+        }
+      });
+      return { totalRemates, totalPremios };
+    },
+  });
+
+  // 3. Consultar datos específicos de TABLA FIJA para alimentar las tarjetas cuando se seleccione
+  const tablaFijaQ = useQuery({
+    queryKey: ["resumen-tablafija-card", userId, fechaConsulta],
+    enabled: !!userId,
+    queryFn: async () => {
+      const { data: racesData } = await supabase.from("races").select("id, premio_tabla").eq("race_date", fechaConsulta);
+      if (!racesData || racesData.length === 0) return { totalApostado: 0, totalPremios: 0 };
+      const raceIds = racesData.map((r) => r.id);
+      const premioTablaMap = new Map(racesData.map((r) => [r.id, Number(r.premio_tabla ?? 1000)]));
+
+      const { data: ticketsData } = await supabase
+        .from("tickets")
+        .select("id, race_id, amount, multiplier, status, payout")
+        .eq("player_id", userId)
+        .in("race_id", raceIds);
+
+      if (!ticketsData || ticketsData.length === 0) return { totalApostado: 0, totalPremios: 0 };
+
+      let totalApostado = 0;
+      let totalPremios = 0;
+      ticketsData.forEach((t: any) => {
+        if (t.status === "cancelled" || t.status === "anulado") return;
+        const cantTablas = Number(t.multiplier ?? 1);
+        const premioBase = premioTablaMap.get(t.race_id) ?? 1000;
+        const pagoReal = Number(t.payout ?? 0);
+        const pagoMostrar = pagoReal > 0 ? pagoReal : cantTablas * premioBase;
+        const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(String(t.status || "").toUpperCase());
+
+        totalApostado += Number(t.amount || 0);
+        if (esGanador) totalPremios += pagoMostrar;
+      });
+      return { totalApostado, totalPremios };
+    },
+  });
+
+  // 4. Consultar datos específicos de WIN para alimentar las tarjetas cuando se seleccione
+  const winQ = useQuery({
+    queryKey: ["resumen-win-card", userId, fechaConsulta],
+    enabled: !!userId,
+    queryFn: async () => {
+      const { data } = await supabase.from("apuestas_win").select("*").eq("user_id", userId).eq("fecha", fechaConsulta);
+      if (!data || data.length === 0) return { totalJugado: 0, totalPremios: 0 };
+
+      let totalJugado = 0;
+      let totalPremios = 0;
+      data.forEach((t: any) => {
+        if (t.status === "cancelled") return;
+        totalJugado += Number(t.monto || 0);
+        if (t.status === "ganador" || t.status === "won") {
+          totalPremios += Number(t.monto_pagar || 0);
+        }
+      });
+      return { totalJugado, totalPremios };
+    },
+  });
+
   const movimientos = movimientosQ.data ?? [];
   const isLoading = movimientosQ.isFetching;
 
@@ -485,6 +581,7 @@ function MovimientosPage() {
     toast.success("Movimientos actualizados");
   }
 
+  // Filtrado de la lista de movimientos de abajo
   const movimientosFiltrados = useMemo(() => {
     return movimientos.filter((m) => {
       const tipoLower = String(m.tipo || "").toLowerCase();
@@ -505,13 +602,42 @@ function MovimientosPage() {
       if (!m.created_at) return true;
       const fechaMov = m.created_at.split("T")[0] ?? "";
       if (filtroDesde && fechaMov < filtroDesde) return false;
-      if (filtroHasta && fechaMov > filtroHasta) return false;
+      if (filtroHasta && fechaMov > fechaHasta) return false;
 
       return true;
     });
   }, [movimientos, categoriaActiva, filtroTipo, filtroDesde, filtroHasta]);
 
+  // 🌟 CÁLCULO DINÁMICO DE LAS TARJETAS SEGÚN EL BOTÓN SELECCIONADO (IGUALITO A TUS CAPTURAS)
   const resumenTotales = useMemo(() => {
+    if (categoriaActiva === "remates") {
+      const r = rematesQ.data || { totalRemates: 0, totalPremios: 0 };
+      const jugadas = r.totalRemates;
+      const ganadas = r.totalPremios;
+      const perdidas = jugadas > ganadas ? jugadas - ganadas : 0;
+      const saldoNeto = ganadas - jugadas;
+      return { depositos: 0, retiros: 0, jugadas, ganadas, perdidas, saldoNeto };
+    }
+
+    if (categoriaActiva === "tabla_fija") {
+      const tf = tablaFijaQ.data || { totalApostado: 0, totalPremios: 0 };
+      const jugadas = tf.totalApostado;
+      const ganadas = tf.totalPremios;
+      const perdidas = jugadas > ganadas ? jugadas - ganadas : 0;
+      const saldoNeto = ganadas - jugadas;
+      return { depositos: 0, retiros: 0, jugadas, ganadas, perdidas, saldoNeto };
+    }
+
+    if (categoriaActiva === "win") {
+      const w = winQ.data || { totalJugado: 0, totalPremios: 0 };
+      const jugadas = w.totalJugado;
+      const ganadas = w.totalPremios;
+      const perdidas = jugadas > ganadas ? jugadas - ganadas : 0;
+      const saldoNeto = ganadas - jugadas;
+      return { depositos: 0, retiros: 0, jugadas, ganadas, perdidas, saldoNeto };
+    }
+
+    // Por defecto (Todos o Depósitos/Retiros)
     let depositos = 0;
     let retiros = 0;
     let jugadas = 0;
@@ -536,15 +662,8 @@ function MovimientosPage() {
     const saldoNeto = (depositos + ganadas) - (retiros + jugadas);
     const perdidas = jugadas > ganadas ? jugadas - ganadas : 0;
 
-    return {
-      depositos,
-      retiros,
-      jugadas,
-      ganadas,
-      perdidas,
-      saldoNeto,
-    };
-  }, [movimientosFiltrados]);
+    return { depositos, retiros, jugadas, ganadas, perdidas, saldoNeto };
+  }, [categoriaActiva, movimientosFiltrados, rematesQ.data, tablaFijaQ.data, winQ.data]);
 
   function exportarAExcel() {
     if (movimientosFiltrados.length === 0) {
@@ -796,7 +915,7 @@ function MovimientosPage() {
           </div>
         </div>
 
-        {/* TARJETAS DE RESUMEN */}
+        {/* 🌟 TARJETAS DE RESUMEN ALIMENTADAS POR EL BOTÓN SELECCIONADO */}
         <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 shadow-[0_0_15px_rgba(0,255,102,0.15)] flex flex-col justify-between">
             <div className="flex items-center justify-between text-emerald-400 mb-1">
