@@ -4,9 +4,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Users, Eye, ShieldAlert, ShieldCheck, Wallet, Search, ArrowDownCircle, ArrowUpCircle, Ticket, Flame, Tv, Filter, Trophy, TrendingDown } from "lucide-react";
+import { RefreshCw, Users, Eye, ShieldAlert, ShieldCheck, Wallet, ArrowDownCircle, ArrowUpCircle, Ticket, Flame, Tv, Trophy, TrendingDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
+import { useSession } from "@/hooks/useSession";
 import { bs } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,7 +18,7 @@ export const Route = createFileRoute("/_authenticated/banquero-jugadores")({
   head: () => ({
     meta: [
       { title: "Control de Jugadores — Tabla Fija" },
-      { name: "description", content: "Listado general de jugadores y balance neto para el banquero." },
+      { name: "description", content: "Control financiero de jugadores para el banquero." },
     ],
   }),
   component: BanqueroJugadoresPage,
@@ -30,7 +31,7 @@ function todayISO() {
 }
 
 // ---------------------------------------------------------------------------
-// MODALES AUXILIARES DE DESGLOSE POR JUGADOR
+// MODALES AUXILIARES DE DESGLOSE (DEPOSITOS, RETIROS, REMATES, ETC.)
 // ---------------------------------------------------------------------------
 function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const q = useQuery({
@@ -404,284 +405,182 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
 }
 
 // ---------------------------------------------------------------------------
-// MODAL DE AUDITORÍA GENERAL (EL DEL OJO) CON LAS 6 TARJETAS IGUALES A LA IMAGEN
-// ---------------------------------------------------------------------------
-function ResumenAuditoriaModal({ fecha, datos, onClose, onOpenCategoryModal }: { fecha: string; datos: any; onClose: () => void; onOpenCategoryModal: (tipo: string) => void }) {
-  return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-[#00ff66] text-white font-mono shadow-[0_0_30px_rgba(0,255,102,0.3)]">
-        <DialogHeader className="border-b border-[#00ff66]/30 pb-3 flex flex-row items-center justify-between">
-          <DialogTitle className="text-lg font-black text-[#00ff66] flex items-center gap-2">
-            <Wallet className="h-5 w-5" /> Resumen de Cuenta — {datos.nombre} ({fecha})
-          </DialogTitle>
-        </DialogHeader>
-
-        {/* 6 TARJETAS EXACTAS IGUALES A LA IMAGEN DE REFERENCIA */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 py-2">
-          
-          {/* 1. DEPÓSITOS */}
-          <div 
-            onClick={() => onOpenCategoryModal("depositos")}
-            className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-emerald-400 transition-all"
-          >
-            <div className="flex items-center justify-between text-emerald-400 mb-1">
-              <span className="text-[11px] font-black uppercase tracking-wider">Depósitos</span>
-              <ArrowDownCircle className="h-5 w-5" />
-            </div>
-            <span className="text-base font-black font-mono text-emerald-300 truncate">
-              Bs. {bs(datos.depositos)}
-            </span>
-          </div>
-
-          {/* 2. RETIROS */}
-          <div 
-            onClick={() => onOpenCategoryModal("retiros")}
-            className="rounded-2xl border-2 border-rose-500/60 bg-rose-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-rose-400 transition-all"
-          >
-            <div className="flex items-center justify-between text-rose-400 mb-1">
-              <span className="text-[11px] font-black uppercase tracking-wider">Retiros</span>
-              <ArrowUpCircle className="h-5 w-5" />
-            </div>
-            <span className="text-base font-black font-mono text-rose-300 truncate">
-              Bs. {bs(datos.retiros)}
-            </span>
-          </div>
-
-          {/* 3. JUGADAS */}
-          <div 
-            onClick={() => onOpenCategoryModal("tabla_fija")}
-            className="rounded-2xl border-2 border-amber-500/60 bg-amber-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-amber-400 transition-all"
-          >
-            <div className="flex items-center justify-between text-amber-400 mb-1">
-              <span className="text-[11px] font-black uppercase tracking-wider">Jugadas</span>
-              <Ticket className="h-5 w-5" />
-            </div>
-            <span className="text-base font-black font-mono text-amber-300 truncate">
-              Bs. {bs(datos.totalJugadas)}
-            </span>
-          </div>
-
-          {/* 4. GANADAS */}
-          <div 
-            onClick={() => onOpenCategoryModal("tabla_fija")}
-            className="rounded-2xl border-2 border-[#00ff66]/80 bg-[#00ff66]/10 p-3.5 flex flex-col justify-between cursor-pointer hover:border-[#00ff66] transition-all"
-          >
-            <div className="flex items-center justify-between text-[#00ff66] mb-1">
-              <span className="text-[11px] font-black uppercase tracking-wider">Ganadas</span>
-              <Trophy className="h-5 w-5" />
-            </div>
-            <span className="text-base font-black font-mono text-[#00ff66] truncate">
-              Bs. {bs(datos.totalGanadas)}
-            </span>
-          </div>
-
-          {/* 5. PÉRDIDAS */}
-          <div className="rounded-2xl border-2 border-orange-500/60 bg-orange-950/20 p-3.5 flex flex-col justify-between">
-            <div className="flex items-center justify-between text-orange-400 mb-1">
-              <span className="text-[11px] font-black uppercase tracking-wider">Pérdidas</span>
-              <TrendingDown className="h-5 w-5" />
-            </div>
-            <span className="text-base font-black font-mono text-orange-300 truncate">
-              Bs. {bs(datos.totalJugadas > datos.totalGanadas ? datos.totalJugadas - datos.totalGanadas : 0)}
-            </span>
-          </div>
-
-          {/* 6. MOVIMIENTO NETO */}
-          <div className="rounded-2xl border-2 border-cyan-400 bg-cyan-950/30 p-3.5 flex flex-col justify-between">
-            <div className="flex items-center justify-between text-cyan-300 mb-1">
-              <span className="text-[11px] font-black uppercase tracking-wider">Movimiento Neto</span>
-              <Wallet className="h-5 w-5" />
-            </div>
-            <span className="text-base font-black font-mono text-cyan-200 truncate">
-              Bs. {bs(datos.netoGlobal)}
-            </span>
-          </div>
-
-        </div>
-
-        {/* DESGLOSE ADICIONAL */}
-        <div className="space-y-3 pt-2 text-xs">
-          <div className="bg-black/60 p-3 rounded-xl border border-zinc-800 space-y-2">
-            <span className="font-bold text-slate-300 uppercase block mb-1">📊 Desglose por Modalidad:</span>
-            
-            <div 
-              onClick={() => onOpenCategoryModal("remates")} 
-              className="flex justify-between items-center border-b border-zinc-900 pb-1.5 cursor-pointer hover:bg-orange-950/20 p-1 rounded transition-colors"
-            >
-              <span className="text-orange-400 font-bold">🟠 Remates:</span>
-              <span className="text-right">Jugados: Bs. {bs(datos.rematesJugados)} | Ganados: Bs. {bs(datos.rematesGanados)} <span className="block font-bold text-[#00ff66]">(Neta: +Bs. {bs(datos.rematesGanados - datos.rematesJugados)})</span></span>
-            </div>
-
-            <div 
-              onClick={() => onOpenCategoryModal("tabla_fija")}
-              className="flex justify-between items-center border-b border-zinc-900 pb-1.5 cursor-pointer hover:bg-emerald-950/20 p-1 rounded transition-colors"
-            >
-              <span className="text-[#00ff66] font-bold">🟢 Tabla Fija:</span>
-              <span className="text-right">Jugados: Bs. {bs(datos.tfJugado)} | Ganados: Bs. {bs(datos.tfGanado)} <span className="block font-bold text-[#00ff66]">(Neta: +Bs. {bs(datos.tfGanado - datos.tfJugado)})</span></span>
-            </div>
-
-            <div 
-              onClick={() => onOpenCategoryModal("win")}
-              className="flex justify-between items-center cursor-pointer hover:bg-cyan-950/20 p-1 rounded transition-colors"
-            >
-              <span className="text-cyan-400 font-bold">📺 Win / Place / Show:</span>
-              <span className="text-right">Jugados: Bs. {bs(datos.winJugado)} | Ganados: Bs. {bs(datos.winGanado)} <span className="block font-bold text-[#00ff66]">(Neta: +Bs. {bs(datos.winGanado - datos.winJugado)})</span></span>
-            </div>
-          </div>
-        </div>
-
-        <div className="border-t border-[#00ff66]/30 pt-3 flex justify-end">
-          <Button onClick={onClose} className="bg-[#00ff66] text-black font-black h-9 px-6 uppercase text-xs hover:bg-[#00ff66]/80">Cerrar Ventana</Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// COMPONENTE PRINCIPAL
+// COMPONENTE PRINCIPAL (BANQUERO - SELECCIÓN DE JUGADOR)
 // ---------------------------------------------------------------------------
 function BanqueroJugadoresPage() {
+  const { data: session } = useSession();
   const [fechaConsulta, setFechaConsulta] = useState(todayISO);
-  const [busqueda, setBusqueda] = useState("");
-  const [categoriaActiva, setCategoriaActiva] = useState<string>("todos");
-  const [jugadorSeleccionadoOjo, setJugadorSeleccionadoOjo] = useState<any | null>(null);
-  const [modalCategoriaActiva, setModalCategoriaActiva] = useState<{ tipo: string; jugador: any } | null>(null);
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string>("");
 
-  const profilesQ = useQuery({
-    queryKey: ["banquero-profiles"],
+  // Estados para abrir las modales de desglose al hacer clic en las 6 tarjetas
+  const [showDepositosModal, setShowDepositosModal] = useState(false);
+  const [showRetirosModal, setShowRetirosModal] = useState(false);
+  const [showRematesModal, setShowRematesModal] = useState(false);
+  const [showTablaFijaModal, setShowTablaFijaModal] = useState(false);
+  const [showWinModal, setShowWinModal] = useState(false);
+
+  // Consulta de jugadores vinculados al banquero (o todos si es admin)
+  const playersQ = useQuery({
+    queryKey: ["banquero-players-list", session?.userId],
+    enabled: !!session?.userId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("profiles").select("id, display_name, email, balance");
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, display_name, email, balance")
+        .order("display_name");
       if (error) throw error;
       return data ?? [];
     },
   });
 
-  const datosGlobalesQ = useQuery({
-    queryKey: ["banquero-datos-fecha", fechaConsulta],
+  const players = playersQ.data ?? [];
+
+  // Seleccionar por defecto al primer jugador si hay disponibles
+  useMemo(() => {
+    if (players.length > 0 && !selectedPlayerId) {
+      setSelectedPlayerId(players[0].id);
+    }
+  }, [players, selectedPlayerId]);
+
+  const jugadorActivo = players.find((p) => p.id === selectedPlayerId) || null;
+  const nombreJugadorActivo = jugadorActivo?.display_name || jugadorActivo?.email || "JUGADOR";
+  const saldoCartera = Number(jugadorActivo?.balance || 0);
+
+  // Consulta de movimientos del jugador seleccionado en la fecha
+  const movimientosQ = useQuery({
+    queryKey: ["banquero-player-movimientos", selectedPlayerId, fechaConsulta],
+    enabled: !!selectedPlayerId,
     queryFn: async () => {
-      const { data: movs } = await supabase.from("movimientos").select("*");
-      const { data: races } = await supabase.from("races").select("id, premio_tabla").eq("race_date", fechaConsulta);
-      const raceIds = (races ?? []).map((r) => r.id);
-      const premioTablaMap = new Map((races ?? []).map((r) => [r.id, Number(r.premio_tabla ?? 1000)]));
+      const { data, error } = await supabase
+        .from("movimientos")
+        .select("*")
+        .eq("player_id", selectedPlayerId)
+        .order("created_at", { ascending: true });
 
-      let tickets = [];
-      if (raceIds.length > 0) {
-        const { data: tData } = await supabase.from("tickets").select("*").in("race_id", raceIds);
-        tickets = tData ?? [];
-      }
-
-      const { data: winData } = await supabase.from("apuestas_win").select("*").eq("fecha", fechaConsulta);
-
-      return {
-        movimientos: movs ?? [],
-        premioTablaMap,
-        tickets: tickets ?? [],
-        win: winData ?? [],
-      };
+      if (error) return [];
+      return (data ?? []).filter((m: any) => m.created_at && m.created_at.startsWith(fechaConsulta));
     },
   });
 
-  const profiles = profilesQ.data ?? [];
-  const infoFecha = datosGlobalesQ.data || { movimientos: [], premioTablaMap: new Map(), tickets: [], win: [] };
+  // Consulta de Tabla Fija del jugador seleccionado en la fecha
+  const tablaFijaQ = useQuery({
+    queryKey: ["banquero-player-tablafija", selectedPlayerId, fechaConsulta],
+    enabled: !!selectedPlayerId,
+    queryFn: async () => {
+      const { data: racesData } = await supabase.from("races").select("id, premio_tabla").eq("race_date", fechaConsulta);
+      if (!racesData || racesData.length === 0) return { totalApostado: 0, totalPremios: 0 };
+      const raceIds = racesData.map((r) => r.id);
+      const premioTablaMap = new Map(racesData.map((r) => [r.id, Number(r.premio_tabla ?? 1000)]));
 
-  const jugadoresConBalance = useMemo(() => {
-    return profiles.map((p) => {
-      const pId = p.id;
-      const nombre = p.display_name || p.email || "JUGADOR";
-      const saldoCartera = Number(p.balance || 0);
+      const { data: ticketsData } = await supabase
+        .from("tickets")
+        .select("id, race_id, amount, multiplier, status, payout")
+        .eq("player_id", selectedPlayerId)
+        .in("race_id", raceIds);
 
-      const movsJugador = infoFecha.movimientos.filter((m) => m.player_id === pId && m.created_at && m.created_at.startsWith(fechaConsulta));
-      
-      let depositos = 0;
-      let retiros = 0;
-      let rematesJugados = 0;
-      let rematesGanados = 0;
+      if (!ticketsData || ticketsData.length === 0) return { totalApostado: 0, totalPremios: 0 };
 
-      movsJugador.forEach((m) => {
-        const tipo = String(m.tipo || "").toLowerCase();
-        const desc = String(m.descripcion || "").toLowerCase();
+      let totalApostado = 0;
+      let totalPremios = 0;
+      ticketsData.forEach((t: any) => {
+        if (t.status === "cancelled" || t.status === "anulado") return;
+        const cantTablas = Number(t.multiplier ?? 1);
+        const premioBase = premioTablaMap.get(t.race_id) ?? 1000;
+        const pagoReal = Number(t.payout ?? 0);
+        const pagoMostrar = pagoReal > 0 ? pagoReal : cantTablas * premioBase;
+        const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(String(t.status || "").toUpperCase());
+
+        totalApostado += Number(t.amount || 0);
+        if (esGanador) totalPremios += pagoMostrar;
+      });
+      return { totalApostado, totalPremios };
+    },
+  });
+
+  // Consulta de Win del jugador seleccionado en la fecha
+  const winQ = useQuery({
+    queryKey: ["banquero-player-win", selectedPlayerId, fechaConsulta],
+    enabled: !!selectedPlayerId,
+    queryFn: async () => {
+      const { data } = await supabase.from("apuestas_win").select("*").eq("user_id", selectedPlayerId).eq("fecha", fechaConsulta);
+      if (!data || data.length === 0) return { totalJugado: 0, totalPremios: 0 };
+
+      let totalJugado = 0;
+      let totalPremios = 0;
+      data.forEach((t: any) => {
+        if (t.status === "cancelled") return;
+        totalJugado += Number(t.monto || 0);
+        if (t.status === "ganador" || t.status === "won") {
+          totalPremios += Number(t.monto_pagar || 0);
+        }
+      });
+      return { totalJugado, totalPremios };
+    },
+  });
+
+  const movimientos = movimientosQ.data ?? [];
+  const tfData = tablaFijaQ.data ?? { totalApostado: 0, totalPremios: 0 };
+  const winData = winQ.data ?? { totalJugado: 0, totalPremios: 0 };
+
+  // Cálculo de totales y estatus financiero del jugador seleccionado
+  const resumenJugador = useMemo(() => {
+    let totalRemates = 0;
+    let totalRematesPremios = 0;
+
+    movimientos.forEach((m: any) => {
+      const tipo = String(m.tipo || "").toLowerCase();
+      const desc = String(m.descripcion || "").toLowerCase();
+      if (tipo.includes("remate") || desc.includes("remate")) {
         const monto = Math.abs(Number(m.monto || 0));
-
-        if (tipo.includes("deposito") || tipo.includes("reembolso")) {
-          depositos += monto;
-        } else if (tipo.includes("retiro")) {
-          retiros += monto;
-        } else if (tipo.includes("remate") || desc.includes("remate")) {
-          if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio")) {
-            rematesGanados += monto;
-          } else {
-            rematesJugados += monto;
-          }
+        if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio")) {
+          totalRematesPremios += monto;
+        } else {
+          totalRemates += monto;
         }
-      });
-
-      const ticketsJugador = infoFecha.tickets.filter((t) => t.player_id === pId && t.status !== "cancelled" && t.status !== "anulado");
-      let tfJugado = 0;
-      let tfGanado = 0;
-      ticketsJugador.forEach((t) => {
-        tfJugado += Number(t.amount || 0);
-        const estUpper = String(t.status || "").toUpperCase();
-        if (["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper)) {
-          const cantTablas = Number(t.multiplier ?? 1);
-          const premioBase = infoFecha.premioTablaMap.get(t.race_id) ?? 1000;
-          const pagoReal = Number(t.payout ?? 0);
-          tfGanado += pagoReal > 0 ? pagoReal : cantTablas * premioBase;
-        }
-      });
-
-      const winJugador = infoFecha.win.filter((w) => w.user_id === pId && w.status !== "cancelled");
-      let winJugado = 0;
-      let winGanado = 0;
-      winJugador.forEach((w) => {
-        winJugado += Number(w.monto || 0);
-        if (w.status === "ganador" || w.status === "won") {
-          winGanado += Number(w.monto_pagar || 0);
-        }
-      });
-
-      const totalJugadas = rematesJugados + tfJugado + winJugado;
-      const totalGanadas = rematesGanados + tfGanado + winGanado;
-      const netoGlobal = (depositos + totalGanadas) - (retiros + totalJugadas);
-
-      let valorMostrado = netoGlobal;
-      if (categoriaActiva === "depositos") valorMostrado = depositos;
-      else if (categoriaActiva === "retiros") valorMostrado = retiros;
-      else if (categoriaActiva === "remates") valorMostrado = rematesGanados - rematesJugados;
-      else if (categoriaActiva === "tabla_fija") valorMostrado = tfGanado - tfJugado;
-      else if (categoriaActiva === "win") valorMostrado = winGanado - winJugado;
-
-      const leDebe = saldoCartera < 0 || netoGlobal < 0;
-
-      return {
-        id: pId,
-        nombre,
-        email: p.email,
-        depositos,
-        retiros,
-        rematesJugados,
-        rematesGanados,
-        tfJugado,
-        tfGanado,
-        winJugado,
-        winGanado,
-        totalJugadas,
-        totalGanadas,
-        neto: valorMostrado,
-        netoGlobal,
-        leDebe,
-      };
+      }
     });
-  }, [profiles, infoFecha, fechaConsulta, categoriaActiva]);
 
-  const jugadoresFiltrados = useMemo(() => {
-    return jugadoresConBalance.filter((j) => j.nombre.toLowerCase().includes(busqueda.toLowerCase()) || j.email?.toLowerCase().includes(busqueda.toLowerCase()));
-  }, [jugadoresConBalance, busqueda]);
+    const totalDepositos = movimientos
+      .filter((m: any) => String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso"))
+      .reduce((acc, m) => acc + Number(m.monto || 0), 0);
+
+    const totalRetiros = movimientos
+      .filter((m: any) => String(m.tipo || "").toLowerCase().includes("retiro"))
+      .reduce((acc, m) => acc + Number(m.monto || 0), 0);
+
+    const jugadasTotal = totalRemates + tfData.totalApostado + winData.totalJugado;
+    const ganadasTotal = totalRematesPremios + tfData.totalPremios + winData.totalPremios;
+    const perdidasTotal = jugadasTotal > ganadasTotal ? jugadasTotal - ganadasTotal : 0;
+    
+    // Movimiento neto: (Depósitos + Premios) - (Retiros + Inversión/Jugadas)
+    const saldoNeto = (totalDepositos + ganadasTotal) - (totalRetiros + jugadasTotal);
+    const leDebe = saldoCartera < 0 || saldoNeto < 0;
+
+    return {
+      depositos: totalDepositos,
+      retiros: totalRetiros,
+      rematesJugados: totalRemates,
+      rematesGanados: totalRematesPremios,
+      tfJugado: tfData.totalApostado,
+      tfGanado: tfData.totalPremios,
+      winJugado: winData.totalJugado,
+      winGanado: winData.totalPremios,
+      jugadas: jugadasTotal,
+      ganadas: ganadasTotal,
+      perdidas: perdidasTotal,
+      saldoNeto,
+      leDebe,
+    };
+  }, [movimientos, tfData, winData, saldoCartera]);
 
   async function handleRefresh() {
-    await profilesQ.refetch();
-    await datosGlobalesQ.refetch();
-    toast.success("Listado actualizado");
+    await Promise.all([
+      playersQ.refetch(),
+      movimientosQ.refetch(),
+      tablaFijaQ.refetch(),
+      winQ.refetch(),
+    ]);
+    toast.success("Datos actualizados");
   }
 
   return (
@@ -690,214 +589,185 @@ function BanqueroJugadoresPage() {
         
         <AppNav title="Control de Jugadores" subtitle="Panel del Banquero" />
 
-        {/* SELECTOR DE FECHA */}
-        <div className="rounded-xl border border-[#00ff66]/40 bg-[#060a08] p-3 flex items-center justify-between gap-3">
-          <Label className="text-xs font-bold text-[#00ff66] uppercase">Fecha de Consulta:</Label>
-          <Input
-            type="date"
-            value={fechaConsulta}
-            onChange={(e) => setFechaConsulta(e.target.value)}
-            className="h-10 max-w-xs bg-black border-[#00ff66]/60 text-white font-bold text-xs"
-          />
-        </div>
-
-        {/* BOTONES DE FILTRO POR MODALIDAD */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs uppercase font-black text-slate-400 flex items-center gap-1.5">
-              <Filter className="h-3.5 w-3.5 text-[#00ff66]" /> Filtrar Listado y Resumen por Categoría:
-            </span>
-            {categoriaActiva !== "todos" && (
-              <button onClick={() => setCategoriaActiva("todos")} className="text-[10px] text-rose-400 hover:underline uppercase font-bold">
-                Ver Todo (Global)
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-            <Button
-              onClick={() => setCategoriaActiva(categoriaActiva === "depositos" ? "todos" : "depositos")}
-              className={`h-11 px-2 rounded-xl border-2 font-black text-xs flex items-center justify-center gap-1.5 uppercase font-mono transition-all ${
-                categoriaActiva === "depositos"
-                  ? "bg-emerald-500 text-black border-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.5)] scale-[1.02]"
-                  : "border-emerald-500 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-900/40 shadow-[0_0_15px_rgba(16,185,129,0.3)]"
-              }`}
-            >
-              <ArrowDownCircle className="h-4 w-4 text-emerald-400" />
-              <span>Depósitos</span>
-            </Button>
-
-            <Button
-              onClick={() => setCategoriaActiva(categoriaActiva === "retiros" ? "todos" : "retiros")}
-              className={`h-11 px-2 rounded-xl border-2 font-black text-xs flex items-center justify-center gap-1.5 uppercase font-mono transition-all ${
-                categoriaActiva === "retiros"
-                  ? "bg-rose-500 text-black border-rose-300 shadow-[0_0_20px_rgba(244,63,94,0.5)] scale-[1.02]"
-                  : "border-rose-500 bg-rose-950/30 text-rose-300 hover:bg-rose-900/40 shadow-[0_0_15px_rgba(244,63,94,0.3)]"
-              }`}
-            >
-              <ArrowUpCircle className="h-4 w-4 text-rose-400" />
-              <span>Retiros</span>
-            </Button>
-
-            <Button
-              onClick={() => setCategoriaActiva(categoriaActiva === "remates" ? "todos" : "remates")}
-              className={`h-11 px-2 rounded-xl border-2 font-black text-xs flex items-center justify-center gap-1.5 uppercase font-mono transition-all ${
-                categoriaActiva === "remates"
-                  ? "bg-orange-500 text-black border-orange-300 shadow-[0_0_20px_rgba(249,115,22,0.5)] scale-[1.02]"
-                  : "border-orange-500 bg-orange-950/30 text-orange-300 hover:bg-orange-900/40 shadow-[0_0_15px_rgba(249,115,22,0.3)]"
-              }`}
-            >
-              <Flame className="h-4 w-4 text-orange-400" />
-              <span>Remates</span>
-            </Button>
-
-            <Button
-              onClick={() => setCategoriaActiva(categoriaActiva === "tabla_fija" ? "todos" : "tabla_fija")}
-              className={`h-11 px-2 rounded-xl border-2 font-black text-xs flex items-center justify-center gap-1.5 uppercase font-mono transition-all ${
-                categoriaActiva === "tabla_fija"
-                  ? "bg-[#00ff66] text-black border-emerald-300 shadow-[0_0_20px_rgba(0,255,102,0.5)] scale-[1.02]"
-                  : "border-[#00ff66] bg-[#00ff66]/20 text-[#00ff66] hover:bg-[#00ff66]/30 shadow-[0_0_15px_rgba(0,255,102,0.3)]"
-              }`}
-            >
-              <Ticket className="h-4 w-4 text-[#00ff66]" />
-              <span>Tabla Fija</span>
-            </Button>
-
-            <Button
-              onClick={() => setCategoriaActiva(categoriaActiva === "win" ? "todos" : "win")}
-              className={`h-11 px-2 rounded-xl border-2 font-black text-xs flex items-center justify-center gap-1.5 uppercase font-mono transition-all col-span-2 sm:col-span-2 ${
-                categoriaActiva === "win"
-                  ? "bg-cyan-400 text-black border-cyan-200 shadow-[0_0_20px_rgba(34,211,238,0.5)] scale-[1.02]"
-                  : "border-cyan-400 bg-cyan-950/30 text-cyan-300 hover:bg-cyan-900/40 shadow-[0_0_15px_rgba(34,211,238,0.3)]"
-              }`}
-            >
-              <Tv className="h-4 w-4 text-cyan-300" />
-              <span>Win / Place / Show</span>
-            </Button>
-          </div>
-        </div>
-
-        {/* BUSCADOR Y TÍTULO */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-b border-[#00ff66]/30 pb-3">
-          <h2 className="text-lg font-black text-white uppercase tracking-tight flex items-center gap-2">
-            <Users className="h-5 w-5 text-[#00ff66]" /> Lista de Jugadores ({fechaConsulta}) {categoriaActiva !== "todos" && `[${categoriaActiva.toUpperCase()}]`}
-          </h2>
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="relative w-full sm:w-60">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+        {/* SELECTOR DE FECHA Y SELECTOR DE JUGADOR */}
+        <div className="rounded-xl border border-[#00ff66]/40 bg-[#060a08] p-3.5 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label className="text-xs font-bold text-[#00ff66] uppercase">Fecha de Consulta:</Label>
               <Input
-                type="text"
-                placeholder="Buscar jugador..."
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                className="h-9 pl-9 bg-black border border-[#00ff66]/40 text-white font-bold text-xs"
+                type="date"
+                value={fechaConsulta}
+                onChange={(e) => setFechaConsulta(e.target.value)}
+                className="h-10 bg-black border-[#00ff66]/60 text-white font-bold text-xs"
               />
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/40 bg-black/80 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
-              disabled={profilesQ.isLoading || datosGlobalesQ.isLoading}
-              onClick={handleRefresh}
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${profilesQ.isLoading ? "animate-spin" : ""}`} />
-            </Button>
+
+            <div className="space-y-1">
+              <Label className="text-xs font-bold text-[#00ff66] uppercase">Seleccionar Jugador:</Label>
+              <select
+                value={selectedPlayerId}
+                onChange={(e) => setSelectedPlayerId(e.target.value)}
+                className="h-10 w-full rounded-lg border border-[#00ff66]/60 bg-black px-3 text-xs font-bold text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+              >
+                {players.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.display_name ?? p.email} (Saldo: Bs. {bs(Number(p.balance))})
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
-        {/* LISTADO DE TARJETAS DE JUGADORES */}
-        <section className="space-y-3">
-          {jugadoresFiltrados.map((j) => (
-            <div
-              key={j.id}
-              className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-3 transition-all ${
-                j.leDebe
-                  ? "border-rose-500 bg-rose-950/30 text-rose-300 shadow-[0_0_20px_rgba(244,63,94,0.3)]"
-                  : "border-[#00ff66] bg-[#00ff66]/10 text-[#00ff66] shadow-[0_0_20px_rgba(0,255,102,0.2)]"
-              }`}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                {j.leDebe ? (
+        {selectedPlayerId ? (
+          <>
+            {/* TARJETA DE ESTATUS DE CUENTA DEL JUGADOR SELECCIONADO */}
+            <div className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-3 ${
+              resumenJugador.leDebe 
+                ? "border-rose-500 bg-rose-950/30 text-rose-300 shadow-[0_0_20px_rgba(244,63,94,0.3)]" 
+                : "border-[#00ff66] bg-[#00ff66]/10 text-[#00ff66] shadow-[0_0_20px_rgba(0,255,102,0.2)]"
+            }`}>
+              <div className="flex items-center gap-3">
+                {resumenJugador.leDebe ? (
                   <ShieldAlert className="h-8 w-8 text-rose-400 shrink-0 animate-pulse" />
                 ) : (
                   <ShieldCheck className="h-8 w-8 text-[#00ff66] shrink-0" />
                 )}
-                <div className="min-w-0">
-                  <h3 className="font-black text-white text-sm sm:text-base truncate">{j.nombre}</h3>
-                  <strong className={`text-[11px] font-black uppercase block ${j.leDebe ? "text-rose-400" : "text-[#00ff66]"}`}>
-                    {j.leDebe ? "⚠️ LE DEBE AL BANQUERO" : "✅ SALDO A FAVOR / AL DÍA"}
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider font-bold block text-slate-300">Jugador: {nombreJugadorActivo}</span>
+                  <strong className={`text-sm sm:text-base font-black uppercase ${resumenJugador.leDebe ? "text-rose-400" : "text-[#00ff66]"}`}>
+                    {resumenJugador.leDebe ? "⚠️ LE DEBE AL BANQUERO" : "✅ SALDO A FAVOR / AL DÍA"}
                   </strong>
                 </div>
               </div>
+              <div className="text-right">
+                <span className="text-[10px] uppercase tracking-wider font-bold block text-slate-300">Movimiento Neto:</span>
+                <span className={`text-sm sm:text-base font-black font-mono ${resumenJugador.saldoNeto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
+                  Bs. {bs(resumenJugador.saldoNeto)}
+                </span>
+              </div>
+            </div>
 
-              <div className="flex items-center gap-3 shrink-0">
-                <div className="text-right cursor-pointer" onClick={() => {
-                  if (categoriaActiva === "remates") setModalCategoriaActiva({ tipo: "remates", jugador: j });
-                  else if (categoriaActiva === "tabla_fija") setModalCategoriaActiva({ tipo: "tabla_fija", jugador: j });
-                  else if (categoriaActiva === "win") setModalCategoriaActiva({ tipo: "win", jugador: j });
-                  else if (categoriaActiva === "depositos") setModalCategoriaActiva({ tipo: "depositos", jugador: j });
-                  else if (categoriaActiva === "retiros") setModalCategoriaActiva({ tipo: "retiros", jugador: j });
-                  else setJugadorSeleccionadoOjo(j);
-                }}>
-                  <span className="text-[10px] uppercase tracking-wider font-bold block text-slate-300">
-                    {categoriaActiva === "todos" ? "Movimiento Neto:" : `${categoriaActiva.toUpperCase()}:`}
-                  </span>
-                  <span className={`text-sm sm:text-base font-black font-mono hover:underline ${j.neto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
-                    {j.neto >= 0 ? "+" : ""}Bs. {bs(j.neto)}
-                  </span>
+            {/* LAS 6 TARJETAS EXACTAS IGUALES A LA REFERENCIA (AL HACER CLIC ABREN SU MODAL) */}
+            <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              
+              {/* 1. DEPÓSITOS */}
+              <div 
+                onClick={() => setShowDepositosModal(true)}
+                className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-emerald-400 transition-all"
+              >
+                <div className="flex items-center justify-between text-emerald-400 mb-1">
+                  <span className="text-[11px] font-black uppercase tracking-wider">Depósitos</span>
+                  <ArrowDownCircle className="h-5 w-5" />
                 </div>
+                <span className="text-base sm:text-lg font-black font-mono text-emerald-300 truncate">
+                  Bs. {bs(resumenJugador.depositos)}
+                </span>
+              </div>
 
-                {/* Botón de Ojo para auditoría completa */}
-                <Button
-                  onClick={() => setJugadorSeleccionadoOjo(j)}
-                  variant="outline"
-                  size="icon"
-                  className="h-10 w-10 rounded-xl border-[#00ff66]/60 bg-black/60 text-[#00ff66] hover:bg-[#00ff66]/20 hover:text-white shrink-0 shadow-[0_0_10px_rgba(0,255,102,0.3)]"
-                  title="Ver Resumen Financiero Detallado"
-                >
-                  <Eye className="h-5 w-5" />
+              {/* 2. RETIROS */}
+              <div 
+                onClick={() => setShowRetirosModal(true)}
+                className="rounded-2xl border-2 border-rose-500/60 bg-rose-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-rose-400 transition-all"
+              >
+                <div className="flex items-center justify-between text-rose-400 mb-1">
+                  <span className="text-[11px] font-black uppercase tracking-wider">Retiros</span>
+                  <ArrowUpCircle className="h-5 w-5" />
+                </div>
+                <span className="text-base sm:text-lg font-black font-mono text-rose-300 truncate">
+                  Bs. {bs(resumenJugador.retiros)}
+                </span>
+              </div>
+
+              {/* 3. JUGADAS */}
+              <div 
+                onClick={() => setShowTablaFijaModal(true)}
+                className="rounded-2xl border-2 border-amber-500/60 bg-amber-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-amber-400 transition-all"
+              >
+                <div className="flex items-center justify-between text-amber-400 mb-1">
+                  <span className="text-[11px] font-black uppercase tracking-wider">Jugadas</span>
+                  <Ticket className="h-5 w-5" />
+                </div>
+                <span className="text-base sm:text-lg font-black font-mono text-amber-300 truncate">
+                  Bs. {bs(resumenJugador.jugadas)}
+                </span>
+              </div>
+
+              {/* 4. GANADAS */}
+              <div 
+                onClick={() => setShowTablaFijaModal(true)}
+                className="rounded-2xl border-2 border-[#00ff66]/80 bg-[#00ff66]/10 p-3.5 flex flex-col justify-between cursor-pointer hover:border-[#00ff66] transition-all"
+              >
+                <div className="flex items-center justify-between text-[#00ff66] mb-1">
+                  <span className="text-[11px] font-black uppercase tracking-wider">Ganadas</span>
+                  <Trophy className="h-5 w-5" />
+                </div>
+                <span className="text-base sm:text-lg font-black font-mono text-[#00ff66] truncate">
+                  Bs. {bs(resumenJugador.ganadas)}
+                </span>
+              </div>
+
+              {/* 5. PÉRDIDAS */}
+              <div className="rounded-2xl border-2 border-orange-500/60 bg-orange-950/20 p-3.5 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-orange-400 mb-1">
+                  <span className="text-[11px] font-black uppercase tracking-wider">Pérdidas</span>
+                  <TrendingDown className="h-5 w-5" />
+                </div>
+                <span className="text-base sm:text-lg font-black font-mono text-orange-300 truncate">
+                  Bs. {bs(resumenJugador.perdidas)}
+                </span>
+              </div>
+
+              {/* 6. MOVIMIENTO NETO */}
+              <div className="rounded-2xl border-2 border-cyan-400 bg-cyan-950/30 p-3.5 flex flex-col justify-between col-span-2 sm:col-span-1">
+                <div className="flex items-center justify-between text-cyan-300 mb-1">
+                  <span className="text-[11px] font-black uppercase tracking-wider">Movimiento Neto</span>
+                  <Wallet className="h-5 w-5" />
+                </div>
+                <span className="text-base sm:text-lg font-black font-mono text-cyan-200 truncate">
+                  Bs. {bs(resumenJugador.saldoNeto)}
+                </span>
+              </div>
+
+            </section>
+
+            {/* BOTONES RÁPIDOS PARA ABRIR CADA MODAL DE DESGLOSE */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#00ff66]/30 pb-3 pt-2">
+              <h3 className="text-sm font-black text-white uppercase tracking-tight">Desglose y Accesos Rápidos:</h3>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => setShowRematesModal(true)} size="sm" className="bg-orange-500 text-black font-black text-xs uppercase h-8">
+                  <Flame className="h-3.5 w-3.5 mr-1" /> Remates
+                </Button>
+                <Button onClick={() => setShowTablaFijaModal(true)} size="sm" className="bg-[#00ff66] text-black font-black text-xs uppercase h-8">
+                  <Ticket className="h-3.5 w-3.5 mr-1" /> Tabla Fija
+                </Button>
+                <Button onClick={() => setShowWinModal(true)} size="sm" className="bg-cyan-400 text-black font-black text-xs uppercase h-8">
+                  <Tv className="h-3.5 w-3.5 mr-1" /> Win
                 </Button>
               </div>
             </div>
-          ))}
-
-          {jugadoresFiltrados.length === 0 && (
-            <div className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-10 text-center text-xs text-slate-400 font-mono">
-              No se encontraron jugadores registrados o que coincidan con la búsqueda.
-            </div>
-          )}
-        </section>
+          </>
+        ) : (
+          <p className="text-center text-slate-400 py-10">No hay jugadores disponibles.</p>
+        )}
 
       </div>
 
-      {/* MODAL DEL OJO (AUDITORÍA GENERAL CON 6 TARJETAS EXACTAS) */}
-      {jugadorSeleccionadoOjo && (
-        <ResumenAuditoriaModal
-          fecha={fechaConsulta}
-          datos={jugadorSeleccionadoOjo}
-          onClose={() => setJugadorSeleccionadoOjo(null)}
-          onOpenCategoryModal={(tipo) => {
-            setJugadorSeleccionadoOjo(null);
-            setModalCategoriaActiva({ tipo, jugador: jugadorSeleccionadoOjo });
-          }}
-        />
+      {/* MODALES DE DESGLOSE PARA EL JUGADOR SELECCIONADO */}
+      {showDepositosModal && selectedPlayerId && (
+        <PlayerDepositosModal playerId={selectedPlayerId} playerName={nombreJugadorActivo} fecha={fechaConsulta} onClose={() => setShowDepositosModal(false)} />
       )}
-
-      {/* MODALES DE CATEGORÍA AL CLICKEAR EN LOS FILTROS O EN LAS TARJETAS */}
-      {modalCategoriaActiva?.tipo === "depositos" && (
-        <PlayerDepositosModal playerId={modalCategoriaActiva.jugador.id} playerName={modalCategoriaActiva.jugador.nombre} fecha={fechaConsulta} onClose={() => setModalCategoriaActiva(null)} />
+      {showRetirosModal && selectedPlayerId && (
+        <PlayerRetirosModal playerId={selectedPlayerId} playerName={nombreJugadorActivo} fecha={fechaConsulta} onClose={() => setShowRetirosModal(false)} />
       )}
-      {modalCategoriaActiva?.tipo === "retiros" && (
-        <PlayerRetirosModal playerId={modalCategoriaActiva.jugador.id} playerName={modalCategoriaActiva.jugador.nombre} fecha={fechaConsulta} onClose={() => setModalCategoriaActiva(null)} />
+      {showRematesModal && selectedPlayerId && (
+        <PlayerRematesModal playerId={selectedPlayerId} playerName={nombreJugadorActivo} fecha={fechaConsulta} onClose={() => setShowRematesModal(false)} />
       )}
-      {modalCategoriaActiva?.tipo === "remates" && (
-        <PlayerRematesModal playerId={modalCategoriaActiva.jugador.id} playerName={modalCategoriaActiva.jugador.nombre} fecha={fechaConsulta} onClose={() => setModalCategoriaActiva(null)} />
+      {showTablaFijaModal && selectedPlayerId && (
+        <PlayerTablaFijaModal playerId={selectedPlayerId} playerName={nombreJugadorActivo} fecha={fechaConsulta} onClose={() => setShowTablaFijaModal(false)} />
       )}
-      {modalCategoriaActiva?.tipo === "tabla_fija" && (
-        <PlayerTablaFijaModal playerId={modalCategoriaActiva.jugador.id} playerName={modalCategoriaActiva.jugador.nombre} fecha={fechaConsulta} onClose={() => setModalCategoriaActiva(null)} />
-      )}
-      {modalCategoriaActiva?.tipo === "win" && (
-        <PlayerWinModal playerId={modalCategoriaActiva.jugador.id} playerName={modalCategoriaActiva.jugador.nombre} fecha={fechaConsulta} onClose={() => setModalCategoriaActiva(null)} />
+      {showWinModal && selectedPlayerId && (
+        <PlayerWinModal playerId={selectedPlayerId} playerName={nombreJugadorActivo} fecha={fechaConsulta} onClose={() => setShowWinModal(false)} />
       )}
     </main>
   );
