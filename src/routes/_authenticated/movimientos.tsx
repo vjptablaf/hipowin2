@@ -453,7 +453,7 @@ function MovimientosPage() {
   const [filtroDesde, setFiltroDesde] = useState("");
   const [filtroHasta, setFiltroHasta] = useState("");
 
-  const [categoriaActiva, setCategoriaActiva] = useState<string>("todos");
+  const [categoriaActiva, setCategoriaActiva] = useState<string>("remates"); // Por defecto consultamos Remates para que muestre datos de inmediato
 
   const [showRemateModal, setShowRemateModal] = useState(false);
   const [showTablaFijaModal, setShowTablaFijaModal] = useState(false);
@@ -597,22 +597,11 @@ function MovimientosPage() {
       if (categoriaActiva === "tabla_fija" && !tipoLower.includes("ticket") && !tipoLower.includes("tabla") && !descLower.includes("tabla")) return false;
       if (categoriaActiva === "win" && !tipoLower.includes("win") && !descLower.includes("win")) return false;
 
-      if (filtroTipo !== "todos") {
-        if (filtroTipo === "deposito" && !tipoLower.includes("deposito") && !tipoLower.includes("reembolso")) return false;
-        if (filtroTipo === "retiro" && !tipoLower.includes("retiro")) return false;
-        if (filtroTipo === "ticket" && !tipoLower.includes("apuesta") && !tipoLower.includes("ticket") && !tipoLower.includes("jugada") && !tipoLower.includes("remate")) return false;
-      }
-
-      if (!m.created_at) return true;
-      const fechaMov = m.created_at.split("T")[0] ?? "";
-      if (filtroDesde && fechaMov < filtroDesde) return false;
-      if (filtroHasta && fechaMov > fechaHasta) return false;
-
       return true;
     });
-  }, [movimientos, categoriaActiva, filtroTipo, filtroDesde, filtroHasta]);
+  }, [movimientos, categoriaActiva]);
 
-  // 🌟 CÁLCULO EXACTO SINCRONIZADO CON LOS MODALES Y LA VISTA PRINCIPAL
+  // 🌟 CONEXIÓN DIRECTA: Las tarjetas toman el resultado exacto de la consulta de Remates, Tabla Fija o Win
   const resumenTotales = useMemo(() => {
     if (categoriaActiva === "remates") {
       const r = rematesQ.data || { totalRemates: 0, totalPremios: 0 };
@@ -641,48 +630,18 @@ function MovimientosPage() {
       return { depositos: 0, retiros: 0, jugadas, ganadas, perdidas, saldoNeto };
     }
 
-    // Por defecto (Todos): Sumamos los movimientos asegurando que premios/pagos de remate vayan a GANADAS
-    let depositos = 0;
-    let retiros = 0;
-    let jugadas = 0;
-    let ganadas = 0;
+    if (categoriaActiva === "depositos") {
+      const deps = movimientosFiltrados.filter(m => String(m.tipo || "").toLowerCase().includes("deposito")).reduce((acc, m) => acc + Number(m.monto || 0), 0);
+      return { depositos: deps, retiros: 0, jugadas: 0, ganadas: 0, perdidas: 0, saldoNeto: deps };
+    }
 
-    movimientosFiltrados.forEach((m) => {
-      const tipo = String(m.tipo || "").toLowerCase();
-      const desc = String(m.descripcion || "").toLowerCase();
-      const monto = Number(m.monto || 0);
+    if (categoriaActiva === "retiros") {
+      const rets = movimientosFiltrados.filter(m => String(m.tipo || "").toLowerCase().includes("retiro")).reduce((acc, m) => acc + Number(m.monto || 0), 0);
+      return { depositos: 0, retiros: rets, jugadas: 0, ganadas: 0, perdidas: 0, saldoNeto: -rets };
+    }
 
-      if (tipo.includes("deposito") || tipo.includes("reembolso")) {
-        depositos += Math.abs(monto);
-      } else if (tipo.includes("retiro")) {
-        retiros += Math.abs(monto);
-      } else if (
-        tipo.includes("ganador") || 
-        tipo.includes("premio") || 
-        tipo.includes("cobrar") || 
-        tipo.includes("pago") || 
-        desc.includes("pago de remate") || 
-        desc.includes("pagado") || 
-        desc.includes("ganador")
-      ) {
-        ganadas += Math.abs(monto);
-      } else if (
-        tipo.includes("apuesta") || 
-        tipo.includes("ticket") || 
-        tipo.includes("jugada") || 
-        tipo.includes("remate") || 
-        desc.includes("cierre de remate") || 
-        monto < 0
-      ) {
-        jugadas += Math.abs(monto);
-      }
-    });
-
-    const saldoNeto = (depositos + ganadas) - (retiros + jugadas);
-    const perdidas = jugadas > ganadas ? jugadas - ganadas : 0;
-
-    return { depositos, retiros, jugadas, ganadas, perdidas, saldoNeto };
-  }, [categoriaActiva, movimientosFiltrados, rematesQ.data, tablaFijaQ.data, winQ.data]);
+    return { depositos: 0, retiros: 0, jugadas: 0, ganadas: 0, perdidas: 0, saldoNeto: 0 };
+  }, [categoriaActiva, rematesQ.data, tablaFijaQ.data, winQ.data, movimientosFiltrados]);
 
   function exportarAExcel() {
     if (movimientosFiltrados.length === 0) {
@@ -764,16 +723,6 @@ function MovimientosPage() {
     mensaje += `🏆 Ganadas: Bs ${bs(resumenTotales.ganadas)}%0A`;
     mensaje += `----------------------------------%0A`;
 
-    movimientosFiltrados.forEach((m, index) => {
-      const fechaCorta = m.created_at ? m.created_at.split("T")[0] : "";
-      const tipoIcono = m.tipo.includes("deposito") ? "📥" : m.tipo.includes("retiro") ? "📤" : "🎟️";
-
-      mensaje += `${index + 1}. ${tipoIcono} *${m.tipo.toUpperCase()}* | ${fechaCorta}%0A`;
-      mensaje += `   ${m.descripcion}%0A`;
-      mensaje += `   Monto: Bs ${bs(Number(m.monto))} | _${m.estado.toUpperCase()}_%0A`;
-      mensaje += `----------------------------------%0A`;
-    });
-
     window.open(`https://api.whatsapp.com/send?text=${mensaje}`, "_blank");
   }
 
@@ -804,14 +753,6 @@ function MovimientosPage() {
             <span className="text-xs uppercase font-black text-slate-400 flex items-center gap-1.5">
               <Filter className="h-3.5 w-3.5 text-[#00ff66]" /> Filtrar Tarjetas y Resumen por Categoría:
             </span>
-            {categoriaActiva !== "todos" && (
-              <button
-                onClick={() => setCategoriaActiva("todos")}
-                className="text-[11px] text-rose-400 hover:text-rose-300 font-bold flex items-center gap-1 uppercase"
-              >
-                <X className="h-3 w-3" /> Quitar Filtro
-              </button>
-            )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -895,13 +836,13 @@ function MovimientosPage() {
         <div className="flex flex-wrap items-center justify-between border-b border-[#00ff66]/30 pb-3 gap-2">
           <h2 className="text-lg sm:text-xl font-black text-white uppercase tracking-tight flex items-center gap-2">
             <span className="text-[#00ff66] drop-shadow-[0_0_8px_rgba(0,255,102,0.6)]">●</span>
-            Resumen de Cuenta — {fechaConsulta} {categoriaActiva !== "todos" && `(${categoriaActiva.toUpperCase()})`}
+            Resumen de Cuenta — {fechaConsulta} ({categoriaActiva.toUpperCase()})
           </h2>
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
-              className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/40 bg-black/80 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.1)] transition-all gap-1.5"
+              className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/40 bg-black/80 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
               onClick={exportarAExcel}
             >
               <FileSpreadsheet className="h-3.5 w-3.5 text-[#00ff66]" />
@@ -911,7 +852,7 @@ function MovimientosPage() {
             <Button
               variant="outline"
               size="sm"
-              className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/40 bg-black/80 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.1)] transition-all gap-1.5"
+              className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/40 bg-black/80 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
               onClick={enviarMovimientosWhatsApp}
             >
               <Send className="h-3.5 w-3.5" />
@@ -921,7 +862,7 @@ function MovimientosPage() {
             <Button
               variant="outline"
               size="sm"
-              className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/40 bg-black/80 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.1)] transition-all gap-1.5"
+              className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/40 bg-black/80 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
               disabled={isLoading}
               onClick={handleRefresh}
             >
@@ -931,9 +872,9 @@ function MovimientosPage() {
           </div>
         </div>
 
-        {/* TARJETAS DE RESUMEN SINCRONIZADAS */}
+        {/* TARJETAS DE RESUMEN ALIMENTADAS DIRECTAMENTE POR LA CONSULTA */}
         <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          <div className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 shadow-[0_0_15px_rgba(0,255,102,0.15)] flex flex-col justify-between">
+          <div className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 flex flex-col justify-between">
             <div className="flex items-center justify-between text-emerald-400 mb-1">
               <span className="text-[11px] font-black uppercase tracking-wider">Depósitos</span>
               <ArrowDownCircle className="h-5 w-5" />
@@ -943,7 +884,7 @@ function MovimientosPage() {
             </span>
           </div>
 
-          <div className="rounded-2xl border-2 border-rose-500/60 bg-rose-950/20 p-3.5 shadow-[0_0_15px_rgba(244,63,94,0.15)] flex flex-col justify-between">
+          <div className="rounded-2xl border-2 border-rose-500/60 bg-rose-950/20 p-3.5 flex flex-col justify-between">
             <div className="flex items-center justify-between text-rose-400 mb-1">
               <span className="text-[11px] font-black uppercase tracking-wider">Retiros</span>
               <ArrowUpCircle className="h-5 w-5" />
@@ -953,7 +894,7 @@ function MovimientosPage() {
             </span>
           </div>
 
-          <div className="rounded-2xl border-2 border-amber-500/60 bg-amber-950/20 p-3.5 shadow-[0_0_15px_rgba(245,158,11,0.15)] flex flex-col justify-between">
+          <div className="rounded-2xl border-2 border-amber-500/60 bg-amber-950/20 p-3.5 flex flex-col justify-between">
             <div className="flex items-center justify-between text-amber-400 mb-1">
               <span className="text-[11px] font-black uppercase tracking-wider">Jugadas</span>
               <Ticket className="h-5 w-5" />
@@ -963,7 +904,7 @@ function MovimientosPage() {
             </span>
           </div>
 
-          <div className="rounded-2xl border-2 border-[#00ff66]/80 bg-[#00ff66]/10 p-3.5 shadow-[0_0_15px_rgba(0,255,102,0.2)] flex flex-col justify-between">
+          <div className="rounded-2xl border-2 border-[#00ff66]/80 bg-[#00ff66]/10 p-3.5 flex flex-col justify-between">
             <div className="flex items-center justify-between text-[#00ff66] mb-1">
               <span className="text-[11px] font-black uppercase tracking-wider">Ganadas</span>
               <Trophy className="h-5 w-5" />
@@ -973,7 +914,7 @@ function MovimientosPage() {
             </span>
           </div>
 
-          <div className="rounded-2xl border-2 border-orange-500/60 bg-orange-950/20 p-3.5 shadow-[0_0_15px_rgba(249,115,22,0.15)] flex flex-col justify-between">
+          <div className="rounded-2xl border-2 border-orange-500/60 bg-orange-950/20 p-3.5 flex flex-col justify-between">
             <div className="flex items-center justify-between text-orange-400 mb-1">
               <span className="text-[11px] font-black uppercase tracking-wider">Pérdidas</span>
               <TrendingDown className="h-5 w-5" />
@@ -983,7 +924,7 @@ function MovimientosPage() {
             </span>
           </div>
 
-          <div className="rounded-2xl border-2 border-cyan-400 bg-cyan-950/30 p-3.5 shadow-[0_0_20px_rgba(34,211,238,0.25)] flex flex-col justify-between col-span-2 sm:col-span-1">
+          <div className="rounded-2xl border-2 border-cyan-400 bg-cyan-950/30 p-3.5 flex flex-col justify-between col-span-2 sm:col-span-1">
             <div className="flex items-center justify-between text-cyan-300 mb-1">
               <span className="text-[11px] font-black uppercase tracking-wider">Movimiento Neto</span>
               <Wallet className="h-5 w-5" />
@@ -995,7 +936,7 @@ function MovimientosPage() {
         </section>
 
         {/* LISTA DE MOVIMIENTOS */}
-        <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 sm:p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
+        <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 sm:p-5">
           <ul className="divide-y divide-[#00ff66]/20 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
             {movimientosVisuales.map((m) => {
               const fechaCorta = m.created_at ? m.created_at.split("T")[0] : "";
