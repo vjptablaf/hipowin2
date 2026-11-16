@@ -43,11 +43,11 @@ function todayISO() {
 }
 
 // ---------------------------------------------------------------------------
-// MODALES AUXILIARES DEFINIDOS FUERA
+// MODALES AUXILIARES
 // ---------------------------------------------------------------------------
 function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const q = useQuery({
-    queryKey: ["player-depositos", playerId],
+    queryKey: ["player-depositos", playerId, fecha],
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso"));
@@ -92,7 +92,7 @@ function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { player
 
 function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const q = useQuery({
-    queryKey: ["player-retiros", playerId],
+    queryKey: ["player-retiros", playerId, fecha],
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => String(m.tipo || "").toLowerCase().includes("retiro"));
@@ -459,7 +459,6 @@ function MovimientosPage() {
   const userId = session?.userId || session?.profile?.id;
   const nombreJugador = session?.profile?.display_name || session?.profile?.email || session?.email || "JUGADOR";
 
-  // 1. Consultar movimientos generales
   const movimientosQ = useQuery({
     queryKey: ["movimientos-tabla", userId],
     enabled: !!userId,
@@ -478,7 +477,7 @@ function MovimientosPage() {
     },
   });
 
-  // 2. Consultar datos específicos de REMATES para alimentar las tarjetas cuando se seleccione
+  // Consulta de remates filtrada estrictamente por la fecha seleccionada
   const rematesQ = useQuery({
     queryKey: ["resumen-remates-card", userId, fechaConsulta],
     enabled: !!userId,
@@ -517,7 +516,7 @@ function MovimientosPage() {
     },
   });
 
-  // 3. Consultar datos específicos de TABLA FIJA para alimentar las tarjetas cuando se seleccione
+  // Consulta de tabla fija filtrada estrictamente por la fecha seleccionada
   const tablaFijaQ = useQuery({
     queryKey: ["resumen-tablafija-card", userId, fechaConsulta],
     enabled: !!userId,
@@ -552,7 +551,7 @@ function MovimientosPage() {
     },
   });
 
-  // 4. Consultar datos específicos de WIN para alimentar las tarjetas cuando se seleccione
+  // Consulta de Win filtrada estrictamente por la fecha seleccionada
   const winQ = useQuery({
     queryKey: ["resumen-win-card", userId, fechaConsulta],
     enabled: !!userId,
@@ -581,7 +580,6 @@ function MovimientosPage() {
     toast.success("Movimientos actualizados");
   }
 
-  // Filtrado de la lista de movimientos de abajo
   const movimientosFiltrados = useMemo(() => {
     return movimientos.filter((m) => {
       const tipoLower = String(m.tipo || "").toLowerCase();
@@ -608,7 +606,6 @@ function MovimientosPage() {
     });
   }, [movimientos, categoriaActiva, filtroTipo, filtroDesde, filtroHasta]);
 
-  // 🌟 CÁLCULO DINÁMICO DE LAS TARJETAS SEGÚN EL BOTÓN SELECCIONADO (IGUALITO A TUS CAPTURAS)
   const resumenTotales = useMemo(() => {
     if (categoriaActiva === "remates") {
       const r = rematesQ.data || { totalRemates: 0, totalPremios: 0 };
@@ -637,7 +634,6 @@ function MovimientosPage() {
       return { depositos: 0, retiros: 0, jugadas, ganadas, perdidas, saldoNeto };
     }
 
-    // Por defecto (Todos o Depósitos/Retiros)
     let depositos = 0;
     let retiros = 0;
     let jugadas = 0;
@@ -771,7 +767,7 @@ function MovimientosPage() {
         
         <AppNav title="Movimientos" subtitle="Historial Financiero" />
 
-        {/* SELECTOR DE FECHA RÁPIDO PARA LAS CONSULTAS */}
+        {/* SELECTOR DE FECHA RÁPIDO */}
         <div className="rounded-xl border border-[#00ff66]/40 bg-[#060a08] p-3 flex items-center justify-between gap-3">
           <Label className="text-xs font-bold text-[#00ff66] uppercase">Fecha de Consulta:</Label>
           <Input
@@ -782,7 +778,7 @@ function MovimientosPage() {
           />
         </div>
 
-        {/* BOTONES DE FILTRO RÁPIDO Y APERTURA DE MODALES */}
+        {/* BOTONES DE FILTRO Y MODALES */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs uppercase font-black text-slate-400 flex items-center gap-1.5">
@@ -915,7 +911,7 @@ function MovimientosPage() {
           </div>
         </div>
 
-        {/* 🌟 TARJETAS DE RESUMEN ALIMENTADAS POR EL BOTÓN SELECCIONADO */}
+        {/* TARJETAS DE RESUMEN */}
         <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 shadow-[0_0_15px_rgba(0,255,102,0.15)] flex flex-col justify-between">
             <div className="flex items-center justify-between text-emerald-400 mb-1">
@@ -1027,7 +1023,7 @@ function MovimientosPage() {
 
       </div>
 
-      {/* MODALES ACTIVOS */}
+      {/* MODALES */}
       {showDepositosModal && <PlayerDepositosModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowDepositosModal(false)} />}
       {showRetirosModal && <PlayerRetirosModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowRetirosModal(false)} />}
       {showRemateModal && <PlayerRematesModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowRemateModal(false)} />}
