@@ -368,22 +368,27 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE RETIRO DE EJEMPLAR MEDIANTE FUNCIÓN RPC AUTORIZADA `retirar_ejemplar_admin`
-  // MUTACIÓN DE RETIRO DE EJEMPLAR MEDIANTE FUNCIÓN RPC AUTORIZADA `retirar_ejemplar_admin_remate_id`
+  // MUTACIÓN DE RETIRO DE EJEMPLAR DIRECTA Y SEGURA
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
-      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Se procesará de forma segura por la base de datos.`)) return null;
+      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se procesará el retiro.`)) return null;
 
-      const { error: rpcErr } = await supabase.rpc("retirar_ejemplar_admin_remate_id", {
-        _remate_id: r.id,
-      });
+      const { error: retErr } = await supabase
+        .from("remates")
+        .update({
+          retirado: true,
+          precio1: 0,
+          apostador1: "CASA",
+        })
+        .eq("id", r.id);
 
-      if (rpcErr) throw new Error(`Error al retirar ejemplar: ${rpcErr.message}`);
+      if (retErr) throw new Error(`Error al retirar ejemplar: ${retErr.message}`);
 
       return { r };
     },
     onSuccess: ({ r }) => {
+      if (!r) return;
       toast.success(`Ejemplar #${r.numero} retirado con éxito.`);
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
       queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
