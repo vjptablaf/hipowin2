@@ -132,7 +132,7 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
   );
 }
 
-// 🌟 FUNCIONES AUXILIARES DE REMATES (CON CONSULTA ABIERTA Y LOGS ACTIVOS)
+// 🌟 FUNCIONES AUXILIARES DE REMATES (CON LOGS ACTIVOS EN CONSOLA)
 function fechaRemateCaracas(iso: string) {
   if (!iso || Number.isNaN(Date.parse(iso))) return "";
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
@@ -150,7 +150,7 @@ async function paginasRemates(crearConsulta: () => any) {
 }
 
 function armarRematesJugador(movimientos: any[], remates: any[], programas: any[], playerId: string, playerName: string, fecha: string) {
-  console.log("⚙️ [BANQUERO] Armando remates con total movimientos recibidos:", movimientos.length, "para la fecha:", fecha);
+  console.log("⚙️ [BANQUERO] Procesando movimientos recibidos:", movimientos.length, "para fecha consultada:", fecha);
   const lista: any[] = [];
   let totalRemates = 0;
   let totalPremios = 0;
@@ -168,12 +168,11 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const valor = Number(m.monto || 0);
     const reembolso = tipo.includes("reembolso") || desc.includes("reembolso");
     
-    // REGLA CLARA: Si el valor es positivo (> 0), es PREMIO. Si es negativo, es cierre/puja.
     const esPremio = !reembolso && valor > 0;
     
     if (esPremio) {
       totalPremios += valor;
-      console.log("🏆 [BANQUERO - PREMIO DETECTADO]:", { desc: m.descripcion, monto: valor });
+      console.log("🏆 [BANQUERO - PREMIO ENCONTRADO]:", { desc: m.descripcion, monto: valor, fechaMov });
     } else if (!reembolso && valor < 0) {
       totalRemates += Math.abs(valor);
     }
@@ -209,14 +208,13 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     }
   }
 
-  console.log("📊 [BANQUERO - TOTALES FINALES REMATES]:", { totalRemates, totalPremios, items: lista.length });
+  console.log("📊 [BANQUERO - TOTALES FINALES]:", { totalRemates, totalPremios, itemsTotales: lista.length });
   return { lista, totalRemates, totalPremios };
 }
 
 async function cargarRematesJugador(playerId: string, playerName: string, fecha: string) {
-  console.log("🔍 [BANQUERO - CONSULTA CRUDA] Consultando todos los movimientos para:", playerId);
+  console.log("🔍 [BANQUERO - CONSULTA CRUDA] Buscando en Supabase para playerId:", playerId, "Nombre:", playerName);
   
-  // CONSULTA ABIERTA SIN FILTRO DE FECHA ESTRICTO EN SUPABASE PARA TRAER TODO Y FILTRAR EN MEMORIA
   const { data: movimientos, error: movError } = await supabase
     .from("movimientos")
     .select("*")
@@ -228,7 +226,7 @@ async function cargarRematesJugador(playerId: string, playerName: string, fecha:
     throw movError;
   }
 
-  console.log("📦 [BANQUERO - MOVIMIENTOS CRUDOS OBTENIDOS]:", movimientos);
+  console.log("📦 [BANQUERO - MOVIMIENTOS CRUDOS OBTENIDOS DE LA BD]:", movimientos);
 
   const programas = await paginasRemates(() => 
     supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").eq("fecha", fecha).order("idprog")
@@ -244,7 +242,7 @@ async function cargarRematesJugador(playerId: string, playerName: string, fecha:
 }
 
 function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
-  console.log("🟢 [BANQUERO - MODAL ABIERTO] Para jugador:", playerName, "fecha:", fecha);
+  console.log("🟢 [BANQUERO - MODAL REMATES ABIERTO] Jugador:", playerName, "ID:", playerId, "Fecha:", fecha);
 
   const q = useQuery({
     queryKey: ["player-remates-unificados-banquero", playerId, playerName, fecha],
@@ -270,7 +268,7 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
         ) : q.error ? (
           <p className="py-12 text-center text-destructive">No se pudieron cargar los remates: {q.error.message}</p>
         ) : lista.length === 0 ? (
-          <p className="py-12 text-center text-slate-400">No hay remates registrados para este jugador en esta fecha.</p>
+          <p className="py-12 text-center text-slate-400">No hay remates registrados para este jugador en esta fecha ({fecha}).</p>
         ) : (
           <div className="space-y-2 mt-3">
             {lista.map((m: any, idx: number) => {
@@ -911,7 +909,7 @@ function BanqueroJugadoresPage() {
         <PlayerRematesModal playerId={selectedPlayerId} playerName={nombreJugadorActivo} fecha={fechaConsulta} onClose={() => setShowRematesModal(false)} />
       )}
       {showTablaFijaModal && selectedPlayerId && (
-        <PlayerTablaFijaModal playerId={selectedPlayerId} playerName={nombreJugatorActivo} fecha={fechaConsulta} onClose={() => setShowTablaFijaModal(false)} />
+        <PlayerTablaFijaModal playerId={selectedPlayerId} playerName={nombreJugadorActivo} fecha={fechaConsulta} onClose={() => setShowTablaFijaModal(false)} />
       )}
       {showWinModal && selectedPlayerId && (
         <PlayerWinModal playerId={selectedPlayerId} playerName={nombreJugadorActivo} fecha={fechaConsulta} onClose={() => setShowWinModal(false)} />
