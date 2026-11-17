@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ShieldAlert, ShieldCheck, Wallet, ArrowDownCircle, ArrowUpCircle, Ticket, Flame, Tv, Trophy, TrendingDown, Eye } from "lucide-react";
+import { RefreshCw, ShieldAlert, ShieldCheck, Wallet, ArrowDownCircle, ArrowUpCircle, Ticket, Flame, Tv, Trophy, TrendingDown, Eye, Database } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { bs } from "@/lib/tabla";
@@ -152,7 +152,6 @@ async function paginasRemates(crearConsulta: () => any) {
   }
 }
 
-// 🌟 MOTOR ADAPTADO A LA CONSULTA SQL DE REFERENCIA
 function armarRematesJugador(movimientos: any[], remates: any[], programas: any[], playerId: string, playerName: string, fecha: string) {
   const lista: any[] = [];
   let totalRematesJugados = 0;
@@ -700,12 +699,12 @@ function BanqueroJugadoresPage() {
     const ganadasTotal = totalRematesGanados + tfData.totalPremios + winData.totalPremios;
     const perdidasTotal = jugadasTotal > ganadasTotal ? jugadasTotal - ganadasTotal : 0;
     
-    // Fórmula exacta de movimiento neto basada en tu consulta SQL proporcionada:
-    // (depositos + remates_ganados + tf_ganado + win_ganado) - (retiros + remates_jugados + tf_jugado + win_jugado)
+    // Cálculo exacto del movimiento neto según la consulta SQL
     const saldoNeto = (totalDepositos + totalRematesGanados + tfData.totalPremios + winData.totalPremios) 
       - (totalRetiros + totalRematesJugados + tfData.totalApostado + winData.totalJugado);
 
     const leDebe = saldoCartera < 0 || saldoNeto < 0;
+    const estatusTexto = saldoNeto < 0 ? "LE DEBE AL BANQUERO (AYER)" : "SALDO A FAVOR / AL DÍA (AYER)";
 
     return {
       depositos: totalDepositos,
@@ -724,12 +723,13 @@ function BanqueroJugadoresPage() {
       saldoNeto,
       neto: saldoNeto,
       leDebe,
+      estatusTexto,
     };
   }, [movimientos, tfData, winData, saldoCartera, rematesQ.data]);
 
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20 select-none">
-      <div className="mx-auto w-full max-w-4xl space-y-5 pt-4">
+      <div className="mx-auto w-full max-w-5xl space-y-5 pt-4">
         
         <AppNav title="Control de Jugadores" subtitle="Panel del Banquero" />
 
@@ -804,7 +804,7 @@ function BanqueroJugadoresPage() {
 
             {rematesQ.error && <p className="text-sm text-destructive">No se pudieron cargar los remates: {rematesQ.error.message}</p>}
             
-            {/* 🌟 GRID CON DOBLE BARRA DESPLAZADORA (HORIZONTAL Y VERTICAL) */}
+            {/* TARJETAS SUPERIORES DE ACCESO RÁPIDO */}
             <div className="w-full max-h-[420px] overflow-x-auto overflow-y-auto rounded-2xl border-2 border-[#00ff66]/40 bg-[#060a08] p-4 shadow-[0_0_20px_rgba(0,255,102,0.1)]">
               <div className="min-w-[650px] grid grid-cols-3 gap-3.5">
                 <div 
@@ -878,6 +878,70 @@ function BanqueroJugadoresPage() {
                     Bs. {bs(resumenJugador.saldoNeto)}
                   </span>
                 </div>
+              </div>
+            </div>
+
+            {/* 🌟 GRID DE LA CONSULTA SQL EN LA PARTE DE ABAJO CON DOBLE BARRA DESPLAZADORA */}
+            <div className="rounded-2xl border-2 border-[#00ff66]/60 bg-[#040705] p-4 space-y-3 shadow-[0_0_25px_rgba(0,255,102,0.15)]">
+              <div className="flex items-center justify-between border-b border-[#00ff66]/30 pb-2">
+                <h3 className="text-xs sm:text-sm font-black text-[#00ff66] uppercase flex items-center gap-2">
+                  <Database className="h-4 w-4" /> Resultado de Consulta SQL (Fila del Jugador)
+                </h3>
+                <span className="text-[10px] text-slate-400">Fecha: {fechaConsulta}</span>
+              </div>
+
+              {/* Contenedor del Grid con DOBLE Barra Desplazadora (Horizontal y Vertical) */}
+              <div className="w-full max-h-[280px] overflow-x-auto overflow-y-auto rounded-xl border border-zinc-800 bg-black">
+                <table className="w-full text-left text-xs text-white border-collapse min-w-[1400px]">
+                  <thead>
+                    <tr className="bg-zinc-900 text-[#00ff66] font-black border-b border-zinc-800 text-[11px]">
+                      <th className="p-3">Player ID</th>
+                      <th className="p-3">Jugador</th>
+                      <th className="p-3 text-center">Fecha</th>
+                      <th className="p-3 text-right">Depósitos</th>
+                      <th className="p-3 text-right">Retiros</th>
+                      <th className="p-3 text-right">Rem. Jugados</th>
+                      <th className="p-3 text-right">Rem. Ganados</th>
+                      <th className="p-3 text-right">TF Jugado</th>
+                      <th className="p-3 text-right">TF Ganado</th>
+                      <th className="p-3 text-right">Win Jugado</th>
+                      <th className="p-3 text-right">Win Ganado</th>
+                      <th className="p-3 text-right font-black text-amber-400">Total Jugadas</th>
+                      <th className="p-3 text-right font-black text-[#00ff66]">Total Ganadas</th>
+                      <th className="p-3 text-right font-black text-cyan-300">Movimiento Neto</th>
+                      <th className="p-3 text-center">Estatus Cuenta</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-900 font-mono text-xs">
+                    <tr className="hover:bg-zinc-950/80 transition-colors">
+                      <td className="p-3 text-[10px] text-slate-400 font-mono">{selectedPlayerId}</td>
+                      <td className="p-3 font-bold text-white">{nombreJugadorActivo}</td>
+                      <td className="p-3 text-center text-slate-300">{fechaConsulta}</td>
+                      <td className="p-3 text-right text-emerald-400 font-bold">Bs. {bs(resumenJugador.depositos)}</td>
+                      <td className="p-3 text-right text-rose-400 font-bold">Bs. {bs(resumenJugador.retiros)}</td>
+                      <td className="p-3 text-right text-orange-400">Bs. {bs(resumenJugador.rematesJugados)}</td>
+                      <td className="p-3 text-right text-[#00ff66]">Bs. {bs(resumenJugador.rematesGanados)}</td>
+                      <td className="p-3 text-right text-amber-400">Bs. {bs(resumenJugador.tfJugado)}</td>
+                      <td className="p-3 text-right text-[#00ff66]">Bs. {bs(resumenJugador.tfGanado)}</td>
+                      <td className="p-3 text-right text-cyan-400">Bs. {bs(resumenJugador.winJugado)}</td>
+                      <td className="p-3 text-right text-[#00ff66]">Bs. {bs(resumenJugador.winGanado)}</td>
+                      <td className="p-3 text-right text-amber-400 font-bold">Bs. {bs(resumenJugador.totalJugadas)}</td>
+                      <td className="p-3 text-right text-[#00ff66] font-bold">Bs. {bs(resumenJugador.totalGanadas)}</td>
+                      <td className={`p-3 text-right font-black ${resumenJugador.saldoNeto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
+                        {resumenJugador.saldoNeto >= 0 ? "+" : ""}Bs. {bs(resumenJugador.saldoNeto)}
+                      </td>
+                      <td className="p-3 text-center">
+                        <span className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-black uppercase ${
+                          resumenJugador.leDebe 
+                            ? "bg-rose-950 text-rose-400 border border-rose-500/50 animate-pulse" 
+                            : "bg-emerald-950 text-emerald-400 border border-emerald-500/50"
+                        }`}>
+                          {resumenJugador.estatusTexto}
+                        </span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
 
