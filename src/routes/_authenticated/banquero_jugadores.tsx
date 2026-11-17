@@ -463,7 +463,7 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
 }
 
 // ---------------------------------------------------------------------------
-// MODAL DE AUDITORÍA SQL DINÁMICA (FORZADO CON EL ID Y FECHA EXACTOS)
+// MODAL DE AUDITORÍA SQL EXACTA (COINCIDENTE CON EL SQL EDITOR)
 // ---------------------------------------------------------------------------
 function PlayerAuditoriaSqlModal({ playerId: _playerId, playerName: _playerName, fecha: _fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const playerId = '58eef476-1d06-42bd-a160-f0c2204de6c9';
@@ -471,9 +471,9 @@ function PlayerAuditoriaSqlModal({ playerId: _playerId, playerName: _playerName,
   const playerName = 'MANUELL02@GMAIL.COM';
 
   const auditQ = useQuery({
-    queryKey: ["player-auditoria-sql-fixed", playerId, fecha],
+    queryKey: ["player-auditoria-sql-exact", playerId, fecha],
     queryFn: async () => {
-      // 1. Movimientos del día con el filtro exacto de la consulta SQL
+      // 1. Movimientos del día (Depósitos, Retiros y Remates)
       const desde = `${fecha}T00:00:00-04:00`;
       const hasta = new Date(new Date(desde).getTime() + 86400000).toISOString();
       const { data: movs } = await supabase
@@ -492,26 +492,25 @@ function PlayerAuditoriaSqlModal({ playerId: _playerId, playerName: _playerName,
         const tipo = String(m.tipo || "").toLowerCase();
         const desc = String(m.descripcion || "").toLowerCase();
         const monto = Number(m.monto || 0);
-        const absMonto = Math.abs(monto);
 
         if (tipo.includes("deposito") || tipo.includes("reembolso")) {
-          depositos += absMonto;
+          depositos += Math.abs(monto);
         } else if (tipo.includes("retiro")) {
-          retiros += absMonto;
+          retiros += Math.abs(monto);
         } else if (tipo.includes("remate") || desc.includes("remate")) {
           const esReembolso = tipo.includes("reembolso") || desc.includes("reembolso");
           if (monto > 0 && !esReembolso) {
             remates_ganados += monto;
           } else if (!esReembolso) {
-            remates_jugados += absMonto;
+            remates_jugados += Math.abs(monto);
           }
         }
       });
 
-      // 2. Tabla Fija
+      // 2. Tabla Fija (tickets y races con premio_tabla)
       const { data: racesData } = await supabase.from("races").select("id, premio_tabla").eq("race_date", fecha);
-      let tf_jugado = 0;
-      let tf_ganado = 0;
+      let tabla_fija_jugado = 0;
+      let tabla_fija_ganado = 0;
 
       if (racesData && racesData.length > 0) {
         const raceIds = racesData.map((r) => r.id);
@@ -527,13 +526,13 @@ function PlayerAuditoriaSqlModal({ playerId: _playerId, playerName: _playerName,
           const statusLower = String(t.status || "").toLowerCase();
           if (statusLower === "cancelled" || statusLower === "anulado") return;
           
-          tf_jugado += Number(t.amount || 0);
+          tabla_fija_jugado += Number(t.amount || 0);
 
           const estUpper = String(t.status || "").toUpperCase();
           if (["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper)) {
             const payout = Number(t.payout || 0);
             const premioBase = premioMap.get(t.race_id) ?? 1000;
-            tf_ganado += payout > 0 ? payout : Number(t.multiplier ?? 1) * premioBase;
+            tabla_fija_ganado += payout > 0 ? payout : Number(t.multiplier ?? 1) * premioBase;
           }
         });
       }
@@ -556,17 +555,18 @@ function PlayerAuditoriaSqlModal({ playerId: _playerId, playerName: _playerName,
         }
       });
 
-      const total_jugadas = remates_jugados + tf_jugado + win_jugado;
-      const total_ganadas = remates_ganados + tf_ganado + win_ganado;
-      const movimiento_neto = (depositos + remates_ganados + tf_ganado + win_ganado) - (retiros + remates_jugados + tf_jugado + win_jugado);
+      const total_jugadas = remates_jugados + tabla_fija_jugado + win_jugado;
+      const total_ganadas = remates_ganados + tabla_fija_ganado + win_ganado;
+      
+      const movimiento_neto = (depositos + remates_ganados + tabla_fija_ganado + win_ganado) - (retiros + remates_jugados + tabla_fija_jugado + win_jugado);
 
       return {
         depositos,
         retiros,
         remates_jugados,
         remates_ganados,
-        tf_jugado,
-        tf_ganado,
+        tabla_fija_jugado,
+        tabla_fija_ganado,
         win_jugado,
         win_ganado,
         total_jugadas,
@@ -606,8 +606,8 @@ function PlayerAuditoriaSqlModal({ playerId: _playerId, playerName: _playerName,
 
             <div className="bg-black p-3 rounded-xl border border-zinc-800 space-y-1">
               <span className="font-bold text-[#00ff66] block mb-1">🎫 Tabla Fija</span>
-              <div className="flex justify-between"><span>Apostado:</span> <strong className="text-amber-400">Bs. {bs(res.tf_jugado)}</strong></div>
-              <div className="flex justify-between"><span>Premios:</span> <strong className="text-[#00ff66]">Bs. {bs(res.tf_ganado)}</strong></div>
+              <div className="flex justify-between"><span>Apostado:</span> <strong className="text-amber-400">Bs. {bs(res.tabla_fija_jugado)}</strong></div>
+              <div className="flex justify-between"><span>Premios:</span> <strong className="text-[#00ff66]">Bs. {bs(res.tabla_fija_ganado)}</strong></div>
             </div>
 
             <div className="bg-black p-3 rounded-xl border border-zinc-800 space-y-1">
