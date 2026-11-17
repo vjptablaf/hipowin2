@@ -1,6 +1,3 @@
-/* eslint-disable */
-// @ts-nocheck
-import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { Eye } from "lucide-react";
@@ -12,17 +9,14 @@ import { bs } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
-export const Route = createFileRoute("/_authenticated/resumen-view")({
-  component: () => <ResumenView mode="banquero" />,
-});
-
 type Mode = "admin" | "banquero";
 type Entity = { id: string; name: string };
 type TicketRow = {
   id: string; code: string; player_name: string; amount: number; payout: number;
   status: string; created_at: string; banquero_id: string | null; player_id: string | null; race_id: string;
 };
-type MoveRow = { id: string; player_id: string; amount: number; reason: string; created_at: string };
+type AuditRow = Record<string, any>;
+type MoveRow = AuditRow & { id: string; player_id: string; amount: number; reason: string; created_at: string };
 type CashRow = {
   id: string; player_id: string; amount: number; status: string | null;
   created_at: string; kind: "Depósito" | "Retiro";
@@ -54,12 +48,96 @@ function fechaHora(iso: string | null) {
   }).format(date);
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-const daysAgo = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+function fechaCaracas(iso: string) {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
+  return ["year", "month", "day"].map(t => parts.find(p => p.type === t)?.value ?? "").join("-");
+}
+const today = () => fechaCaracas(new Date().toISOString());
+const daysAgo = (n: number) => fechaCaracas(new Date(Date.now() - n * 864e5).toISOString());
 const inRange = (iso: string, from: string, to: string) => {
-  const d = iso.slice(0, 10);
-  return (!from || d >= from) && (!to || d <= to);
+  const d = fechaCaracas(iso);
+  return !!d && (!from || d >= from) && (!to || d <= to);
 };
+
+async function consultarPaginas(crearConsulta: () => any) {
+  const rows: AuditRow[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await crearConsulta().range(offset, offset + 499);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < 500) return rows;
+  }
+}
+
+async function consultarJugadores(tabla: string, columna: string, ids: string[]) {
+  const rows: AuditRow[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    rows.push(...await consultarPaginas(() => supabase.from(tabla as "movimientos").select("*").in(columna, chunk).order("created_at").order("id")));
+  }
+  return rows;
+}
+
+function unificarHistorial(data: { ledger: AuditRow[]; moves: AuditRow[]; apuestas: AuditRow[]; tickets: AuditRow[]; cash: CashRow[]; detalles: AuditRow[]; remates: AuditRow[]; programas: AuditRow[] }) {
+  const rows: AuditRow[] = [];
+  const norm = (v: unknown) => String(v ?? "").trim().toLowerCase();
+  const cancelled = (v: unknown) => ["cancelled", "cancelado", "anulado", "void", "rejected", "rechazado"].includes(norm(v));
+  const won = (v: unknown) => ["won", "ganador", "ganada", "ganado", "cobrado"].includes(norm(v));
+  const approved = (v: unknown) => ["approved", "aprobado", "completado"].includes(norm(v));
+  const sources = new Map([...data.apuestas, ...data.tickets, ...data.cash, ...data.detalles].map(r => [String(r.id), r]));
+  const linkedDetails = new Set(data.ledger.map(m => String(m.referencia_id ?? "")));
+  const cashIds = new Set(data.cash.map(c => c.id));
+  const bets = new Set([...data.apuestas, ...data.tickets].map(t => t.id));
+  function add(raw: AuditRow, source: string, owner: string, description: string, status: string, totals: AuditRow = {}, mirror = false, extra: AuditRow = {}) {
+    rows.push({ id: `${source}-${raw.id}`, source, player_id: owner, created_at: raw.created_at, description, status,
+      amount: Number(raw.monto ?? raw.amount ?? 0), totals: mirror ? {} : totals, mirror, raw: { ...raw, ...extra } });
+  }
+  for (const t of [...data.apuestas, ...data.tickets]) {
+    const win = !!t.user_id;
+    const stake = Math.abs(Number(t.monto ?? t.amount ?? 0));
+    const totals = cancelled(t.status) ? {} : { jugada: stake, ganada: won(t.status) ? Number(t.monto_pagar ?? t.payout ?? 0) : 0, perdida: ["lost", "perdedor", "perdida"].includes(norm(t.status)) ? stake : 0 };
+    add(t, win ? "WIN / PLACE / SHOW" : "Tabla Fija", t.user_id ?? t.player_id,
+      win ? `Ticket ${t.nroticket ?? t.id} · ${String(t.tipo_jugada || t.modalidad || "WIN").toUpperCase()} · ${t.idhip} · Carrera ${t.carrera} · Caballo #${t.nroejem}` : `Ticket ${t.code ?? t.id}`, t.status ?? "pending", totals);
+  }
+  for (const c of data.cash) add(c, c.kind, c.player_id, c.kind, c.status ?? "pending", approved(c.status) ? { [c.kind === "Depósito" ? "deposito" : "retiro"]: Math.abs(Number(c.amount)) } : {});
+  for (const m of data.ledger) {
+    const type = norm(m.tipo), desc = norm(m.descripcion), amount = Math.abs(Number(m.monto || 0));
+    const linked = sources.get(String(m.referencia_id));
+    const mirror = !!linked && ((cashIds.has(linked.id) && ["deposito", "retiro"].includes(type)) || (bets.has(linked.id) && ["jugada", "apuesta_win"].includes(type)));
+    const remate = type.includes("remate") || desc.includes("remate");
+    const refund = type.includes("reembolso") || (remate && desc.includes("reembolso"));
+    const prize = remate && !refund && Number(m.monto) > 0 && (type === "remate_premio" || won(m.estado) || /premio|ganador|pago de remate/.test(desc));
+    const totals: AuditRow = {};
+    if (!cancelled(m.estado)) {
+      if (refund && approved(m.estado)) totals.reembolso = amount;
+      else if (prize) totals.ganada = amount;
+      else if (remate) { totals.jugada = amount; if (["lost", "perdedor"].includes(norm(m.estado))) totals.perdida = amount; }
+      else if (type === "deposito" && approved(m.estado)) totals.deposito = amount;
+      else if (type === "retiro" && approved(m.estado)) totals.retiro = amount;
+      else if (["jugada", "apuesta_win"].includes(type)) {
+        if (won(m.estado)) totals.ganada = amount;
+        else { totals.jugada = amount; if (["lost", "perdedor"].includes(norm(m.estado))) totals.perdida = amount; }
+      }
+    }
+    const auction = linked ? data.remates.find(r => r.id === linked.remate_id) : undefined;
+    const program = linked ? data.programas.find(p => String(p.idprog) === String(linked.carrera_id)) : undefined;
+    add(m, remate ? "Remates" : "Movimientos", m.player_id, m.descripcion || m.tipo, m.estado, totals, mirror, { registro_vinculado: linked, remate: auction, programa: program });
+  }
+  for (const d of data.detalles) {
+    const action = norm(d.tipo_accion || d.tipo_action), amount = Math.abs(Number(d.monto || 0));
+    const auction = data.remates.find(r => r.id === d.remate_id);
+    const program = data.programas.find(p => String(p.idprog) === String(d.carrera_id));
+    const totals = action === "cierre_cobro" ? { jugada: amount } : action === "premio" ? { ganada: amount } : action === "retiro_reembolso" ? { reembolso: amount } : {};
+    add(d, "Detalle de remate", d.player_id, `Remate · ${program?.idhip ?? ""} · Carrera ${program?.carrera ?? d.carrera_id} · Caballo #${auction?.numero ?? ""} ${auction?.nombre ?? ""} · ${d.tabla} · ${action || "Detalle histórico"}`, action, totals, linkedDetails.has(String(d.id)), { remate: auction, programa: program });
+  }
+  for (const m of data.moves) {
+    const mirror = bets.has(m.ticket_id) || data.ledger.some(l => l.id === m.id || l.referencia_id === m.id);
+    const totals = Number(m.amount) > 0 && /recarga|abono|deposit/i.test(m.reason ?? "") ? { recarga: Number(m.amount) } : {};
+    add(m, "Movimientos de saldo", m.player_id, m.reason, "registrado", totals, mirror);
+  }
+  return rows.sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
+}
 
 export function ResumenView({ mode }: { mode: Mode }) {
   const { data: session } = useSession();
@@ -67,6 +145,7 @@ export function ResumenView({ mode }: { mode: Mode }) {
   const [from, setFrom] = useState(daysAgo(7));
   const [to, setTo] = useState(today());
   const [entity, setEntity] = useState("todos");
+  const [selectedMovement, setSelectedMovement] = useState<AuditRow | null>(null);
   const [selectedCash, setSelectedCash] = useState<CashRow | null>(null);
 
   const entityLabel = mode === "admin" ? "Banquero" : "Jugador";
@@ -74,47 +153,45 @@ export function ResumenView({ mode }: { mode: Mode }) {
   const q = useQuery({
     queryKey: ["resumen", mode, uid],
     enabled: !!uid,
-    refetchInterval: 30_000,
+    refetchInterval: 5000,
+    refetchIntervalInBackground: true,
     queryFn: async () => {
       if (!uid) throw new Error("Debe iniciar sesión.");
       const entCol = mode === "admin" ? "admin_id" : "banquero_id";
-      const { data: ents, error: e1 } = await supabase
-        .from("profiles").select("id, display_name, email").eq(entCol, uid);
-      if (e1) throw e1;
-      const entities: Entity[] = (ents ?? []).map((p) => ({ id: p.id, name: p.display_name || p.email || "—" }));
-
-      let players: Entity[] = entities;
-      if (mode === "admin" && entities.length) {
-        const { data: pl } = await supabase.from("profiles").select("id, display_name, email, banquero_id")
-          .in("banquero_id", entities.map((e) => e.id));
-        players = (pl ?? []).map((p) => ({ id: p.id, name: p.display_name || p.email || "—", banquero: p.banquero_id } as Entity & { banquero: string }));
+      const ents = await consultarPaginas(() => supabase.from("profiles").select("id, display_name, email").eq(entCol, uid).order("id"));
+      const entities: Entity[] = ents.map(p => ({ id: p.id, name: p.display_name || p.email || "—" }));
+      let players: (Entity & { banquero?: string })[] = entities;
+      if (mode === "admin") {
+        players = [];
+        for (let i = 0; i < entities.length; i += 100) {
+          const chunk = entities.slice(i, i + 100).map(e => e.id);
+          const pl = await consultarPaginas(() => supabase.from("profiles").select("id, display_name, email, banquero_id").in("banquero_id", chunk).order("id"));
+          players.push(...pl.map(p => ({ id: p.id, name: p.display_name || p.email || "—", banquero: p.banquero_id })));
+        }
       }
-
-      let tq = supabase.from("tickets")
-        .select("id, code, player_name, amount, payout, status, created_at, banquero_id, player_id, race_id")
-        .order("created_at", { ascending: false }).limit(2000);
-      tq = mode === "admin" ? tq.in("race_id", (await supabase.from("races").select("id").eq("owner_id", uid)).data?.map((r) => r.id) ?? ["00000000-0000-0000-0000-000000000000"]) : tq.eq("banquero_id", uid);
-      const { data: tickets, error: e2 } = await tq;
-      if (e2) throw e2;
-
-      const pids = players.map((p) => p.id);
-      const moves: MoveRow[] = pids.length
-        ? ((await supabase.from("balance_movements").select("id, player_id, amount, reason, created_at")
-            .in("player_id", pids).order("created_at", { ascending: false }).limit(2000)).data ?? []) as MoveRow[]
-        : [];
-
-      let cash: CashRow[] = [];
-      if (mode === "banquero") {
-        const [d, r] = await Promise.all([
-          supabase.from("depositos").select("id, player_id, amount, status, created_at, banco_destino, telefono_destino, cedula_destino, banco_origen, telefono_origen, referencia, comentario_banquero, approved_at, approved_by").eq("banquero_id", uid),
-          supabase.from("retiros").select("id, player_id, amount, status, created_at, banco, telefono, cedula, comentario_banquero, approved_at, approved_by").eq("banquero_id", uid),
-        ]);
-        cash = [
-          ...(d.data ?? []).map((x) => ({ ...x, kind: "Depósito" as const })),
-          ...(r.data ?? []).map((x) => ({ ...x, kind: "Retiro" as const })),
-        ].sort((a, b) => b.created_at.localeCompare(a.created_at));
+      const pids = players.map(p => p.id);
+      const [tickets, moves, ledger, apuestas, depositos, retiros, detalles] = await Promise.all([
+        consultarJugadores("tickets", "player_id", pids),
+        consultarJugadores("balance_movements", "player_id", pids),
+        consultarJugadores("movimientos", "player_id", pids),
+        consultarJugadores("apuestas_win", "user_id", pids),
+        consultarJugadores("depositos", "player_id", pids),
+        consultarJugadores("retiros", "player_id", pids),
+        consultarJugadores("det_remate", "player_id", pids),
+      ]);
+      const cash = [...depositos.map(x => ({ ...x, kind: "Depósito" })), ...retiros.map(x => ({ ...x, kind: "Retiro" }))] as CashRow[];
+      const ids = [...new Set(detalles.map(d => d.remate_id).filter(Boolean))];
+      const remates: AuditRow[] = [], programas: AuditRow[] = [];
+      for (let i = 0; i < ids.length; i += 100) {
+        const chunk = ids.slice(i, i + 100);
+        remates.push(...await consultarPaginas(() => supabase.from("remates").select("*").in("id", chunk).order("id")));
       }
-      return { entities, players: players as (Entity & { banquero?: string })[], tickets: (tickets ?? []) as TicketRow[], moves, cash };
+      const carreras = [...new Set(detalles.map(d => d.carrera_id).filter(v => v != null))];
+      for (let i = 0; i < carreras.length; i += 100) {
+        const chunk = carreras.slice(i, i + 100);
+        programas.push(...await consultarPaginas(() => supabase.from("programa").select("idprog,idhip,fecha,carrera,remate_ganador").in("idprog", chunk).order("idprog")));
+      }
+      return { entities, players, tickets: tickets as TicketRow[], moves: moves as MoveRow[], ledger, apuestas, cash, detalles, remates, programas };
     },
   });
 
@@ -128,25 +205,18 @@ export function ResumenView({ mode }: { mode: Mode }) {
       (entity === "todos" || (mode === "admin" ? t.banquero_id === entity : t.player_id === entity)));
     const moves = data.moves.filter((m) => inRange(m.created_at, from, to) && (!allowedPlayers || allowedPlayers.has(m.player_id)));
     const cash = data.cash.filter((c) => inRange(c.created_at, from, to) && (!allowedPlayers || allowedPlayers.has(c.player_id)));
-    const valid = tickets.filter((t) => t.status !== "void" && t.status !== "cancelled");
-    const vendido = valid.reduce((s, t) => s + Number(t.amount), 0);
-    const pagado = valid.reduce((s, t) => s + Number(t.payout || 0), 0);
-    const recargas = moves.filter((m) => Number(m.amount) > 0 && /recarga|abono|deposit/i.test(m.reason)).reduce((s, m) => s + Number(m.amount), 0);
-    const depAprob = cash.filter((c) => c.kind === "Depósito" && c.status === "approved").reduce((s, c) => s + Number(c.amount), 0);
-    const retAprob = cash.filter((c) => c.kind === "Retiro" && c.status === "approved").reduce((s, c) => s + Number(c.amount), 0);
-
-    const groupKey = (t: TicketRow) => (mode === "admin" ? t.banquero_id : t.player_id) ?? "calle";
-    const byEntity = new Map<string, { vendido: number; pagado: number; tickets: number }>();
-    valid.forEach((t) => {
-      const k = groupKey(t);
-      const g = byEntity.get(k) ?? { vendido: 0, pagado: 0, tickets: 0 };
-      g.vendido += Number(t.amount); g.pagado += Number(t.payout || 0); g.tickets++;
-      byEntity.set(k, g);
-    });
-    const nameOf = (id: string) => data.entities.find((e) => e.id === id)?.name ?? data.players.find((p) => p.id === id)?.name ?? (id === "calle" ? "Sin cuenta" : "—");
-    const rows = [...byEntity.entries()].map(([id, g]) => ({ id, name: nameOf(id), ...g, neto: g.vendido - g.pagado }))
-      .sort((a, b) => b.vendido - a.vendido);
-    return { tickets, moves, cash, vendido, pagado, neto: vendido - pagado, recargas, depAprob, retAprob, rows, nameOf };
+    const history = unificarHistorial(data).filter(m => inRange(m.created_at, from, to) && (!allowedPlayers || allowedPlayers.has(m.player_id)));
+    const sum = (key: string) => history.reduce((s, m) => s + Number(m.totals[key] || 0), 0);
+    const vendido = sum("jugada"), pagado = sum("ganada"), recargas = sum("recarga"), depAprob = sum("deposito"), retAprob = sum("retiro"), reembolso = sum("reembolso");
+    const nameOf = (id: string) => data.entities.find(e => e.id === id)?.name ?? data.players.find(p => p.id === id)?.name ?? "—";
+    const rows = data.entities.filter(e => entity === "todos" || e.id === entity).map(e => {
+      const ids = new Set(playerIdsForEntity(e.id));
+      const own = history.filter(m => ids.has(m.player_id));
+      const jugado = own.reduce((s, m) => s + Number(m.totals.jugada || 0), 0);
+      const premios = own.reduce((s, m) => s + Number(m.totals.ganada || 0), 0);
+      return { id: e.id, name: e.name, vendido: jugado, pagado: premios, tickets: tickets.filter(t => ids.has(t.player_id ?? "")).length, neto: jugado - premios };
+    }).sort((a, b) => b.vendido - a.vendido);
+    return { tickets, moves, cash, history, vendido, pagado, neto: vendido - pagado, recargas, depAprob, retAprob, reembolso, rows, nameOf };
   }, [data, entity, from, to, mode]);
 
   function shareWhatsApp() {
@@ -164,7 +234,7 @@ export function ResumenView({ mode }: { mode: Mode }) {
       ...(mode === "banquero" ? [`⬆️ Depósitos aprobados: Bs ${bs(view.depAprob)}`, `⬇️ Retiros aprobados: Bs ${bs(view.retAprob)}`] : [`🔋 Recargas a jugadores: Bs ${bs(view.recargas)}`]),
       "",
       `*Detalle por ${entityLabel.toLowerCase()}:*`,
-      ...view.rows.slice(0, 20).map((r) => `• ${r.name}: Bs ${bs(r.vendido)} / neto Bs ${bs(r.neto)}`),
+      ...view.rows.map((r) => `• ${r.name}: Bs ${bs(r.vendido)} / neto Bs ${bs(r.neto)}`),
     ];
     const text = lines.map(encodeURIComponent).join("%0A");
     window.open(`https://wa.me/?text=${text}`, "_blank");
@@ -198,7 +268,8 @@ export function ResumenView({ mode }: { mode: Mode }) {
       </section>
 
       {q.isPending && <p className="text-sm text-muted-foreground">Cargando…</p>}
-      {q.error && <p className="text-sm text-destructive">No se pudo cargar el resumen.</p>}
+      {q.error && <p role="alert" className="text-sm text-destructive">No se pudo cargar el resumen: {q.error.message}</p>}
+      {from && to && from > to && <p role="alert" className="text-sm text-destructive">Desde no puede ser posterior a Hasta.</p>}
 
       {view && (
         <>
@@ -208,6 +279,7 @@ export function ResumenView({ mode }: { mode: Mode }) {
               ["Vendido", `Bs ${bs(view.vendido)}`],
               ["Pagado", `Bs ${bs(view.pagado)}`],
               ["Neto", `Bs ${bs(view.neto)}`],
+              ["Reembolsos", `Bs ${bs(view.reembolso)}`],
               ...(mode === "banquero"
                 ? [["Depósitos aprob.", `Bs ${bs(view.depAprob)}`], ["Retiros aprob.", `Bs ${bs(view.retAprob)}`]]
                 : [["Recargas", `Bs ${bs(view.recargas)}`]]),
@@ -222,7 +294,7 @@ export function ResumenView({ mode }: { mode: Mode }) {
           <Table title={`Ventas por ${entityLabel.toLowerCase()}`} head={[entityLabel, "Tickets", "Vendido", "Pagado", "Neto"]}
             rows={view.rows.map((r) => [r.name, String(r.tickets), bs(r.vendido), bs(r.pagado), bs(r.neto)])} />
           <Table title="Tickets" head={["Fecha", "Código", "Jugador", "Monto", "Estado", "Premio"]}
-            rows={view.tickets.slice(0, 100).map((t) => [t.created_at.slice(0, 10), t.code, t.player_name, bs(Number(t.amount)), t.status, bs(Number(t.payout || 0))])} />
+            rows={view.tickets.map((t) => [t.created_at.slice(0, 10), t.code, t.player_name, bs(Number(t.amount)), t.status, bs(Number(t.payout || 0))])} />
           {mode === "banquero" && (
             <Table title="Depósitos y retiros" head={["Fecha", "Tipo", "Jugador", "Monto", "Estado", "Detalle"]}
               rows={view.cash.map((c) => [c.created_at.slice(0, 10), c.kind, view.nameOf(c.player_id), bs(Number(c.amount)), c.status ?? "pending",
@@ -232,10 +304,17 @@ export function ResumenView({ mode }: { mode: Mode }) {
                   <Eye className="h-4 w-4" />
                 </Button>])} />
           )}
-          <Table title="Movimientos de saldo" head={["Fecha", "Jugador", "Motivo", "Monto"]}
-            rows={view.moves.slice(0, 100).map((m) => [m.created_at.slice(0, 10), view.nameOf(m.player_id), m.reason, bs(Number(m.amount))])} />
+          <Table title="Historial completo de movimientos" head={["Fecha y hora (Caracas)", "Jugador", "Origen", "Descripción", "Estado", "Monto", "Detalle"]}
+            rows={view.history.map(m => [fechaHora(m.created_at), view.nameOf(m.player_id), m.source, `${m.description}${m.mirror ? " · Vinculado (sin duplicar totales)" : ""}`, m.status, bs(m.amount),
+              <Button key={m.id} variant="ghost" size="icon" aria-label={`Ver movimiento ${m.id}`} title="Ver detalle" onClick={() => setSelectedMovement(m)}><Eye className="h-4 w-4" /></Button>])} />
         </>
       )}
+      <Dialog open={selectedMovement !== null} onOpenChange={open => { if (!open) setSelectedMovement(null); }}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader><DialogTitle>Detalle del movimiento</DialogTitle><DialogDescription>{selectedMovement && view?.nameOf(selectedMovement.player_id)}</DialogDescription></DialogHeader>
+          {selectedMovement && <><p className="break-words text-sm">{selectedMovement.description}</p><p className="text-sm">{selectedMovement.status} · {fechaHora(selectedMovement.created_at)} · Bs {bs(selectedMovement.amount)}</p><dl className="grid gap-3 sm:grid-cols-2">{Object.entries(selectedMovement.raw).map(([key, value]) => <div key={key} className="min-w-0"><dt className="text-xs text-muted-foreground">{key.replaceAll("_", " ")}</dt><dd className="break-words whitespace-pre-wrap text-sm">{value == null ? "No registrado" : typeof value === "object" ? JSON.stringify(value, null, 2) : String(value)}</dd></div>)}</dl></>}
+        </DialogContent>
+      </Dialog>
       <Dialog open={selectedCash !== null} onOpenChange={(open) => { if (!open) setSelectedCash(null); }}>
         <DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto">
           <DialogHeader>
