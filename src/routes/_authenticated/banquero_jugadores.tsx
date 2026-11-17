@@ -34,7 +34,7 @@ function todayISO() {
 }
 
 // ---------------------------------------------------------------------------
-// MODALES AUXILIARES DE DESGLOSE
+// MODALES AUXILIARES DE DESGLOSE (IDÉNTICOS A MOVIMIENTOS)
 // ---------------------------------------------------------------------------
 function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const q = useQuery({
@@ -132,36 +132,18 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
   );
 }
 
+// 🌟 MODAL DE REMATES USANDO LA MISMA LÓGICA EXACTA DE MOVIMIENTOS.TSX
 function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
-  console.log("🟢 [BANQUERO - BOTÓN REMATE PRESIONADO] Parámetros de entrada:", {
-    playerId,
-    playerName,
-    fecha,
-    timestamp: new Date().toLocaleTimeString()
-  });
-
   const q = useQuery({
     queryKey: ["player-remates-movimientos-banquero", playerId, fecha],
     queryFn: async () => {
-      console.log("🔍 Consultando movimientos de remate directos para el jugador:", playerId);
-      const { data, error } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
-      
-      if (error) {
-        console.error("❌ Error en consulta de remates del banquero:", error);
-        throw error;
-      }
-
-      console.log("📦 Data cruda obtenida de la tabla 'movimientos':", data);
-
-      const filtrados = (data ?? []).filter((m: any) => {
+      const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
+      return (data ?? []).filter((m: any) => {
         const tipoLower = String(m.tipo || "").toLowerCase();
         const descLower = String(m.descripcion || "").toLowerCase();
         const esRemate = tipoLower.includes("remate") || descLower.includes("remate");
         return esRemate && m.created_at && m.created_at.startsWith(fecha);
       });
-
-      console.log("🎯 Movimientos de remate filtrados por fecha y tipo:", filtrados);
-      return filtrados;
     },
   });
 
@@ -169,7 +151,7 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
   let totalRemates = 0;
   let totalPremios = 0;
 
-  lista.forEach((m: any, index: number) => {
+  lista.forEach((m: any) => {
     const desc = String(m.descripcion || "").toLowerCase();
     const monto = Math.abs(Number(m.monto || 0));
     const esPremio = desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio") || Number(m.monto || 0) > 0;
@@ -179,22 +161,9 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
     } else {
       totalRemates += monto;
     }
-
-    console.log(`➡️ [Movimiento Remate #${index + 1}]`, {
-      id: m.id,
-      descripcion: m.descripcion,
-      montoBruto: m.monto,
-      clasificacion: esPremio ? "PREMIO / GANADOR" : "REMATE (Adjudicado)",
-    });
   });
 
   const resultado = totalPremios - totalRemates;
-
-  console.log("📈 [BANQUERO - RESUMEN FINANCIERO DE REMATES]", {
-    totalRemates,
-    totalPremios,
-    resultadoNeto: resultado
-  });
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -500,7 +469,7 @@ function ResumenAuditoriaModal({ fecha, datos, playerName, onClose }: { fecha: s
 }
 
 // ---------------------------------------------------------------------------
-// COMPONENTE PRINCIPAL (BANQUERO - SELECCIÓN DE JUGADOR)
+// COMPONENTE PRINCIPAL (BANQUERO)
 // ---------------------------------------------------------------------------
 function BanqueroJugadoresPage() {
   const [fechaConsulta, setFechaConsulta] = useState(todayISO);
@@ -607,7 +576,7 @@ function BanqueroJugadoresPage() {
   });
 
   const rematesMovimientosQ = useQuery({
-    queryKey: ["player-remates-movimientos-resumen-banquero", selectedPlayerId, fechaConsulta],
+    queryKey: ["player-remates-movimientos-resumen-banquero-directo", selectedPlayerId, fechaConsulta],
     enabled: !!selectedPlayerId,
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", selectedPlayerId);
