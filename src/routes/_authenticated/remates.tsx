@@ -238,12 +238,23 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // MUTACIÓN DE CIERRE DE REMATE CON VALIDACIÓN DE ESTADO PARA EVITAR EL TRIGGER DE BLOQUEO
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!raceId) throw new Error("No hay ninguna carrera seleccionada.");
       if (!window.confirm("¿Cerrar el remate de esta carrera? Se debita saldo de las tablas y el Pote de la Casa.")) return null;
 
       const numRaceId = Number(raceId);
+
+      const { data: progActual } = await supabase
+        .from("programa")
+        .select("remate_cerrado, remate_ganador")
+        .eq("idprog", numRaceId)
+        .single();
+
+      if (progActual?.remate_cerrado) {
+        throw new Error("Este remate ya se encuentra cerrado.");
+      }
 
       const { error: progErr } = await supabase
         .from("programa")
@@ -585,7 +596,7 @@ function RematesView() {
     };
   }, [remates, userId, userName, porcRetRem, poteCasaConfirmado]);
 
-  // MUTACIÓN DE PUJA ACTUALIZADA USANDO LA FUNCIÓN RPC `pujar_remate` (BYPASSES `remates_guard` & VALIDA SALDO)
+  // MUTACIÓN DE PUJA USANDO LA FUNCIÓN RPC `pujar_remate`
   const incrementarProximoPrecioMutation = useMutation({
     mutationFn: async ({ r, nuevoPrecio }: { r: RemateRow; nuevoPrecio: number }) => {
       if (!isAdmin && carreraCerrada) throw new Error("Esta carrera está cerrada.");
