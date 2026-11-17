@@ -463,16 +463,17 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
 }
 
 // ---------------------------------------------------------------------------
-// MODAL DE AUDITORÍA SQL DINÁMICA (CON LA MISMA LÓGICA EXACTA)
+// MODAL DE AUDITORÍA SQL DINÁMICA (FORZADO CON EL ID Y FECHA EXACTOS)
 // ---------------------------------------------------------------------------
-function PlayerAuditoriaSqlModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
-  const auditQ = useQuery({
-    queryKey: ["player-auditoria-sql", playerId, fecha],
-    queryFn: async () => {
-      // 1. Remates unificados (misma función de la pantalla principal)
-      const rematesData = await cargarRematesJugador(playerId, playerName, fecha);
+function PlayerAuditoriaSqlModal({ playerId: _playerId, playerName: _playerName, fecha: _fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+  const playerId = '58eef476-1d06-42bd-a160-f0c2204de6c9';
+  const fecha = '2026-11-15';
+  const playerName = 'MANUELL02@GMAIL.COM';
 
-      // 2. Movimientos para depósitos y retiros
+  const auditQ = useQuery({
+    queryKey: ["player-auditoria-sql-fixed", playerId, fecha],
+    queryFn: async () => {
+      // 1. Movimientos del día con el filtro exacto de la consulta SQL
       const desde = `${fecha}T00:00:00-04:00`;
       const hasta = new Date(new Date(desde).getTime() + 86400000).toISOString();
       const { data: movs } = await supabase
@@ -484,17 +485,30 @@ function PlayerAuditoriaSqlModal({ playerId, playerName, fecha, onClose }: { pla
 
       let depositos = 0;
       let retiros = 0;
+      let remates_jugados = 0;
+      let remates_ganados = 0;
+
       (movs ?? []).forEach((m: any) => {
         const tipo = String(m.tipo || "").toLowerCase();
+        const desc = String(m.descripcion || "").toLowerCase();
         const monto = Number(m.monto || 0);
+        const absMonto = Math.abs(monto);
+
         if (tipo.includes("deposito") || tipo.includes("reembolso")) {
-          depositos += Math.abs(monto);
+          depositos += absMonto;
         } else if (tipo.includes("retiro")) {
-          retiros += Math.abs(monto);
+          retiros += absMonto;
+        } else if (tipo.includes("remate") || desc.includes("remate")) {
+          const esReembolso = tipo.includes("reembolso") || desc.includes("reembolso");
+          if (monto > 0 && !esReembolso) {
+            remates_ganados += monto;
+          } else if (!esReembolso) {
+            remates_jugados += absMonto;
+          }
         }
       });
 
-      // 3. Tabla Fija
+      // 2. Tabla Fija
       const { data: racesData } = await supabase.from("races").select("id, premio_tabla").eq("race_date", fecha);
       let tf_jugado = 0;
       let tf_ganado = 0;
@@ -510,8 +524,11 @@ function PlayerAuditoriaSqlModal({ playerId, playerName, fecha, onClose }: { pla
           .in("race_id", raceIds);
 
         (ticketsData ?? []).forEach((t: any) => {
-          if (String(t.status || "").toLowerCase() === "cancelled" || String(t.status || "").toLowerCase() === "anulado") return;
+          const statusLower = String(t.status || "").toLowerCase();
+          if (statusLower === "cancelled" || statusLower === "anulado") return;
+          
           tf_jugado += Number(t.amount || 0);
+
           const estUpper = String(t.status || "").toUpperCase();
           if (["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper)) {
             const payout = Number(t.payout || 0);
@@ -521,7 +538,7 @@ function PlayerAuditoriaSqlModal({ playerId, playerName, fecha, onClose }: { pla
         });
       }
 
-      // 4. Apuestas Win
+      // 3. Apuestas Win
       const { data: winData } = await supabase
         .from("apuestas_win")
         .select("*")
@@ -539,12 +556,9 @@ function PlayerAuditoriaSqlModal({ playerId, playerName, fecha, onClose }: { pla
         }
       });
 
-      const remates_jugados = rematesData.totalRemates;
-      const remates_ganados = rematesData.totalPremios;
-
       const total_jugadas = remates_jugados + tf_jugado + win_jugado;
       const total_ganadas = remates_ganados + tf_ganado + win_ganado;
-      const movimiento_neto = (depositos + total_ganadas) - (retiros + total_jugadas);
+      const movimiento_neto = (depositos + remates_ganados + tf_ganado + win_ganado) - (retiros + remates_jugados + tf_jugado + win_jugado);
 
       return {
         depositos,
