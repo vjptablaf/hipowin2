@@ -368,68 +368,22 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // MUTACIÓN DE RETIRO DE EJEMPLAR MEDIANTE FUNCIÓN RPC AUTORIZADA `retirar_ejemplar_admin`
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
-      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se reembolsará el dinero si el remate ya estaba cerrado.`)) return null;
+      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Se procesará de forma segura por la base de datos.`)) return null;
 
-      const { error: retErr } = await supabase
-        .from("remates")
-        .update({
-          retirado: true,
-          precio1: 0, apostador1: "CASA",
-        })
-        .eq("id", r.id);
+      const { error: rpcErr } = await supabase.rpc("retirar_ejemplar_admin", {
+        _remate_id: r.id,
+      });
 
-      if (retErr) throw retErr;
+      if (rpcErr) throw new Error(`Error al retirar ejemplar: ${rpcErr.message}`);
 
-      let reembolsosContador = 0;
-
-      if (remateCerrado) {
-        const precio = Number(r.precio1) || 0;
-        const rawKey = (r.apostador1 || "").trim();
-
-        if (precio > 0 && rawKey && rawKey.toUpperCase() !== "CASA") {
-          const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
-          const upperKey = rawKey.toUpperCase();
-
-          let resolvedProfile = (perfilesList || []).find((p: any) => {
-            const pId = String(p.id || "").trim().toUpperCase();
-            const pEmail = String(p.email || "").trim().toUpperCase();
-            const pName = String(p.display_name || "").trim().toUpperCase();
-            return pId === upperKey || pEmail === upperKey || pName === upperKey;
-          });
-
-          const targetId = resolvedProfile ? resolvedProfile.id : null;
-
-          if (targetId) {
-            const { data: freshProf } = await supabase.from("profiles").select("balance").eq("id", targetId).single();
-            const saldoActual = Number(freshProf?.balance) || 0;
-            const nuevoBalance = saldoActual + precio;
-
-            await supabase.from("profiles").update({ balance: nuevoBalance }).eq("id", targetId);
-
-            try {
-              await supabase.from("movimientos").insert({
-                player_id: targetId,
-                tipo: "reembolso",
-                monto: precio,
-                descripcion: `Reembolso por retiro de ejemplar #${r.numero} ${r.nombre}`,
-                created_at: `${fecha}T12:00:00.000Z`,
-              });
-            } catch (e) {
-              console.warn("⚠️ No se insertó reembolso en movimientos:", e);
-            }
-
-            reembolsosContador++;
-          }
-        }
-      }
-
-      return { r, reembolsos: reembolsosContador };
+      return { r };
     },
-    onSuccess: ({ r, reembolsos }) => {
-      toast.success(remateCerrado ? `Ejemplar #${r.numero} retirado con ${reembolsos} reembolso.` : `Ejemplar #${r.numero} retirado.`);
+    onSuccess: ({ r }) => {
+      toast.success(`Ejemplar #${r.numero} retirado con éxito.`);
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
       queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
       queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
