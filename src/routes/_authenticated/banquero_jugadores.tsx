@@ -132,7 +132,7 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
   );
 }
 
-// 🌟 FUNCIONES AUXILIARES DE REMATES (CON LOGS ACTIVOS EN CONSOLA)
+// 🌟 FUNCIONES AUXILIARES DE REMATES (CON Trazabilidad de Consola)
 function fechaRemateCaracas(iso: string) {
   if (!iso || Number.isNaN(Date.parse(iso))) return "";
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
@@ -150,7 +150,7 @@ async function paginasRemates(crearConsulta: () => any) {
 }
 
 function armarRematesJugador(movimientos: any[], remates: any[], programas: any[], playerId: string, playerName: string, fecha: string) {
-  console.log("⚙️ [BANQUERO] Procesando movimientos recibidos:", movimientos.length, "para fecha consultada:", fecha);
+  console.log("⚙️ [BANQUERO] Analizando", movimientos.length, "movimientos para la fecha objetivo:", fecha);
   const lista: any[] = [];
   let totalRemates = 0;
   let totalPremios = 0;
@@ -158,25 +158,35 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
   for (const m of movimientos) {
     const tipo = String(m.tipo || "").toLowerCase();
     const desc = String(m.descripcion || "").toLowerCase();
-    
-    const esRemateOPremio = tipo.includes("remate") || desc.includes("remate") || desc.includes("pago de remate");
-    if (!esRemateOPremio) continue;
+    const valor = Number(m.monto || 0);
+
+    console.log("👉 Evaluando movimiento crudo:", { tipo, desc, valor, created_at: m.created_at });
+
+    const esRemateOPremio = tipo.includes("remate") || desc.includes("remate") || desc.includes("pago");
+    if (!esRemateOPremio) {
+      console.log("   ❌ Descartado: No pertenece a remate/pago");
+      continue;
+    }
 
     const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
-    if (fechaMov && fechaMov !== fecha) continue;
+    console.log("   📅 Fecha Caracas calculada del movimiento:", fechaMov, "| Fecha buscada:", fecha);
 
-    const valor = Number(m.monto || 0);
+    if (fechaMov && fechaMov !== fecha) {
+      console.log("   ❌ Descartado por fecha distinta");
+      continue;
+    }
+
     const reembolso = tipo.includes("reembolso") || desc.includes("reembolso");
-    
     const esPremio = !reembolso && valor > 0;
-    
+
     if (esPremio) {
       totalPremios += valor;
-      console.log("🏆 [BANQUERO - PREMIO ENCONTRADO]:", { desc: m.descripcion, monto: valor, fechaMov });
+      console.log("   🏆 ¡PREMIO DE REMATE DETECTADO Y SUMADO! Monto:", valor, "Desc:", desc);
     } else if (!reembolso && valor < 0) {
       totalRemates += Math.abs(valor);
+      console.log("   📉 ¡CIERRE / PUJA DE REMATE SUMADO! Monto:", Math.abs(valor), "Desc:", desc);
     }
-    
+
     lista.push({ 
       ...m, 
       esPremio, 
@@ -189,12 +199,16 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
   for (const r of remates) {
     const carrera = programas.find((p) => String(p.idprog) === String(r.carrera_id));
     if (!carrera || carrera.fecha !== fecha || r.retirado) continue;
+    
     for (let tabla = 1; tabla <= Number(carrera.remate_tablas ?? 4); tabla++) {
       const apostador = normalizar(r[`apostador${tabla}`]);
       if (!apostador || apostador === "CASA" || ![normalizar(playerId), normalizar(playerName)].includes(apostador)) continue;
+      
       const monto = Number(r[`precio${tabla}`] || 0);
       if (monto <= 0) continue;
+      
       if (!carrera.remate_cerrado) totalRemates += monto;
+      
       lista.push({ 
         id: `puja-${r.id}-${tabla}`, 
         monto: -monto, 
@@ -208,7 +222,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     }
   }
 
-  console.log("📊 [BANQUERO - TOTALES FINALES]:", { totalRemates, totalPremios, itemsTotales: lista.length });
+  console.log("📊 [BANQUERO - TOTALES FINALES REMATES]:", { totalRemates, totalPremios, itemsEnLista: lista.length });
   return { lista, totalRemates, totalPremios };
 }
 
