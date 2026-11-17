@@ -34,7 +34,7 @@ function todayISO() {
 }
 
 // ---------------------------------------------------------------------------
-// MODALES AUXILIARES DE DESGLOSE (IDÉNTICOS A MOVIMIENTOS)
+// MODALES AUXILIARES DE DESGLOSE
 // ---------------------------------------------------------------------------
 function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const q = useQuery({
@@ -42,8 +42,10 @@ function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { player
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
+        if (!m.created_at) return false;
         const esDep = String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso");
-        return esDep && m.created_at && m.created_at.startsWith(fecha);
+        const fechaMov = m.created_at.split("T")[0];
+        return esDep && fechaMov === fecha;
       });
     },
   });
@@ -90,8 +92,10 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
+        if (!m.created_at) return false;
         const esRetiro = String(m.tipo || "").toLowerCase().includes("retiro");
-        return esRetiro && m.created_at && m.created_at.startsWith(fecha);
+        const fechaMov = m.created_at.split("T")[0];
+        return esRetiro && fechaMov === fecha;
       });
     },
   });
@@ -132,17 +136,18 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
   );
 }
 
-// 🌟 MODAL DE REMATES USANDO LA MISMA LÓGICA EXACTA DE MOVIMIENTOS.TSX
 function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const q = useQuery({
     queryKey: ["player-remates-movimientos-banquero", playerId, fecha],
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
+        if (!m.created_at) return false;
         const tipoLower = String(m.tipo || "").toLowerCase();
         const descLower = String(m.descripcion || "").toLowerCase();
         const esRemate = tipoLower.includes("remate") || descLower.includes("remate");
-        return esRemate && m.created_at && m.created_at.startsWith(fecha);
+        const fechaMov = m.created_at.split("T")[0];
+        return esRemate && fechaMov === fecha;
       });
     },
   });
@@ -517,7 +522,10 @@ function BanqueroJugadoresPage() {
         .order("created_at", { ascending: true });
 
       if (error) return [];
-      return (data ?? []).filter((m: any) => m.created_at && m.created_at.startsWith(fechaConsulta));
+      return (data ?? []).filter((m: any) => {
+        if (!m.created_at) return false;
+        return m.created_at.split("T")[0] === fechaConsulta;
+      });
     },
   });
 
@@ -576,15 +584,17 @@ function BanqueroJugadoresPage() {
   });
 
   const rematesMovimientosQ = useQuery({
-    queryKey: ["player-remates-movimientos-resumen-banquero-directo", selectedPlayerId, fechaConsulta],
+    queryKey: ["player-remates-movimientos-resumen-banquero-seguro", selectedPlayerId, fechaConsulta],
     enabled: !!selectedPlayerId,
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", selectedPlayerId);
       return (data ?? []).filter((m: any) => {
+        if (!m.created_at) return false;
         const tipoLower = String(m.tipo || "").toLowerCase();
         const descLower = String(m.descripcion || "").toLowerCase();
         const esRemate = tipoLower.includes("remate") || descLower.includes("remate");
-        return esRemate && m.created_at && m.created_at.startsWith(fechaConsulta);
+        const fechaMov = m.created_at.split("T")[0];
+        return esRemate && fechaMov === fechaConsulta;
       });
     },
   });
