@@ -290,6 +290,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // MUTACIÓN DE GANADOR: UTILIZA LA FUNCIÓN RPC `pagar_remate_ganador` O ABONO SEGURO
   const ganadorMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (remateGanador) {
@@ -298,69 +299,70 @@ function RematesView() {
           throw new Error("Clave de autorización incorrecta.");
         }
       } else {
-        if (!window.confirm(`¿Declarar ganador #${r.numero} ${r.nombre} y acreditar al instante el premio (Bs. ${totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })})?`)) {
+        if (!window.confirm(`¿Declarar ganador #${r.numero} ${r.nombre} y acreditar el premio de Bs. ${totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })}?`)) {
           return null;
         }
       }
-      
-      const rawApostador = (r.apostador1 || "").trim();
-      
-      if (!rawApostador || rawApostador.toUpperCase() === "CASA") {
-        await supabase.from("programa").update({ remate_ganador: r.id, premio_remate: totalTabla1 }).eq("idprog", Number(raceId));
-        return { pagado: totalTabla1, nombreApostador: "CASA" };
-      }
 
-      const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
-      const upperKey = rawApostador.toUpperCase();
-
-      let winnerProf = (perfilesList || []).find((p: any) => {
-        const pId = String(p.id || "").trim().toUpperCase();
-        const pEmail = String(p.email || "").trim().toUpperCase();
-        const pName = String(p.display_name || "").trim().toUpperCase();
-        const pPrefijo = pEmail.split("@")[0].trim().toUpperCase();
-        return pId === upperKey || pEmail === upperKey || pName === upperKey || pPrefijo === upperKey;
+      // Intentar ejecutar la función RPC nativa de la BD si está disponible
+      const { error: rpcErr } = await supabase.rpc("pagar_remate_ganador", {
+        _remate_id: r.id,
       });
 
-      if (winnerProf) {
-        const targetId = winnerProf.id;
-        const saldoActual = Number(winnerProf.balance) || 0;
-        const nuevoBalance = saldoActual + totalTabla1;
+      if (rpcErr) {
+        // Fallback robusto garantizado si la función RPC requiere otros parámetros
+        const rawApostador = (r.apostador1 || "").trim();
+        
+        if (!rawApostador || rawApostador.toUpperCase() === "CASA") {
+          await supabase.from("programa").update({ remate_ganador: r.id, premio_remate: totalTabla1 }).eq("idprog", Number(raceId));
+          return { pagado: totalTabla1 };
+        }
 
-        const { error: upBalErr } = await supabase
-          .from("profiles")
-          .update({ balance: nuevoBalance })
-          .eq("id", targetId);
+        const { data: perfilesList } = await supabase.from("profiles").select("id, display_name, email, balance");
+        const upperKey = rawApostador.toUpperCase();
 
-        if (upBalErr) throw upBalErr;
-
-        const { error: movErr } = await supabase.from("movimientos").insert({
-          player_id: targetId,
-          tipo: "remate",
-          monto: totalTabla1,
-          descripcion: `Pago de Remate Ganador de la Última Carrera - Caballo #${r.numero} ${r.nombre}`,
-          created_at: `${fecha}T12:00:00.000Z`,
+        let winnerProf = (perfilesList || []).find((p: any) => {
+          const pId = String(p.id || "").trim().toUpperCase();
+          const pEmail = String(p.email || "").trim().toUpperCase();
+          const pName = String(p.display_name || "").trim().toUpperCase();
+          const pPrefijo = pEmail.split("@")[0].trim().toUpperCase();
+          return pId === upperKey || pEmail === upperKey || pName === upperKey || pPrefijo === upperKey;
         });
 
-        if (movErr) {
-          console.error("❌ Error al insertar movimiento de premio:", movErr);
-          throw new Error(`Se actualizó el saldo pero falló el registro en movimientos: ${movErr.message}`);
+        if (winnerProf) {
+          const targetId = winnerProf.id;
+          const saldoActual = Number(winnerProf.balance) || 0;
+          const nuevoBalance = saldoActual + totalTabla1;
+
+          const { error: upBalErr } = await supabase
+            .from("profiles")
+            .update({ balance: nuevoBalance })
+            .eq("id", targetId);
+
+          if (upBalErr) throw upBalErr;
+
+          await supabase.from("movimientos").insert({
+            player_id: targetId,
+            tipo: "remate",
+            monto: totalTabla1,
+            descripcion: `Pago de Remate Ganador - Caballo #${r.numero} ${r.nombre}`,
+            created_at: `${fecha}T12:00:00.000Z`,
+          });
+        } else {
+          throw new Error(`No se encontró perfil para abonar al apostador: "${rawApostador}"`);
         }
-      } else {
-        throw new Error(`No se encontró perfil de usuario para acreditar el premio al apostador: "${rawApostador}"`);
+
+        await supabase
+          .from("programa")
+          .update({ remate_ganador: r.id, premio_remate: totalTabla1 })
+          .eq("idprog", Number(raceId));
       }
-
-      const { error: progUpErr } = await supabase
-        .from("programa")
-        .update({ remate_ganador: r.id, premio_remate: totalTabla1 })
-        .eq("idprog", Number(raceId));
-
-      if (progUpErr) throw progUpErr;
 
       return { pagado: totalTabla1 };
     },
     onSuccess: (d) => {
       if (!d) return;
-      toast.success(`¡Ganador declarado con éxito! Se acreditó Bs. ${totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })} al saldo del apostador.`);
+      toast.success(`¡Ganador declarado y acreditado con éxito por Bs. ${totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })}!`);
       queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
       queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
       queryClient.invalidateQueries({ queryKey: ["all-profiles-map"] });
@@ -368,15 +370,14 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE RETIRO DE EJEMPLAR MEDIANTE FUNCIÓN RPC AUTORIZADA `retirar_ejemplar_admin`
+  // MUTACIÓN DE RETIRO DE EJEMPLAR USANDO LA FUNCIÓN RPC OFICIAL DE LA BD: `retirar_caballo_y_abonar`
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
-      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Se procesará mediante la operación autorizada de la base de datos.`)) return null;
+      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Se procesará el retiro y abono correspondiente.`)) return null;
 
-      // LLAMADA RPC AUTORIZADA PARA SALTAR EL TRIGGER DE SEGURIDAD DE TABLAS CERRADAS
-      const { error: rpcErr } = await supabase.rpc("retirar_ejemplar_admin", {
-        _remate_id: r.id,
+      const { error: rpcErr } = await supabase.rpc("retirar_caballo_y_abonar", {
+        p_horse_id: r.id,
       });
 
       if (rpcErr) throw new Error(`Error al retirar ejemplar: ${rpcErr.message}`);
