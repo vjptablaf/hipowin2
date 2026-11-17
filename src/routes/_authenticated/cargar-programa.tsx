@@ -201,6 +201,7 @@ function CargarProgramaPage() {
       const adminUserId = authData.user.id;
 
       const nroValidaFinal = validaPolla ? parseInt(validaNro, 10) : 0;
+      const validaRemateValor = validaRemate ? 1 : 0;
 
       // 1. Buscar si la carrera ya existe en la tabla programa
       const { data: existing } = await supabase
@@ -221,6 +222,7 @@ function CargarProgramaPage() {
             nrocab: parsed.length,
             valida_polla: validaPolla,
             valida_nro: nroValidaFinal,
+            valida_remate: validaRemateValor,
           })
           .eq("idprog", idprog);
         if (upErr) throw upErr;
@@ -242,6 +244,7 @@ function CargarProgramaPage() {
             nrocab: parsed.length,
             valida_polla: validaPolla,
             valida_nro: nroValidaFinal,
+            valida_remate: validaRemateValor,
           })
           .select("idprog")
           .single();
