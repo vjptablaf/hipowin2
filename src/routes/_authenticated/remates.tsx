@@ -238,7 +238,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE CIERRE DE REMATE MEDIANTE FUNCIÓN RPC AUTORIZADA `cerrar_remate_idprog`
+  // MUTACIÓN DE CIERRE DE REMATE MEDIANTE FUNCIÓN RPC AUTORIZADA `cerrar_remate`
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!raceId) throw new Error("No hay ninguna carrera seleccionada.");
@@ -247,7 +247,7 @@ function RematesView() {
       const numRaceId = Number(raceId);
       const poteNum = Number(montoPoteCasa) || 0;
 
-      const { error: rpcErr } = await supabase.rpc("cerrar_remate_idprog", {
+      const { error: rpcErr } = await supabase.rpc("cerrar_remate", {
         _idprog: numRaceId,
         _pote_casa: poteNum,
       });
