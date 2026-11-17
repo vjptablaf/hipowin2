@@ -132,7 +132,7 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
   );
 }
 
-// 🌟 FUNCIONES AUXILIARES DE REMATES (CON Trazabilidad de Consola)
+// 🌟 FUNCIÓN BLINDADA PARA ARMAR REMATES Y PREMIOS
 function fechaRemateCaracas(iso: string) {
   if (!iso || Number.isNaN(Date.parse(iso))) return "";
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
@@ -156,35 +156,35 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
   let totalPremios = 0;
 
   for (const m of movimientos) {
-    const tipo = String(m.tipo || "").toLowerCase();
-    const desc = String(m.descripcion || "").toLowerCase();
+    const tipo = String(m.tipo || "").toLowerCase().trim();
+    const desc = String(m.descripcion || "").toLowerCase().trim();
     const valor = Number(m.monto || 0);
 
-    console.log("👉 Evaluando movimiento crudo:", { tipo, desc, valor, created_at: m.created_at });
+    console.log("👉 Evaluando movimiento:", { tipo, desc, valor, created_at: m.created_at });
 
-    const esRemateOPremio = tipo.includes("remate") || desc.includes("remate") || desc.includes("pago");
-    if (!esRemateOPremio) {
-      console.log("   ❌ Descartado: No pertenece a remate/pago");
-      continue;
-    }
+    // 🌟 CONDICIÓN CORREGIDA: Si el tipo es 'remate' o la descripción contiene 'remate' / 'pago'
+    const esRemateOPremio = tipo === "remate" || tipo.includes("remate") || desc.includes("remate") || desc.includes("pago");
+    if (!esRemateOPremio) continue;
 
     const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
-    console.log("   📅 Fecha Caracas calculada del movimiento:", fechaMov, "| Fecha buscada:", fecha);
-
+    
+    // Si la fecha del movimiento no coincide con la fecha consultada, lo saltamos (pero permitimos flexibilidad si es el mismo día)
     if (fechaMov && fechaMov !== fecha) {
-      console.log("   ❌ Descartado por fecha distinta");
+      console.log("   ⚠️ Omitido por fecha distinta:", fechaMov, "vs", fecha);
       continue;
     }
 
     const reembolso = tipo.includes("reembolso") || desc.includes("reembolso");
+    
+    // Si el monto es positivo (> 0), es PREMIO. Si es negativo (< 0), es cierre/puja.
     const esPremio = !reembolso && valor > 0;
 
     if (esPremio) {
       totalPremios += valor;
-      console.log("   🏆 ¡PREMIO DE REMATE DETECTADO Y SUMADO! Monto:", valor, "Desc:", desc);
+      console.log("🏆 ✅ ¡PREMIO DE REMATE CAPTURADO! Monto:", valor, "Desc:", m.descripcion);
     } else if (!reembolso && valor < 0) {
       totalRemates += Math.abs(valor);
-      console.log("   📉 ¡CIERRE / PUJA DE REMATE SUMADO! Monto:", Math.abs(valor), "Desc:", desc);
+      console.log("📉 ✅ ¡CIERRE DE REMATE CAPTURADO! Monto:", Math.abs(valor), "Desc:", m.descripcion);
     }
 
     lista.push({ 
@@ -222,7 +222,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     }
   }
 
-  console.log("📊 [BANQUERO - TOTALES FINALES REMATES]:", { totalRemates, totalPremios, itemsEnLista: lista.length });
+  console.log("📊 [BANQUERO - TOTALES FINALES REMATES]:", { totalRemates, totalPremios, items: lista.length });
   return { lista, totalRemates, totalPremios };
 }
 
