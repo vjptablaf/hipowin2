@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ShieldAlert, ShieldCheck, Wallet, ArrowDownCircle, ArrowUpCircle, Ticket, Flame, Tv, Trophy, TrendingDown } from "lucide-react";
+import { RefreshCw, ShieldAlert, ShieldCheck, Wallet, ArrowDownCircle, ArrowUpCircle, Ticket, Flame, Tv, Trophy, TrendingDown, Database } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { bs } from "@/lib/tabla";
@@ -159,7 +159,6 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const valor = Number(m.monto || 0);
     const reembolso = tipo.includes("reembolso") || desc.includes("reembolso");
     
-    // 🎯 Ajuste definitivo: Cualquier valor positivo en movimientos de remate (que no sea reembolso) es un premio o abono ganado
     const esPremio = !reembolso && valor > 0;
     
     if (esPremio) totalPremios += valor;
@@ -464,6 +463,170 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
 }
 
 // ---------------------------------------------------------------------------
+// MODAL DE AUDITORÍA SQL DINÁMICA
+// ---------------------------------------------------------------------------
+function PlayerAuditoriaSqlModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+  const auditQ = useQuery({
+    queryKey: ["player-auditoria-sql", playerId, fecha],
+    queryFn: async () => {
+      // 1. Movimientos del día
+      const { data: movs } = await supabase
+        .from("movimientos")
+        .select("*")
+        .eq("player_id", playerId)
+        .gte("created_at", `${fecha}T00:00:00-04:00`)
+        .lt("created_at", new Date(new Date(`${fecha}T00:00:00-04:00`).getTime() + 86400000).toISOString());
+
+      let depositos = 0;
+      let retiros = 0;
+      let remates_jugados = 0;
+      let remates_ganados = 0;
+
+      (movs ?? []).forEach((m: any) => {
+        const tipo = String(m.tipo || "").toLowerCase();
+        const desc = String(m.descripcion || "").toLowerCase();
+        const monto = Number(m.monto || 0);
+
+        if (tipo.includes("deposito") || tipo.includes("reembolso")) {
+          depositos += Math.abs(monto);
+        } else if (tipo.includes("retiro")) {
+          retiros += Math.abs(monto);
+        } else if (tipo.includes("remate") || desc.includes("remate")) {
+          if (monto > 0 && !tipo.includes("reembolso") && !desc.includes("reembolso")) {
+            remates_ganados += monto;
+          } else {
+            remates_jugados += Math.abs(monto);
+          }
+        }
+      });
+
+      // 2. Tabla Fija
+      const { data: racesData } = await supabase.from("races").select("id, premio_tabla").eq("race_date", fecha);
+      let tf_jugado = 0;
+      let tf_ganado = 0;
+
+      if (racesData && racesData.length > 0) {
+        const raceIds = racesData.map((r) => r.id);
+        const premioMap = new Map(racesData.map((r) => [r.id, Number(r.premio_tabla ?? 1000)]));
+
+        const { data: ticketsData } = await supabase
+          .from("tickets")
+          .select("id, race_id, amount, multiplier, status, payout")
+          .eq("player_id", playerId)
+          .in("race_id", raceIds);
+
+        (ticketsData ?? []).forEach((t: any) => {
+          if (String(t.status || "").toLowerCase() === "cancelled" || String(t.status || "").toLowerCase() === "anulado") return;
+          const monto = Number(t.amount || 0);
+          tf_jugado += monto;
+
+          const estUpper = String(t.status || "").toUpperCase();
+          if (["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper)) {
+            const payout = Number(t.payout || 0);
+            const premioBase = premioMap.get(t.race_id) ?? 1000;
+            tf_ganado += payout > 0 ? payout : Number(t.multiplier ?? 1) * premioBase;
+          }
+        });
+      }
+
+      // 3. Apuestas Win
+      const { data: winData } = await supabase
+        .from("apuestas_win")
+        .select("*")
+        .eq("user_id", playerId)
+        .eq("fecha", fecha);
+
+      let win_jugado = 0;
+      let win_ganado = 0;
+
+      (winData ?? []).forEach((w: any) => {
+        if (String(w.status || "").toLowerCase() === "cancelled") return;
+        win_jugado += Number(w.monto || 0);
+        if (["ganador", "won"].includes(String(w.status || "").toLowerCase())) {
+          win_ganado += Number(w.monto_pagar || 0);
+        }
+      });
+
+      const total_jugadas = remates_jugados + tf_jugado + win_jugado;
+      const total_ganadas = remates_ganados + tf_ganado + win_ganado;
+      const movimiento_neto = (depositos + total_ganadas) - (retiros + total_jugadas);
+
+      return {
+        depositos,
+        retiros,
+        remates_jugados,
+        remates_ganados,
+        tf_jugado,
+        tf_ganado,
+        win_jugado,
+        win_ganado,
+        total_jugadas,
+        total_ganadas,
+        movimiento_neto,
+      };
+    },
+  });
+
+  const res = auditQ.data;
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-purple-500 text-white font-mono shadow-[0_0_30px_rgba(168,85,247,0.3)]">
+        <DialogHeader className="border-b border-purple-500/30 pb-3 flex flex-row items-center justify-between">
+          <DialogTitle className="text-lg font-black text-purple-400 flex items-center gap-2">
+            <Database className="h-5 w-5" /> Auditoría SQL — {playerName} ({fecha})
+          </DialogTitle>
+        </DialogHeader>
+
+        {auditQ.isLoading ? (
+          <p className="py-12 text-center text-purple-400 animate-pulse">Ejecutando auditoría detallada...</p>
+        ) : auditQ.error ? (
+          <p className="py-12 text-center text-destructive">Error en auditoría: {auditQ.error.message}</p>
+        ) : res ? (
+          <div className="space-y-3 mt-3 text-xs">
+            <div className="grid grid-cols-2 gap-2 bg-black p-3 rounded-xl border border-zinc-800">
+              <div>Depósitos: <strong className="text-emerald-400">Bs. {bs(res.depositos)}</strong></div>
+              <div>Retiros: <strong className="text-rose-400">Bs. {bs(res.retiros)}</strong></div>
+            </div>
+
+            <div className="bg-black p-3 rounded-xl border border-zinc-800 space-y-1">
+              <span className="font-bold text-orange-400 block mb-1">🔥 Remates</span>
+              <div className="flex justify-between"><span>Jugados:</span> <strong className="text-amber-400">Bs. {bs(res.remates_jugados)}</strong></div>
+              <div className="flex justify-between"><span>Ganados:</span> <strong className="text-[#00ff66]">Bs. {bs(res.remates_ganados)}</strong></div>
+            </div>
+
+            <div className="bg-black p-3 rounded-xl border border-zinc-800 space-y-1">
+              <span className="font-bold text-[#00ff66] block mb-1">🎫 Tabla Fija</span>
+              <div className="flex justify-between"><span>Apostado:</span> <strong className="text-amber-400">Bs. {bs(res.tf_jugado)}</strong></div>
+              <div className="flex justify-between"><span>Premios:</span> <strong className="text-[#00ff66]">Bs. {bs(res.tf_ganado)}</strong></div>
+            </div>
+
+            <div className="bg-black p-3 rounded-xl border border-zinc-800 space-y-1">
+              <span className="font-bold text-cyan-400 block mb-1">📺 Win</span>
+              <div className="flex justify-between"><span>Jugado:</span> <strong className="text-amber-400">Bs. {bs(res.win_jugado)}</strong></div>
+              <div className="flex justify-between"><span>Premios:</span> <strong className="text-[#00ff66]">Bs. {bs(res.win_ganado)}</strong></div>
+            </div>
+
+            <div className="bg-purple-950/40 p-3 rounded-xl border border-purple-500/50 space-y-1">
+              <div className="flex justify-between"><span>Total Jugadas:</span> <strong className="text-amber-400">Bs. {bs(res.total_jugadas)}</strong></div>
+              <div className="flex justify-between"><span>Total Ganadas:</span> <strong className="text-[#00ff66]">Bs. {bs(res.total_ganadas)}</strong></div>
+              <div className="flex justify-between pt-2 border-t border-purple-500/30 text-sm font-black">
+                <span>Movimiento Neto:</span>
+                <span className={res.movimiento_neto >= 0 ? "text-[#00ff66]" : "text-rose-400"}>Bs. {bs(res.movimiento_neto)}</span>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="border-t border-purple-500/30 pt-4 mt-4 flex justify-end">
+          <Button onClick={onClose} className="bg-purple-600 hover:bg-purple-700 text-white font-black h-9 px-6 uppercase text-xs">Cerrar Ventana</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // COMPONENTE PRINCIPAL (BANQUERO - SELECCIÓN DE JUGADOR)
 // ---------------------------------------------------------------------------
 function BanqueroJugadoresPage() {
@@ -475,6 +638,7 @@ function BanqueroJugadoresPage() {
   const [showRematesModal, setShowRematesModal] = useState(false);
   const [showTablaFijaModal, setShowTablaFijaModal] = useState(false);
   const [showWinModal, setShowWinModal] = useState(false);
+  const [showAuditoriaModal, setShowAuditoriaModal] = useState(false);
 
   const playersQ = useQuery({
     queryKey: ["banquero-players-list"],
@@ -778,6 +942,9 @@ function BanqueroJugadoresPage() {
                 <Button onClick={() => setShowWinModal(true)} size="sm" className="bg-cyan-400 text-black font-black text-xs uppercase h-8">
                   <Tv className="h-3.5 w-3.5 mr-1" /> Win
                 </Button>
+                <Button onClick={() => setShowAuditoriaModal(true)} size="sm" className="bg-purple-600 hover:bg-purple-700 text-white font-black text-xs uppercase h-8">
+                  <Database className="h-3.5 w-3.5 mr-1" /> Auditoría SQL
+                </Button>
               </div>
             </div>
           </>
@@ -801,6 +968,9 @@ function BanqueroJugadoresPage() {
       )}
       {showWinModal && selectedPlayerId && (
         <PlayerWinModal playerId={selectedPlayerId} playerName={nombreJugadorActivo} fecha={fechaConsulta} onClose={() => setShowWinModal(false)} />
+      )}
+      {showAuditoriaModal && selectedPlayerId && (
+        <PlayerAuditoriaSqlModal playerId={selectedPlayerId} playerName={nombreJugadorActivo} fecha={fechaConsulta} onClose={() => setShowAuditoriaModal(false)} />
       )}
     </main>
   );
