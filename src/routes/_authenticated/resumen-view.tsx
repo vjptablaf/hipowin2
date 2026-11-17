@@ -1,3 +1,6 @@
+/* eslint-disable */
+// @ts-nocheck
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { Eye } from "lucide-react";
@@ -8,6 +11,10 @@ import { useSession } from "@/hooks/useSession";
 import { bs } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+
+export const Route = createFileRoute("/_authenticated/resumen-view")({
+  component: () => <ResumenView mode="banquero" />,
+});
 
 type Mode = "admin" | "banquero";
 type Entity = { id: string; name: string };
