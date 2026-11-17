@@ -390,8 +390,8 @@ function PlayerTablaFijaModal({ playerId, playerName, fecha, onClose }: { player
                     <div key={tIdx} className="flex justify-between items-center bg-zinc-950 p-2 rounded border border-zinc-900">
                       <div>
                         <span className="font-bold text-white">Caballo #${t.horseNumber} {t.horseName} ({cantTablas} Tabla/s)</span>
-                        <span className={`block font-bold ${esGanador ? "text-[#00ff66]" : "text-amber-300"}`}>
-                          {esGanador ? "🏆 GANADOR" : "Pendiente"}
+                        <span className={`block font-bold uppercase ${esGanador ? "text-[#00ff66]" : "text-amber-300"}`}>
+                          {esGanador ? "🏆 GANADOR" : "PERDEDOR"}
                         </span>
                       </div>
                       <div className="text-right">
@@ -462,7 +462,7 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
                   <div>
                     <span className="font-bold text-white">Ticket #{t.nroticket || "N/D"} · {t.carrera}ª Carrera (Ejemplar #${t.nroejem})</span>
                     <span className={`block font-bold uppercase ${esGanador ? "text-[#00ff66]" : "text-amber-300"}`}>
-                      {esGanador ? "🏆 GANADOR" : t.status || "Pendiente"}
+                      {esGanador ? "🏆 GANADOR" : "PERDEDOR"}
                     </span>
                   </div>
                   <div className="text-right">
@@ -699,7 +699,6 @@ function BanqueroJugadoresPage() {
     const ganadasTotal = totalRematesGanados + tfData.totalPremios + winData.totalPremios;
     const perdidasTotal = jugadasTotal > ganadasTotal ? jugadasTotal - ganadasTotal : 0;
     
-    // Cálculo exacto del movimiento neto según la consulta SQL
     const saldoNeto = (totalDepositos + totalRematesGanados + tfData.totalPremios + winData.totalPremios) 
       - (totalRetiros + totalRematesJugados + tfData.totalApostado + winData.totalJugado);
 
