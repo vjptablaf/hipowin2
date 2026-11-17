@@ -132,7 +132,7 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
   );
 }
 
-// 🌟 FUNCIONES AUXILIARES DE REMATES (NECESARIAS PARA QUE CARGUE BIEN)
+// 🌟 FUNCIONES AUXILIARES DE REMATES (CORREGIDAS SEGÚN ESTRUCTURA DE LA BD)
 function fechaRemateCaracas(iso: string) {
   if (!iso || Number.isNaN(Date.parse(iso))) return "";
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
@@ -153,25 +153,37 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
   const lista: any[] = [];
   let totalRemates = 0;
   let totalPremios = 0;
+
   for (const m of movimientos) {
     const tipo = String(m.tipo || "").toLowerCase();
     const desc = String(m.descripcion || "").toLowerCase();
-    if (fechaRemateCaracas(m.created_at) !== fecha || !(tipo.includes("remate") || desc.includes("remate"))) continue;
+    
+    const esRemateOPremio = tipo.includes("remate") || desc.includes("remate") || desc.includes("pago de remate");
+    if (!esRemateOPremio) continue;
+
+    const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
+    if (fechaMov && fechaMov !== fecha) continue;
+
     const valor = Number(m.monto || 0);
     const reembolso = tipo.includes("reembolso") || desc.includes("reembolso");
     
+    // REGLA DEFINITIVA: Si es remate y el monto es positivo (> 0), es PREMIO. Si es negativo, es adjudicación/cierre.
     const esPremio = !reembolso && valor > 0;
     
-    if (esPremio) totalPremios += valor;
-    else if (!reembolso && valor < 0) totalRemates += Math.abs(valor);
+    if (esPremio) {
+      totalPremios += valor;
+    } else if (!reembolso && valor < 0) {
+      totalRemates += Math.abs(valor);
+    }
     
     lista.push({ 
       ...m, 
       esPremio, 
-      esCredito: valor > 0, 
-      etiqueta: reembolso ? "Reembolso" : esPremio ? "PREMIO / GANADOR" : "Adjudicado / Cierre" 
+      esCredito: esPremio, 
+      etiqueta: reembolso ? "Reembolso" : esPremio ? "🏆 PREMIO / GANADOR" : "Adjudicado / Cierre" 
     });
   }
+
   const normalizar = (v: any) => String(v ?? "").trim().toUpperCase();
   for (const r of remates) {
     const carrera = programas.find((p) => String(p.idprog) === String(r.carrera_id));
@@ -182,10 +194,16 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
       const monto = Number(r[`precio${tabla}`] || 0);
       if (monto <= 0) continue;
       if (!carrera.remate_cerrado) totalRemates += monto;
-      lista.push({ id: `puja-${r.id}-${tabla}`, monto: -monto, esPremio: false, esCredito: false,
+      lista.push({ 
+        id: `puja-${r.id}-${tabla}`, 
+        monto: -monto, 
+        esPremio: false, 
+        esCredito: false,
         descripcion: `${carrera.idhip} · Carrera #${carrera.carrera} · Caballo #${r.numero} ${r.nombre} · Tabla ${tabla}`,
         etiqueta: carrera.remate_cerrado ? "Adjudicación cerrada (detalle; no suma otra vez)" : "Puja actual / Remate abierto",
-        estado: carrera.remate_cerrado ? "cerrado" : "abierto", created_at: r.created_at });
+        estado: carrera.remate_cerrado ? "cerrado" : "abierto", 
+        created_at: r.created_at 
+      });
     }
   }
   return { lista, totalRemates, totalPremios };
@@ -207,13 +225,6 @@ async function cargarRematesJugador(playerId: string, playerName: string, fecha:
 }
 
 function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
-  console.log("🟢 [BANQUERO - BOTÓN REMATE PRESIONADO] Parámetros de entrada:", {
-    playerId,
-    playerName,
-    fecha,
-    timestamp: new Date().toLocaleTimeString()
-  });
-
   const q = useQuery({
     queryKey: ["player-remates-unificados-banquero", playerId, playerName, fecha],
     queryFn: () => cargarRematesJugador(playerId, playerName, fecha),
@@ -223,13 +234,6 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
 
   const { lista, totalRemates, totalPremios } = q.data ?? { lista: [], totalRemates: 0, totalPremios: 0 };
   const resultado = totalPremios - totalRemates;
-
-  console.log("📈 [BANQUERO - RESUMEN DE REMATES CARGADOS]", {
-    cantidadRegistros: lista.length,
-    totalRemates,
-    totalPremios,
-    resultado
-  });
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
