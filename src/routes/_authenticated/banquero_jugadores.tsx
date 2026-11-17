@@ -152,12 +152,11 @@ async function paginasRemates(crearConsulta: () => any) {
   }
 }
 
-// 🌟 MOTOR BLINDADO CON EL NUEVO CAMPO `sub_tipo`
+// 🌟 MOTOR ADAPTADO A LA CONSULTA SQL DE REFERENCIA
 function armarRematesJugador(movimientos: any[], remates: any[], programas: any[], playerId: string, playerName: string, fecha: string) {
-  console.log("⚙️ [BANQUERO BLINDADO] Analizando movimientos para la fecha:", fecha);
   const lista: any[] = [];
-  let totalRemates = 0;
-  let totalPremios = 0;
+  let totalRematesJugados = 0;
+  let totalRematesGanados = 0;
 
   for (const m of movimientos) {
     const subTipo = String(m.sub_tipo || "").toLowerCase().trim();
@@ -165,42 +164,19 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const desc = String(m.descripcion || "").toLowerCase().trim();
     const valor = Number(m.monto || 0);
 
-    // 🌟 DETECCIÓN HíBRIDA 100% SEGURA
-    const esRemateGeneral = subTipo.includes("remate") || tipo.includes("remate") || desc.includes("remate") || desc.includes("pago");
+    const esRemateGeneral = subTipo.includes("remate") || tipo.includes("remate") || desc.includes("remate");
     if (!esRemateGeneral) continue;
 
-    // Es premio si el sub_tipo es remate_premio O si el monto es positivo e indica pago/ganador
-    const esPremio = subTipo === "remate_premio" || (valor > 0 && (desc.includes("pago") || desc.includes("ganador") || desc.includes("premio")));
-    const esCierre = subTipo === "remate_cierre" || (valor < 0 && (desc.includes("cierre") || desc.includes("cobro")));
-
-    if (!esPremio && !esCierre) {
-      // Fallback por si el monto es positivo pero no cayó en las palabras exactas
-      if (valor > 0) {
-        totalPremios += Math.abs(valor);
-        console.log("🏆 PREMIO DETECTADO (FALLBACK POSITIVO):", Math.abs(valor), desc);
-        lista.push({ ...m, esPremio: true, esCredito: true, etiqueta: "🏆 PREMIO / GANADOR" });
-      } else if (valor < 0) {
-        totalRemates += Math.abs(valor);
-        console.log("📉 CIERRE DETECTADO (FALLBACK NEGATIVO):", Math.abs(valor), desc);
-        lista.push({ ...m, esPremio: false, esCredito: false, etiqueta: "Adjudicado / Cierre" });
-      }
-      continue;
-    }
+    const esPremio = (subTipo === "remate_premio" || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio"));
+    const absVal = Math.abs(valor);
 
     if (esPremio) {
-      totalPremios += Math.abs(valor);
-      console.log("🏆 PREMIO DE REMATE ENCONTRADO:", Math.abs(valor), desc);
-    } else if (esCierre) {
-      totalRemates += Math.abs(valor);
-      console.log("📉 CIERRE DE REMATE ENCONTRADO:", Math.abs(valor), desc);
+      totalRematesGanados += absVal;
+      lista.push({ ...m, esPremio: true, esCredito: true, etiqueta: "🏆 PREMIO / GANADOR" });
+    } else {
+      totalRematesJugados += absVal;
+      lista.push({ ...m, esPremio: false, esCredito: false, etiqueta: "Adjudicado / Cierre" });
     }
-
-    lista.push({ 
-      ...m, 
-      esPremio, 
-      esCredito: esPremio, 
-      etiqueta: esPremio ? "🏆 PREMIO / GANADOR" : "Adjudicado / Cierre" 
-    });
   }
 
   const normalizar = (v: any) => String(v ?? "").trim().toUpperCase();
@@ -215,7 +191,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
       const monto = Number(r[`precio${tabla}`] || 0);
       if (monto <= 0) continue;
       
-      if (!carrera.remate_cerrado) totalRemates += monto;
+      if (!carrera.remate_cerrado) totalRematesJugados += monto;
       
       lista.push({ 
         id: `puja-${r.id}-${tabla}`, 
@@ -230,7 +206,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     }
   }
 
-  return { lista, totalRemates, totalPremios };
+  return { lista, totalRemates: totalRematesJugados, totalPremios: totalRematesGanados };
 }
 
 async function cargarRematesJugador(playerId: string, playerName: string, fecha: string) {
@@ -701,8 +677,8 @@ function BanqueroJugadoresPage() {
   const winData = winQ.data ?? { totalJugado: 0, totalPremios: 0 };
 
   const resumenJugador = useMemo(() => {
-    const totalRemates = rematesQ.data?.totalRemates ?? 0;
-    const totalRematesPremios = rematesQ.data?.totalPremios ?? 0;
+    const totalRematesJugados = rematesQ.data?.totalRemates ?? 0;
+    const totalRematesGanados = rematesQ.data?.totalPremios ?? 0;
 
     const totalDepositos = movimientos
       .filter((m: any) => {
@@ -720,18 +696,22 @@ function BanqueroJugadoresPage() {
       })
       .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
-    const jugadasTotal = totalRemates + tfData.totalApostado + winData.totalJugado;
-    const ganadasTotal = totalRematesPremios + tfData.totalPremios + winData.totalPremios;
+    const jugadasTotal = totalRematesJugados + tfData.totalApostado + winData.totalJugado;
+    const ganadasTotal = totalRematesGanados + tfData.totalPremios + winData.totalPremios;
     const perdidasTotal = jugadasTotal > ganadasTotal ? jugadasTotal - ganadasTotal : 0;
     
-    const saldoNeto = (totalDepositos + ganadasTotal) - (totalRetiros + jugadasTotal);
+    // Fórmula exacta de movimiento neto basada en tu consulta SQL proporcionada:
+    // (depositos + remates_ganados + tf_ganado + win_ganado) - (retiros + remates_jugados + tf_jugado + win_jugado)
+    const saldoNeto = (totalDepositos + totalRematesGanados + tfData.totalPremios + winData.totalPremios) 
+      - (totalRetiros + totalRematesJugados + tfData.totalApostado + winData.totalJugado);
+
     const leDebe = saldoCartera < 0 || saldoNeto < 0;
 
     return {
       depositos: totalDepositos,
       retiros: totalRetiros,
-      rematesJugados: totalRemates,
-      rematesGanados: totalRematesPremios,
+      rematesJugados: totalRematesJugados,
+      rematesGanados: totalRematesGanados,
       tfJugado: tfData.totalApostado,
       tfGanado: tfData.totalPremios,
       winJugado: winData.totalJugado,
@@ -749,7 +729,7 @@ function BanqueroJugadoresPage() {
 
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20 select-none">
-      <div className="mx-auto w-full max-w-2xl space-y-5 pt-4">
+      <div className="mx-auto w-full max-w-4xl space-y-5 pt-4">
         
         <AppNav title="Control de Jugadores" subtitle="Panel del Banquero" />
 
@@ -823,79 +803,83 @@ function BanqueroJugadoresPage() {
             </div>
 
             {rematesQ.error && <p className="text-sm text-destructive">No se pudieron cargar los remates: {rematesQ.error.message}</p>}
-            <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div 
-                onClick={() => setShowDepositosModal(true)}
-                className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-emerald-400 transition-all"
-              >
-                <div className="flex items-center justify-between text-emerald-400 mb-1">
-                  <span className="text-[11px] font-black uppercase tracking-wider">Depósitos</span>
-                  <ArrowDownCircle className="h-5 w-5" />
+            
+            {/* 🌟 GRID CON DOBLE BARRA DESPLAZADORA (HORIZONTAL Y VERTICAL) */}
+            <div className="w-full max-h-[420px] overflow-x-auto overflow-y-auto rounded-2xl border-2 border-[#00ff66]/40 bg-[#060a08] p-4 shadow-[0_0_20px_rgba(0,255,102,0.1)]">
+              <div className="min-w-[650px] grid grid-cols-3 gap-3.5">
+                <div 
+                  onClick={() => setShowDepositosModal(true)}
+                  className="rounded-xl border-2 border-emerald-500/60 bg-emerald-950/20 p-4 flex flex-col justify-between cursor-pointer hover:border-emerald-400 transition-all min-h-[95px]"
+                >
+                  <div className="flex items-center justify-between text-emerald-400 mb-1">
+                    <span className="text-xs font-black uppercase tracking-wider">Depósitos</span>
+                    <ArrowDownCircle className="h-5 w-5" />
+                  </div>
+                  <span className="text-lg font-black font-mono text-emerald-300 truncate">
+                    Bs. {bs(resumenJugador.depositos)}
+                  </span>
                 </div>
-                <span className="text-base sm:text-lg font-black font-mono text-emerald-300 truncate">
-                  Bs. {bs(resumenJugador.depositos)}
-                </span>
-              </div>
 
-              <div 
-                onClick={() => setShowRetirosModal(true)}
-                className="rounded-2xl border-2 border-rose-500/60 bg-rose-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-rose-400 transition-all"
-              >
-                <div className="flex items-center justify-between text-rose-400 mb-1">
-                  <span className="text-[11px] font-black uppercase tracking-wider">Retiros</span>
-                  <ArrowUpCircle className="h-5 w-5" />
+                <div 
+                  onClick={() => setShowRetirosModal(true)}
+                  className="rounded-xl border-2 border-rose-500/60 bg-rose-950/20 p-4 flex flex-col justify-between cursor-pointer hover:border-rose-400 transition-all min-h-[95px]"
+                >
+                  <div className="flex items-center justify-between text-rose-400 mb-1">
+                    <span className="text-xs font-black uppercase tracking-wider">Retiros</span>
+                    <ArrowUpCircle className="h-5 w-5" />
+                  </div>
+                  <span className="text-lg font-black font-mono text-rose-300 truncate">
+                    Bs. {bs(resumenJugador.retiros)}
+                  </span>
                 </div>
-                <span className="text-base sm:text-lg font-black font-mono text-rose-300 truncate">
-                  Bs. {bs(resumenJugador.retiros)}
-                </span>
-              </div>
 
-              <div 
-                onClick={() => setShowTablaFijaModal(true)}
-                className="rounded-2xl border-2 border-amber-500/60 bg-amber-950/20 p-3.5 flex flex-col justify-between cursor-pointer hover:border-amber-400 transition-all"
-              >
-                <div className="flex items-center justify-between text-amber-400 mb-1">
-                  <span className="text-[11px] font-black uppercase tracking-wider">Jugadas</span>
-                  <Ticket className="h-5 w-5" />
+                <div 
+                  onClick={() => setShowTablaFijaModal(true)}
+                  className="rounded-xl border-2 border-amber-500/60 bg-amber-950/20 p-4 flex flex-col justify-between cursor-pointer hover:border-amber-400 transition-all min-h-[95px]"
+                >
+                  <div className="flex items-center justify-between text-amber-400 mb-1">
+                    <span className="text-xs font-black uppercase tracking-wider">Jugadas (Inversión)</span>
+                    <Ticket className="h-5 w-5" />
+                  </div>
+                  <span className="text-lg font-black font-mono text-amber-300 truncate">
+                    Bs. {bs(resumenJugador.jugadas)}
+                  </span>
                 </div>
-                <span className="text-base sm:text-lg font-black font-mono text-amber-300 truncate">
-                  Bs. {bs(resumenJugador.jugadas)}
-                </span>
-              </div>
 
-              <div 
-                onClick={() => setShowTablaFijaModal(true)}
-                className="rounded-2xl border-2 border-[#00ff66]/80 bg-[#00ff66]/10 p-3.5 flex flex-col justify-between cursor-pointer hover:border-[#00ff66] transition-all"
-              >
-                <div className="flex items-center justify-between text-[#00ff66] mb-1">
-                  <span className="text-[11px] font-black uppercase tracking-wider">Ganadas</span>
-                  <Trophy className="h-5 w-5" />
+                <div 
+                  onClick={() => setShowTablaFijaModal(true)}
+                  className="rounded-xl border-2 border-[#00ff66]/80 bg-[#00ff66]/10 p-4 flex flex-col justify-between cursor-pointer hover:border-[#00ff66] transition-all min-h-[95px]"
+                >
+                  <div className="flex items-center justify-between text-[#00ff66] mb-1">
+                    <span className="text-xs font-black uppercase tracking-wider">Ganadas (Premios)</span>
+                    <Trophy className="h-5 w-5" />
+                  </div>
+                  <span className="text-lg font-black font-mono text-[#00ff66] truncate">
+                    Bs. {bs(resumenJugador.ganadas)}
+                  </span>
                 </div>
-                <span className="text-base sm:text-lg font-black font-mono text-[#00ff66] truncate">
-                  Bs. {bs(resumenJugador.ganadas)}
-                </span>
-              </div>
 
-              <div className="rounded-2xl border-2 border-orange-500/60 bg-orange-950/20 p-3.5 flex flex-col justify-between">
-                <div className="flex items-center justify-between text-orange-400 mb-1">
-                  <span className="text-[11px] font-black uppercase tracking-wider">Pérdidas</span>
-                  <TrendingDown className="h-5 w-5" />
+                <div className="rounded-xl border-2 border-orange-500/60 bg-orange-950/20 p-4 flex flex-col justify-between min-h-[95px]">
+                  <div className="flex items-center justify-between text-orange-400 mb-1">
+                    <span className="text-xs font-black uppercase tracking-wider">Pérdidas</span>
+                    <TrendingDown className="h-5 w-5" />
+                  </div>
+                  <span className="text-lg font-black font-mono text-orange-300 truncate">
+                    Bs. {bs(resumenJugador.perdidas)}
+                  </span>
                 </div>
-                <span className="text-base sm:text-lg font-black font-mono text-orange-300 truncate">
-                  Bs. {bs(resumenJugador.perdidas)}
-                </span>
-              </div>
 
-              <div className="rounded-2xl border-2 border-cyan-400 bg-cyan-950/30 p-3.5 flex flex-col justify-between col-span-2 sm:col-span-1">
-                <div className="flex items-center justify-between text-cyan-300 mb-1">
-                  <span className="text-[11px] font-black uppercase tracking-wider">Movimiento Neto</span>
-                  <Wallet className="h-5 w-5" />
+                <div className="rounded-xl border-2 border-cyan-400 bg-cyan-950/30 p-4 flex flex-col justify-between min-h-[95px]">
+                  <div className="flex items-center justify-between text-cyan-300 mb-1">
+                    <span className="text-xs font-black uppercase tracking-wider">Movimiento Neto</span>
+                    <Wallet className="h-5 w-5" />
+                  </div>
+                  <span className="text-lg font-black font-mono text-cyan-200 truncate">
+                    Bs. {bs(resumenJugador.saldoNeto)}
+                  </span>
                 </div>
-                <span className="text-base sm:text-lg font-black font-mono text-cyan-200 truncate">
-                  Bs. {bs(resumenJugador.saldoNeto)}
-                </span>
               </div>
-            </section>
+            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#00ff66]/30 pb-3 pt-2">
               <h3 className="text-sm font-black text-white uppercase tracking-tight">Desglose y Accesos Rápidos:</h3>
