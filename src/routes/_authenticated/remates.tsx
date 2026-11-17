@@ -369,12 +369,13 @@ function RematesView() {
   });
 
   // MUTACIÓN DE RETIRO DE EJEMPLAR MEDIANTE FUNCIÓN RPC AUTORIZADA `retirar_ejemplar_admin`
+  // MUTACIÓN DE RETIRO DE EJEMPLAR MEDIANTE FUNCIÓN RPC AUTORIZADA `retirar_ejemplar_admin_remate_id`
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
       if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Se procesará de forma segura por la base de datos.`)) return null;
 
-      const { error: rpcErr } = await supabase.rpc("retirar_ejemplar_admin", {
+      const { error: rpcErr } = await supabase.rpc("retirar_ejemplar_admin_remate_id", {
         _remate_id: r.id,
       });
 
