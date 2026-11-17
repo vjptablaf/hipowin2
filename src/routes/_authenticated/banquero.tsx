@@ -429,7 +429,7 @@ function BanqueroPage() {
     <main className="min-h-screen bg-black text-slate-100 mx-auto w-full max-w-xl px-3 sm:px-4 pb-24">
       <AppNav title="Vender" />
 
-      {/* CABECERA CON BOTÓN DE GANADORES, REMATES, CONTROL DE JUGADORES, RESUMEN FINANCIERO Y AYUDA */}
+      {/* CABECERA CON BOTÓN DE GANADORES, REMATES, RESUMEN FINANCIERO Y AYUDA */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#00ff66]/30 pb-3">
         <div className="flex items-center gap-2 flex-wrap">
           <div className="rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 py-1.5 text-xs font-mono font-bold text-[#00ff66] flex items-center gap-1.5 shadow-[0_0_10px_rgba(0,255,102,0.1)]">
@@ -461,19 +461,7 @@ function BanqueroPage() {
             </Link>
           </Button>
 
-          {/* BOTÓN: CONTROL DE JUGADORES */}
-          <Button
-            asChild
-            size="sm"
-            className="h-9 px-3 bg-[#060a08] hover:bg-[#00ff66]/20 text-[#00ff66] border border-[#00ff66]/60 font-black uppercase tracking-wider text-xs shadow-[0_0_15px_rgba(0,255,102,0.2)] gap-1.5 transition-all"
-          >
-            <Link to="/banquero_jugadores">
-              <Users className="h-4 w-4 text-[#00ff66]" />
-              <span>JUGADORES</span>
-            </Link>
-          </Button>
-
-          {/* 🌟 BOTÓN AGREGADO: RESUMEN FINANCIERO APUNTANDO A ResumenView.tsx */}
+          {/* BOTÓN: RESUMEN FINANCIERO */}
           <Button
             asChild
             size="sm"
