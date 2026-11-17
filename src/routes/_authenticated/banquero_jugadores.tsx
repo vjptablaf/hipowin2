@@ -473,7 +473,7 @@ function PlayerAuditoriaSqlModal({ playerId: _playerId, playerName: _playerName,
   const auditQ = useQuery({
     queryKey: ["player-auditoria-sql-exact", playerId, fecha],
     queryFn: async () => {
-      // 1. Movimientos del día (Depósitos, Retiros y Remates)
+      // 1. Movimientos del día (Depósitos, Retiros y Remates con el filtro exacto del SQL)
       const desde = `${fecha}T00:00:00-04:00`;
       const hasta = new Date(new Date(desde).getTime() + 86400000).toISOString();
       const { data: movs } = await supabase
@@ -492,17 +492,18 @@ function PlayerAuditoriaSqlModal({ playerId: _playerId, playerName: _playerName,
         const tipo = String(m.tipo || "").toLowerCase();
         const desc = String(m.descripcion || "").toLowerCase();
         const monto = Number(m.monto || 0);
+        const absMonto = Math.abs(monto);
 
         if (tipo.includes("deposito") || tipo.includes("reembolso")) {
-          depositos += Math.abs(monto);
+          depositos += absMonto;
         } else if (tipo.includes("retiro")) {
-          retiros += Math.abs(monto);
+          retiros += absMonto;
         } else if (tipo.includes("remate") || desc.includes("remate")) {
           const esReembolso = tipo.includes("reembolso") || desc.includes("reembolso");
           if (monto > 0 && !esReembolso) {
             remates_ganados += monto;
           } else if (!esReembolso) {
-            remates_jugados += Math.abs(monto);
+            remates_jugados += absMonto;
           }
         }
       });
