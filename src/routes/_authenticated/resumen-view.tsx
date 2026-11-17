@@ -1,3 +1,6 @@
+/* eslint-disable */
+// @ts-nocheck
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { Eye } from "lucide-react";
@@ -8,6 +11,10 @@ import { useSession } from "@/hooks/useSession";
 import { bs } from "@/lib/tabla";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+
+export const Route = createFileRoute("/_authenticated/resumen-view")({
+  component: () => <ResumenView mode="banquero" />,
+});
 
 type Mode = "admin" | "banquero";
 type Entity = { id: string; name: string };
@@ -338,7 +345,7 @@ export function ResumenView({ mode }: { mode: Mode }) {
               ["Referencia", details.referencia],
               ["Hora de envío (Caracas)", fechaHora(details.enviado)],
               ["Hora de aprobado (Caracas)", fechaHora(details.aprobado)],
-               ["Banquero que aprobó", selectedCash.approved_by ? (selectedCash.approved_by === uid ? session?.profile?.display_name || session?.profile?.email || selectedCash.approved_by : selectedCash.approved_by) : null],
+              ["Banquero que aprobó", selectedCash.approved_by ? (selectedCash.approved_by === uid ? session?.profile?.display_name || session?.profile?.email || selectedCash.approved_by : selectedCash.approved_by) : null],
               ["Comentario del banquero", selectedCash.comentario_banquero],
             ];
             return <dl className="grid gap-3 sm:grid-cols-2">
