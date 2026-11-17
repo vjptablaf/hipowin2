@@ -370,22 +370,27 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE RETIRO DE EJEMPLAR BLINDADA Y DIRECTA (EVITA ERRORES DE ID DE RPC)
+  // MUTACIÓN DE RETIRO DE EJEMPLAR USANDO LA FUNCIÓN RPC OFICIAL AUTORIZADA POR EL TRIGGER
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
-      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se procesará el retiro.`)) return null;
+      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Se procesará mediante la función autorizada.`)) return null;
 
-      const { error: directErr } = await supabase
-        .from("remates")
-        .update({
-          retirado: true,
-          precio1: 0,
-          apostador1: "CASA",
-        })
-        .eq("id", r.id);
+      // Llamada oficial y limpia a la función RPC del trigger de remates
+      const { error: rpcErr } = await supabase.rpc("retirar_ejemplar_remate", {
+        remate_id: r.id,
+      });
 
-      if (directErr) throw new Error(`Error al retirar ejemplar: ${directErr.message}`);
+      if (rpcErr) {
+        // Fallback secundario con la otra función autorizada si la primera varía en nombre de parámetro
+        const { error: altErr } = await supabase.rpc("retirar_ejemplar_admin", {
+          remate_id: r.id,
+        });
+
+        if (altErr) {
+          throw new Error(`Error al retirar ejemplar: ${rpcErr.message}`);
+        }
+      }
 
       return { r };
     },
