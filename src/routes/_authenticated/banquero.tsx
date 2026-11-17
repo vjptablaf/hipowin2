@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, HelpCircle, Info , Trophy, Award, Ticket as TicketIcon, Layers, Users } from "lucide-react";
+import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, HelpCircle, Info , Trophy, Award, Ticket as TicketIcon, Layers, Users, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -429,7 +429,7 @@ function BanqueroPage() {
     <main className="min-h-screen bg-black text-slate-100 mx-auto w-full max-w-xl px-3 sm:px-4 pb-24">
       <AppNav title="Vender" />
 
-      {/* CABECERA CON BOTÓN DE GANADORES, REMATES, CONTROL DE JUGADORES Y AYUDA */}
+      {/* CABECERA CON BOTÓN DE GANADORES, REMATES, CONTROL DE JUGADORES, RESUMEN FINANCIERO Y AYUDA */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#00ff66]/30 pb-3">
         <div className="flex items-center gap-2 flex-wrap">
           <div className="rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 py-1.5 text-xs font-mono font-bold text-[#00ff66] flex items-center gap-1.5 shadow-[0_0_10px_rgba(0,255,102,0.1)]">
@@ -461,7 +461,7 @@ function BanqueroPage() {
             </Link>
           </Button>
 
-          {/* 🌟 NUEVO BOTÓN: CONTROL DE JUGADORES */}
+          {/* BOTÓN: CONTROL DE JUGADORES */}
           <Button
             asChild
             size="sm"
@@ -470,6 +470,18 @@ function BanqueroPage() {
             <Link to="/banquero_jugadores">
               <Users className="h-4 w-4 text-[#00ff66]" />
               <span>JUGADORES</span>
+            </Link>
+          </Button>
+
+          {/* 🌟 BOTÓN AGREGADO: RESUMEN FINANCIERO APUNTANDO A ResumenView.tsx */}
+          <Button
+            asChild
+            size="sm"
+            className="h-9 px-3 bg-[#060a08] hover:bg-[#00ff66]/20 text-[#00ff66] border border-[#00ff66]/60 font-black uppercase tracking-wider text-xs shadow-[0_0_15px_rgba(0,255,102,0.2)] gap-1.5 transition-all"
+          >
+            <Link to="/resumen-view">
+              <Wallet className="h-4 w-4 text-[#00ff66]" />
+              <span>RESUMEN FINANCIERO</span>
             </Link>
           </Button>
         </div>
@@ -610,7 +622,7 @@ function BanqueroPage() {
       {/* FILTRO DE FECHA */}
       <RaceDateFilter value={fecha} onChange={setFecha} count={allRaces.length} />
 
-      {/* SELECTOR DE HIPÓDROMO Y CARRERA (IGUAL QUE EN APUESTAS-HIPICAS) */}
+      {/* SELECTOR DE HIPÓDROMO Y CARRERA */}
       <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="block space-y-1 text-[11px] uppercase tracking-widest text-[#00ff66] font-bold">
           Hipódromo
