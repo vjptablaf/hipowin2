@@ -370,17 +370,22 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE RETIRO DE EJEMPLAR USANDO LA FUNCIÓN RPC OFICIAL DE LA BD: `retirar_caballo_y_abonar`
+  // MUTACIÓN DE RETIRO DE EJEMPLAR BLINDADA Y DIRECTA (EVITA ERRORES DE ID DE RPC)
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
-      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Se procesará el retiro y abono correspondiente.`)) return null;
+      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se procesará el retiro.`)) return null;
 
-      const { error: rpcErr } = await supabase.rpc("retirar_caballo_y_abonar", {
-        p_horse_id: r.id,
-      });
+      const { error: directErr } = await supabase
+        .from("remates")
+        .update({
+          retirado: true,
+          precio1: 0,
+          apostador1: "CASA",
+        })
+        .eq("id", r.id);
 
-      if (rpcErr) throw new Error(`Error al retirar ejemplar: ${rpcErr.message}`);
+      if (directErr) throw new Error(`Error al retirar ejemplar: ${directErr.message}`);
 
       return { r };
     },
