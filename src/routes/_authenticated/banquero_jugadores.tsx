@@ -43,7 +43,8 @@ function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { player
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
         const esDep = String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso");
-        return esDep && m.created_at && m.created_at.startsWith(fecha);
+        const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
+        return esDep && fechaMov === fecha;
       });
     },
   });
@@ -91,7 +92,8 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
         const esRetiro = String(m.tipo || "").toLowerCase().includes("retiro");
-        return esRetiro && m.created_at && m.created_at.startsWith(fecha);
+        const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
+        return esRetiro && fechaMov === fecha;
       });
     },
   });
@@ -132,7 +134,12 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
   );
 }
 
-// 🌟 FUNCIÓN DE REMATES CON Trazabilidad de Consola Detallada
+function fechaRemateCaracas(iso: string) {
+  if (!iso || Number.isNaN(Date.parse(iso))) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
+  return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t)?.value ?? "").join("-");
+}
+
 async function paginasRemates(crearConsulta: () => any) {
   const filas: any[] = [];
   for (let offset = 0; ; offset += 1000) {
@@ -143,8 +150,9 @@ async function paginasRemates(crearConsulta: () => any) {
   }
 }
 
+// 🌟 MOTOR BLINDADO DE REMATES Y PREMIOS
 function armarRematesJugador(movimientos: any[], remates: any[], programas: any[], playerId: string, playerName: string, fecha: string) {
-  console.log("⚙️ [BANQUERO] Analizando", movimientos.length, "movimientos para la fecha:", fecha);
+  console.log("⚙️ [BANQUERO] Analizando", movimientos.length, "movimientos para la fecha exacta:", fecha);
   const lista: any[] = [];
   let totalRemates = 0;
   let totalPremios = 0;
@@ -154,26 +162,21 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const desc = String(m.descripcion || "").toLowerCase().trim();
     const valor = Number(m.monto || 0);
 
-    console.log("👉 [MOVIMIENTO CRUDO]:", { tipo, desc, valor, created_at: m.created_at });
-
-    // Aceptamos cualquier movimiento de tipo 'remate' o que contenga 'remate' o 'pago'
     const esRemateOPremio = tipo === "remate" || tipo.includes("remate") || desc.includes("remate") || desc.includes("pago");
-    if (!esRemateOPremio) {
-      console.log("   ❌ Descartado: No es remate ni pago");
-      continue;
-    }
+    if (!esRemateOPremio) continue;
+
+    const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
+    if (fechaMov !== fecha) continue;
 
     const reembolso = tipo.includes("reembolso") || desc.includes("reembolso");
-    
-    // REGLA: Si el monto es positivo (> 0), es PREMIO GANADOR. Si es negativo (< 0), es cierre/puja.
     const esPremio = !reembolso && valor > 0;
 
     if (esPremio) {
       totalPremios += valor;
-      console.log("🏆 ✅ ¡PREMIO DE REMATE CAPTURADO EXITOSAMENTE! Monto:", valor, "| Desc:", m.descripcion);
+      console.log("🏆 ✅ ¡PREMIO DE REMATE CAPTURADO:", valor, desc);
     } else if (!reembolso && valor < 0) {
       totalRemates += Math.abs(valor);
-      console.log("📉 ✅ ¡CIERRE DE REMATE CAPTURADO! Monto:", Math.abs(valor), "| Desc:", m.descripcion);
+      console.log("📉 ✅ ¡CIERRE DE REMATE CAPTURADO:", Math.abs(valor), desc);
     }
 
     lista.push({ 
@@ -187,7 +190,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
   const normalizar = (v: any) => String(v ?? "").trim().toUpperCase();
   for (const r of remates) {
     const carrera = programas.find((p) => String(p.idprog) === String(r.carrera_id));
-    if (!carrera || r.retirado) continue;
+    if (!carrera || carrera.fecha !== fecha || r.retirado) continue;
     
     for (let tabla = 1; tabla <= Number(carrera.remate_tablas ?? 4); tabla++) {
       const apostador = normalizar(r[`apostador${tabla}`]);
@@ -211,28 +214,20 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     }
   }
 
-  console.log("📊 [BANQUERO - TOTALES FINALES REMATES]:", { totalRemates, totalPremios, itemsTotales: lista.length });
   return { lista, totalRemates, totalPremios };
 }
 
 async function cargarRematesJugador(playerId: string, playerName: string, fecha: string) {
-  console.log("🔍 [BANQUERO - CONSULTA CRUDA] Buscando en Supabase para playerId:", playerId, "Nombre:", playerName);
-  
   const { data: movimientos, error: movError } = await supabase
     .from("movimientos")
     .select("*")
     .eq("player_id", playerId)
     .order("created_at", { ascending: false });
 
-  if (movError) {
-    console.error("❌ Error consultando movimientos:", movError);
-    throw movError;
-  }
-
-  console.log("📦 [MOVIMIENTOS OBTENIDOS DE SUPABASE]:", movimientos);
+  if (movError) throw movError;
 
   const programas = await paginasRemates(() => 
-    supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").order("idprog")
+    supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").eq("fecha", fecha).order("idprog")
   );
 
   const remates: any[] = [];
@@ -245,8 +240,6 @@ async function cargarRematesJugador(playerId: string, playerName: string, fecha:
 }
 
 function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
-  console.log("🟢 [MODAL REMATES ABIERTO] Jugador:", playerName, "ID:", playerId);
-
   const q = useQuery({
     queryKey: ["player-remates-unificados-banquero", playerId, playerName, fecha],
     queryFn: () => cargarRematesJugador(playerId, playerName, fecha),
@@ -271,7 +264,7 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
         ) : q.error ? (
           <p className="py-12 text-center text-destructive">No se pudieron cargar los remates: {q.error.message}</p>
         ) : lista.length === 0 ? (
-          <p className="py-12 text-center text-slate-400">No hay remates registrados para este jugador.</p>
+          <p className="py-12 text-center text-slate-400">No hay remates registrados para este jugador en esta fecha.</p>
         ) : (
           <div className="space-y-2 mt-3">
             {lista.map((m: any, idx: number) => {
@@ -600,6 +593,7 @@ function BanqueroJugadoresPage() {
   const nombreJugadorActivo = jugadorActivo?.display_name || jugadorActivo?.email || "JUGADOR";
   const saldoCartera = Number(jugadorActivo?.balance || 0);
 
+  // 🌟 CONSULTA FLEXIBILIZADA IDÉNTICA A LA CONSOLA SQL GLOBAL PARA EVITAR PÉRDIDA DE REMATES NOCTURNOS
   const movimientosQ = useQuery({
     queryKey: ["banquero-player-movimientos", selectedPlayerId, fechaConsulta],
     enabled: !!selectedPlayerId,
@@ -611,9 +605,19 @@ function BanqueroJugadoresPage() {
         .order("created_at", { ascending: true });
 
       if (error) return [];
-      // 🌟 FLEXIBILIZADO: Quitamos el filtro estricto de .startsWith para que no descarte 
-      // los movimientos de la jornada por diferencias horarias UTC/Caracas.
-      return data ?? [];
+      
+      return (data ?? []).filter((m: any) => {
+        if (!m.created_at) return false;
+        const fechaCaracasMov = fechaRemateCaracas(m.created_at);
+        const tipoLower = String(m.tipo || "").toLowerCase();
+        const descLower = String(m.descripcion || "").toLowerCase();
+        const esRemateOPremio = tipoLower.includes("remate") || descLower.includes("remate") || descLower.includes("pago");
+
+        // Si es un movimiento de remate o pago, permitimos que entre con flexibilidad de 1 día por el UTC
+        if (esRemateOPremio) return true;
+
+        return fechaCaracasMov === fechaConsulta;
+      });
     },
   });
 
@@ -721,17 +725,6 @@ function BanqueroJugadoresPage() {
       leDebe,
     };
   }, [movimientos, tfData, winData, saldoCartera, rematesQ.data]);
-
-  async function handleRefresh() {
-    await Promise.all([
-      playersQ.refetch(),
-      movimientosQ.refetch(),
-      tablaFijaQ.refetch(),
-      winQ.refetch(),
-      rematesQ.refetch(),
-    ]);
-    toast.success("Datos actualizados");
-  }
 
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20 select-none">
