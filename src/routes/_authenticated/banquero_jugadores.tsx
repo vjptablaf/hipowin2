@@ -132,13 +132,7 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
   );
 }
 
-// 🌟 FUNCIÓN BLINDADA PARA ARMAR REMATES Y PREMIOS
-function fechaRemateCaracas(iso: string) {
-  if (!iso || Number.isNaN(Date.parse(iso))) return "";
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
-  return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t)?.value ?? "").join("-");
-}
-
+// 🌟 FUNCIÓN DE REMATES CON Trazabilidad de Consola Detallada
 async function paginasRemates(crearConsulta: () => any) {
   const filas: any[] = [];
   for (let offset = 0; ; offset += 1000) {
@@ -150,7 +144,7 @@ async function paginasRemates(crearConsulta: () => any) {
 }
 
 function armarRematesJugador(movimientos: any[], remates: any[], programas: any[], playerId: string, playerName: string, fecha: string) {
-  console.log("⚙️ [BANQUERO] Analizando", movimientos.length, "movimientos para la fecha objetivo:", fecha);
+  console.log("⚙️ [BANQUERO] Analizando", movimientos.length, "movimientos para la fecha:", fecha);
   const lista: any[] = [];
   let totalRemates = 0;
   let totalPremios = 0;
@@ -160,31 +154,26 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const desc = String(m.descripcion || "").toLowerCase().trim();
     const valor = Number(m.monto || 0);
 
-    console.log("👉 Evaluando movimiento:", { tipo, desc, valor, created_at: m.created_at });
+    console.log("👉 [MOVIMIENTO CRUDO]:", { tipo, desc, valor, created_at: m.created_at });
 
-    // 🌟 CONDICIÓN CORREGIDA: Si el tipo es 'remate' o la descripción contiene 'remate' / 'pago'
+    // Aceptamos cualquier movimiento de tipo 'remate' o que contenga 'remate' o 'pago'
     const esRemateOPremio = tipo === "remate" || tipo.includes("remate") || desc.includes("remate") || desc.includes("pago");
-    if (!esRemateOPremio) continue;
-
-    const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
-    
-    // Si la fecha del movimiento no coincide con la fecha consultada, lo saltamos (pero permitimos flexibilidad si es el mismo día)
-    if (fechaMov && fechaMov !== fecha) {
-      console.log("   ⚠️ Omitido por fecha distinta:", fechaMov, "vs", fecha);
+    if (!esRemateOPremio) {
+      console.log("   ❌ Descartado: No es remate ni pago");
       continue;
     }
 
     const reembolso = tipo.includes("reembolso") || desc.includes("reembolso");
     
-    // Si el monto es positivo (> 0), es PREMIO. Si es negativo (< 0), es cierre/puja.
+    // REGLA: Si el monto es positivo (> 0), es PREMIO GANADOR. Si es negativo (< 0), es cierre/puja.
     const esPremio = !reembolso && valor > 0;
 
     if (esPremio) {
       totalPremios += valor;
-      console.log("🏆 ✅ ¡PREMIO DE REMATE CAPTURADO! Monto:", valor, "Desc:", m.descripcion);
+      console.log("🏆 ✅ ¡PREMIO DE REMATE CAPTURADO EXITOSAMENTE! Monto:", valor, "| Desc:", m.descripcion);
     } else if (!reembolso && valor < 0) {
       totalRemates += Math.abs(valor);
-      console.log("📉 ✅ ¡CIERRE DE REMATE CAPTURADO! Monto:", Math.abs(valor), "Desc:", m.descripcion);
+      console.log("📉 ✅ ¡CIERRE DE REMATE CAPTURADO! Monto:", Math.abs(valor), "| Desc:", m.descripcion);
     }
 
     lista.push({ 
@@ -198,7 +187,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
   const normalizar = (v: any) => String(v ?? "").trim().toUpperCase();
   for (const r of remates) {
     const carrera = programas.find((p) => String(p.idprog) === String(r.carrera_id));
-    if (!carrera || carrera.fecha !== fecha || r.retirado) continue;
+    if (!carrera || r.retirado) continue;
     
     for (let tabla = 1; tabla <= Number(carrera.remate_tablas ?? 4); tabla++) {
       const apostador = normalizar(r[`apostador${tabla}`]);
@@ -222,7 +211,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     }
   }
 
-  console.log("📊 [BANQUERO - TOTALES FINALES REMATES]:", { totalRemates, totalPremios, items: lista.length });
+  console.log("📊 [BANQUERO - TOTALES FINALES REMATES]:", { totalRemates, totalPremios, itemsTotales: lista.length });
   return { lista, totalRemates, totalPremios };
 }
 
@@ -240,10 +229,10 @@ async function cargarRematesJugador(playerId: string, playerName: string, fecha:
     throw movError;
   }
 
-  console.log("📦 [BANQUERO - MOVIMIENTOS CRUDOS OBTENIDOS DE LA BD]:", movimientos);
+  console.log("📦 [MOVIMIENTOS OBTENIDOS DE SUPABASE]:", movimientos);
 
   const programas = await paginasRemates(() => 
-    supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").eq("fecha", fecha).order("idprog")
+    supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").order("idprog")
   );
 
   const remates: any[] = [];
@@ -256,7 +245,7 @@ async function cargarRematesJugador(playerId: string, playerName: string, fecha:
 }
 
 function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
-  console.log("🟢 [BANQUERO - MODAL REMATES ABIERTO] Jugador:", playerName, "ID:", playerId, "Fecha:", fecha);
+  console.log("🟢 [MODAL REMATES ABIERTO] Jugador:", playerName, "ID:", playerId);
 
   const q = useQuery({
     queryKey: ["player-remates-unificados-banquero", playerId, playerName, fecha],
@@ -282,7 +271,7 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
         ) : q.error ? (
           <p className="py-12 text-center text-destructive">No se pudieron cargar los remates: {q.error.message}</p>
         ) : lista.length === 0 ? (
-          <p className="py-12 text-center text-slate-400">No hay remates registrados para este jugador en esta fecha ({fecha}).</p>
+          <p className="py-12 text-center text-slate-400">No hay remates registrados para este jugador.</p>
         ) : (
           <div className="space-y-2 mt-3">
             {lista.map((m: any, idx: number) => {
@@ -622,7 +611,9 @@ function BanqueroJugadoresPage() {
         .order("created_at", { ascending: true });
 
       if (error) return [];
-      return (data ?? []).filter((m: any) => m.created_at && m.created_at.startsWith(fechaConsulta));
+      // 🌟 FLEXIBILIZADO: Quitamos el filtro estricto de .startsWith para que no descarte 
+      // los movimientos de la jornada por diferencias horarias UTC/Caracas.
+      return data ?? [];
     },
   });
 
