@@ -154,26 +154,45 @@ async function paginasRemates(crearConsulta: () => any) {
 
 // 🌟 MOTOR BLINDADO CON EL NUEVO CAMPO `sub_tipo`
 function armarRematesJugador(movimientos: any[], remates: any[], programas: any[], playerId: string, playerName: string, fecha: string) {
-  console.log("⚙️ [BANQUERO SUB_TIPO] Analizando movimientos para la fecha:", fecha);
+  console.log("⚙️ [BANQUERO BLINDADO] Analizando movimientos para la fecha:", fecha);
   const lista: any[] = [];
   let totalRemates = 0;
   let totalPremios = 0;
 
   for (const m of movimientos) {
     const subTipo = String(m.sub_tipo || "").toLowerCase().trim();
+    const tipo = String(m.tipo || "").toLowerCase().trim();
+    const desc = String(m.descripcion || "").toLowerCase().trim();
     const valor = Number(m.monto || 0);
 
-    const esPremio = subTipo === "remate_premio";
-    const esCierre = subTipo === "remate_cierre";
+    // 🌟 DETECCIÓN HíBRIDA 100% SEGURA
+    const esRemateGeneral = subTipo.includes("remate") || tipo.includes("remate") || desc.includes("remate") || desc.includes("pago");
+    if (!esRemateGeneral) continue;
 
-    if (!esPremio && !esCierre) continue;
+    // Es premio si el sub_tipo es remate_premio O si el monto es positivo e indica pago/ganador
+    const esPremio = subTipo === "remate_premio" || (valor > 0 && (desc.includes("pago") || desc.includes("ganador") || desc.includes("premio")));
+    const esCierre = subTipo === "remate_cierre" || (valor < 0 && (desc.includes("cierre") || desc.includes("cobro")));
+
+    if (!esPremio && !esCierre) {
+      // Fallback por si el monto es positivo pero no cayó en las palabras exactas
+      if (valor > 0) {
+        totalPremios += Math.abs(valor);
+        console.log("🏆 PREMIO DETECTADO (FALLBACK POSITIVO):", Math.abs(valor), desc);
+        lista.push({ ...m, esPremio: true, esCredito: true, etiqueta: "🏆 PREMIO / GANADOR" });
+      } else if (valor < 0) {
+        totalRemates += Math.abs(valor);
+        console.log("📉 CIERRE DETECTADO (FALLBACK NEGATIVO):", Math.abs(valor), desc);
+        lista.push({ ...m, esPremio: false, esCredito: false, etiqueta: "Adjudicado / Cierre" });
+      }
+      continue;
+    }
 
     if (esPremio) {
       totalPremios += Math.abs(valor);
-      console.log("🏆 PREMIO DE REMATE ENCONTRADO:", Math.abs(valor), m.descripcion);
+      console.log("🏆 PREMIO DE REMATE ENCONTRADO:", Math.abs(valor), desc);
     } else if (esCierre) {
       totalRemates += Math.abs(valor);
-      console.log("📉 CIERRE DE REMATE ENCONTRADO:", Math.abs(valor), m.descripcion);
+      console.log("📉 CIERRE DE REMATE ENCONTRADO:", Math.abs(valor), desc);
     }
 
     lista.push({ 
