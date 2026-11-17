@@ -133,8 +133,8 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
 }
 
 function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
-  // 🌟 Consola: Parámetros de entrada
-  console.log("🟢 [BOTÓN REMATE PRESIONADO] Parámetros de entrada:", {
+  // 🌟 Consola: Verificamos los parámetros que recibe el banquero al consultar al jugador
+  console.log("🟢 [BANQUERO - BOTÓN REMATE PRESIONADO] Parámetros de entrada:", {
     playerId,
     playerName,
     fecha,
@@ -142,61 +142,20 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
   });
 
   const q = useQuery({
-    queryKey: ["player-remates-movimientos", playerId, fecha],
-    queryFn: async () => {
-      console.log("🔍 Ejecutando consulta a Supabase para movimientos de remate...");
-      const { data, error } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
-      
-      if (error) {
-        console.error("❌ Error en consulta de remates:", error);
-        throw error;
-      }
-
-      console.log("📦 Data cruda obtenida de la tabla 'movimientos':", data);
-
-      const filtrados = (data ?? []).filter((m: any) => {
-        const tipoLower = String(m.tipo || "").toLowerCase();
-        const descLower = String(m.descripcion || "").toLowerCase();
-        const esRemate = tipoLower.includes("remate") || descLower.includes("remate");
-        return esRemate && m.created_at && m.created_at.startsWith(fecha);
-      });
-
-      console.log("🎯 Movimientos filtrados por fecha y tipo 'remate':", filtrados);
-      return filtrados;
-    },
+    queryKey: ["player-remates-unificados-banquero", playerId, playerName, fecha],
+    queryFn: () => cargarRematesJugador(playerId, playerName, fecha),
+    refetchInterval: 5000,
+    refetchIntervalInBackground: true,
   });
 
-  const lista = q.data ?? [];
-  let totalRemates = 0;
-  let totalPremios = 0;
-
-  lista.forEach((m: any, index: number) => {
-    const desc = String(m.descripcion || "").toLowerCase();
-    const monto = Math.abs(Number(m.monto || 0));
-    const esPremio = desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio");
-    
-    if (esPremio) {
-      totalPremios += monto;
-    } else {
-      totalRemates += monto;
-    }
-
-    console.log(`➡️ [Movimiento #${index + 1}]`, {
-      id: m.id,
-      tipo: m.tipo,
-      descripcion: m.descripcion,
-      montoBruto: m.monto,
-      montoAbsoluto: monto,
-      clasificacion: esPremio ? "PREMIO / GANADOR" : "REMATE (Adjudicado)",
-    });
-  });
-
+  const { lista, totalRemates, totalPremios } = q.data ?? { lista: [], totalRemates: 0, totalPremios: 0 };
   const resultado = totalPremios - totalRemates;
 
-  console.log("📈 [RESUMEN FINANCIERO DE REMATES]", {
+  console.log("📈 [BANQUERO - RESUMEN DE REMATES CARGADOS]", {
+    cantidadRegistros: lista.length,
     totalRemates,
     totalPremios,
-    resultadoNeto: resultado
+    resultado
   });
 
   return (
@@ -204,25 +163,27 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-orange-500 text-white font-mono shadow-[0_0_30px_rgba(249,115,22,0.3)]">
         <DialogHeader className="border-b border-orange-500/30 pb-3 flex flex-row items-center justify-between">
           <DialogTitle className="text-lg font-black text-orange-400 flex items-center gap-2">
-            <Flame className="h-5 w-5" /> Mis Remates — {playerName} ({fecha})
+            <Flame className="h-5 w-5" /> Remates — {playerName} ({fecha})
           </DialogTitle>
         </DialogHeader>
 
         {q.isLoading ? (
-          <p className="py-12 text-center text-orange-400 animate-pulse">Consultando remates...</p>
+          <p className="py-12 text-center text-orange-400 animate-pulse">Consultando remates del jugador...</p>
+        ) : q.error ? (
+          <p className="py-12 text-center text-destructive">No se pudieron cargar los remates: {q.error.message}</p>
         ) : lista.length === 0 ? (
-          <p className="py-12 text-center text-slate-400">No tienes remates registrados en esta fecha.</p>
+          <p className="py-12 text-center text-slate-400">No hay remates registrados para este jugador en esta fecha.</p>
         ) : (
           <div className="space-y-2 mt-3">
             {lista.map((m: any, idx: number) => {
-              const desc = String(m.descripcion || "").toLowerCase();
-              const esPremio = desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio");
+              const esPremio = m.esCredito;
               return (
                 <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 flex justify-between items-center text-xs">
                   <div>
                     <span className="font-bold text-white">{m.descripcion || m.tipo}</span>
+                    <span className="block text-xs text-muted-foreground">{m.estado} · {m.created_at ? new Date(m.created_at).toLocaleString("es-VE", { timeZone: "America/Caracas" }) : fecha}</span>
                     <span className={`block font-bold ${esPremio ? "text-[#00ff66]" : "text-amber-300"}`}>
-                      {esPremio ? "🏆 PREMIO / GANADOR" : "Adjudicado / Cierre"}
+                      {m.etiqueta}
                     </span>
                   </div>
                   <span className={`font-bold text-sm ${esPremio ? "text-[#00ff66]" : "text-amber-400"}`}>
