@@ -132,7 +132,7 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
   );
 }
 
-// 🌟 FUNCIONES AUXILIARES DE REMATES (CORREGIDAS SEGÚN ESTRUCTURA DE LA BD)
+// 🌟 FUNCIONES AUXILIARES DE REMATES (CON CONSULTA ABIERTA Y LOGS ACTIVOS)
 function fechaRemateCaracas(iso: string) {
   if (!iso || Number.isNaN(Date.parse(iso))) return "";
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
@@ -150,6 +150,7 @@ async function paginasRemates(crearConsulta: () => any) {
 }
 
 function armarRematesJugador(movimientos: any[], remates: any[], programas: any[], playerId: string, playerName: string, fecha: string) {
+  console.log("⚙️ [BANQUERO] Armando remates con total movimientos recibidos:", movimientos.length, "para la fecha:", fecha);
   const lista: any[] = [];
   let totalRemates = 0;
   let totalPremios = 0;
@@ -167,11 +168,12 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const valor = Number(m.monto || 0);
     const reembolso = tipo.includes("reembolso") || desc.includes("reembolso");
     
-    // REGLA DEFINITIVA: Si es remate y el monto es positivo (> 0), es PREMIO. Si es negativo, es adjudicación/cierre.
+    // REGLA CLARA: Si el valor es positivo (> 0), es PREMIO. Si es negativo, es cierre/puja.
     const esPremio = !reembolso && valor > 0;
     
     if (esPremio) {
       totalPremios += valor;
+      console.log("🏆 [BANQUERO - PREMIO DETECTADO]:", { desc: m.descripcion, monto: valor });
     } else if (!reembolso && valor < 0) {
       totalRemates += Math.abs(valor);
     }
@@ -206,25 +208,44 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
       });
     }
   }
+
+  console.log("📊 [BANQUERO - TOTALES FINALES REMATES]:", { totalRemates, totalPremios, items: lista.length });
   return { lista, totalRemates, totalPremios };
 }
 
 async function cargarRematesJugador(playerId: string, playerName: string, fecha: string) {
-  const desde = new Date(`${fecha}T00:00:00-04:00`).toISOString();
-  const hasta = new Date(Date.parse(desde) + 86400000).toISOString();
-  const [movimientos, programas] = await Promise.all([
-    paginasRemates(() => supabase.from("movimientos").select("*").eq("player_id", playerId).gte("created_at", desde).lt("created_at", hasta).order("created_at").order("id")),
-    paginasRemates(() => supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").eq("fecha", fecha).order("idprog")),
-  ]);
+  console.log("🔍 [BANQUERO - CONSULTA CRUDA] Consultando todos los movimientos para:", playerId);
+  
+  // CONSULTA ABIERTA SIN FILTRO DE FECHA ESTRICTO EN SUPABASE PARA TRAER TODO Y FILTRAR EN MEMORIA
+  const { data: movimientos, error: movError } = await supabase
+    .from("movimientos")
+    .select("*")
+    .eq("player_id", playerId)
+    .order("created_at", { ascending: false });
+
+  if (movError) {
+    console.error("❌ Error consultando movimientos:", movError);
+    throw movError;
+  }
+
+  console.log("📦 [BANQUERO - MOVIMIENTOS CRUDOS OBTENIDOS]:", movimientos);
+
+  const programas = await paginasRemates(() => 
+    supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").eq("fecha", fecha).order("idprog")
+  );
+
   const remates: any[] = [];
   for (let i = 0; i < programas.length; i += 100) {
     const ids = programas.slice(i, i + 100).map((p) => p.idprog);
     remates.push(...await paginasRemates(() => supabase.from("remates").select("*").in("carrera_id", ids).order("id")));
   }
-  return armarRematesJugador(movimientos, remates, programas, playerId, playerName, fecha);
+
+  return armarRematesJugador(movimientos ?? [], remates, programas, playerId, playerName, fecha);
 }
 
 function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+  console.log("🟢 [BANQUERO - MODAL ABIERTO] Para jugador:", playerName, "fecha:", fecha);
+
   const q = useQuery({
     queryKey: ["player-remates-unificados-banquero", playerId, playerName, fecha],
     queryFn: () => cargarRematesJugador(playerId, playerName, fecha),
@@ -890,7 +911,7 @@ function BanqueroJugadoresPage() {
         <PlayerRematesModal playerId={selectedPlayerId} playerName={nombreJugadorActivo} fecha={fechaConsulta} onClose={() => setShowRematesModal(false)} />
       )}
       {showTablaFijaModal && selectedPlayerId && (
-        <PlayerTablaFijaModal playerId={selectedPlayerId} playerName={nombreJugadorActivo} fecha={fechaConsulta} onClose={() => setShowTablaFijaModal(false)} />
+        <PlayerTablaFijaModal playerId={selectedPlayerId} playerName={nombreJugatorActivo} fecha={fechaConsulta} onClose={() => setShowTablaFijaModal(false)} />
       )}
       {showWinModal && selectedPlayerId && (
         <PlayerWinModal playerId={selectedPlayerId} playerName={nombreJugadorActivo} fecha={fechaConsulta} onClose={() => setShowWinModal(false)} />
