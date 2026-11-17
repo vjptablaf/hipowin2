@@ -390,7 +390,6 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE GANADOR ACTUALIZADA CON LA FECHA DE LA CARRERA EN CREATED_AT
   const ganadorMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (remateGanador) {
@@ -586,36 +585,19 @@ function RematesView() {
     };
   }, [remates, userId, userName, porcRetRem, poteCasaConfirmado]);
 
-  // MUTACIÓN DE PUJA CON VALIDACIÓN DE SALDO EN TIEMPO REAL
+  // MUTACIÓN DE PUJA ACTUALIZADA USANDO LA FUNCIÓN RPC `pujar_remate` (BYPASSES `remates_guard` & VALIDA SALDO)
   const incrementarProximoPrecioMutation = useMutation({
     mutationFn: async ({ r, nuevoPrecio }: { r: RemateRow; nuevoPrecio: number }) => {
       if (!isAdmin && carreraCerrada) throw new Error("Esta carrera está cerrada.");
       if (!userId) throw new Error("Usuario no autenticado.");
 
-      if (!isAdmin) {
-        const { data: perfilFresh, error: perfErr } = await supabase
-          .from("profiles")
-          .select("balance")
-          .eq("id", userId)
-          .single();
+      const { data, error } = await supabase.rpc("pujar_remate", {
+        _remate_id: r.id,
+        _tabla: 1,
+        _monto: nuevoPrecio,
+      });
 
-        if (perfErr || !perfilFresh) {
-          throw new Error("No se pudo verificar tu saldo actual.");
-        }
-
-        const saldoActualJugador = Number(perfilFresh.balance) || 0;
-        if (saldoActualJugador < nuevoPrecio) {
-          throw new Error(`Saldo insuficiente. Tienes Bs. ${saldoActualJugador.toLocaleString("es-VE")} y la puja requiere Bs. ${nuevoPrecio.toLocaleString("es-VE")}.`);
-        }
-      }
-
-      const payload = {
-        precio1: nuevoPrecio,
-        apostador1: userId,
-      };
-
-      const { error: updateRemateErr } = await supabase.from("remates").update(payload).eq("id", r.id);
-      if (updateRemateErr) throw updateRemateErr;
+      if (error) throw error;
 
       return { r, nuevoPrecio };
     },
