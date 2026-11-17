@@ -142,16 +142,36 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
 }
 
 function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+  // 🌟 Consola: Parámetros de entrada al presionar el botón de Remate
+  console.log("🟢 [BOTÓN REMATE PRESIONADO] Parámetros de entrada:", {
+    playerId,
+    playerName,
+    fecha,
+    timestamp: new Date().toLocaleTimeString()
+  });
+
   const q = useQuery({
     queryKey: ["player-remates-movimientos", playerId, fecha],
     queryFn: async () => {
-      const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
-      return (data ?? []).filter((m: any) => {
+      console.log("🔍 Ejecutando consulta a Supabase para movimientos de remate...");
+      const { data, error } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
+      
+      if (error) {
+        console.error("❌ Error en consulta de remates:", error);
+        throw error;
+      }
+
+      console.log("📦 Data cruda obtenida de la tabla 'movimientos':", data);
+
+      const filtrados = (data ?? []).filter((m: any) => {
         const tipoLower = String(m.tipo || "").toLowerCase();
         const descLower = String(m.descripcion || "").toLowerCase();
         const esRemate = tipoLower.includes("remate") || descLower.includes("remate");
         return esRemate && m.created_at && m.created_at.startsWith(fecha);
       });
+
+      console.log("🎯 Movimientos filtrados por fecha y tipo 'remate':", filtrados);
+      return filtrados;
     },
   });
 
@@ -159,17 +179,34 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
   let totalRemates = 0;
   let totalPremios = 0;
 
-  lista.forEach((m: any) => {
+  lista.forEach((m: any, index: number) => {
     const desc = String(m.descripcion || "").toLowerCase();
     const monto = Math.abs(Number(m.monto || 0));
-    if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio")) {
+    const esPremio = desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio");
+    
+    if (esPremio) {
       totalPremios += monto;
     } else {
       totalRemates += monto;
     }
+
+    console.log(`➡️ [Movimiento #${index + 1}]`, {
+      id: m.id,
+      tipo: m.tipo,
+      descripcion: m.descripcion,
+      montoBruto: m.monto,
+      montoAbsoluto: monto,
+      clasificacion: esPremio ? "PREMIO / GANADOR" : "REMATE (Adjudicado)",
+    });
   });
 
   const resultado = totalPremios - totalRemates;
+
+  console.log("📈 [RESUMEN FINANCIERO DE REMATES]", {
+    totalRemates,
+    totalPremios,
+    resultadoNeto: resultado
+  });
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -499,7 +536,7 @@ function MovimientosPage() {
   const [showWinModal, setShowWinModal] = useState(false);
   const [showDepositosModal, setShowDepositosModal] = useState(false);
   const [showRetirosModal, setShowRetirosModal] = useState(false);
-  const [showAuditoriaModal, setShowAuditoriaModal] = useState(false); // 🌟 Estado para el modal de auditoría
+  const [showAuditoriaModal, setShowAuditoriaModal] = useState(false);
   const [fechaConsulta, setFechaConsulta] = useState(todayISO);
 
   const userId = session?.userId || session?.profile?.id;
@@ -603,7 +640,6 @@ function MovimientosPage() {
     });
   }, [movimientos, categoriaActiva]);
 
-  // 🌟 CÁLCULO GLOBAL DE ESTADO DE CUENTA Y DEUDA
   const resumenTotales = useMemo(() => {
     let totalRemates = 0;
     let totalRematesPremios = 0;
@@ -654,7 +690,6 @@ function MovimientosPage() {
     return { depositos: totalDepositos, retiros: totalRetiros, jugadas: jugadasTotal, ganadas: ganadasTotal, perdidas: perdidasTotal, saldoNeto };
   }, [categoriaActiva, movimientos, tablaFijaQ.data, winQ.data]);
 
-  // Auditoría global de deuda frente al banquero para la fecha seleccionada (datos para el modal)
   const estatusDeudaBanquero = useMemo(() => {
     let totalRemates = 0;
     let totalRematesPremios = 0;
@@ -790,7 +825,6 @@ function MovimientosPage() {
         
         <AppNav title="Movimientos" subtitle="Historial Financiero" />
 
-        {/* SELECTOR DE FECHA RÁPIDO */}
         <div className="rounded-xl border border-[#00ff66]/40 bg-[#060a08] p-3 flex items-center justify-between gap-3">
           <Label className="text-xs font-bold text-[#00ff66] uppercase">Fecha de Consulta:</Label>
           <Input
@@ -801,7 +835,6 @@ function MovimientosPage() {
           />
         </div>
 
-        {/* 🌟 TARJETA DE ESTADO DE CUENTA / AUDITORÍA CON EL BANQUERO + ÍCONO DE OJO */}
         <div className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-3 ${
           estatusDeudaBanquero.leDebe 
             ? "border-rose-500 bg-rose-950/30 text-rose-300 shadow-[0_0_20px_rgba(244,63,94,0.3)]" 
@@ -828,7 +861,6 @@ function MovimientosPage() {
                 Bs. {bs(estatusDeudaBanquero.neto)}
               </span>
             </div>
-            {/* Botón con el ícono de Ojo para abrir el Modal de Resumen Financiero */}
             <Button
               onClick={() => setShowAuditoriaModal(true)}
               variant="outline"
@@ -841,7 +873,6 @@ function MovimientosPage() {
           </div>
         </div>
 
-        {/* BOTONES DE FILTRO Y MODALES */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs uppercase font-black text-slate-400 flex items-center gap-1.5">
@@ -966,7 +997,6 @@ function MovimientosPage() {
           </div>
         </div>
 
-        {/* TARJETAS DE RESUMEN */}
         <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/20 p-3.5 flex flex-col justify-between">
             <div className="flex items-center justify-between text-emerald-400 mb-1">
@@ -1029,7 +1059,6 @@ function MovimientosPage() {
           </div>
         </section>
 
-        {/* LISTA DE MOVIMIENTOS */}
         <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 sm:p-5">
           <ul className="divide-y divide-[#00ff66]/20 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
             {movimientosVisuales.map((m) => {
@@ -1078,7 +1107,6 @@ function MovimientosPage() {
 
       </div>
 
-      {/* MODALES */}
       {showDepositosModal && <PlayerDepositosModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowDepositosModal(false)} />}
       {showRetirosModal && <PlayerRetirosModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowRetirosModal(false)} />}
       {showRemateModal && <PlayerRematesModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowRemateModal(false)} />}
