@@ -368,22 +368,18 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE RETIRO DE EJEMPLAR DIRECTA Y SEGURA
+  // MUTACIÓN DE RETIRO DE EJEMPLAR MEDIANTE FUNCIÓN RPC AUTORIZADA `retirar_ejemplar_admin`
   const retirarEjemplarMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (!isAdmin) throw new Error("Solo el administrador puede retirar ejemplares.");
-      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Su tabla quedará en 0 y se procesará el retiro.`)) return null;
+      if (!window.confirm(`¿Retirar al ejemplar #${r.numero} ${r.nombre}? Se procesará mediante la operación autorizada de la base de datos.`)) return null;
 
-      const { error: retErr } = await supabase
-        .from("remates")
-        .update({
-          retirado: true,
-          precio1: 0,
-          apostador1: "CASA",
-        })
-        .eq("id", r.id);
+      // LLAMADA RPC AUTORIZADA PARA SALTAR EL TRIGGER DE SEGURIDAD DE TABLAS CERRADAS
+      const { error: rpcErr } = await supabase.rpc("retirar_ejemplar_admin", {
+        _remate_id: r.id,
+      });
 
-      if (retErr) throw new Error(`Error al retirar ejemplar: ${retErr.message}`);
+      if (rpcErr) throw new Error(`Error al retirar ejemplar: ${rpcErr.message}`);
 
       return { r };
     },
