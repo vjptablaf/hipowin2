@@ -159,15 +159,15 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const valor = Number(m.monto || 0);
     const reembolso = tipo.includes("reembolso") || desc.includes("reembolso");
     
-    const esPremio = !reembolso && valor > 0;
+    const esPremio = !reembolso && (valor > 0 || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio"));
     
-    if (esPremio) totalPremios += valor;
-    else if (!reembolso && valor < 0) totalRemates += Math.abs(valor);
+    if (esPremio) totalPremios += Math.abs(valor);
+    else if (!reembolso) totalRemates += Math.abs(valor);
     
     lista.push({ 
       ...m, 
       esPremio, 
-      esCredito: valor > 0, 
+      esCredito: esPremio, 
       etiqueta: reembolso ? "Reembolso" : esPremio ? "PREMIO / GANADOR" : "Adjudicado / Cierre" 
     });
   }
@@ -463,7 +463,7 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
 }
 
 // ---------------------------------------------------------------------------
-// MODAL DE AUDITORÍA SQL EXACTA (COINCIDENTE CON EL SQL EDITOR)
+// MODAL DE AUDITORÍA SQL EXACTA (CON LA LÓGICA DUAL DE MOVIMIENTOS)
 // ---------------------------------------------------------------------------
 function PlayerAuditoriaSqlModal({ playerId: _playerId, playerName: _playerName, fecha: _fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const playerId = '58eef476-1d06-42bd-a160-f0c2204de6c9';
@@ -473,7 +473,7 @@ function PlayerAuditoriaSqlModal({ playerId: _playerId, playerName: _playerName,
   const auditQ = useQuery({
     queryKey: ["player-auditoria-sql-exact", playerId, fecha],
     queryFn: async () => {
-      // 1. Movimientos del día (Depósitos, Retiros y Remates con el filtro exacto del SQL)
+      // 1. Movimientos del día (Depósitos, Retiros y Remates con la lógica exacta de movimientos.tsx)
       const desde = `${fecha}T00:00:00-04:00`;
       const hasta = new Date(new Date(desde).getTime() + 86400000).toISOString();
       const { data: movs } = await supabase
@@ -491,19 +491,18 @@ function PlayerAuditoriaSqlModal({ playerId: _playerId, playerName: _playerName,
       (movs ?? []).forEach((m: any) => {
         const tipo = String(m.tipo || "").toLowerCase();
         const desc = String(m.descripcion || "").toLowerCase();
-        const monto = Number(m.monto || 0);
-        const absMonto = Math.abs(monto);
+        const monto = Math.abs(Number(m.monto || 0));
 
         if (tipo.includes("deposito") || tipo.includes("reembolso")) {
-          depositos += absMonto;
+          depositos += monto;
         } else if (tipo.includes("retiro")) {
-          retiros += absMonto;
+          retiros += monto;
         } else if (tipo.includes("remate") || desc.includes("remate")) {
-          const esReembolso = tipo.includes("reembolso") || desc.includes("reembolso");
-          if (monto > 0 && !esReembolso) {
+          // Lógica exacta de separación de remates / premios igual que en movimientos.tsx
+          if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio")) {
             remates_ganados += monto;
-          } else if (!esReembolso) {
-            remates_jugados += absMonto;
+          } else {
+            remates_jugados += monto;
           }
         }
       });
