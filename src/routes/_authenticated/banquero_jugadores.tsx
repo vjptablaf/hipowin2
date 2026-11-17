@@ -463,17 +463,13 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
 }
 
 // ---------------------------------------------------------------------------
-// MODAL DE AUDITORÍA SQL EXACTA (CON LA LÓGICA DUAL DE MOVIMIENTOS)
+// MODAL DE AUDITORÍA SQL EXACTA (USA LOS PROPS REALES)
 // ---------------------------------------------------------------------------
-function PlayerAuditoriaSqlModal({ playerId: _playerId, playerName: _playerName, fecha: _fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
-  const playerId = '58eef476-1d06-42bd-a160-f0c2204de6c9';
-  const fecha = '2026-11-15';
-  const playerName = 'MANUELL02@GMAIL.COM';
-
+function PlayerAuditoriaSqlModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
   const auditQ = useQuery({
     queryKey: ["player-auditoria-sql-exact", playerId, fecha],
     queryFn: async () => {
-      // 1. Movimientos del día (Depósitos, Retiros y Remates con la lógica exacta de movimientos.tsx)
+      // 1. Movimientos del día (Depósitos, Retiros y Remates con la lógica dual de movimientos.tsx)
       const desde = `${fecha}T00:00:00-04:00`;
       const hasta = new Date(new Date(desde).getTime() + 86400000).toISOString();
       const { data: movs } = await supabase
