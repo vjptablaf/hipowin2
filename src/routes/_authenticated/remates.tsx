@@ -238,138 +238,27 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE CIERRE DE REMATE CON VALIDACIÓN DE ESTADO PARA EVITAR EL TRIGGER DE BLOQUEO
+  // MUTACIÓN DE CIERRE DE REMATE MEDIANTE FUNCIÓN RPC AUTORIZADA `cerrar_remate_idprog`
   const cerrarRemateMutation = useMutation({
     mutationFn: async () => {
       if (!raceId) throw new Error("No hay ninguna carrera seleccionada.");
       if (!window.confirm("¿Cerrar el remate de esta carrera? Se debita saldo de las tablas y el Pote de la Casa.")) return null;
 
       const numRaceId = Number(raceId);
+      const poteNum = Number(montoPoteCasa) || 0;
 
-      const { data: progActual } = await supabase
-        .from("programa")
-        .select("remate_cerrado, remate_ganador")
-        .eq("idprog", numRaceId)
-        .single();
+      const { error: rpcErr } = await supabase.rpc("cerrar_remate_idprog", {
+        _idprog: numRaceId,
+        _pote_casa: poteNum,
+      });
 
-      if (progActual?.remate_cerrado) {
-        throw new Error("Este remate ya se encuentra cerrado.");
-      }
+      if (rpcErr) throw new Error(`Error al cerrar programa: ${rpcErr.message}`);
 
-      const { error: progErr } = await supabase
-        .from("programa")
-        .update({ remate_cerrado: true })
-        .eq("idprog", numRaceId);
-
-      if (progErr) throw new Error(`Error al cerrar programa: ${progErr.message}`);
-
-      const { data: rematesList, error: rematesErr } = await supabase
-        .from("remates")
-        .select("*")
-        .eq("carrera_id", numRaceId)
-        .eq("retirado", false);
-
-      if (rematesErr) throw new Error(`Error al leer remates: ${rematesErr.message}`);
-
-      const { data: perfilesList, error: perfErr } = await supabase
-        .from("profiles")
-        .select("id, display_name, email, balance, remate_sin_saldo");
-
-      if (perfErr) throw new Error(`Error al leer perfiles: ${perfErr.message}`);
-
-      const totalesPorUsuario: Record<string, number> = {};
-      const jugadasPorUsuario: Array<{ remate_id: string; tabla: string; monto: number; targetId: string; numero: number }> = [];
-
-      for (const r of rematesList || []) {
-        const precio = Number(r.precio1) || 0;
-        const rawKey = (r.apostador1 || "").trim();
-
-        if (precio > 0 && rawKey && rawKey.toUpperCase() !== "CASA") {
-          const upperKey = rawKey.toUpperCase();
-
-          let resolvedProfile = (perfilesList || []).find((p: any) => {
-            const pId = String(p.id || "").trim().toUpperCase();
-            const pEmail = String(p.email || "").trim().toUpperCase();
-            const pName = String(p.display_name || "").trim().toUpperCase();
-            const pPrefijo = pEmail.split("@")[0].trim().toUpperCase();
-
-            return pId === upperKey || pEmail === upperKey || pName === upperKey || pPrefijo === upperKey;
-          });
-
-          const targetId = resolvedProfile ? resolvedProfile.id : null;
-
-          if (targetId) {
-            totalesPorUsuario[targetId] = (totalesPorUsuario[targetId] || 0) + precio;
-            jugadasPorUsuario.push({
-              remate_id: r.id,
-              tabla: "p1",
-              monto: precio,
-              targetId: targetId,
-              numero: r.numero,
-            });
-          }
-        }
-      }
-
-      let v_cobrados = 0;
-      let v_sin_saldo = 0;
-
-      for (const [targetId, montoTotalJugado] of Object.entries(totalesPorUsuario)) {
-        const { data: freshProf } = await supabase
-          .from("profiles")
-          .select("balance, remate_sin_saldo")
-          .eq("id", targetId)
-          .single();
-
-        if (!freshProf) continue;
-        const saldoActual = Number(freshProf.balance) || 0;
-
-        if (saldoActual >= montoTotalJugado) {
-          const { error: rpcErr } = await supabase.rpc("debitar_saldo_jugador", {
-            _player_id: targetId,
-            _monto: montoTotalJugado,
-          });
-
-          if (rpcErr) {
-            await supabase
-              .from("profiles")
-              .update({ balance: saldoActual - montoTotalJugado })
-              .eq("id", targetId);
-          }
-
-          try {
-            await supabase.from("movimientos").insert({
-              player_id: targetId,
-              tipo: "remate",
-              monto: -montoTotalJugado,
-              descripcion: `Cobro cierre de remate Carrera #${carreraSeleccionada?.race_number || raceId}`,
-              created_at: `${fecha}T12:00:00.000Z`,
-            });
-          } catch (mErr) {
-            console.warn("⚠️ No se pudo insertar en movimientos:", mErr);
-          }
-
-          v_cobrados++;
-        } else {
-          const jugadasDelUser = jugadasPorUsuario.filter((j) => j.targetId === targetId);
-          for (const j of jugadasDelUser) {
-            await supabase.from("remates").update({ precio1: 0, apostador1: "CASA" }).eq("id", j.remate_id);
-          }
-
-          await supabase
-            .from("profiles")
-            .update({ remate_sin_saldo: (Number(freshProf.remate_sin_saldo) || 0) + 1 })
-            .eq("id", targetId);
-
-          v_sin_saldo++;
-        }
-      }
-
-      return { cobrados: v_cobrados, sin_saldo: v_sin_saldo };
+      return { success: true };
     },
     onSuccess: (d) => {
       if (!d) return;
-      toast.success(`Remate cerrado con éxito. Jugadores cobrados: ${d.cobrados} · Sin saldo: ${d.sin_saldo}`);
+      toast.success("¡Remate cerrado y cobrado con éxito!");
       queryClient.invalidateQueries({ queryKey: ["remates-carreras"] });
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
       queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
