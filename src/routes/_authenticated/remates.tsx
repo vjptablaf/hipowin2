@@ -332,7 +332,7 @@ function RematesView() {
               tipo: "remate",
               monto: -montoTotalJugado,
               descripcion: `Cobro cierre de remate Carrera #${carreraSeleccionada?.race_number || raceId}`,
-              created_at: new Date().toISOString(),
+              created_at: `${fecha}T12:00:00.000Z`,
             });
           } catch (mErr) {
             console.warn("⚠️ No se pudo insertar en movimientos:", mErr);
@@ -390,7 +390,7 @@ function RematesView() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // MUTACIÓN DE GANADOR ACTUALIZADA CON UPDATE premio_remate = totalTabla1
+  // MUTACIÓN DE GANADOR ACTUALIZADA CON LA FECHA DE LA CARRERA EN CREATED_AT
   const ganadorMutation = useMutation({
     mutationFn: async (r: RemateRow) => {
       if (remateGanador) {
@@ -439,7 +439,7 @@ function RematesView() {
           tipo: "remate",
           monto: totalTabla1,
           descripcion: `Pago de Remate Ganador de la Última Carrera - Caballo #${r.numero} ${r.nombre}`,
-          created_at: new Date().toISOString(),
+          created_at: `${fecha}T12:00:00.000Z`,
         });
 
         if (movErr) {
@@ -516,7 +516,7 @@ function RematesView() {
                 tipo: "reembolso",
                 monto: precio,
                 descripcion: `Reembolso por retiro de ejemplar #${r.numero} ${r.nombre}`,
-                created_at: new Date().toISOString(),
+                created_at: `${fecha}T12:00:00.000Z`,
               });
             } catch (e) {
               console.warn("⚠️ No se insertó reembolso en movimientos:", e);
@@ -586,10 +586,28 @@ function RematesView() {
     };
   }, [remates, userId, userName, porcRetRem, poteCasaConfirmado]);
 
+  // MUTACIÓN DE PUJA CON VALIDACIÓN DE SALDO EN TIEMPO REAL
   const incrementarProximoPrecioMutation = useMutation({
     mutationFn: async ({ r, nuevoPrecio }: { r: RemateRow; nuevoPrecio: number }) => {
       if (!isAdmin && carreraCerrada) throw new Error("Esta carrera está cerrada.");
       if (!userId) throw new Error("Usuario no autenticado.");
+
+      if (!isAdmin) {
+        const { data: perfilFresh, error: perfErr } = await supabase
+          .from("profiles")
+          .select("balance")
+          .eq("id", userId)
+          .single();
+
+        if (perfErr || !perfilFresh) {
+          throw new Error("No se pudo verificar tu saldo actual.");
+        }
+
+        const saldoActualJugador = Number(perfilFresh.balance) || 0;
+        if (saldoActualJugador < nuevoPrecio) {
+          throw new Error(`Saldo insuficiente. Tienes Bs. ${saldoActualJugador.toLocaleString("es-VE")} y la puja requiere Bs. ${nuevoPrecio.toLocaleString("es-VE")}.`);
+        }
+      }
 
       const payload = {
         precio1: nuevoPrecio,
@@ -604,6 +622,7 @@ function RematesView() {
     onSuccess: ({ r, nuevoPrecio }) => {
       toast.success(`¡Puja exitosa de Bs. ${nuevoPrecio.toLocaleString("es-VE")} en #${r.numero} ${r.nombre}!`);
       queryClient.invalidateQueries({ queryKey: ["remates-admin"] });
+      queryClient.invalidateQueries({ queryKey: ["remates-rol"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
