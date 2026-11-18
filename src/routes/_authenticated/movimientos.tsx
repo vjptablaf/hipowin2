@@ -142,26 +142,14 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
 }
 
 function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
-  // 🌟 Consola: Parámetros de entrada al presionar el botón de Remate
-  console.log("🟢 [BOTÓN REMATE PRESIONADO] Parámetros de entrada:", {
-    playerId,
-    playerName,
-    fecha,
-    timestamp: new Date().toLocaleTimeString()
-  });
-
   const q = useQuery({
     queryKey: ["player-remates-movimientos", playerId, fecha],
     queryFn: async () => {
-      console.log("🔍 Ejecutando consulta a Supabase para movimientos de remate...");
       const { data, error } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       
       if (error) {
-        console.error("❌ Error en consulta de remates:", error);
         throw error;
       }
-
-      console.log("📦 Data cruda obtenida de la tabla 'movimientos':", data);
 
       const filtrados = (data ?? []).filter((m: any) => {
         const tipoLower = String(m.tipo || "").toLowerCase();
@@ -170,7 +158,6 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
         return esRemate && m.created_at && m.created_at.startsWith(fecha);
       });
 
-      console.log("🎯 Movimientos filtrados por fecha y tipo 'remate':", filtrados);
       return filtrados;
     },
   });
@@ -179,7 +166,7 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
   let totalRemates = 0;
   let totalPremios = 0;
 
-  lista.forEach((m: any, index: number) => {
+  lista.forEach((m: any) => {
     const desc = String(m.descripcion || "").toLowerCase();
     const monto = Math.abs(Number(m.monto || 0));
     const esPremio = desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio");
@@ -189,24 +176,9 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
     } else {
       totalRemates += monto;
     }
-
-    console.log(`➡️ [Movimiento #${index + 1}]`, {
-      id: m.id,
-      tipo: m.tipo,
-      descripcion: m.descripcion,
-      montoBruto: m.monto,
-      montoAbsoluto: monto,
-      clasificacion: esPremio ? "PREMIO / GANADOR" : "REMATE (Adjudicado)",
-    });
   });
 
   const resultado = totalPremios - totalRemates;
-
-  console.log("📈 [RESUMEN FINANCIERO DE REMATES]", {
-    totalRemates,
-    totalPremios,
-    resultadoNeto: resultado
-  });
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -467,9 +439,19 @@ function ResumenAuditoriaModal({ fecha, datos, onClose }: { fecha: string; datos
         </DialogHeader>
 
         <div className="space-y-4 py-2 text-xs">
+          {/* Saldo Disponible en Cartera (Real-Time) */}
+          <div className="bg-amber-500/15 p-3.5 rounded-xl border-2 border-amber-400 flex justify-between items-center shadow-[0_0_15px_rgba(245,158,11,0.2)]">
+            <span className="font-black text-amber-300 uppercase flex items-center gap-1.5">
+              <Wallet className="h-4 w-4 text-amber-400" /> Saldo Actual Disponible:
+            </span>
+            <strong className="text-base sm:text-lg font-black text-amber-400">
+              Bs. {bs(datos.saldoActual)}
+            </strong>
+          </div>
+
           {/* Depósitos y Retiros */}
           <div className="bg-black/60 p-3 rounded-xl border border-zinc-800 space-y-1">
-            <span className="font-bold text-slate-300 uppercase block mb-1">📥 Depósitos y Retiros:</span>
+            <span className="font-bold text-slate-300 uppercase block mb-1">📥 Depósitos y Retiros del Día:</span>
             <div className="flex justify-between"><span>Depósitos:</span> <strong className="text-emerald-400">Bs. {bs(datos.depositos)}</strong></div>
             <div className="flex justify-between"><span>Retiros:</span> <strong className="text-rose-400">Bs. {bs(datos.retiros)}</strong></div>
           </div>
@@ -503,7 +485,7 @@ function ResumenAuditoriaModal({ fecha, datos, onClose }: { fecha: string; datos
 
           {/* Movimiento Neto */}
           <div className="bg-[#00ff66]/10 p-3 rounded-xl border border-[#00ff66]/40 flex justify-between items-center">
-            <span className="font-bold text-white uppercase">Movimiento Neto:</span>
+            <span className="font-bold text-white uppercase">Movimiento Neto del Día:</span>
             <strong className={`text-sm sm:text-base font-black ${datos.neto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
               {datos.neto >= 0 ? "+" : ""}Bs. {bs(datos.neto)}
             </strong>
@@ -541,7 +523,28 @@ function MovimientosPage() {
 
   const userId = session?.userId || session?.profile?.id;
   const nombreJugador = session?.profile?.display_name || session?.profile?.email || session?.email || "JUGADOR";
-  const saldoCartera = Number(session?.profile?.balance || 0);
+
+  // 🌟 CONSULTA EN TIEMPO REAL DEL SALDO ACTUAL DEL JUGADOR DESDE 'profiles'
+  const perfilSaldoQ = useQuery({
+    queryKey: ["movimientos-saldo-real-jugador", userId],
+    enabled: !!userId,
+    refetchInterval: 8000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("balance")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (error) {
+        console.error("Error consultando saldo real del jugador:", error);
+        return Number(session?.profile?.balance || 0);
+      }
+      return Number(data?.balance ?? session?.profile?.balance ?? 0);
+    },
+  });
+
+  const saldoCartera = perfilSaldoQ.data !== undefined ? perfilSaldoQ.data : Number(session?.profile?.balance || 0);
 
   const movimientosQ = useQuery({
     queryKey: ["movimientos-tabla", userId, fechaConsulta],
@@ -573,7 +576,7 @@ function MovimientosPage() {
       const { data: ticketsData } = await supabase
         .from("tickets")
         .select("id, race_id, amount, multiplier, status, payout")
-        .eq("player_id", userId)
+        .eq("player_id", playerId)
         .in("race_id", raceIds);
 
       if (!ticketsData || ticketsData.length === 0) return { totalApostado: 0, totalPremios: 0 };
@@ -616,13 +619,16 @@ function MovimientosPage() {
   });
 
   const movimientos = movimientosQ.data ?? [];
-  const isLoading = movimientosQ.isFetching;
+  const isLoading = movimientosQ.isFetching || perfilSaldoQ.isFetching;
 
   async function handleRefresh() {
-    await movimientosQ.refetch();
-    await tablaFijaQ.refetch();
-    await winQ.refetch();
-    toast.success("Movimientos actualizados");
+    await Promise.all([
+      perfilSaldoQ.refetch(),
+      movimientosQ.refetch(),
+      tablaFijaQ.refetch(),
+      winQ.refetch(),
+    ]);
+    toast.success("Saldo y movimientos actualizados");
   }
 
   const movimientosFiltrados = useMemo(() => {
@@ -716,6 +722,7 @@ function MovimientosPage() {
     
     const leDebe = saldoCartera < 0 || neto < 0;
     return {
+      saldoActual: saldoCartera,
       depositos: totalDepositos,
       retiros: totalRetiros,
       rematesJugados: totalRemates,
@@ -740,10 +747,11 @@ function MovimientosPage() {
     try {
       let csvContent = "ESTADO DE CUENTA - TABLA FIJA SOLUTORRES\n";
       csvContent += `JUGADOR: ${nombreJugador.toUpperCase()}\n`;
-      csvContent += `FECHA: ${fechaConsulta}\n\n`;
+      csvContent += `FECHA: ${fechaConsulta}\n`;
+      csvContent += `SALDO ACTUAL DISPONIBLE: Bs. ${bs(saldoCartera)}\n\n`;
       csvContent += "FECHA;HORA;CONCEPTO;DEPOSITO;RETIRO;JUGADAS;TICKETS;COBRAR;SALDO\n";
 
-      const startRow = 6;
+      const startRow = 7;
 
       movimientosFiltrados.forEach((m, index) => {
         const rowNum = startRow + index;
@@ -805,6 +813,7 @@ function MovimientosPage() {
 
     let mensaje = `*RESUMEN DE CUENTA - ${fechaConsulta}*%0A`;
     mensaje += `Jugador: ${nombreJugador}%0A`;
+    mensaje += `💰 *Saldo Actual:* Bs ${bs(saldoCartera)}%0A`;
     mensaje += `📥 Depósitos: Bs ${bs(resumenTotales.depositos)}%0A`;
     mensaje += `📤 Retiros: Bs ${bs(resumenTotales.retiros)}%0A`;
     mensaje += `🎟️ Jugadas: Bs ${bs(resumenTotales.jugadas)}%0A`;
@@ -835,7 +844,8 @@ function MovimientosPage() {
           />
         </div>
 
-        <div className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-3 ${
+        {/* TARJETA DE ESTATUS FRENTE AL BANQUERO Y SALDO ACTUAL REAL DEL JUGADOR */}
+        <div className={`rounded-2xl border-2 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
           estatusDeudaBanquero.leDebe 
             ? "border-rose-500 bg-rose-950/30 text-rose-300 shadow-[0_0_20px_rgba(244,63,94,0.3)]" 
             : "border-[#00ff66] bg-[#00ff66]/10 text-[#00ff66] shadow-[0_0_20px_rgba(0,255,102,0.2)]"
@@ -854,13 +864,14 @@ function MovimientosPage() {
             </div>
           </div>
           
-          <div className="flex items-center gap-3">
-            <div className="text-right">
-              <span className="text-[10px] uppercase tracking-wider font-bold block text-slate-300">Movimiento Neto:</span>
-              <span className={`text-sm sm:text-base font-black font-mono ${estatusDeudaBanquero.neto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
-                Bs. {bs(estatusDeudaBanquero.neto)}
+          <div className="flex items-center justify-between sm:justify-end gap-3 border-t sm:border-t-0 border-zinc-800/80 pt-2 sm:pt-0">
+            <div className="text-left sm:text-right">
+              <span className="text-[10px] uppercase tracking-wider font-bold block text-amber-300">💰 Saldo Actual en Cartera:</span>
+              <span className={`text-base sm:text-lg font-black font-mono ${saldoCartera >= 0 ? "text-amber-400 drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]" : "text-rose-400"}`}>
+                Bs. {perfilSaldoQ.isLoading ? "..." : bs(saldoCartera)}
               </span>
             </div>
+
             <Button
               onClick={() => setShowAuditoriaModal(true)}
               variant="outline"
@@ -1050,11 +1061,11 @@ function MovimientosPage() {
 
           <div className="rounded-2xl border-2 border-cyan-400 bg-cyan-950/30 p-3.5 flex flex-col justify-between col-span-2 sm:col-span-1">
             <div className="flex items-center justify-between text-cyan-300 mb-1">
-              <span className="text-[11px] font-black uppercase tracking-wider">Movimiento Neto</span>
+              <span className="text-[11px] font-black uppercase tracking-wider">Saldo Cartera</span>
               <Wallet className="h-5 w-5" />
             </div>
             <span className="text-base sm:text-lg font-black font-mono text-cyan-200 truncate">
-              Bs. {bs(resumenTotales.saldoNeto)}
+              Bs. {bs(saldoCartera)}
             </span>
           </div>
         </section>
