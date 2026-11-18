@@ -299,13 +299,10 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
     let montoTotalFinal = 0;
     let infoText = "";
     if (tipoHipodromo === 1) {
-      // Regla especial Hipódromo Tipo 1 (Internacional / Americano):
-      // Busca el dividendo en los rangos de ese hipódromo y calcula siempre (monto apostado ÷ 2.00) × dividendo a pagar
       const dividendoAPagar = calculadaUnitario;
       montoTotalFinal = (valApuesta / 2.0) * dividendoAPagar;
       infoText = `TIPO 1 (${hipoSeleccionadoObj.nombre}): (${fmat.format(valApuesta)} ÷ 2.00) × ${fmat.format(dividendoAPagar)} = Bs. ${fmat.format(montoTotalFinal)}`;
     } else {
-      // Regla estándar (Tipo 0 / Nacional): Dividendo Unitario x Cantidad de Boletos
       montoTotalFinal = calculadaUnitario * totalBoletos;
       infoText = `${reglaNombre} | ${fmat.format(totalBoletos)} BOLETOS (${fmat.format(valApuesta)} ÷ ${fmat.format(COSTO_BOLETO_BASE)}) × Bs. ${fmat.format(calculadaUnitario)}`;
     }
@@ -345,31 +342,31 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
     });
   }, [reglasConfiguradas, idHip]);
   return (
-    <div className="min-h-screen bg-black text-[#f5f5f5] font-sans selection:bg-[#00ff66]/20 selection:text-[#00ff66] pb-16">
+    <div className="min-h-screen bg-black text-[#f5f5f5] font-sans selection:bg-amber-500/20 selection:text-amber-400 pb-16">
       
       {/* ================= BARRA SUPERIOR CON RETORNO POR ROL ================= */}
-      <header className="sticky top-0 z-30 border-b border-[#00ff66]/20 bg-black/90 backdrop-blur-md px-3 py-3 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-amber-500/30 bg-black/95 backdrop-blur-md px-3 py-3.5 sm:px-6">
         <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3">
           
           {/* Botón de retorno por rol */}
           <Link
             to={navBack.to}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-black rounded-lg border border-[#00ff66]/40 bg-[#060a08] text-[#00ff66] hover:bg-[#00ff66]/15 hover:border-[#00ff66] active:scale-95 transition-all shadow-[0_0_12px_rgba(0,255,102,0.18)]"
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-black rounded-xl border-2 border-amber-500/60 bg-[#0a0603] text-amber-400 hover:bg-amber-950/40 hover:border-amber-400 active:scale-95 transition-all shadow-[0_0_15px_rgba(245,158,11,0.2)]"
           >
-            <ArrowLeft className="h-4 w-4" />
-            <span>{navBack.label}</span>
-            <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-[#00ff66]/20 text-[#00ff66] border border-[#00ff66]/40 font-mono tracking-wider">
+            <ArrowLeft className="h-5 w-5" />
+            <span className="text-sm tracking-wide">{navBack.label}</span>
+            <span className="ml-1 text-[11px] px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono font-bold tracking-wider">
               {navBack.badge}
             </span>
           </Link>
           {/* Título y badge de agencia */}
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#00ff66]/10 border border-[#00ff66]/30 text-[#00ff66] text-xs font-bold">
-              <Calculator className="h-3.5 w-3.5" />
-              <span>CALCULADORA DE DIVIDENDOS</span>
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-400 text-xs sm:text-sm font-black uppercase">
+              <Calculator className="h-4 w-4" />
+              <span>CUÁNTO PAGA (CALCULADORA)</span>
             </div>
             {agencyID && agencyID !== "N/A" && (
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-neutral-900 text-neutral-400 border border-neutral-800">
+              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-xl bg-zinc-900 text-amber-400 border border-amber-500/30">
                 AGENCIA: {agencyID}
               </span>
             )}
@@ -377,51 +374,59 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
         </div>
       </header>
       {/* ================= CONTENEDOR PRINCIPAL ================= */}
-      <main className="max-w-4xl mx-auto px-3 sm:px-6 pt-5 space-y-4">
+      <main className="max-w-4xl mx-auto px-3 sm:px-6 pt-5 space-y-5">
+        
+        {/* EXPLICACIÓN GRANDE PARA LOS ABUELITOS */}
+        <div className="rounded-2xl border-2 border-amber-500/50 bg-[#0a0603] p-4 text-center shadow-[0_0_20px_rgba(245,158,11,0.15)]">
+          <p className="text-sm sm:text-base font-black text-amber-300 uppercase tracking-wide">
+            👴 ¡Atención maestro! Ingrese el dividendo oficial de la revista y el monto para ver el pago exacto al instante.
+          </p>
+        </div>
+
         {/* NAVEGACIÓN POR PESTAÑAS */}
-        <div className="grid grid-cols-2 gap-2 p-1.5 rounded-xl bg-[#060a08] border border-[#00ff66]/30 shadow-[0_0_15px_rgba(0,0,0,0.8)]">
+        <div className="grid grid-cols-2 gap-3 p-2 rounded-2xl bg-[#0a0603] border-2 border-amber-500/40 shadow-[0_0_20px_rgba(0,0,0,0.9)]">
           <button
             type="button"
             onClick={() => setActiveTab("calculadora")}
-            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-black transition-all ${
+            className={`flex items-center justify-center gap-2 py-3.5 px-3 rounded-xl text-sm sm:text-base font-black transition-all ${
               activeTab === "calculadora"
-                ? "bg-[#00ff66] text-black shadow-[0_0_18px_rgba(0,255,102,0.45)] scale-[1.01]"
-                : "text-neutral-400 hover:text-white hover:bg-neutral-900"
+                ? "bg-amber-500 text-black shadow-[0_0_25px_rgba(245,158,11,0.6)] scale-[1.01]"
+                : "text-zinc-400 hover:text-white hover:bg-zinc-900"
             }`}
           >
-            <Calculator className="h-4 w-4" />
-            <span>PAGOS Y CÁLCULO</span>
+            <Calculator className="h-5 w-5" />
+            <span>💰 PAGOS Y CÁLCULO</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("resultados")}
-            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-black transition-all ${
+            className={`flex items-center justify-center gap-2 py-3.5 px-3 rounded-xl text-sm sm:text-base font-black transition-all ${
               activeTab === "resultados"
-                ? "bg-[#00ff66] text-black shadow-[0_0_18px_rgba(0,255,102,0.45)] scale-[1.01]"
-                : "text-neutral-400 hover:text-white hover:bg-neutral-900"
+                ? "bg-amber-500 text-black shadow-[0_0_25px_rgba(245,158,11,0.6)] scale-[1.01]"
+                : "text-zinc-400 hover:text-white hover:bg-zinc-900"
             }`}
           >
-            <Trophy className="h-4 w-4" />
-            <span>PIZARRA BASES</span>
+            <Trophy className="h-5 w-5" />
+            <span>📋 PIZARRA DE BASES</span>
           </button>
         </div>
         {/* ================= CONTENIDO: PESTAÑA PAGOS ================= */}
         {activeTab === "calculadora" && (
-          <div className="space-y-4">
+          <div className="space-y-5">
             
             {/* Tarjeta de Formulario Principal */}
-            <div className="rounded-2xl bg-[#060a08] border border-[#00ff66]/40 p-4 sm:p-6 shadow-[0_4px_25px_rgba(0,0,0,0.9)] space-y-4">
+            <div className="rounded-3xl bg-[#0a0603] border-2 border-amber-500/60 p-5 sm:p-8 shadow-[0_4px_35px_rgba(0,0,0,0.95)] space-y-6">
               
               {/* Selector de Hipódromo */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[11px] font-mono font-bold tracking-wider uppercase text-neutral-400 flex items-center gap-1.5">
-                    <Layers className="h-3 w-3 text-[#00ff66]" />
-                    <span>Hipódromo Oficial</span>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs sm:text-sm font-mono font-black tracking-wider uppercase text-amber-400 flex items-center gap-2">
+                    <Layers className="h-4 w-4 text-amber-400" />
+                    <span>1. SELECCIONE EL HIPÓDROMO OFICIAL</span>
                   </label>
                   {hipoSeleccionadoObj && (
-                    <span className="text-[10px] font-mono text-[#00ff66] bg-[#00ff66]/10 px-2 py-0.5 rounded border border-[#00ff66]/20">
-                      COSTO BOL: Bs. {fmat.format(hipoSeleccionadoObj.cosbol)} • DIVMAX: {fmat.format(hipoSeleccionadoObj.divmax)}
+                    <span className="text-xs font-mono font-bold text-amber-300 bg-amber-500/10 px-2.5 py-1 rounded-lg border border-amber-500/30">
+                      COSTO: Bs. {fmat.format(hipoSeleccionadoObj.cosbol)} • MÁX: {fmat.format(hipoSeleccionadoObj.divmax)}
                     </span>
                   )}
                 </div>
@@ -429,53 +434,53 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                   id="calc_idhip"
                   value={idHip}
                   onChange={(e: ChangeEvent<HTMLSelectElement>) => setIdHip(e.target.value)}
-                  className="w-full h-12 bg-black text-white font-bold text-sm sm:text-base rounded-xl border border-neutral-800 px-3.5 focus:outline-none focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] transition-all cursor-pointer"
+                  className="w-full h-15 bg-black text-amber-300 font-black text-base sm:text-lg rounded-2xl border-2 border-amber-500/60 px-4 focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 transition-all cursor-pointer shadow-md"
                 >
                   <option value="">-- SELECCIONE HIPÓDROMO --</option>
                   {listaHipodromosOpts.map((h) => (
                     <option key={h.id} value={h.id}>
-                      {h.nombre.toUpperCase()} {h.tipo === 1 ? "(TIPO 1)" : ""}
+                      {h.nombre.toUpperCase()} {h.tipo === 1 ? "🌎 [TIPO 1]" : "🇻🇪 [NACIONAL]"}
                     </option>
                   ))}
                 </select>
               </div>
               {/* Fila: Tipo de Jugada y Monto del Ticket */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 
                 {/* Tipo de Jugada */}
-                <div>
-                  <label className="text-[11px] font-mono font-bold tracking-wider uppercase text-neutral-400 block mb-1.5">
-                    Tipo de Jugada
+                <div className="space-y-2">
+                  <label className="text-xs sm:text-sm font-mono font-black tracking-wider uppercase text-amber-400 block">
+                    2. TIPO DE JUGADA
                   </label>
-                  <div className="grid grid-cols-2 gap-1.5 bg-black p-1 rounded-xl border border-neutral-800">
+                  <div className="grid grid-cols-2 gap-2 bg-black p-1.5 rounded-2xl border-2 border-amber-500/40">
                     <button
                       type="button"
                       onClick={() => setTipoJugada("win")}
-                      className={`h-10 rounded-lg text-xs font-black transition-all ${
+                      className={`h-12 rounded-xl text-xs sm:text-sm font-black transition-all ${
                         tipoJugada === "win"
-                          ? "bg-[#00ff66] text-black shadow-[0_0_12px_rgba(0,255,102,0.35)]"
-                          : "text-neutral-400 hover:text-white"
+                          ? "bg-amber-400 text-black shadow-[0_0_15px_rgba(245,158,11,0.6)]"
+                          : "text-zinc-300 hover:text-white"
                       }`}
                     >
-                      WIN (GANADOR)
+                      🏆 WIN (GANADOR)
                     </button>
                     <button
                       type="button"
                       onClick={() => setTipoJugada("place")}
-                      className={`h-10 rounded-lg text-xs font-black transition-all ${
+                      className={`h-12 rounded-xl text-xs sm:text-sm font-black transition-all ${
                         tipoJugada === "place"
-                          ? "bg-[#00ff66] text-black shadow-[0_0_12px_rgba(0,255,102,0.35)]"
-                          : "text-neutral-400 hover:text-white"
+                          ? "bg-amber-400 text-black shadow-[0_0_15px_rgba(245,158,11,0.6)]"
+                          : "text-zinc-300 hover:text-white"
                       }`}
                     >
-                      PLACE (SEGUNDO)
+                      🥈 PLACE (SEGUNDO)
                     </button>
                   </div>
                 </div>
                 {/* Monto Ticket en Bs. */}
-                <div>
-                  <label className="text-[11px] font-mono font-bold tracking-wider uppercase text-neutral-400 block mb-1.5">
-                    Monto Ticket Jugado (Bs.)
+                <div className="space-y-2">
+                  <label className="text-xs sm:text-sm font-mono font-black tracking-wider uppercase text-amber-400 block">
+                    3. MONTO JUGADO (BS.)
                   </label>
                   <div className="relative">
                     <input
@@ -486,23 +491,23 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                       placeholder="100.00"
                       value={apuesta}
                       onChange={(e) => setApuesta(e.target.value)}
-                      className="w-full h-12 bg-black text-white font-mono font-black text-base rounded-xl border border-neutral-800 pl-3.5 pr-12 focus:outline-none focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] transition-all"
+                      className="w-full h-15 bg-black text-amber-300 font-mono font-black text-lg sm:text-xl rounded-2xl border-2 border-amber-500/60 pl-4 pr-14 focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 transition-all shadow-md"
                     />
-                    <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-neutral-500">
+                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-mono font-black text-amber-400">
                       Bs.
                     </span>
                   </div>
                 </div>
               </div>
               {/* Dividendo Oficial Revista / INH */}
-              <div>
-                <label className="text-[11px] font-mono font-bold tracking-wider uppercase text-yellow-400 flex items-center justify-between mb-1.5">
-                  <span className="flex items-center gap-1.5">
-                    <DollarSign className="h-3.5 w-3.5" />
-                    Dividendo Oficial Revista / INH
+              <div className="space-y-2">
+                <label className="text-xs sm:text-sm font-mono font-black tracking-wider uppercase text-amber-400 flex items-center justify-between">
+                  <span className="flex items-center gap-2">
+                    <DollarSign className="h-5 w-5 text-amber-400" />
+                    4. DIVIDENDO OFICIAL REVISTA / INH
                   </span>
-                  <span className="text-[10px] text-neutral-400 font-sans font-normal">
-                    (Valor por boleto base o revista)
+                  <span className="text-xs text-zinc-300 font-sans font-bold">
+                    (Valor que paga la revista)
                   </span>
                 </label>
                 <div className="relative">
@@ -514,52 +519,52 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                     placeholder="0.00"
                     value={divOficial}
                     onChange={(e) => setDivOficial(e.target.value)}
-                    className="w-full h-14 bg-black text-yellow-400 font-mono font-black text-xl sm:text-2xl rounded-xl border-2 border-yellow-500/40 pl-4 pr-14 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/20 transition-all shadow-[0_0_15px_rgba(234,179,8,0.1)]"
+                    className="w-full h-16 bg-black text-amber-400 font-mono font-black text-2xl sm:text-3xl rounded-2xl border-2 border-amber-500 pl-5 pr-20 focus:outline-none focus:border-amber-400 focus:ring-4 focus:ring-amber-400/25 transition-all shadow-[0_0_20px_rgba(245,158,11,0.2)]"
                   />
-                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-yellow-500 bg-yellow-500/10 px-2 py-1 rounded border border-yellow-500/30">
-                    INH
+                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-mono font-black text-black bg-amber-400 px-3 py-1.5 rounded-xl border border-amber-300 shadow">
+                    REVISTA
                   </span>
                 </div>
               </div>
               {/* ================= CAJA DE RESULTADO FINAL ================= */}
-              <div className="relative rounded-2xl bg-gradient-to-b from-[#0a110d] to-black border-2 border-[#00ff66] p-5 sm:p-6 text-center shadow-[0_0_30px_rgba(0,255,102,0.25)] overflow-hidden">
+              <div className="relative rounded-3xl bg-gradient-to-b from-[#140c04] to-black border-4 border-amber-400 p-6 sm:p-8 text-center shadow-[0_0_40px_rgba(245,158,11,0.35)] overflow-hidden">
                 
                 {/* Badge flotante de tope */}
                 {mostrarTope && (
-                  <div className="absolute top-0 right-0 bg-yellow-400 text-black font-black font-mono text-[10px] tracking-widest px-3 py-1 rounded-bl-xl shadow-md border-b border-l border-yellow-300">
-                    TOPE APLICADO
+                  <div className="absolute top-0 right-0 bg-amber-500 text-black font-black font-mono text-xs tracking-widest px-4 py-1.5 rounded-bl-2xl shadow-lg border-b-2 border-l-2 border-amber-300">
+                    ⚠️ TOPE MÁXIMO APLICADO
                   </div>
                 )}
-                <span className="text-xs font-mono font-bold text-neutral-400 tracking-widest uppercase block mb-1">
-                  Total a Pagar al Jugador
+                <span className="text-sm font-mono font-black text-amber-300 tracking-widest uppercase block mb-2">
+                  🌟 TOTAL EXACTO A PAGAR AL JUGADOR 🌟
                 </span>
-                <div className="flex items-center justify-center gap-2 my-1">
-                  <span className="text-sm font-mono font-bold text-[#00ff66]/70">Bs.</span>
+                <div className="flex items-center justify-center gap-3 my-2">
+                  <span className="text-lg font-mono font-black text-amber-400">Bs.</span>
                   <span
                     id="res_total"
-                    className="text-4xl sm:text-5xl font-mono font-black text-[#00ff66] tracking-tight drop-shadow-[0_0_15px_rgba(0,255,102,0.5)]"
+                    className="text-5xl sm:text-6xl font-mono font-black text-amber-400 tracking-tight drop-shadow-[0_0_20px_rgba(245,158,11,0.8)]"
                   >
                     {resTotal}
                   </span>
                 </div>
                 {/* Explicación de la regla aplicada */}
-                <div className="mt-3 py-2 px-3 rounded-lg bg-black/60 border border-neutral-800 text-[11px] sm:text-xs font-mono font-bold text-cyan-400">
+                <div className="mt-4 py-3 px-4 rounded-xl bg-black/80 border-2 border-amber-500/40 text-xs sm:text-sm font-mono font-black text-amber-300 shadow-inner">
                   {infoRegla}
                 </div>
                 {/* Desglose adicional si hay datos */}
                 {detalleCalculo && (
-                  <div className="mt-3 pt-3 border-t border-neutral-800/80 grid grid-cols-2 sm:grid-cols-3 gap-2 text-left text-[11px] font-mono">
-                    <div className="p-2 rounded bg-black/40 border border-neutral-800">
-                      <span className="text-neutral-500 block text-[9px] uppercase">Div. Unitario Ajustado</span>
-                      <span className="text-white font-bold">Bs. {fmat.format(detalleCalculo.unitarioCalculado)}</span>
+                  <div className="mt-4 pt-4 border-t-2 border-amber-500/30 grid grid-cols-2 sm:grid-cols-3 gap-3 text-left text-xs font-mono">
+                    <div className="p-3 rounded-xl bg-black/60 border border-amber-500/30">
+                      <span className="text-amber-400/70 block text-[10px] uppercase font-bold">Div. Unitario Ajustado</span>
+                      <span className="text-amber-300 font-black text-sm">Bs. {fmat.format(detalleCalculo.unitarioCalculado)}</span>
                     </div>
-                    <div className="p-2 rounded bg-black/40 border border-neutral-800">
-                      <span className="text-neutral-500 block text-[9px] uppercase">Boletos Equivalentes</span>
-                      <span className="text-[#00ff66] font-bold">{fmat.format(detalleCalculo.boletos)}</span>
+                    <div className="p-3 rounded-xl bg-black/60 border border-amber-500/30">
+                      <span className="text-amber-400/70 block text-[10px] uppercase font-bold">Boletos Equivalentes</span>
+                      <span className="text-amber-300 font-black text-sm">{fmat.format(detalleCalculo.boletos)}</span>
                     </div>
-                    <div className="col-span-2 sm:col-span-1 p-2 rounded bg-black/40 border border-neutral-800">
-                      <span className="text-neutral-500 block text-[9px] uppercase">Tope Divmax Hipo</span>
-                      <span className="text-yellow-400 font-bold">Bs. {fmat.format(detalleCalculo.topeUnitario)}</span>
+                    <div className="col-span-2 sm:col-span-1 p-3 rounded-xl bg-black/60 border border-amber-500/30">
+                      <span className="text-amber-400/70 block text-[10px] uppercase font-bold">Tope Máximo Hipo</span>
+                      <span className="text-amber-300 font-black text-sm">Bs. {fmat.format(detalleCalculo.topeUnitario)}</span>
                     </div>
                   </div>
                 )}
@@ -568,24 +573,24 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
               <button
                 type="button"
                 onClick={limpiarFormulario}
-                className="w-full h-12 rounded-xl bg-neutral-900 border border-neutral-800 text-neutral-300 font-bold text-xs uppercase tracking-wider hover:bg-neutral-800 hover:text-white hover:border-[#00ff66]/40 active:scale-[0.99] transition-all flex items-center justify-center gap-2"
+                className="w-full h-15 rounded-2xl bg-zinc-950 border-2 border-amber-500/60 text-amber-400 font-black text-sm sm:text-base uppercase tracking-wider hover:bg-amber-950/40 hover:border-amber-400 active:scale-[0.99] transition-all flex items-center justify-center gap-2 shadow-lg"
               >
-                <RotateCcw className="h-4 w-4" />
-                <span>Limpiar Calculadora</span>
+                <RotateCcw className="h-5 w-5" />
+                <span>LIMPIAR DATOS DE LA CALCULADORA</span>
               </button>
             </div>
           </div>
         )}
         {/* ================= CONTENIDO: PESTAÑA PIZARRA BASES ================= */}
         {activeTab === "resultados" && (
-          <div className="rounded-2xl bg-[#060a08] border border-[#00ff66]/40 overflow-hidden shadow-[0_4px_25px_rgba(0,0,0,0.9)]">
+          <div className="rounded-3xl bg-[#0a0603] border-2 border-amber-500/60 overflow-hidden shadow-[0_4px_35px_rgba(0,0,0,0.95)]">
             
             {/* Cabecera de la pizarra */}
-            <div className="p-4 bg-black border-b border-neutral-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="p-5 bg-black border-b-2 border-amber-500/40 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Trophy className="h-4 w-4 text-yellow-400" />
-                <span className="text-xs sm:text-sm font-bold text-yellow-400 uppercase tracking-wider font-mono">
-                  Estructura de Rangos y Bases Configuradas
+                <Trophy className="h-5 w-5 text-amber-400" />
+                <span className="text-sm sm:text-base font-black text-amber-400 uppercase tracking-wider font-mono">
+                  📋 ESTRUCTURA DE RANGOS Y BASES CONFIGURADAS
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -595,40 +600,40 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                     refetchHipos();
                     refetchReglas();
                   }}
-                  className="px-2.5 py-1 rounded-md bg-neutral-900 border border-neutral-800 text-[11px] text-neutral-400 hover:text-white hover:border-[#00ff66]/40 flex items-center gap-1 transition-all"
+                  className="px-3 py-1.5 rounded-xl bg-zinc-900 border border-amber-500/40 text-xs font-bold text-amber-400 hover:bg-amber-950 flex items-center gap-1.5 transition-all shadow"
                 >
-                  <RefreshCw className="h-3 w-3" />
+                  <RefreshCw className="h-3.5 w-3.5" />
                   <span>Actualizar</span>
                 </button>
-                <span className="text-[10px] font-mono px-2 py-1 rounded bg-[#00ff66]/10 text-[#00ff66] border border-[#00ff66]/30">
+                <span className="text-xs font-mono font-black px-3 py-1.5 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40">
                   {idHip ? `FILTRADO: ${idHip.toUpperCase()}` : "TODOS LOS HIPÓDROMOS"}
                 </span>
               </div>
             </div>
             {/* Tabla de Rangos con scroll horizontal táctil */}
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs font-mono">
-                <thead className="bg-neutral-950 text-neutral-400 text-[10px] uppercase border-b border-neutral-800 tracking-wider">
+              <table className="w-full text-left text-xs sm:text-sm font-mono">
+                <thead className="bg-zinc-950 text-amber-400 text-xs uppercase border-b-2 border-amber-500/40 tracking-wider">
                   <tr>
-                    <th className="py-3 px-4">Hipódromo</th>
-                    <th className="py-3 px-3 text-center">Nro Rango</th>
-                    <th className="py-3 px-3 text-right">Desde</th>
-                    <th className="py-3 px-3 text-right">Hasta</th>
-                    <th className="py-3 px-3 text-right text-[#00ff66]">M. Fijo</th>
-                    <th className="py-3 px-3 text-right text-cyan-400">Div. Fijo</th>
-                    <th className="py-3 px-3 text-right text-yellow-400">Adicional</th>
+                    <th className="py-4 px-4 font-black">Hipódromo</th>
+                    <th className="py-4 px-3 text-center font-black">Nro Rango</th>
+                    <th className="py-4 px-3 text-right font-black">Desde</th>
+                    <th className="py-4 px-3 text-right font-black">Hasta</th>
+                    <th className="py-4 px-3 text-right font-black text-amber-300">M. Fijo</th>
+                    <th className="py-4 px-3 text-right font-black text-amber-300">Div. Fijo</th>
+                    <th className="py-4 px-3 text-right font-black text-amber-300">Adicional</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-neutral-900 text-[11px]">
+                <tbody className="divide-y divide-zinc-900 text-xs sm:text-sm">
                   {!idHip ? (
                     <tr>
-                      <td colSpan={7} className="text-center text-neutral-500 py-8 font-sans">
-                        Selecciona un hipódromo en la pestaña de pagos para visualizar sus rangos configurados.
+                      <td colSpan={7} className="text-center text-zinc-400 py-10 font-sans font-bold text-base">
+                        👆 Selecciona un hipódromo en la pestaña de pagos para visualizar sus rangos configurados.
                       </td>
                     </tr>
                   ) : reglasFiltradasPizarra.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="text-center text-neutral-500 py-8 font-sans">
+                      <td colSpan={7} className="text-center text-zinc-400 py-10 font-sans font-bold text-base">
                         No existen rangos ni bases configuradas en la tabla 'dividendos' para {idHip.toUpperCase()}.
                       </td>
                     </tr>
@@ -642,26 +647,26 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                       const df = parseFloat(String(r.divfijo ?? r.DivFijo ?? 0)) || 0;
                       const a = parseFloat(String(r.adicional ?? r.Adicional ?? 0)) || 0;
                       return (
-                        <tr key={r.id_div ?? index} className="hover:bg-neutral-950/60 transition-colors">
-                          <td className="py-3 px-4 font-bold text-white bg-black/40">
+                        <tr key={r.id_div ?? index} className="hover:bg-amber-950/20 transition-colors">
+                          <td className="py-4 px-4 font-black text-white bg-black/60">
                             {idHipo}
                           </td>
-                          <td className="py-3 px-3 text-center font-bold text-yellow-400">
+                          <td className="py-4 px-3 text-center font-black text-amber-400">
                             {nroRango}
                           </td>
-                          <td className="py-3 px-3 text-right text-neutral-300">
+                          <td className="py-4 px-3 text-right text-zinc-200 font-bold">
                             Bs. {fmat.format(d)}
                           </td>
-                          <td className="py-3 px-3 text-right text-neutral-300">
+                          <td className="py-4 px-3 text-right text-zinc-200 font-bold">
                             Bs. {fmat.format(h)}
                           </td>
-                          <td className="py-3 px-3 text-right font-bold text-[#00ff66]">
+                          <td className="py-4 px-3 text-right font-black text-amber-300">
                             {f > 0 ? `Bs. ${fmat.format(f)}` : "—"}
                           </td>
-                          <td className="py-3 px-3 text-right font-bold text-cyan-400">
+                          <td className="py-4 px-3 text-right font-black text-amber-300">
                             {df > 0 ? `Bs. ${fmat.format(df)}` : "—"}
                           </td>
-                          <td className="py-3 px-3 text-right font-bold text-yellow-400">
+                          <td className="py-4 px-3 text-right font-black text-amber-300">
                             {a > 0 ? `Bs. ${fmat.format(a)}` : "—"}
                           </td>
                         </tr>
@@ -672,8 +677,8 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
               </table>
             </div>
             {/* Pie de la pizarra con información técnica */}
-            <div className="p-3 bg-neutral-950 border-t border-neutral-900 flex flex-wrap items-center justify-between text-[10px] text-neutral-500 font-mono gap-2">
-              <span>Sincronizado directamente con Supabase (tabla 'dividendos' e 'hipodromos')</span>
+            <div className="p-4 bg-zinc-950 border-t-2 border-amber-500/40 flex flex-wrap items-center justify-between text-xs text-amber-400/80 font-mono font-bold gap-2">
+              <span>⚡ Sincronizado en tiempo real con Supabase (tabla 'dividendos' e 'hipodromos')</span>
               <span>Total rangos listados: {reglasFiltradasPizarra.length}</span>
             </div>
           </div>
