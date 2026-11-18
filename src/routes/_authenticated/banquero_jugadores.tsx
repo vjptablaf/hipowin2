@@ -182,18 +182,18 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
   const normalizar = (v: any) => String(v ?? "").trim().toUpperCase();
   const identidades = new Set([normalizar(playerId), normalizar(playerName)].filter(Boolean));
 
-  // Detectar si el jugador tiene cobros en movimientos en esta fecha
+  // Detectar si el jugador tiene movimientos contables de cobro/cierre en esta fecha
   const tieneCobrosEnMovimientos = movimientos.some((m) => {
     const subTipo = String(m.sub_tipo || "").toLowerCase();
     const tipo = String(m.tipo || "").toLowerCase();
     const desc = String(m.descripcion || "").toLowerCase();
-    const esRemate = subTipo.includes("remate") || tipo.includes("remate") || desc.includes("remate");
-    const esPremio = subTipo.includes("premio") || tipo.includes("premio") || desc.includes("pago") || desc.includes("ganador");
+    const esRemate = subTipo.includes("remate") || tipo.includes("remate") || desc.includes("remate") || desc.includes("cierre_cobro");
+    const esPremio = subTipo.includes("premio") || tipo.includes("premio") || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio");
     const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
     return esRemate && !esPremio && fechaMov === fecha;
   });
 
-  // 1. PROCESAR PUJAS DIRECTAS EN LA TABLA REMATES
+  // 1. PROCESAR PUJAS DIRECTAS EN LA TABLA REMATES DE LA FECHA
   for (const r of remates) {
     const carrera = programas.find((p) => String(p.idprog) === String(r.carrera_id));
     if (!carrera || carrera.fecha !== fecha || r.retirado) continue;
@@ -222,36 +222,38 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     }
   }
 
-  // 2. PROCESAR MOVIMIENTOS CONTABLES DE LA FECHA (BLINDADO)
+  // 2. PROCESAR MOVIMIENTOS CONTABLES (COBROS DE CIERRE Y PREMIOS) DE LA FECHA
   for (const m of movimientos) {
-    const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
-    if (fechaMov !== fecha) continue;
-
     const subTipo = String(m.sub_tipo || "").toLowerCase().trim();
     const tipo = String(m.tipo || "").toLowerCase().trim();
-    const desc = String(m.descripcion || "").toLowerCase().trim();
+    const desc = String(m.descripcion || "").trim();
+    const descLower = desc.toLowerCase();
     const valor = Number(m.monto || 0);
+
+    const esRemateGeneral =
+      subTipo.includes("remate") ||
+      tipo.includes("remate") ||
+      descLower.includes("remate") ||
+      descLower.includes("cierre_cobro");
+
+    if (!esRemateGeneral) continue;
+
+    const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
+    if (fechaMov !== fecha) continue;
 
     const esPremio =
       subTipo.includes("premio") ||
       tipo.includes("premio") ||
-      desc.includes("premio") ||
-      desc.includes("ganador") ||
-      desc.includes("pago") ||
-      desc.includes("última carrera");
-
-    const esCierre =
-      subTipo.includes("remate") ||
-      tipo.includes("remate") ||
-      desc.includes("remate") ||
-      desc.includes("cierre_cobro");
+      descLower.includes("pago de remate") ||
+      descLower.includes("ganador") ||
+      descLower.includes("premio");
 
     const absVal = Math.abs(valor);
 
-    if (esPremio || valor > 0) {
+    if (esPremio) {
       totalRematesGanados += absVal;
       lista.push({ ...m, esPremio: true, esCredito: true, etiqueta: "🏆 PREMIO / GANADOR" });
-    } else if (esCierre && valor < 0) {
+    } else if (tieneCobrosEnMovimientos) {
       totalRematesJugados += absVal;
       lista.push({ ...m, esPremio: false, esCredito: false, etiqueta: "Adjudicado / Cierre" });
     }
