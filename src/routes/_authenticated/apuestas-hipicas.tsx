@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon, TrendingUp, Trophy, ListOrdered, Calculator } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon, TrendingUp, Trophy, ListOrdered, Calculator, Flame, LayoutGrid } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -720,7 +720,7 @@ function ApuestasHipicasPage() {
 
       <div className="container mx-auto max-w-6xl space-y-5 print:hidden">
         
-        {/* BARRA SUPERIOR CON BOTÓN VOLVER, JUGAR DUPLETA, CUANTO PAGA, MOVIMIENTOS Y SALDO */}
+        {/* BARRA SUPERIOR CON BOTONES DE ALTO CONTRASTE PARA LOS VIEJITOS */}
         <div className="flex flex-wrap gap-2 items-center justify-between border-b border-amber-500/30 pb-3">
           <div className="flex items-center gap-2">
             <Button
@@ -741,32 +741,54 @@ function ApuestasHipicasPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* 🌟 BOTÓN LLAMATIVO "CUANTO PAGA" QUE TITILA PARA LOS VIEJITOS */}
+            {/* 🟢 BOTÓN CUÁNTO PAGA -> APUNTA A Calculadora.tsx (/calculadora) */}
             <Button
               type="button"
-              onClick={() => navigate({ to: "/calculadora-dividendos" as any })}
-              className="h-10 px-4 text-xs font-black uppercase tracking-wider bg-[#00ff66] hover:bg-[#00ff66]/90 text-black border-2 border-[#00ff66] shadow-[0_0_20px_rgba(0,255,102,0.6)] rounded-xl transition-all gap-1.5 animate-pulse"
+              onClick={() => navigate({ to: "/calculadora" as any })}
+              className="h-11 px-4 text-xs sm:text-sm font-black uppercase tracking-wider bg-[#00ff66] hover:bg-[#00e65c] text-black border-2 border-[#00ff66] shadow-[0_0_20px_rgba(0,255,102,0.65)] rounded-xl transition-all gap-1.5 animate-pulse"
             >
               <Calculator className="h-4 w-4 stroke-[3]" />
-              <span>CUANTO PAGA</span>
+              <span>CUÁNTO PAGA</span>
             </Button>
 
-            {/* BOTÓN MOVIMIENTOS */}
+            {/* 🔵 BOTÓN TABLAS FIJAS -> APUNTA A carreras.tsx (/carreras) */}
             <Button
               type="button"
-              onClick={() => navigate({ to: "/movimientos" as any })}
-              className="h-10 px-4 text-xs font-black uppercase tracking-wider bg-[#00ff66] hover:bg-[#00ff66]/90 text-black border-2 border-[#00ff66] shadow-[0_0_15px_rgba(0,255,102,0.4)] rounded-xl transition-all gap-1.5"
+              onClick={() => navigate({ to: "/carreras" as any })}
+              className="h-11 px-4 text-xs sm:text-sm font-black uppercase tracking-wider bg-sky-500 hover:bg-sky-400 text-black border-2 border-sky-300 shadow-[0_0_15px_rgba(14,165,233,0.45)] rounded-xl transition-all gap-1.5"
             >
-              <ListOrdered className="h-4 w-4 stroke-[3]" />
-              <span>Ver Movimientos</span>
+              <LayoutGrid className="h-4 w-4 stroke-[3]" />
+              <span>TABLAS FIJAS</span>
             </Button>
 
+            {/* 🟠 BOTÓN REMATES -> APUNTA A remates.tsx (/remates) */}
+            <Button
+              type="button"
+              onClick={() => navigate({ to: "/remates" as any })}
+              className="h-11 px-4 text-xs sm:text-sm font-black uppercase tracking-wider bg-orange-500 hover:bg-orange-400 text-black border-2 border-orange-300 shadow-[0_0_15px_rgba(249,115,22,0.45)] rounded-xl transition-all gap-1.5"
+            >
+              <Flame className="h-4 w-4 stroke-[3]" />
+              <span>REMATES</span>
+            </Button>
+
+            {/* 🟡 BOTÓN JUGAR DUPLETA */}
             <Button
               type="button"
               onClick={() => navigate({ to: "/dupleta" as any })}
-              className="h-10 px-4 text-xs font-black uppercase tracking-wider bg-amber-500 hover:bg-amber-400 text-black border-2 border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.4)] rounded-xl transition-all"
+              className="h-11 px-4 text-xs sm:text-sm font-black uppercase tracking-wider bg-amber-400 hover:bg-amber-300 text-black border-2 border-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.45)] rounded-xl transition-all gap-1.5"
             >
-              <Trophy className="h-4 w-4 mr-1.5" /> JUGAR DUPLETA
+              <Trophy className="h-4 w-4 stroke-[3]" />
+              <span>JUGAR DUPLETA</span>
+            </Button>
+
+            {/* 🟣 BOTÓN VER MOVIMIENTOS */}
+            <Button
+              type="button"
+              onClick={() => navigate({ to: "/movimientos" as any })}
+              className="h-11 px-4 text-xs sm:text-sm font-black uppercase tracking-wider bg-purple-500 hover:bg-purple-400 text-white border-2 border-purple-300 shadow-[0_0_15px_rgba(168,85,247,0.45)] rounded-xl transition-all gap-1.5"
+            >
+              <ListOrdered className="h-4 w-4 stroke-[3]" />
+              <span>MOVIMIENTOS</span>
             </Button>
 
             <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0a0603] border-2 border-amber-500/60 shadow-[0_0_15px_rgba(245,158,11,0.25)] text-amber-400 font-mono text-sm sm:text-base font-black">
@@ -778,7 +800,7 @@ function ApuestasHipicasPage() {
               type="button"
               variant="ghost"
               size="icon"
-              className="h-10 w-10 rounded-xl border-2 border-amber-500/40 bg-black text-amber-400 hover:bg-amber-950/40"
+              className="h-11 w-11 rounded-xl border-2 border-amber-500/40 bg-black text-amber-400 hover:bg-amber-950/40"
               title="Actualizar saldo y carreras"
               onClick={handleManualRefresh}
               disabled={saldoFetching}
