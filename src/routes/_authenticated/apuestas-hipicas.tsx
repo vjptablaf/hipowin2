@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon, TrendingUp, Trophy, ListOrdered } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon, TrendingUp, Trophy, ListOrdered, Calculator } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -554,9 +554,6 @@ function ApuestasHipicasPage() {
       if (!saldoVerificado) throw new Error(saldoError ? mensajeSaldo(saldoError) : "Actualiza el saldo antes de confirmar.");
       if (ticket.length === 0) throw new Error("El ticket está vacío.");
 
-      // =========================================================================
-      // 🛑 VALIDACIÓN BLINDADA: VERIFICAR SALDO ANTES DE INSERTAR CUALQUIER COSA
-      // =========================================================================
       const { data: profData, error: profErr } = await supabase
         .from("profiles")
         .select("balance, banquero_id")
@@ -573,7 +570,6 @@ function ApuestasHipicasPage() {
         throw new Error(`¡SIN SALDO! Tu saldo actual es Bs. ${fmt.format(saldoActual)} y el ticket es de Bs. ${fmt.format(total)}. No se procesará ninguna jugada.`);
       }
 
-      // 2. Verificar estatus de las carreras
       const progIdsInTicket = Array.from(new Set(ticket.map((l) => l.idprog)));
       const { data: progCheck, error: progErr } = await supabase
         .from("programa")
@@ -596,7 +592,6 @@ function ApuestasHipicasPage() {
       const nroTicket = Date.now().toString().slice(-8);
       const horaActual = new Date().toLocaleTimeString();
 
-      // 3. INSERCIÓN DE APUESTAS (Solo si ya pasó todas las validaciones de saldo y carreras)
       const jugadasToInsert = ticket.map((l) => ({
         nroticket: nroTicket,
         idprog: l.idprog,
@@ -613,7 +608,6 @@ function ApuestasHipicasPage() {
       const { error: insertErr } = await supabase.from("apuestas_win").insert(jugadasToInsert);
       if (insertErr) throw new Error(`Error al registrar las apuestas: ${insertErr.message}`);
 
-      // 4. DESCUENTO DE SALDO EN PROFILES
       const { error: updateProfErr } = await supabase
         .from("profiles")
         .update({ balance: nuevoSaldo })
@@ -624,7 +618,6 @@ function ApuestasHipicasPage() {
         throw new Error(`Error al actualizar saldo: ${updateProfErr.message}`);
       }
 
-      // 5. REGISTRO DEL MOVIMIENTO FINANCIERO
       const movimientoPayload = {
         player_id: userId,
         banquero_id: profData.banquero_id || banqueroIdUsuario || null,
@@ -727,7 +720,7 @@ function ApuestasHipicasPage() {
 
       <div className="container mx-auto max-w-6xl space-y-5 print:hidden">
         
-        {/* BARRA SUPERIOR CON BOTÓN VOLVER, JUGAR DUPLETA, MOVIMIENTOS Y SALDO */}
+        {/* BARRA SUPERIOR CON BOTÓN VOLVER, JUGAR DUPLETA, CUANTO PAGA, MOVIMIENTOS Y SALDO */}
         <div className="flex flex-wrap gap-2 items-center justify-between border-b border-amber-500/30 pb-3">
           <div className="flex items-center gap-2">
             <Button
@@ -748,7 +741,17 @@ function ApuestasHipicasPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* 🌟 BOTÓN LLAMATIVO DE MOVIMIENTOS PARA LOS VIEJITOS */}
+            {/* 🌟 BOTÓN LLAMATIVO "CUANTO PAGA" QUE TITILA PARA LOS VIEJITOS */}
+            <Button
+              type="button"
+              onClick={() => navigate({ to: "/calculadora-dividendos" as any })}
+              className="h-10 px-4 text-xs font-black uppercase tracking-wider bg-[#00ff66] hover:bg-[#00ff66]/90 text-black border-2 border-[#00ff66] shadow-[0_0_20px_rgba(0,255,102,0.6)] rounded-xl transition-all gap-1.5 animate-pulse"
+            >
+              <Calculator className="h-4 w-4 stroke-[3]" />
+              <span>CUANTO PAGA</span>
+            </Button>
+
+            {/* BOTÓN MOVIMIENTOS */}
             <Button
               type="button"
               onClick={() => navigate({ to: "/movimientos" as any })}
