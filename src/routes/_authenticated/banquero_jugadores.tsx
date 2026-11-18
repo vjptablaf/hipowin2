@@ -182,7 +182,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const tipo = String(m.tipo || "").toLowerCase();
     const desc = String(m.descripcion || "").toLowerCase();
     const esRemate = subTipo.includes("remate") || tipo.includes("remate") || desc.includes("remate") || desc.includes("cierre_cobro");
-    const esPremio = subTipo.includes("premio") || tipo.includes("premio") || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("última carrera") || subTipo.includes("remate_cierre") || subTipo.includes("remate_premio");
+    const esPremio = subTipo.includes("premio") || tipo.includes("premio") || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("última carrera") || subTipo.includes("remate_cierre") || subTipo.includes("remate_premio") || Number(m.monto || 0) > 0;
     const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
     return esRemate && !esPremio && fechaMov === fecha;
   });
@@ -239,7 +239,9 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
 
     if (!esRemateGeneral) continue;
 
+    // Si el monto es positivo O cumple con las palabras clave de premio, lo tratamos como premio
     const esPremio =
+      valor > 0 ||
       subTipo.includes("premio") ||
       tipo.includes("premio") ||
       descLower.includes("pago de remate") ||
