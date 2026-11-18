@@ -194,7 +194,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const tipo = String(m.tipo || "").toLowerCase();
     const desc = String(m.descripcion || "").toLowerCase();
     const esRemate = subTipo.includes("remate") || tipo.includes("remate") || desc.includes("remate") || desc.includes("cierre_cobro");
-    const esPremio = subTipo.includes("premio") || tipo.includes("premio") || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("última carrera");
+    const esPremio = subTipo.includes("premio") || tipo.includes("premio") || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("última carrera") || subTipo.includes("remate_cierre");
     const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
     return esRemate && !esPremio && fechaMov === fecha;
   });
@@ -228,7 +228,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     }
   }
 
-  // 2. PROCESAR MOVIMIENTOS CONTABLES (COBROS DE CIERRE Y PREMIOS) DE LA FECHA (CON INSPECCIÓN DETALLADA)
+  // 2. PROCESAR MOVIMIENTOS CONTABLES (COBROS DE CIERRE Y PREMIOS) DE LA FECHA (CON INSPECCIÓN DETALLADA Y CORRECCIÓN DE REMATE_CIERRE)
   console.log("🔍 [INSPECCIONANDO MOVIMIENTOS]", movimientos);
 
   for (const m of movimientos) {
@@ -257,7 +257,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
       descLower.includes("pago de remate") ||
       descLower.includes("ganador") ||
       descLower.includes("última carrera") ||
-      valor > 0;
+      subTipo.includes("remate_cierre"); // 👈 Captura el cierre de remate como premio/retorno a favor
 
     const absVal = Math.abs(valor);
 
