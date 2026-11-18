@@ -194,6 +194,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
       if (monto <= 0) continue;
       
       if (!carrera.remate_cerrado) totalRematesJugados += monto;
+      else totalRematesJugados += monto;
       
       lista.push({ 
         id: `puja-${r.id}-${tabla}`, 
@@ -208,7 +209,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     }
   }
 
-  // 2. PROCESAR MOVIMIENTOS CONTABLES (PREMIOS Y CIERRES) VINCULADOS A LA JORNADA O FECHA
+  // 2. PROCESAR MOVIMIENTOS CONTABLES (PREMIOS Y CIERRES)
   for (const m of movimientos) {
     const subTipo = String(m.sub_tipo || "").toLowerCase().trim();
     const tipo = String(m.tipo || "").toLowerCase().trim();
@@ -232,7 +233,16 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
     if (!perteneceAFecha && fechaMov !== fecha) continue;
 
-    const esPremio = (subTipo === "remate_premio" || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio"));
+    const esPremio = (
+      subTipo.includes("remate_premio") || 
+      tipo.includes("remate_premio") || 
+      subTipo.includes("premio") || 
+      tipo.includes("premio") ||
+      desc.includes("pago de remate") || 
+      desc.includes("ganador") || 
+      desc.includes("premio")
+    );
+
     const absVal = Math.abs(valor);
 
     if (esPremio) {
@@ -262,7 +272,6 @@ async function cargarRematesJugador(playerId: string, playerName: string, fecha:
 
   if (movError) throw movError;
 
-  // Filtrar programas estrictamente por la fecha consultada para optimizar rendimiento
   const programas = await paginasRemates(() => 
     supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").eq("fecha", fecha).order("idprog")
   );
@@ -624,7 +633,6 @@ function BanqueroJugadoresPage() {
 
   const players = playersQ.data ?? [];
 
-  // CORRECCIÓN: Uso de useEffect para sincronizar el estado inicial de manera limpia
   useEffect(() => {
     if (players.length > 0 && !selectedPlayerId) {
       setSelectedPlayerId(players[0].id);
