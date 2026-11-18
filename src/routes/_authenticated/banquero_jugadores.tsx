@@ -40,15 +40,10 @@ function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { player
   const q = useQuery({
     queryKey: ["player-depositos", playerId, fecha],
     queryFn: async () => {
-      const inicioCaracas = `${fecha}T00:00:00-04:00`;
-      const finCaracas = `${fecha}T23:59:59-04:00`;
-
       const { data } = await supabase
         .from("movimientos")
         .select("*")
         .eq("player_id", playerId)
-        .gte("created_at", inicioCaracas)
-        .lte("created_at", finCaracas)
         .order("created_at", { ascending: false });
 
       return (data ?? []).filter((m: any) => {
@@ -100,15 +95,10 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
   const q = useQuery({
     queryKey: ["player-retiros", playerId, fecha],
     queryFn: async () => {
-      const inicioCaracas = `${fecha}T00:00:00-04:00`;
-      const finCaracas = `${fecha}T23:59:59-04:00`;
-
       const { data } = await supabase
         .from("movimientos")
         .select("*")
         .eq("player_id", playerId)
-        .gte("created_at", inicioCaracas)
-        .lte("created_at", finCaracas)
         .order("created_at", { ascending: false });
 
       return (data ?? []).filter((m: any) => {
@@ -256,7 +246,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
       descLower.includes("ganador") ||
       descLower.includes("última carrera") ||
       subTipo.includes("remate_cierre") ||
-      subTipo.includes("remate_premio"); // 👈 Captura cualquier subtipo de premio de remate
+      subTipo.includes("remate_premio");
 
     const absVal = Math.abs(valor);
 
@@ -277,15 +267,10 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
 async function cargarRematesJugador(playerId: string, playerName: string, fecha: string) {
   console.log("🔥 [CARGAR REMATES] Iniciando consulta para:", playerName, "ID:", playerId, "Fecha:", fecha);
 
-  const inicioCaracas = `${fecha}T00:00:00-04:00`;
-  const finCaracas = `${fecha}T23:59:59-04:00`;
-
   const { data: movimientos, error: movError } = await supabase
     .from("movimientos")
     .select("*")
     .eq("player_id", playerId)
-    .gte("created_at", inicioCaracas)
-    .lte("created_at", finCaracas)
     .order("created_at", { ascending: false });
 
   if (movError) {
@@ -293,7 +278,7 @@ async function cargarRematesJugador(playerId: string, playerName: string, fecha:
     throw movError;
   }
 
-  console.log("📥 [CARGAR REMATES] Movimientos crudos traídos de Supabase:", movimientos);
+  console.log("📥 [CARGAR REMATES] Movimientos totales traídos de Supabase:", movimientos);
 
   const programas = await paginasRemates(() => 
     supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").eq("fecha", fecha).order("idprog")
@@ -674,15 +659,10 @@ function BanqueroJugadoresPage() {
     queryKey: ["banquero-player-movimientos", selectedPlayerId, fechaConsulta],
     enabled: !!selectedPlayerId,
     queryFn: async () => {
-      const inicioCaracas = `${fechaConsulta}T00:00:00-04:00`;
-      const finCaracas = `${fechaConsulta}T23:59:59-04:00`;
-
       const { data, error } = await supabase
         .from("movimientos")
         .select("*")
         .eq("player_id", selectedPlayerId)
-        .gte("created_at", inicioCaracas)
-        .lte("created_at", finCaracas)
         .order("created_at", { ascending: true });
 
       if (error) return [];
