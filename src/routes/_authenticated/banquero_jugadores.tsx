@@ -2,7 +2,7 @@
 // @ts-nocheck
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import { RefreshCw, ShieldAlert, ShieldCheck, Wallet, ArrowDownCircle, ArrowUpCircle, Ticket, Flame, Tv, Trophy, TrendingDown, Eye, Database } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,7 +40,18 @@ function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { player
   const q = useQuery({
     queryKey: ["player-depositos", playerId, fecha],
     queryFn: async () => {
-      const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
+      const dateObj = new Date(fecha);
+      const datePrev = new Date(dateObj); datePrev.setDate(datePrev.getDate() - 1);
+      const dateNext = new Date(dateObj); dateNext.setDate(dateNext.getDate() + 2);
+
+      const { data } = await supabase
+        .from("movimientos")
+        .select("*")
+        .eq("player_id", playerId)
+        .gte("created_at", datePrev.toISOString())
+        .lt("created_at", dateNext.toISOString())
+        .order("created_at", { ascending: false });
+
       return (data ?? []).filter((m: any) => {
         const subTipo = String(m.sub_tipo || "").toLowerCase();
         const esDep = subTipo === "deposito" || String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso");
@@ -90,7 +101,18 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
   const q = useQuery({
     queryKey: ["player-retiros", playerId, fecha],
     queryFn: async () => {
-      const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
+      const dateObj = new Date(fecha);
+      const datePrev = new Date(dateObj); datePrev.setDate(datePrev.getDate() - 1);
+      const dateNext = new Date(dateObj); dateNext.setDate(dateNext.getDate() + 2);
+
+      const { data } = await supabase
+        .from("movimientos")
+        .select("*")
+        .eq("player_id", playerId)
+        .gte("created_at", datePrev.toISOString())
+        .lt("created_at", dateNext.toISOString())
+        .order("created_at", { ascending: false });
+
       return (data ?? []).filter((m: any) => {
         const subTipo = String(m.sub_tipo || "").toLowerCase();
         const esRetiro = subTipo === "retiro" || String(m.tipo || "").toLowerCase().includes("retiro");
@@ -157,32 +179,9 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
   let totalRematesJugados = 0;
   let totalRematesGanados = 0;
 
-  for (const m of movimientos) {
-    const subTipo = String(m.sub_tipo || "").toLowerCase().trim();
-    const tipo = String(m.tipo || "").toLowerCase().trim();
-    const desc = String(m.descripcion || "").toLowerCase().trim();
-    const valor = Number(m.monto || 0);
-
-    const esRemateGeneral = subTipo.includes("remate") || tipo.includes("remate") || desc.includes("remate");
-    if (!esRemateGeneral) continue;
-
-    // VALIDACIÓN ESTRICTA DE FECHA PARA EL MOVIMIENTO CONTABLE
-    const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
-    if (fechaMov !== fecha) continue;
-
-    const esPremio = (subTipo === "remate_premio" || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio"));
-    const absVal = Math.abs(valor);
-
-    if (esPremio) {
-      totalRematesGanados += absVal;
-      lista.push({ ...m, esPremio: true, esCredito: true, etiqueta: "🏆 PREMIO / GANADOR" });
-    } else {
-      totalRematesJugados += absVal;
-      lista.push({ ...m, esPremio: false, esCredito: false, etiqueta: "Adjudicado / Cierre" });
-    }
-  }
-
   const normalizar = (v: any) => String(v ?? "").trim().toUpperCase();
+
+  // 1. PROCESAR REMATES Y PUJAS DEL PROGRAMA DE ESA FECHA EXACTA
   for (const r of remates) {
     const carrera = programas.find((p) => String(p.idprog) === String(r.carrera_id));
     if (!carrera || carrera.fecha !== fecha || r.retirado) continue;
@@ -209,21 +208,68 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     }
   }
 
+  // 2. PROCESAR MOVIMIENTOS CONTABLES (PREMIOS Y CIERRES) VINCULADOS A LA JORNADA O FECHA
+  for (const m of movimientos) {
+    const subTipo = String(m.sub_tipo || "").toLowerCase().trim();
+    const tipo = String(m.tipo || "").toLowerCase().trim();
+    const desc = String(m.descripcion || "").toLowerCase().trim();
+    const valor = Number(m.monto || 0);
+
+    const esRemateGeneral = subTipo.includes("remate") || tipo.includes("remate") || desc.includes("remate");
+    if (!esRemateGeneral) continue;
+
+    let perteneceAFecha = false;
+    if (m.referencia_id) {
+      const remateRelacionado = remates.find((r) => String(r.id) === String(m.referencia_id));
+      if (remateRelacionado) {
+        const carreraRel = programas.find((p) => String(p.idprog) === String(remateRelacionado.carrera_id));
+        if (carreraRel && carreraRel.fecha === fecha) {
+          perteneceAFecha = true;
+        }
+      }
+    }
+
+    const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
+    if (!perteneceAFecha && fechaMov !== fecha) continue;
+
+    const esPremio = (subTipo === "remate_premio" || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio"));
+    const absVal = Math.abs(valor);
+
+    if (esPremio) {
+      totalRematesGanados += absVal;
+      lista.push({ ...m, esPremio: true, esCredito: true, etiqueta: "🏆 PREMIO / GANADOR" });
+    } else {
+      totalRematesJugados += absVal;
+      lista.push({ ...m, esPremio: false, esCredito: false, etiqueta: "Adjudicado / Cierre" });
+    }
+  }
+
   return { lista, totalRemates: totalRematesJugados, totalPremios: totalRematesGanados };
 }
 
 async function cargarRematesJugador(playerId: string, playerName: string, fecha: string) {
+  const dateObj = new Date(fecha);
+  const datePrev = new Date(dateObj); datePrev.setDate(datePrev.getDate() - 1);
+  const dateNext = new Date(dateObj); dateNext.setDate(dateNext.getDate() + 2);
+
   const { data: movimientos, error: movError } = await supabase
     .from("movimientos")
     .select("*")
     .eq("player_id", playerId)
+    .gte("created_at", datePrev.toISOString())
+    .lt("created_at", dateNext.toISOString())
     .order("created_at", { ascending: false });
 
   if (movError) throw movError;
 
+  // Filtrar programas estrictamente por la fecha consultada para optimizar rendimiento
   const programas = await paginasRemates(() => 
-    supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").order("idprog")
+    supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").eq("fecha", fecha).order("idprog")
   );
+
+  if (!programas || programas.length === 0) {
+    return armarRematesJugador(movimientos ?? [], [], [], playerId, playerName, fecha);
+  }
 
   const remates: any[] = [];
   for (let i = 0; i < programas.length; i += 100) {
@@ -238,7 +284,7 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
   const q = useQuery({
     queryKey: ["player-remates-unificados-banquero", playerId, playerName, fecha],
     queryFn: () => cargarRematesJugador(playerId, playerName, fecha),
-    refetchInterval: 5000,
+    refetchInterval: 15000,
     refetchIntervalInBackground: true,
   });
 
@@ -578,7 +624,8 @@ function BanqueroJugadoresPage() {
 
   const players = playersQ.data ?? [];
 
-  useMemo(() => {
+  // CORRECCIÓN: Uso de useEffect para sincronizar el estado inicial de manera limpia
+  useEffect(() => {
     if (players.length > 0 && !selectedPlayerId) {
       setSelectedPlayerId(players[0].id);
     }
@@ -592,15 +639,20 @@ function BanqueroJugadoresPage() {
     queryKey: ["banquero-player-movimientos", selectedPlayerId, fechaConsulta],
     enabled: !!selectedPlayerId,
     queryFn: async () => {
+      const dateObj = new Date(fechaConsulta);
+      const datePrev = new Date(dateObj); datePrev.setDate(datePrev.getDate() - 1);
+      const dateNext = new Date(dateObj); dateNext.setDate(dateNext.getDate() + 2);
+
       const { data, error } = await supabase
         .from("movimientos")
         .select("*")
         .eq("player_id", selectedPlayerId)
+        .gte("created_at", datePrev.toISOString())
+        .lt("created_at", dateNext.toISOString())
         .order("created_at", { ascending: true });
 
       if (error) return [];
       
-      // 🛠️ CORRECCIÓN CLAVE: Filtrar estrictamente por la fecha de consulta para TODOS los tipos de movimientos
       return (data ?? []).filter((m: any) => {
         if (!m.created_at) return false;
         const fechaCaracasMov = fechaRemateCaracas(m.created_at);
@@ -667,7 +719,7 @@ function BanqueroJugadoresPage() {
     queryKey: ["player-remates-unificados", selectedPlayerId, nombreJugadorActivo, fechaConsulta],
     enabled: !!selectedPlayerId,
     queryFn: () => cargarRematesJugador(selectedPlayerId, nombreJugadorActivo, fechaConsulta),
-    refetchInterval: 5000,
+    refetchInterval: 15000,
     refetchIntervalInBackground: true,
   });
 
@@ -703,7 +755,7 @@ function BanqueroJugadoresPage() {
       - (totalRetiros + totalRematesJugados + tfData.totalApostado + winData.totalJugado);
 
     const leDebe = saldoCartera < 0 || saldoNeto < 0;
-    const estatusTexto = saldoNeto < 0 ? "LE DEBE AL BANQUERO (AYER)" : "SALDO A FAVOR / AL DÍA (AYER)";
+    const estatusTexto = saldoNeto < 0 ? "LE DEBE AL BANQUERO" : "SALDO A FAVOR / AL DÍA";
 
     return {
       depositos: totalDepositos,
