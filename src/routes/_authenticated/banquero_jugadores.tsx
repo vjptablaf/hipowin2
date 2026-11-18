@@ -163,12 +163,6 @@ async function paginasRemates(crearConsulta: () => any) {
 }
 
 function armarRematesJugador(movimientos: any[], remates: any[], programas: any[], playerId: string, playerName: string, fecha: string) {
-  console.log("🔍 [ARMANDO REMATES] Entrada a armarRematesJugador");
-  console.log("-> PlayerID:", playerId, "| Nombre:", playerName, "| Fecha:", fecha);
-  console.log("-> Total movimientos recibidos:", movimientos?.length);
-  console.log("-> Total remates recibidos:", remates?.length);
-  console.log("-> Total programas recibidos:", programas?.length);
-
   const lista: any[] = [];
   let totalRematesJugados = 0;
   let totalRematesGanados = 0;
@@ -178,11 +172,22 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
 
   // Detectar si el jugador tiene movimientos contables de cobro/cierre en esta fecha
   const tieneCobrosEnMovimientos = movimientos.some((m) => {
-    const subTipo = String(m.sub_tipo || "").toLowerCase();
-    const tipo = String(m.tipo || "").toLowerCase();
-    const desc = String(m.descripcion || "").toLowerCase();
-    const esRemate = subTipo.includes("remate") || tipo.includes("remate") || desc.includes("remate") || desc.includes("cierre_cobro");
-    const esPremio = subTipo.includes("premio") || tipo.includes("premio") || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("última carrera") || subTipo.includes("remate_cierre") || subTipo.includes("remate_premio") || Number(m.monto || 0) > 0;
+    const subTipo = String(m.sub_tipo || "").toLowerCase().trim();
+    const tipo = String(m.tipo || "").toLowerCase().trim();
+    const desc = String(m.descripcion || "").toLowerCase().trim();
+    const esPremio =
+      subTipo === "remate_premio" ||
+      subTipo.includes("premio") ||
+      tipo.includes("premio") ||
+      desc.includes("pago de remate") ||
+      desc.includes("ganador") ||
+      (desc.includes("premio") && desc.includes("carrera")) ||
+      subTipo.includes("remate_cierre");
+    const esRemate =
+      subTipo.includes("remate") ||
+      tipo.includes("remate") ||
+      desc.includes("remate") ||
+      desc.includes("cierre_cobro");
     const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
     return esRemate && !esPremio && fechaMov === fecha;
   });
@@ -217,8 +222,6 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
   }
 
   // 2. PROCESAR MOVIMIENTOS CONTABLES (COBROS DE CIERRE Y PREMIOS) DE LA FECHA
-  console.log("🔍 [INSPECCIONANDO MOVIMIENTOS]", movimientos);
-
   for (const m of movimientos) {
     const subTipo = String(m.sub_tipo || "").toLowerCase().trim();
     const tipo = String(m.tipo || "").toLowerCase().trim();
@@ -227,28 +230,24 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const valor = Number(m.monto || 0);
     const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
 
-    console.log(`- Movimiento | FechaCaracas: ${fechaMov} | Tipo: '${tipo}' | SubTipo: '${subTipo}' | Desc: '${desc}' | Monto: ${valor}`);
-
     if (fechaMov !== fecha) continue;
 
+    // Identificar premios primero por sub_tipo exacto o patrones de descripción
+    const esPremio =
+      subTipo === "remate_premio" ||
+      subTipo.includes("remate_premio") ||
+      descLower.includes("pago de remate") ||
+      (descLower.includes("premio") && descLower.includes("carrera")) ||
+      subTipo.includes("remate_cierre");
+
     const esRemateGeneral =
+      esPremio ||
       subTipo.includes("remate") ||
       tipo.includes("remate") ||
       descLower.includes("remate") ||
       descLower.includes("cierre_cobro");
 
     if (!esRemateGeneral) continue;
-
-    // Si el monto es positivo O cumple con las palabras clave de premio, lo tratamos como premio
-    const esPremio =
-      valor > 0 ||
-      subTipo.includes("premio") ||
-      tipo.includes("premio") ||
-      descLower.includes("pago de remate") ||
-      descLower.includes("ganador") ||
-      descLower.includes("última carrera") ||
-      subTipo.includes("remate_cierre") ||
-      subTipo.includes("remate_premio");
 
     const absVal = Math.abs(valor);
 
@@ -261,32 +260,21 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     }
   }
 
-  const resultadoFinal = { lista, totalRemates: totalRematesJugados, totalPremios: totalRematesGanados };
-  console.log("🚀 [ARMANDO REMATES] Salida de armarRematesJugador:", resultadoFinal);
-  return resultadoFinal;
+  return { lista, totalRemates: totalRematesJugados, totalPremios: totalRematesGanados };
 }
 
 async function cargarRematesJugador(playerId: string, playerName: string, fecha: string) {
-  console.log("🔥 [CARGAR REMATES] Iniciando consulta para:", playerName, "ID:", playerId, "Fecha:", fecha);
-
   const { data: movimientos, error: movError } = await supabase
     .from("movimientos")
     .select("*")
     .eq("player_id", playerId)
     .order("created_at", { ascending: false });
 
-  if (movError) {
-    console.error("❌ Error en movimientos:", movError);
-    throw movError;
-  }
+  if (movError) throw movError;
 
-  console.log("📥 [CARGAR REMATES] Movimientos totales traídos de Supabase:", movimientos);
-
-  const programas = await paginasRemates(() => 
+  const programas = await paginasRemates(() =>
     supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").eq("fecha", fecha).order("idprog")
   );
-
-  console.log("📥 [CARGAR REMATES] Programas de la fecha:", programas);
 
   if (!programas || programas.length === 0) {
     return armarRematesJugador(movimientos ?? [], [], [], playerId, playerName, fecha);
@@ -297,8 +285,6 @@ async function cargarRematesJugador(playerId: string, playerName: string, fecha:
     const ids = programas.slice(i, i + 100).map((p) => p.idprog);
     remates.push(...await paginasRemates(() => supabase.from("remates").select("*").in("carrera_id", ids).order("id")));
   }
-
-  console.log("📥 [CARGAR REMATES] Remates de las carreras:", remates);
 
   return armarRematesJugador(movimientos ?? [], remates, programas, playerId, playerName, fecha);
 }
@@ -462,7 +448,7 @@ function PlayerTablaFijaModal({ playerId, playerName, fecha, onClose }: { player
                   return (
                     <div key={tIdx} className="flex justify-between items-center bg-zinc-950 p-2 rounded border border-zinc-900">
                       <div>
-                        <span className="font-bold text-white">Caballo #${t.horseNumber} {t.horseName} ({cantTablas} Tabla/s)</span>
+                        <span className="font-bold text-white">Caballo #{t.horseNumber} {t.horseName} ({cantTablas} Tabla/s)</span>
                         <span className={`block font-bold uppercase ${esGanador ? "text-[#00ff66]" : "text-amber-300"}`}>
                           {esGanador ? "🏆 GANADOR" : "PERDEDOR"}
                         </span>
@@ -533,7 +519,7 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
               return (
                 <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 flex justify-between items-center text-xs">
                   <div>
-                    <span className="font-bold text-white">Ticket #{t.nroticket || "N/D"} · {t.carrera}ª Carrera (Ejemplar #${t.nroejem})</span>
+                    <span className="font-bold text-white">Ticket #{t.nroticket || "N/D"} · {t.carrera}ª Carrera (Ejemplar #{t.nroejem})</span>
                     <span className={`block font-bold uppercase ${esGanador ? "text-[#00ff66]" : "text-amber-300"}`}>
                       {esGanador ? "🏆 GANADOR" : "PERDEDOR"}
                     </span>
@@ -583,17 +569,17 @@ function ResumenAuditoriaModal({ fecha, datos, playerName, onClose }: { fecha: s
             
             <div className="flex justify-between items-center border-b border-zinc-900 pb-1.5">
               <span className="text-orange-400 font-bold">🟠 Remates:</span>
-              <span className="text-right">Jugados: Bs. {bs(datos.rematesJugados)} | Ganados: Bs. {bs(datos.rematesGanados)} <span className="block font-bold text-[#00ff66]">(Neta: +Bs. {bs(datos.rematesGanados - datos.rematesJugados)})</span></span>
+              <span className="text-right">Jugados: Bs. {bs(datos.rematesJugados)} | Ganados: Bs. {bs(datos.rematesGanados)} <span className="block font-bold text-[#00ff66]">(Neta: {datos.rematesGanados - datos.rematesJugados >= 0 ? "+" : ""}Bs. {bs(datos.rematesGanados - datos.rematesJugados)})</span></span>
             </div>
 
             <div className="flex justify-between items-center border-b border-zinc-900 pb-1.5">
               <span className="text-[#00ff66] font-bold">🟢 Tabla Fija:</span>
-              <span className="text-right">Jugados: Bs. {bs(datos.tfJugado)} | Ganados: Bs. {bs(datos.tfGanado)} <span className="block font-bold text-[#00ff66]">(Neta: +Bs. {bs(datos.tfGanado - datos.tfJugado)})</span></span>
+              <span className="text-right">Jugados: Bs. {bs(datos.tfJugado)} | Ganados: Bs. {bs(datos.tfGanado)} <span className="block font-bold text-[#00ff66]">(Neta: {datos.tfGanado - datos.tfJugado >= 0 ? "+" : ""}Bs. {bs(datos.tfGanado - datos.tfJugado)})</span></span>
             </div>
 
             <div className="flex justify-between items-center">
               <span className="text-cyan-400 font-bold">📺 Win / Place / Show:</span>
-              <span className="text-right">Jugados: Bs. {bs(datos.winJugado)} | Ganados: Bs. {bs(datos.winGanado)} <span className="block font-bold text-[#00ff66]">(Neta: +Bs. {bs(datos.winGanado - datos.winJugado)})</span></span>
+              <span className="text-right">Jugados: Bs. {bs(datos.winJugado)} | Ganados: Bs. {bs(datos.winGanado)} <span className="block font-bold text-[#00ff66]">(Neta: {datos.winGanado - datos.winJugado >= 0 ? "+" : ""}Bs. {bs(datos.winGanado - datos.winJugado)})</span></span>
             </div>
           </div>
 
@@ -948,7 +934,7 @@ function BanqueroJugadoresPage() {
               </div>
             </div>
 
-            {/* 🌟 GRID DE LA CONSULTA SQL EN LA PARTE DE ABAJO CON DOBLE BARRA DESPLAZADORA */}
+            {/* GRID DE LA CONSULTA SQL EN LA PARTE DE ABAJO CON DOBLE BARRA DESPLAZADORA */}
             <div className="rounded-2xl border-2 border-[#00ff66]/60 bg-[#040705] p-4 space-y-3 shadow-[0_0_25px_rgba(0,255,102,0.15)]">
               <div className="flex items-center justify-between border-b border-[#00ff66]/30 pb-2">
                 <h3 className="text-xs sm:text-sm font-black text-[#00ff66] uppercase flex items-center gap-2">
@@ -957,7 +943,6 @@ function BanqueroJugadoresPage() {
                 <span className="text-[10px] text-slate-400">Fecha: {fechaConsulta}</span>
               </div>
 
-              {/* Contenedor del Grid con DOBLE Barra Desplazadora (Horizontal y Vertical) */}
               <div className="w-full max-h-[280px] overflow-x-auto overflow-y-auto rounded-xl border border-zinc-800 bg-black">
                 <table className="w-full text-left text-xs text-white border-collapse min-w-[1400px]">
                   <thead>
