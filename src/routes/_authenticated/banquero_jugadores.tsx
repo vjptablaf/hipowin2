@@ -166,6 +166,10 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const esRemateGeneral = subTipo.includes("remate") || tipo.includes("remate") || desc.includes("remate");
     if (!esRemateGeneral) continue;
 
+    // VALIDACIÓN ESTRICTA DE FECHA PARA EL MOVIMIENTO CONTABLE
+    const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
+    if (fechaMov !== fecha) continue;
+
     const esPremio = (subTipo === "remate_premio" || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio"));
     const absVal = Math.abs(valor);
 
@@ -596,14 +600,10 @@ function BanqueroJugadoresPage() {
 
       if (error) return [];
       
+      // 🛠️ CORRECCIÓN CLAVE: Filtrar estrictamente por la fecha de consulta para TODOS los tipos de movimientos
       return (data ?? []).filter((m: any) => {
         if (!m.created_at) return false;
         const fechaCaracasMov = fechaRemateCaracas(m.created_at);
-        const subTipo = String(m.sub_tipo || "").toLowerCase();
-        const esRemateOPago = subTipo.includes("remate") || String(m.tipo || "").toLowerCase().includes("remate");
-
-        if (esRemateOPago) return true;
-
         return fechaCaracasMov === fechaConsulta;
       });
     },
