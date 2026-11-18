@@ -199,7 +199,8 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
       const nroCarrera = String(carrera.carrera);
       carrerasConDetalleEnRemates.add(nroCarrera);
 
-      totalRematesJugados += monto;
+      if (!carrera.remate_cerrado) totalRematesJugados += monto;
+      else totalRematesJugados += monto; // Si está cerrado, se contabiliza la inversión del caballo adjudicado
       
       lista.push({ 
         id: `puja-${r.id}-${tabla}`, 
@@ -239,26 +240,18 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
     if (!perteneceAFecha && fechaMov !== fecha) continue;
 
-    // 🌟 DETECCIÓN BLINDADA DE PREMIOS DE REMATE (Cubre tipo, sub_tipo y descripciones con "premio" o "ganador")
-    const esPremio = (
-      subTipo.includes("remate_premio") || 
-      tipo.includes("remate_premio") || 
-      subTipo.includes("premio") || 
-      tipo.includes("premio") ||
-      descLower.includes("pago de remate") || 
-      descLower.includes("ganador") || 
-      descLower.includes("premio")
-    );
-
+    const esPremio = (subTipo === "remate_premio" || descLower.includes("pago de remate") || descLower.includes("ganador") || descLower.includes("premio"));
     const absVal = Math.abs(valor);
 
     if (esPremio) {
       totalRematesGanados += absVal;
       lista.push({ ...m, esPremio: true, esCredito: true, etiqueta: "🏆 PREMIO / GANADOR" });
     } else {
+      // Si es un cobro de cierre de carrera y ya listamos los caballos en el bloque 1, evitamos duplicar la inversión sumada
       const matchCarrera = desc.match(/Carrera\s*#?(\d+)/i);
       const nroCarrera = matchCarrera ? matchCarrera[1] : "";
       if (nroCarrera && carrerasConDetalleEnRemates.has(nroCarrera)) {
+        // Ya está sumado por el caballo adjudicado en la tabla remates, solo mostramos el registro si no está listado o lo omitimos para evitar doble conteo
         continue;
       }
 
