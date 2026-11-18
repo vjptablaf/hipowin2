@@ -271,30 +271,29 @@ async function cargarRematesJugador(playerId: string, playerName: string, fecha:
   if (movError) throw movError;
 
   let programas: any[] = [];
+  let remates: any[] = [];
+
   try {
-    programas = await paginasRemates(() =>
-      supabase.from("programa").select("*").eq("fecha", fecha).order("idprog")
-    );
-  } catch (err) {
-    console.warn("Aviso cargando programa:", err);
-  }
-
-  if (!programas || programas.length === 0) {
-    return armarRematesJugador(movimientos ?? [], [], [], playerId, playerName, fecha);
-  }
-
-  const remates: any[] = [];
-  for (let i = 0; i < programas.length; i += 100) {
-    const ids = programas.slice(i, i + 100).map((p) => p.idprog);
-    const { data: remData, error: remErr } = await supabase
-      .from("remates")
+    const { data: progData } = await supabase
+      .from("programa")
       .select("*")
-      .in("carrera_id", ids)
-      .order("id");
+      .eq("fecha", fecha)
+      .order("idprog");
     
-    if (!remErr && remData) {
-      remates.push(...remData);
+    if (progData) {
+      programas = progData;
+      const ids = programas.map((p) => p.idprog).filter(Boolean);
+      if (ids.length > 0) {
+        const { data: remData } = await supabase
+          .from("remates")
+          .select("*")
+          .in("carrera_id", ids)
+          .order("id");
+        if (remData) remates.push(...remData);
+      }
     }
+  } catch (err) {
+    console.warn("Aviso en remates/programa (continuando con movimientos):", err);
   }
 
   return armarRematesJugador(movimientos ?? [], remates, programas, playerId, playerName, fecha);
