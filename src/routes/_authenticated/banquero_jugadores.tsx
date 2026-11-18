@@ -40,16 +40,15 @@ function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { player
   const q = useQuery({
     queryKey: ["player-depositos", playerId, fecha],
     queryFn: async () => {
-      const dateObj = new Date(fecha);
-      const datePrev = new Date(dateObj); datePrev.setDate(datePrev.getDate() - 1);
-      const dateNext = new Date(dateObj); dateNext.setDate(dateNext.getDate() + 2);
+      const inicioCaracas = `${fecha}T00:00:00-04:00`;
+      const finCaracas = `${fecha}T23:59:59-04:00`;
 
       const { data } = await supabase
         .from("movimientos")
         .select("*")
         .eq("player_id", playerId)
-        .gte("created_at", datePrev.toISOString())
-        .lt("created_at", dateNext.toISOString())
+        .gte("created_at", inicioCaracas)
+        .lte("created_at", finCaracas)
         .order("created_at", { ascending: false });
 
       return (data ?? []).filter((m: any) => {
@@ -101,16 +100,15 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
   const q = useQuery({
     queryKey: ["player-retiros", playerId, fecha],
     queryFn: async () => {
-      const dateObj = new Date(fecha);
-      const datePrev = new Date(dateObj); datePrev.setDate(datePrev.getDate() - 1);
-      const dateNext = new Date(dateObj); dateNext.setDate(dateNext.getDate() + 2);
+      const inicioCaracas = `${fecha}T00:00:00-04:00`;
+      const finCaracas = `${fecha}T23:59:59-04:00`;
 
       const { data } = await supabase
         .from("movimientos")
         .select("*")
         .eq("player_id", playerId)
-        .gte("created_at", datePrev.toISOString())
-        .lt("created_at", dateNext.toISOString())
+        .gte("created_at", inicioCaracas)
+        .lte("created_at", finCaracas)
         .order("created_at", { ascending: false });
 
       return (data ?? []).filter((m: any) => {
@@ -194,7 +192,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const tipo = String(m.tipo || "").toLowerCase();
     const desc = String(m.descripcion || "").toLowerCase();
     const esRemate = subTipo.includes("remate") || tipo.includes("remate") || desc.includes("remate") || desc.includes("cierre_cobro");
-    const esPremio = subTipo.includes("premio") || tipo.includes("premio") || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("última carrera") || subTipo.includes("remate_cierre");
+    const esPremio = subTipo.includes("premio") || tipo.includes("premio") || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("última carrera") || subTipo.includes("remate_cierre") || subTipo.includes("remate_premio");
     const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
     return esRemate && !esPremio && fechaMov === fecha;
   });
@@ -228,7 +226,7 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     }
   }
 
-  // 2. PROCESAR MOVIMIENTOS CONTABLES (COBROS DE CIERRE Y PREMIOS) DE LA FECHA (CON INSPECCIÓN DETALLADA Y CORRECCIÓN DE REMATE_CIERRE)
+  // 2. PROCESAR MOVIMIENTOS CONTABLES (COBROS DE CIERRE Y PREMIOS) DE LA FECHA
   console.log("🔍 [INSPECCIONANDO MOVIMIENTOS]", movimientos);
 
   for (const m of movimientos) {
@@ -257,7 +255,8 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
       descLower.includes("pago de remate") ||
       descLower.includes("ganador") ||
       descLower.includes("última carrera") ||
-      subTipo.includes("remate_cierre"); // 👈 Captura el cierre de remate como premio/retorno a favor
+      subTipo.includes("remate_cierre") ||
+      subTipo.includes("remate_premio"); // 👈 Captura cualquier subtipo de premio de remate
 
     const absVal = Math.abs(valor);
 
@@ -278,16 +277,15 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
 async function cargarRematesJugador(playerId: string, playerName: string, fecha: string) {
   console.log("🔥 [CARGAR REMATES] Iniciando consulta para:", playerName, "ID:", playerId, "Fecha:", fecha);
 
-  const dateObj = new Date(fecha);
-  const datePrev = new Date(dateObj); datePrev.setDate(datePrev.getDate() - 1);
-  const dateNext = new Date(dateObj); dateNext.setDate(dateNext.getDate() + 2);
+  const inicioCaracas = `${fecha}T00:00:00-04:00`;
+  const finCaracas = `${fecha}T23:59:59-04:00`;
 
   const { data: movimientos, error: movError } = await supabase
     .from("movimientos")
     .select("*")
     .eq("player_id", playerId)
-    .gte("created_at", datePrev.toISOString())
-    .lt("created_at", dateNext.toISOString())
+    .gte("created_at", inicioCaracas)
+    .lte("created_at", finCaracas)
     .order("created_at", { ascending: false });
 
   if (movError) {
@@ -676,16 +674,15 @@ function BanqueroJugadoresPage() {
     queryKey: ["banquero-player-movimientos", selectedPlayerId, fechaConsulta],
     enabled: !!selectedPlayerId,
     queryFn: async () => {
-      const dateObj = new Date(fechaConsulta);
-      const datePrev = new Date(dateObj); datePrev.setDate(datePrev.getDate() - 1);
-      const dateNext = new Date(dateObj); dateNext.setDate(dateNext.getDate() + 2);
+      const inicioCaracas = `${fechaConsulta}T00:00:00-04:00`;
+      const finCaracas = `${fechaConsulta}T23:59:59-04:00`;
 
       const { data, error } = await supabase
         .from("movimientos")
         .select("*")
         .eq("player_id", selectedPlayerId)
-        .gte("created_at", datePrev.toISOString())
-        .lt("created_at", dateNext.toISOString())
+        .gte("created_at", inicioCaracas)
+        .lte("created_at", finCaracas)
         .order("created_at", { ascending: true });
 
       if (error) return [];
