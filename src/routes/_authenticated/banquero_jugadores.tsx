@@ -181,6 +181,9 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
 
   const normalizar = (v: any) => String(v ?? "").trim().toUpperCase();
 
+  // Mapear cierres contables por número de carrera para evitar duplicidad
+  const carrerasConDetalleEnRemates = new Set<string>();
+
   // 1. PROCESAR REMATES Y PUJAS DEL PROGRAMA DE ESA FECHA EXACTA
   for (const r of remates) {
     const carrera = programas.find((p) => String(p.idprog) === String(r.carrera_id));
@@ -193,7 +196,11 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
       const monto = Number(r[`precio${tabla}`] || 0);
       if (monto <= 0) continue;
       
+      const nroCarrera = String(carrera.carrera);
+      carrerasConDetalleEnRemates.add(nroCarrera);
+
       if (!carrera.remate_cerrado) totalRematesJugados += monto;
+      else totalRematesJugados += monto; // Si está cerrado, se contabiliza la inversión del caballo adjudicado
       
       lista.push({ 
         id: `puja-${r.id}-${tabla}`, 
@@ -208,14 +215,15 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     }
   }
 
-  // 2. PROCESAR MOVIMIENTOS CONTABLES (PREMIOS Y CIERRES) VINCULADOS A LA JORNADA O FECHA
+  // 2. PROCESAR MOVIMIENTOS CONTABLES (PREMIOS Y CIERRES HUÉRFANOS)
   for (const m of movimientos) {
     const subTipo = String(m.sub_tipo || "").toLowerCase().trim();
     const tipo = String(m.tipo || "").toLowerCase().trim();
-    const desc = String(m.descripcion || "").toLowerCase().trim();
+    const desc = String(m.descripcion || "").trim();
+    const descLower = desc.toLowerCase();
     const valor = Number(m.monto || 0);
 
-    const esRemateGeneral = subTipo.includes("remate") || tipo.includes("remate") || desc.includes("remate");
+    const esRemateGeneral = subTipo.includes("remate") || tipo.includes("remate") || descLower.includes("remate");
     if (!esRemateGeneral) continue;
 
     let perteneceAFecha = false;
@@ -232,13 +240,21 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
     if (!perteneceAFecha && fechaMov !== fecha) continue;
 
-    const esPremio = (subTipo === "remate_premio" || desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio"));
+    const esPremio = (subTipo === "remate_premio" || descLower.includes("pago de remate") || descLower.includes("ganador") || descLower.includes("premio"));
     const absVal = Math.abs(valor);
 
     if (esPremio) {
       totalRematesGanados += absVal;
       lista.push({ ...m, esPremio: true, esCredito: true, etiqueta: "🏆 PREMIO / GANADOR" });
     } else {
+      // Si es un cobro de cierre de carrera y ya listamos los caballos en el bloque 1, evitamos duplicar la inversión sumada
+      const matchCarrera = desc.match(/Carrera\s*#?(\d+)/i);
+      const nroCarrera = matchCarrera ? matchCarrera[1] : "";
+      if (nroCarrera && carrerasConDetalleEnRemates.has(nroCarrera)) {
+        // Ya está sumado por el caballo adjudicado en la tabla remates, solo mostramos el registro si no está listado o lo omitimos para evitar doble conteo
+        continue;
+      }
+
       totalRematesJugados += absVal;
       lista.push({ ...m, esPremio: false, esCredito: false, etiqueta: "Adjudicado / Cierre" });
     }
@@ -262,7 +278,6 @@ async function cargarRematesJugador(playerId: string, playerName: string, fecha:
 
   if (movError) throw movError;
 
-  // Filtrar programas estrictamente por la fecha consultada para optimizar rendimiento
   const programas = await paginasRemates(() => 
     supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").eq("fecha", fecha).order("idprog")
   );
@@ -624,7 +639,6 @@ function BanqueroJugadoresPage() {
 
   const players = playersQ.data ?? [];
 
-  // CORRECCIÓN: Uso de useEffect para sincronizar el estado inicial de manera limpia
   useEffect(() => {
     if (players.length > 0 && !selectedPlayerId) {
       setSelectedPlayerId(players[0].id);
