@@ -63,6 +63,58 @@ type MovimientoAuditoria = {
   detallesExtra?: any;
 };
 
+function fechaRemateCaracas(iso: string) {
+  if (!iso || Number.isNaN(Date.parse(iso))) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
+  return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t)?.value ?? "").join("-");
+}
+
+function armarRematesJugador(movimientos: any[], playerId: string, playerName: string, fechaFiltro?: string) {
+  const lista: any[] = [];
+  let totalRematesJugados = 0;
+  let totalRematesGanados = 0;
+
+  for (const m of movimientos) {
+    if (fechaFiltro) {
+      const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
+      if (fechaMov !== fechaFiltro) continue;
+    }
+
+    const subTipo = String(m.sub_tipo || "").toLowerCase().trim();
+    const tipo = String(m.tipo || "").toLowerCase().trim();
+    const desc = String(m.descripcion || "").toLowerCase().trim();
+    const valor = Number(m.monto || 0);
+    const absVal = Math.abs(valor);
+
+    const esPremio = 
+      subTipo === "remate_premio" || 
+      subTipo.includes("premio") || 
+      tipo.includes("premio") || 
+      desc.includes("premio") || 
+      desc.includes("ganador") ||
+      desc.includes("pago de remate");
+
+    const esRemateGeneral = 
+      esPremio ||
+      subTipo.includes("remate") || 
+      tipo.includes("remate") || 
+      desc.includes("remate") ||
+      desc.includes("cierre");
+
+    if (!esRemateGeneral) continue;
+
+    if (esPremio) {
+      totalRematesGanados += absVal;
+      lista.push({ ...m, esPremio: true, esCredito: true, etiqueta: "🏆 PREMIO / GANADOR" });
+    } else {
+      totalRematesJugados += absVal;
+      lista.push({ ...m, esPremio: false, esCredito: false, etiqueta: "Adjudicado / Cierre" });
+    }
+  }
+
+  return { lista, totalRemates: totalRematesJugados, totalPremios: totalRematesGanados };
+}
+
 function JugadoresPage() {
   const { data: session } = useSession();
   const qc = useQueryClient();
@@ -541,9 +593,10 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           movs.forEach((m) => {
             const tipoRaw = String(m.tipo || "movimiento").toLowerCase();
             const descLower = String(m.descripcion || "").toLowerCase();
+            const subTipo = String(m.sub_tipo || "").toLowerCase();
             
             let tipoNormalizado = tipoRaw;
-            if (tipoRaw.includes("remate") || descLower.includes("remate")) {
+            if (subTipo.includes("remate") || tipoRaw.includes("remate") || descLower.includes("remate") || descLower.includes("cierre")) {
               tipoNormalizado = "remate";
             } else if (tipoRaw === "apuesta" || tipoRaw === "ticket") {
               tipoNormalizado = "ticket";
@@ -598,20 +651,15 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
     });
   }, [todosMovimientos, filtroTipo, fechaDesde, fechaHasta]);
 
+  const rawMovsForRemates = movimientosFiltrados.map(m => m.detallesExtra);
+  const rematesCalculados = armarRematesJugador(rawMovsForRemates, player.id, player.display_name || "");
+
   const totalJugado = movimientosFiltrados
     .filter((m) => ["ticket", "apuesta", "jugada", "apuesta_win"].includes(m.tipo) && m.estado !== "cancelado")
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
-  const totalRemates = movimientosFiltrados
-    .filter((m) => m.tipo === "remate" && m.estado !== "cancelado")
-    .reduce((acc, m) => acc + Number(m.monto || 0), 0);
-
-  const totalGanado = movimientosFiltrados
-    .filter((m) => {
-      const estadoUpper = String(m.estado || "").toUpperCase();
-      return ["GANADOR", "WON", "COBRADO"].includes(estadoUpper) || m.tipo === "ganador" || m.tipo === "cobrar";
-    })
-    .reduce((acc, m) => acc + Number(m.monto || 0), 0);
+  const totalRematesJugados = rematesCalculados.totalRemates;
+  const totalRematesGanados = rematesCalculados.totalPremios;
 
   const totalDeposito = movimientosFiltrados
     .filter((m) => (m.tipo === "deposito" || m.tipo === "reembolso") && m.estado !== "cancelado")
@@ -621,7 +669,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
     .filter((m) => m.tipo === "retiro" && m.estado !== "cancelado")
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
 
-  const saldoFiltroNeto = totalDeposito + totalGanado - totalRetiro - totalJugado - totalRemates;
+  const saldoFiltroNeto = totalDeposito + totalRematesGanados - totalRetiro - totalJugado - totalRematesJugados;
   const saldoActualJugador = (fechaDesde || fechaHasta || filtroTipo !== "todos") ? saldoFiltroNeto : Number(player.balance ?? 0);
   const playerName = player.display_name || player.email || "Jugador";
 
@@ -651,8 +699,8 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
               (fechaDesde || fechaHasta ? `📅 Periodo: ${fechaDesde || "Inicio"} al ${fechaHasta || "Hoy"}\n` : "") +
               `💰 *RESUMEN FINANCIERO*\n` +
               `• Total Jugado (Tickets): Bs. ${bs(totalJugado)}\n` +
-              `• Remates: Bs. ${bs(totalRemates)}\n` +
-              `• Total Ganado: Bs. ${bs(totalGanado)}\n` +
+              `• Remates Jugados: Bs. ${bs(totalRematesJugados)}\n` +
+              `• Remates Ganados: Bs. ${bs(totalRematesGanados)}\n` +
               `• Depósitos: Bs. ${bs(totalDeposito)}\n` +
               `• Retiros: Bs. ${bs(totalRetiro)}\n` +
               `• *Saldo (Filtrado/Actual): Bs. ${bs(saldoActualJugador)}*\n\n` +
@@ -759,15 +807,15 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             </span>
           </div>
           <div className="border-x border-cyan-500/20 px-0.5">
-            <span className="text-[8px] uppercase tracking-wider text-slate-400 block font-bold">Remates</span>
+            <span className="text-[8px] uppercase tracking-wider text-slate-400 block font-bold">Rem. Jug.</span>
             <span className="font-mono font-black text-amber-400 text-xs">
-              Bs. {bs(totalRemates)}
+              Bs. {bs(totalRematesJugados)}
             </span>
           </div>
           <div className="px-0.5">
-            <span className="text-[8px] uppercase tracking-wider text-slate-400 block font-bold">Ganado</span>
+            <span className="text-[8px] uppercase tracking-wider text-slate-400 block font-bold">Rem. Gan.</span>
             <span className="font-mono font-black text-[#00ff66] text-xs">
-              Bs. {bs(totalGanado)}
+              Bs. {bs(totalRematesGanados)}
             </span>
           </div>
           <div className="border-x border-cyan-500/20 px-0.5">
@@ -808,7 +856,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           <MessageCircle className="h-4 w-4 fill-black" /> 📱 Enviar Todo el Resumen y Movimientos por WhatsApp
         </Button>
 
-        {/* LISTADO DE MOVIMIENTOS (LIMPIO, SIN DETALLES EXTRA EN LAS TARJETAS) */}
+        {/* LISTADO DE MOVIMIENTOS */}
         <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
           {movsQ.isLoading ? (
             <p className="py-12 text-center text-sm text-cyan-400 animate-pulse">
@@ -894,7 +942,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
           )}
         </div>
 
-        {/* BOTONES INFERIORES: NUEVO BOTÓN A LA IZQ PARA ABRIR EL MODAL CON TODOS LOS DETALLES */}
+        {/* BOTONES INFERIORES */}
         <div className="border-t border-cyan-500/20 pt-3 flex justify-end gap-2 shrink-0">
           <Button
             variant="outline"
@@ -932,7 +980,6 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   );
 }
 
-// NUEVO MODAL GENERAL PARA VER TODOS LOS MOVIMIENTOS DETALLADOS A FONDO
 function AllMovementsDetailsModal({
   movimientos,
   playerName,
