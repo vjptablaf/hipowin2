@@ -152,15 +152,12 @@ function fechaRemateCaracas(iso: string) {
   return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t)?.value ?? "").join("-");
 }
 
-function armarRematesJugador(movimientos: any[], remates: any[], programas: any[], playerId: string, playerName: string, fecha: string) {
+function armarRematesJugador(movimientos: any[], playerId: string, playerName: string, fecha: string) {
   const lista: any[] = [];
   let totalRematesJugados = 0;
   let totalRematesGanados = 0;
 
-  const normalizar = (v: any) => String(v ?? "").trim().toUpperCase();
-  const identidades = new Set([normalizar(playerId), normalizar(playerName)].filter(Boolean));
-
-  // 1. PROCESAR MOVIMIENTOS CONTABLES DE LA FECHA (INCLUYENDO PREMIOS DIRECTOS)
+  // PROCESAR EXCLUSIVAMENTE LOS MOVIMIENTOS CONTABLES OFICIALES DE LA FECHA (CIERRES Y PREMIOS)
   for (const m of movimientos) {
     const fechaMov = m.created_at ? fechaRemateCaracas(m.created_at) : "";
     if (fechaMov !== fecha) continue;
@@ -171,12 +168,10 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     const valor = Number(m.monto || 0);
     const absVal = Math.abs(valor);
 
-    // Si es un premio de remate o contiene la palabra premio/remate de forma general
     const esPremio = 
       subTipo === "remate_premio" || 
       subTipo.includes("premio") || 
       tipo.includes("premio") || 
-      desc.includes("remate_premio") ||
       desc.includes("premio") || 
       desc.includes("ganador") ||
       desc.includes("pago de remate");
@@ -185,7 +180,8 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
       esPremio ||
       subTipo.includes("remate") || 
       tipo.includes("remate") || 
-      desc.includes("remate");
+      desc.includes("remate") ||
+      desc.includes("cierre");
 
     if (!esRemateGeneral) continue;
 
@@ -195,32 +191,6 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
     } else {
       totalRematesJugados += absVal;
       lista.push({ ...m, esPremio: false, esCredito: false, etiqueta: "Adjudicado / Cierre" });
-    }
-  }
-
-  // 2. PROCESAR PUJAS DE LA TABLA REMATES (SI NO ESTÁN YA CUBIERTAS O COMO COMPLEMENTO)
-  for (const r of remates) {
-    const carrera = programas.find((p) => String(p.idprog) === String(r.carrera_id));
-    if (!carrera || carrera.fecha !== fecha || r.retirado) continue;
-
-    for (let tabla = 1; tabla <= Number(carrera.remate_tablas ?? 4); tabla++) {
-      const apostador = normalizar(r[`apostador${tabla}`]);
-      if (!apostador || apostador === "CASA" || !identidades.has(apostador)) continue;
-
-      const monto = Number(r[`precio${tabla}`] || 0);
-      if (monto <= 0) continue;
-
-      totalRematesJugados += monto;
-      lista.push({
-        id: `puja-${r.id}-${tabla}`,
-        monto: -monto,
-        esPremio: false,
-        esCredito: false,
-        descripcion: `${carrera.idhip} · Carrera #${carrera.carrera} · Caballo #${r.numero} ${r.nombre} · Tabla ${tabla}`,
-        etiqueta: "Puja / Remate",
-        estado: carrera.remate_cerrado ? "cerrado" : "abierto",
-        created_at: r.created_at,
-      });
     }
   }
 
@@ -237,31 +207,7 @@ async function cargarRematesJugador(playerId: string, playerName: string, fecha:
 
   if (movError) throw movError;
 
-  let programas: any[] = [];
-  let remates: any[] = [];
-
-  try {
-    const { data: progData } = await supabase
-      .from("programa")
-      .select("*")
-      .eq("fecha", fecha);
-    
-    if (progData) {
-      programas = progData;
-      const ids = programas.map((p) => p.idprog).filter(Boolean);
-      if (ids.length > 0) {
-        const { data: remData } = await supabase
-          .from("remates")
-          .select("*")
-          .in("carrera_id", ids);
-        if (remData) remates.push(...remData);
-      }
-    }
-  } catch (err) {
-    console.warn("Aviso menor en programa/remates:", err);
-  }
-
-  return armarRematesJugador(movimientos ?? [], remates, programas, playerId, playerName, fecha);
+  return armarRematesJugador(movimientos ?? [], playerId, playerName, fecha);
 }
 
 function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
