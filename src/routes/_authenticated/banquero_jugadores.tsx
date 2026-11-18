@@ -170,7 +170,6 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
   const normalizar = (v: any) => String(v ?? "").trim().toUpperCase();
   const identidades = new Set([normalizar(playerId), normalizar(playerName)].filter(Boolean));
 
-  // Detectar si el jugador tiene movimientos contables de cobro/cierre en esta fecha
   const tieneCobrosEnMovimientos = movimientos.some((m) => {
     const subTipo = String(m.sub_tipo || "").toLowerCase().trim();
     const tipo = String(m.tipo || "").toLowerCase().trim();
@@ -232,7 +231,6 @@ function armarRematesJugador(movimientos: any[], remates: any[], programas: any[
 
     if (fechaMov !== fecha) continue;
 
-    // Identificar premios primero por sub_tipo exacto o patrones de descripción
     const esPremio =
       subTipo === "remate_premio" ||
       subTipo.includes("remate_premio") ||
@@ -272,9 +270,14 @@ async function cargarRematesJugador(playerId: string, playerName: string, fecha:
 
   if (movError) throw movError;
 
-  const programas = await paginasRemates(() =>
-    supabase.from("programa").select("idprog,fecha,idhip,carrera,remate_cerrado,remate_tablas").eq("fecha", fecha).order("idprog")
-  );
+  let programas: any[] = [];
+  try {
+    programas = await paginasRemates(() =>
+      supabase.from("programa").select("*").eq("fecha", fecha).order("idprog")
+    );
+  } catch (err) {
+    console.warn("Aviso cargando programa:", err);
+  }
 
   if (!programas || programas.length === 0) {
     return armarRematesJugador(movimientos ?? [], [], [], playerId, playerName, fecha);
@@ -283,7 +286,15 @@ async function cargarRematesJugador(playerId: string, playerName: string, fecha:
   const remates: any[] = [];
   for (let i = 0; i < programas.length; i += 100) {
     const ids = programas.slice(i, i + 100).map((p) => p.idprog);
-    remates.push(...await paginasRemates(() => supabase.from("remates").select("*").in("carrera_id", ids).order("id")));
+    const { data: remData, error: remErr } = await supabase
+      .from("remates")
+      .select("*")
+      .in("carrera_id", ids)
+      .order("id");
+    
+    if (!remErr && remData) {
+      remates.push(...remData);
+    }
   }
 
   return armarRematesJugador(movimientos ?? [], remates, programas, playerId, playerName, fecha);
