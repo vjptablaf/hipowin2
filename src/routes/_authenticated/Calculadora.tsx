@@ -344,21 +344,33 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
   return (
     <div className="min-h-screen bg-black text-[#f5f5f5] font-sans selection:bg-amber-500/20 selection:text-amber-400 pb-16">
       
-      {/* ================= BARRA SUPERIOR CON RETORNO POR ROL ================= */}
+      {/* ================= BARRA SUPERIOR CON RETORNO POR ROL Y BOTÓN VOLVER A APUESTAS ================= */}
       <header className="sticky top-0 z-30 border-b border-amber-500/30 bg-black/95 backdrop-blur-md px-3 py-3.5 sm:px-6">
         <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3">
           
-          {/* Botón de retorno por rol */}
-          <Link
-            to={navBack.to}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-black rounded-xl border-2 border-amber-500/60 bg-[#0a0603] text-amber-400 hover:bg-amber-950/40 hover:border-amber-400 active:scale-95 transition-all shadow-[0_0_15px_rgba(245,158,11,0.2)]"
-          >
-            <ArrowLeft className="h-5 w-5" />
-            <span className="text-sm tracking-wide">{navBack.label}</span>
-            <span className="ml-1 text-[11px] px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono font-bold tracking-wider">
-              {navBack.badge}
-            </span>
-          </Link>
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Botón de retorno por rol */}
+            <Link
+              to={navBack.to}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-black rounded-xl border-2 border-amber-500/60 bg-[#0a0603] text-amber-400 hover:bg-amber-950/40 hover:border-amber-400 active:scale-95 transition-all shadow-[0_0_15px_rgba(245,158,11,0.2)]"
+            >
+              <ArrowLeft className="h-5 w-5" />
+              <span className="text-sm tracking-wide">{navBack.label}</span>
+              <span className="ml-1 text-[11px] px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono font-bold tracking-wider">
+                {navBack.badge}
+              </span>
+            </Link>
+
+            {/* NUEVO BOTÓN VOLVER A APUESTAS */}
+            <Link
+              to="/apuestas-hipicas"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-black rounded-xl border-2 border-emerald-500/60 bg-emerald-950/40 text-emerald-400 hover:bg-emerald-900/60 hover:border-emerald-400 active:scale-95 transition-all shadow-[0_0_15px_rgba(16,185,129,0.2)]"
+            >
+              <ArrowLeft className="h-5 w-5" />
+              <span className="text-sm tracking-wide">VOLVER A APUESTAS</span>
+            </Link>
+          </div>
+
           {/* Título y badge de agencia */}
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-400 text-xs sm:text-sm font-black uppercase">
