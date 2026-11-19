@@ -79,10 +79,8 @@ function AuthPage() {
 
       const roles = (userRoles ?? []).map((r) => r.role);
 
-      if (roles.includes("superadmin")) {
-        navigate({ to: "/mantenimiento" as any });
-      } else if (roles.includes("admin")) {
-        navigate({ to: "/monitorear" as any });
+      if (roles.includes("superadmin") || roles.includes("admin")) {
+        navigate({ to: "/admin-reclamos" as any });
       } else if (roles.includes("banquero")) {
         navigate({ to: "/banquero" as any });
       } else {
