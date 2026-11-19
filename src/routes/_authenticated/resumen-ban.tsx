@@ -391,6 +391,7 @@ function ResumenBanqueroPage() {
       const tipoRaw = String(m.tipo || "movimiento").toLowerCase().trim();
       const subTipoRaw = String(m.sub_tipo || "").toLowerCase().trim();
       const descLower = String(m.descripcion || "").toLowerCase().trim();
+      const estLower = String(m.estado || "").toLowerCase().trim();
       const estUpper = String(m.estado || "").toUpperCase().trim();
       const montoFirmado = Number(m.monto || 0);
       const absMonto = Math.abs(montoFirmado);
@@ -425,6 +426,7 @@ function ResumenBanqueroPage() {
       }
 
       if (esRetiroMovimiento(tipoRaw, subTipoRaw, descLower)) {
+        if (estLower !== "approved") return;
         totalRetiros += absMonto;
         lista.push({
           id: `mov-ret-${m.id}`,
@@ -443,7 +445,7 @@ function ResumenBanqueroPage() {
           condicionLabel: "MOVIMIENTO",
           montoACobrar: 0,
           descripcion: m.descripcion || "Retiro de cuenta",
-          estadoRaw: m.estado || "completado",
+          estadoRaw: m.estado || "approved",
           fechaOrd: m.created_at ? new Date(m.created_at).getTime() : 0,
           created_at: m.created_at,
         });
@@ -461,6 +463,7 @@ function ResumenBanqueroPage() {
         descLower.includes("cierre");
 
       if (esDep) {
+        if (estLower !== "approved") return;
         totalDepositos += absMonto;
         lista.push({
           id: `mov-dep-${m.id}`,
@@ -479,7 +482,7 @@ function ResumenBanqueroPage() {
           condicionLabel: "MOVIMIENTO",
           montoACobrar: 0,
           descripcion: m.descripcion || "Depósito en cuenta",
-          estadoRaw: m.estado || "completado",
+          estadoRaw: m.estado || "approved",
           fechaOrd: m.created_at ? new Date(m.created_at).getTime() : 0,
           created_at: m.created_at,
         });
