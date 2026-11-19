@@ -30,7 +30,7 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
+  const [mode, setMode] = useState<"signin" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -103,19 +103,7 @@ function AuthPage() {
         if (data.user) {
           await handleRoleRedirect(data.user.id);
         } else {
-          navigate({ to: "/apuestas-hipicasapuestas-hipicas" as any });
-        }
-      } else if (mode === "signup") {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { emailRedirectTo: window.location.origin },
-        });
-        if (error) throw error;
-        if (data.session && data.user) {
-          await handleRoleRedirect(data.user.id);
-        } else {
-          toast.success("Revisa tu correo para confirmar la cuenta.");
+          navigate({ to: "/apuestas-hipicas" as any });
         }
       } else if (mode === "forgot") {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -236,8 +224,6 @@ function AuthPage() {
           >
             {mode === "signin"
               ? "Entrar"
-              : mode === "signup"
-              ? "Crear cuenta"
               : "Enviar correo de recuperación"}
           </Button>
 
@@ -252,8 +238,8 @@ function AuthPage() {
             </Button>
           )}
 
-          <div className="text-center pt-2">
-            {mode === "forgot" ? (
+          {mode === "forgot" && (
+            <div className="text-center pt-2">
               <button
                 type="button"
                 className="text-xs text-zinc-400 underline hover:text-[#00ff66] transition-colors"
@@ -261,16 +247,8 @@ function AuthPage() {
               >
                 Volver al inicio de sesión
               </button>
-            ) : (
-              <button
-                type="button"
-                className="text-xs text-zinc-400 underline hover:text-[#00ff66] transition-colors"
-                onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
-              >
-                {mode === "signin" ? "No tengo cuenta, quiero registrarme" : "Ya tengo cuenta"}
-              </button>
-            )}
-          </div>
+            </div>
+          )}
         </form>
       </main>
     </div>
