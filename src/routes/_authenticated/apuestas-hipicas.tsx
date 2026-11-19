@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon, TrendingUp, Trophy, ListOrdered, Calculator, Flame, LayoutGrid } from "lucide-react";
+import { Plus, Trash2, X, ArrowLeft, Send, Wallet, RefreshCw, Shield, User, Landmark, Eye, CheckCircle2, MessageCircle, ShieldCheck, Lock, CreditCard, Printer, Ban, Calendar as CalendarIcon, TrendingUp, Trophy, ListOrdered, Calculator, Flame, LayoutGrid, MessageSquareWarning } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
@@ -790,6 +790,18 @@ function ApuestasHipicasPage() {
               <ListOrdered className="h-4 w-4 stroke-[3]" />
               <span>MOVIMIENTOS</span>
             </Button>
+
+            {/* 🚨 BOTÓN RECLAMOS SUPER VISIBLE PARA JUGADORES */}
+            {isJugador && (
+              <Button
+                type="button"
+                onClick={() => navigate({ to: "/reclamos" as any })}
+                className="h-12 px-5 text-sm sm:text-base font-black uppercase tracking-wider bg-amber-300 hover:bg-yellow-200 text-black border-3 border-white shadow-[0_0_25px_rgba(251,191,36,0.9)] rounded-xl transition-all gap-2 animate-bounce"
+              >
+                <MessageSquareWarning className="h-5 w-5 stroke-[3] text-black" />
+                <span>📢 RECLAMOS</span>
+              </Button>
+            )}
 
             <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0a0603] border-2 border-amber-500/60 shadow-[0_0_15px_rgba(245,158,11,0.25)] text-amber-400 font-mono text-sm sm:text-base font-black">
               <Wallet className="h-5 w-5 text-amber-400" />
