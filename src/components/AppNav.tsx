@@ -12,11 +12,13 @@ const linksByRole: Record<AppRole, { to: string; label: string }[]> = {
     { to: "/carreras", label: "Carreras" },
     { to: "/admin", label: "Mis banqueros" },
     { to: "/resumen", label: "Resumen" },
+    { to: "/banquero-jugadores", label: "Resumen financiero" },
   ],
   banquero: [
     { to: "/banquero", label: "Vender" },
     { to: "/jugadores", label: "Mis jugadores" },
     { to: "/resumen-ban", label: "Resumen" },
+    { to: "/banquero-jugadores", label: "Resumen financiero" },
   ],
   jugador: [
     { to: "/pizarra", label: "Pizarra" },
