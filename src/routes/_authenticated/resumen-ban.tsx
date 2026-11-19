@@ -17,6 +17,7 @@ import {
   Users,
   Search,
   Tv,
+  SlidersHorizontal,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
@@ -100,11 +101,17 @@ function esRematePremio(tipoRaw: string, subTipoRaw: string, descLower: string, 
   );
 }
 
+function esAjusteMovimiento(m: any) {
+  const subTipo = String(m?.sub_tipo || "").toLowerCase().trim();
+  const desc = String(m?.descripcion || "").toLowerCase().trim();
+  return subTipo === "ajuste" || desc.startsWith("ajuste ");
+}
+
 type ItemDetalleBanquero = {
   id: string;
   player_id: string;
   player_name: string;
-  categoria: "ticket" | "remate" | "deposito" | "retiro";
+  categoria: "ticket" | "remate" | "deposito" | "retiro" | "ajuste";
   tipoJugada: string;
   hipodromo: string;
   carrera: string;
@@ -236,7 +243,7 @@ function ResumenBanqueroPage() {
     },
   });
 
-  // 5. Movimientos (Remates, Depósitos, Retiros)
+  // 5. Movimientos (Remates, Depósitos, Retiros, Ajustes)
   const movsQ = useQuery({
     queryKey: ["banquero-resumen-movimientos", session?.userId, allPlayerIds.length],
     enabled: !!session?.userId && !playersQ.isLoading,
@@ -272,6 +279,7 @@ function ResumenBanqueroPage() {
     let rematesGanados = 0;
     let totalDepositos = 0;
     let totalRetiros = 0;
+    let totalAjustesNetos = 0;
 
     // A) Tabla Fija
     ticketsList.forEach((t: any) => {
@@ -356,7 +364,7 @@ function ResumenBanqueroPage() {
       });
     });
 
-    // C) Movimientos (Remates, Depósitos, Retiros)
+    // C) Movimientos (Ajustes, Remates, Depósitos, Retiros)
     const movsEnRango = rawMovs.filter((m: any) => {
       if (!targetPlayerIds.includes(m.player_id)) return false;
       if (filtroJugador !== "todos" && m.player_id !== filtroJugador) return false;
@@ -373,7 +381,37 @@ function ResumenBanqueroPage() {
       const subTipoRaw = String(m.sub_tipo || "").toLowerCase().trim();
       const descLower = String(m.descripcion || "").toLowerCase().trim();
       const estUpper = String(m.estado || "").toUpperCase().trim();
-      const absMonto = Math.abs(Number(m.monto || 0));
+      const montoFirmado = Number(m.monto || 0);
+      const absMonto = Math.abs(montoFirmado);
+
+      if (esAjusteMovimiento(m)) {
+        const esDebitoAjuste =
+          montoFirmado < 0 || tipoRaw.includes("retiro") || tipoRaw.includes("debito");
+        totalAjustesNetos += esDebitoAjuste ? -absMonto : absMonto;
+
+        lista.push({
+          id: `mov-aju-${m.id}`,
+          player_id: m.player_id,
+          player_name: playersMap[m.player_id] || "Jugador",
+          categoria: "ajuste",
+          tipoJugada: esDebitoAjuste ? "AJUSTE DÉBITO" : "AJUSTE CRÉDITO",
+          hipodromo: "N/A",
+          carrera: "N/A",
+          horaJugada: horaCaracasStr(m.created_at),
+          serial: String(m.referencia_id || m.id),
+          caballo: "N/A",
+          montoJugada: absMonto,
+          esGanador: false,
+          esPerdedor: false,
+          condicionLabel: "MOVIMIENTO",
+          montoACobrar: 0,
+          descripcion: m.descripcion || "Ajuste administrativo",
+          estadoRaw: m.estado || "approved",
+          fechaOrd: m.created_at ? new Date(m.created_at).getTime() : 0,
+          created_at: m.created_at,
+        });
+        return;
+      }
 
       const esDep =
         subTipoRaw === "deposito" ||
@@ -477,6 +515,7 @@ function ResumenBanqueroPage() {
           } else {
             const cierreAsociado = movsEnRango.find((otro: any) => {
               if (otro.id === m.id || otro.player_id !== m.player_id) return false;
+              if (esAjusteMovimiento(otro)) return false;
               const oTipo = String(otro.tipo || "").toLowerCase().trim();
               const oSub = String(otro.sub_tipo || "").toLowerCase().trim();
               const oDesc = String(otro.descripcion || "").toLowerCase().trim();
@@ -524,7 +563,8 @@ function ResumenBanqueroPage() {
     const totalJugadoTickets = tfJugado + winJugado;
     const totalPremiosGanados = rematesGanados + tfGanado + winGanado;
     const totalInversionGeneral = totalJugadoTickets + rematesJugados;
-    const balanceNetoBanca = totalDepositos + totalPremiosGanados - totalInversionGeneral;
+    const balanceNetoBanca =
+      totalDepositos + totalPremiosGanados - totalInversionGeneral + totalAjustesNetos;
 
     return {
       itemsDetallados: ordenados,
@@ -534,6 +574,7 @@ function ResumenBanqueroPage() {
         totalPremiosGanados,
         totalDepositos,
         totalRetiros,
+        totalAjustesNetos,
         totalInversionGeneral,
         balanceNetoBanca,
       },
@@ -557,6 +598,7 @@ function ResumenBanqueroPage() {
       if (filtroTipo === "remate") return item.categoria === "remate";
       if (filtroTipo === "deposito") return item.categoria === "deposito";
       if (filtroTipo === "retiro") return item.categoria === "retiro";
+      if (filtroTipo === "ajuste") return item.categoria === "ajuste";
       if (filtroTipo === "ganador") return item.esGanador;
       if (filtroTipo === "perdedor") return item.esPerdedor;
       return true;
@@ -694,6 +736,7 @@ function ResumenBanqueroPage() {
                 <option value="perdedor">Solo Perdedores</option>
                 <option value="deposito">Depósitos</option>
                 <option value="retiro">Retiros</option>
+                <option value="ajuste">Ajustes</option>
               </select>
             </div>
           </div>
@@ -788,6 +831,7 @@ function ResumenBanqueroPage() {
                   const isRemate = item.categoria === "remate";
                   const isDeposito = item.categoria === "deposito";
                   const isRetiro = item.categoria === "retiro";
+                  const isAjuste = item.categoria === "ajuste";
 
                   return (
                     <div
@@ -796,7 +840,9 @@ function ResumenBanqueroPage() {
                     >
                       <div className="flex items-start gap-3.5 min-w-0">
                         <div className="mt-1 shrink-0">
-                          {isRemate ? (
+                          {isAjuste ? (
+                            <SlidersHorizontal className="h-7 w-7 text-amber-300" />
+                          ) : isRemate ? (
                             <Flame className="h-7 w-7 text-amber-400" />
                           ) : isDeposito ? (
                             <ArrowDownCircle className="h-7 w-7 text-[#00ff66]" />
@@ -813,7 +859,9 @@ function ResumenBanqueroPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             <span
                               className={`px-2.5 py-0.5 rounded text-xs font-black uppercase border ${
-                                isRemate
+                                isAjuste
+                                  ? "bg-amber-950 text-amber-200 border-amber-400/60"
+                                  : isRemate
                                   ? "bg-amber-950 text-amber-300 border-amber-500/50"
                                   : isDeposito
                                   ? "bg-emerald-950 text-[#00ff66] border-[#00ff66]/50"
@@ -844,7 +892,9 @@ function ResumenBanqueroPage() {
                         <div className="text-left sm:text-right space-y-0.5">
                           <p
                             className={`text-lg sm:text-xl font-black ${
-                              isRemate
+                              isAjuste
+                                ? "text-amber-200"
+                                : isRemate
                                 ? "text-amber-400"
                                 : isDeposito
                                 ? "text-[#00ff66]"
