@@ -537,9 +537,15 @@ function ResumenAuditoriaModal({ fechaDesde, fechaHasta, datos, playerName, onCl
 
         <div className="space-y-4 py-2 text-xs">
           <div className="bg-black/60 p-3 rounded-xl border border-zinc-800 space-y-1">
-            <span className="font-bold text-slate-300 uppercase block mb-1">📥 Depósitos y Retiros:</span>
+            <span className="font-bold text-slate-300 uppercase block mb-1">📥 Depósitos, Retiros y Ajustes:</span>
             <div className="flex justify-between"><span>Depósitos:</span> <strong className="text-emerald-400">Bs. {bs(datos.depositos)}</strong></div>
             <div className="flex justify-between"><span>Retiros:</span> <strong className="text-rose-400">Bs. {bs(datos.retiros)}</strong></div>
+            <div className="flex justify-between">
+              <span>Ajustes Aplicados:</span>
+              <strong className={Number(datos.ajustes || 0) >= 0 ? "text-amber-300" : "text-rose-400"}>
+                {Number(datos.ajustes || 0) >= 0 ? "+" : ""}Bs. {bs(datos.ajustes || 0)}
+              </strong>
+            </div>
           </div>
 
           <div className="bg-black/60 p-3 rounded-xl border border-zinc-800 space-y-2">
@@ -1088,11 +1094,19 @@ function BanqueroJugadoresPage() {
               </div>
 
               <div className="rounded-xl border border-[#00ff66]/40 bg-black/80 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div>
-                  <span className="text-slate-300 uppercase font-bold mr-2">Movimiento Neto:</span>
-                  <strong className={`text-sm font-black ${resumenJugador.saldoNeto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
-                    {resumenJugador.saldoNeto >= 0 ? "+" : ""}Bs. {bs(resumenJugador.saldoNeto)}
-                  </strong>
+                <div className="flex flex-wrap items-center gap-4">
+                  <div>
+                    <span className="text-amber-300 uppercase font-bold mr-1.5">Ajustes:</span>
+                    <strong className={`text-sm font-black ${resumenJugador.ajustes >= 0 ? "text-amber-300" : "text-rose-400"}`}>
+                      {resumenJugador.ajustes >= 0 ? "+" : ""}Bs. {bs(resumenJugador.ajustes)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-300 uppercase font-bold mr-1.5">Movimiento Neto:</span>
+                    <strong className={`text-sm font-black ${resumenJugador.saldoNeto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
+                      {resumenJugador.saldoNeto >= 0 ? "+" : ""}Bs. {bs(resumenJugador.saldoNeto)}
+                    </strong>
+                  </div>
                 </div>
                 <span className={`font-black uppercase ${resumenJugador.leDebe ? "text-rose-400" : "text-[#00ff66]"}`}>
                   {resumenJugador.estatusTexto}
