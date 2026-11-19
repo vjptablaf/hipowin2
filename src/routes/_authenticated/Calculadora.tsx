@@ -81,7 +81,9 @@ export const Route = createFileRoute("/_authenticated/calculadora")({
   component: CalculadoraPage,
 });
 export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
-  const { user, isAdmin } = useAuth();
+  const authState = useAuth();
+  const user = authState?.user ?? null;
+  const isAdmin = Boolean(authState?.isAdmin);
   const navigate = useNavigate();
   const qc = useQueryClient();
   // Estados de navegación y pestañas
@@ -111,28 +113,32 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
     queryKey: ["user-role-nav", user?.id],
     queryFn: async () => {
       if (!user?.id) return null;
-      const { data: roleRow } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      if (roleRow?.role) return String(roleRow.role).toLowerCase();
-      const { data: profRow } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .maybeSingle();
-      if (profRow && (profRow as any).role) return String((profRow as any).role).toLowerCase();
+      try {
+        const { data: roleRow, error: roleErr } = await supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", user.id)
+          .maybeSingle();
+        if (!roleErr && roleRow?.role) return String(roleRow.role).toLowerCase();
+        const { data: profRow, error: profErr } = await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (!profErr && profRow && (profRow as any).role) return String((profRow as any).role).toLowerCase();
+      } catch (err) {
+        console.error("Error obteniendo rol de usuario:", err);
+      }
       return null;
     },
-    enabled: !!user?.id,
+    enabled: Boolean(user?.id),
   });
-  const role = (
+  const role = String(
     userRole ||
     (user as any)?.role ||
-    ((useAuth() as any)?.role) ||
+    (authState as any)?.role ||
     (isAdmin ? "admin" : "jugador")
-  );
+  ).toLowerCase();
   const getNavBack = () => {
     if (role === "admin" || role === "superadmin") {
       return { to: "/carreras", label: "VOLVER A CARRERAS", icon: Shield, badge: "ADMIN" };
@@ -150,41 +156,56 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
   const { data: hipodromos = [], isLoading: loadingHipos, refetch: refetchHipos } = useQuery({
     queryKey: ["calculadora-hipodromos"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("hipodromos")
-        .select("idhip, nomhip, tipo, cos_bol, divmax, empate, activo_ok")
-        .order("nomhip");
-      if (error) {
-        console.error("Error consultando hipodromos:", error);
+      try {
+        const { data, error } = await supabase
+          .from("hipodromos")
+          .select("idhip, nomhip, tipo, cos_bol, divmax, empate, activo_ok")
+          .order("nomhip");
+        if (error) {
+          console.error("Error consultando hipodromos:", error);
+          return [];
+        }
+        return (data || []) as HipodromoDB[];
+      } catch (err) {
+        console.error("Excepción consultando hipodromos:", err);
         return [];
       }
-      return (data || []) as HipodromoDB[];
     },
   });
   const { data: reglasConfiguradas = [], isLoading: loadingReglas, refetch: refetchReglas } = useQuery({
     queryKey: ["calculadora-reglas-dividendos"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("dividendos")
-        .select("*")
-        .order("desde", { ascending: true });
-      if (error) {
-        console.error("Error consultando tabla dividendos:", error);
+      try {
+        const { data, error } = await supabase
+          .from("dividendos")
+          .select("*")
+          .order("desde", { ascending: true });
+        if (error) {
+          console.error("Error consultando tabla dividendos:", error);
+          return [];
+        }
+        return (data || []) as ReglaDividendo[];
+      } catch (err) {
+        console.error("Excepción consultando tabla dividendos:", err);
         return [];
       }
-      return (data || []) as ReglaDividendo[];
     },
   });
   // Lista normalizada de opciones de hipódromos
   const listaHipodromosOpts: HipodromoOpcion[] = useMemo(() => {
-    if (!hipodromos || hipodromos.length === 0) return [];
-    return hipodromos.map((h) => ({
-      id: (h.idhip || "").toLowerCase().trim(),
-      nombre: h.nomhip || h.idhip?.toUpperCase() || "HIPÓDROMO",
-      tipo: parseInt(String(h.tipo ?? 0)) || 0,
-      cosbol: parseFloat(String(h.cos_bol ?? 20.0)) || 20.0,
-      divmax: parseFloat(String(h.divmax ?? 140.0)) || 140.0,
-    }));
+    if (!Array.isArray(hipodromos) || hipodromos.length === 0) return [];
+    return hipodromos.map((h) => {
+      const cosParsed = parseFloat(String(h?.cos_bol ?? ""));
+      const divParsed = parseFloat(String(h?.divmax ?? ""));
+      const tipoParsed = parseInt(String(h?.tipo ?? 0), 10);
+      return {
+        id: String(h?.idhip || "").toLowerCase().trim(),
+        nombre: String(h?.nomhip || h?.idhip || "HIPÓDROMO"),
+        tipo: Number.isNaN(tipoParsed) ? 0 : tipoParsed,
+        cosbol: Number.isNaN(cosParsed) || cosParsed <= 0 ? 20.0 : cosParsed,
+        divmax: Number.isNaN(divParsed) || divParsed <= 0 ? 140.0 : divParsed,
+      };
+    }).filter((h) => Boolean(h.id));
   }, [hipodromos]);
   // Selección automática del primer hipódromo si no hay ninguno seleccionado
   useEffect(() => {
@@ -194,6 +215,7 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
   }, [listaHipodromosOpts, idHip]);
   // Hipódromo activo seleccionado
   const hipoSeleccionadoObj = useMemo(() => {
+    if (!idHip) return null;
     return listaHipodromosOpts.find((h) => h.id === idHip.toLowerCase().trim()) || null;
   }, [listaHipodromosOpts, idHip]);
   // ==========================================
@@ -216,8 +238,8 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
       : (hipoSeleccionadoObj.cosbol > 0 ? hipoSeleccionadoObj.cosbol : 20.0);
     const MAX_DIV_HIPODROMO = hipoSeleccionadoObj.divmax > 0 ? hipoSeleccionadoObj.divmax : 140.0;
     // Filtrar reglas de la tabla dividendos para este hipódromo
-    const reglasHipo = reglasConfiguradas.filter((reg) => {
-      const regId = (reg.idhip || reg.IdHip || reg.id_hipodromo || "").toLowerCase().trim();
+    const reglasHipo = (Array.isArray(reglasConfiguradas) ? reglasConfiguradas : []).filter((reg) => {
+      const regId = String(reg?.idhip || reg?.IdHip || reg?.id_hipodromo || "").toLowerCase().trim();
       return regId === idHip.toLowerCase().trim();
     });
     const totalBoletos = valApuesta / COSTO_BOLETO_BASE;
@@ -227,8 +249,8 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
     if (reglasHipo.length > 0) {
       const first = reglasHipo[0];
       const tf = tipoJugada === "win" 
-        ? (first.divfijo ?? first.DivFijo) 
-        : (first.divfijop ?? first.DivFijoP);
+        ? (first?.divfijo ?? first?.DivFijo) 
+        : (first?.divfijop ?? first?.DivFijoP);
       if (tf !== undefined && tf !== null && parseFloat(String(tf)) > 0) {
         divFijoMax = parseFloat(String(tf));
       }
@@ -248,17 +270,17 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
         let divfijo = 0;
         let adicional = 0;
         if (tipoJugada === "win") {
-          desde = parseFloat(String(r.desde ?? r.Desde ?? 0)) || 0;
-          hasta = parseFloat(String(r.hasta ?? r.Hasta ?? 999999)) || 999999;
-          fijo = parseFloat(String(r.fijo ?? r.Fijo ?? 0)) || 0;
-          divfijo = parseFloat(String(r.divfijo ?? r.DivFijo ?? 0)) || 0;
-          adicional = parseFloat(String(r.adicional ?? r.Adicional ?? 0)) || 0;
+          desde = parseFloat(String(r?.desde ?? r?.Desde ?? 0)) || 0;
+          hasta = parseFloat(String(r?.hasta ?? r?.Hasta ?? 999999)) || 999999;
+          fijo = parseFloat(String(r?.fijo ?? r?.Fijo ?? 0)) || 0;
+          divfijo = parseFloat(String(r?.divfijo ?? r?.DivFijo ?? 0)) || 0;
+          adicional = parseFloat(String(r?.adicional ?? r?.Adicional ?? 0)) || 0;
         } else {
-          desde = parseFloat(String(r.desdep ?? r.DesdeP ?? 0)) || 0;
-          hasta = parseFloat(String(r.hastap ?? r.HastaP ?? 999999)) || 999999;
-          fijo = parseFloat(String(r.fijop ?? r.FijoP ?? 0)) || 0;
-          divfijo = parseFloat(String(r.divfijop ?? r.DivFijoP ?? 0)) || 0;
-          adicional = parseFloat(String(r.adicionalp ?? r.AdicionalP ?? 0)) || 0;
+          desde = parseFloat(String(r?.desdep ?? r?.DesdeP ?? 0)) || 0;
+          hasta = parseFloat(String(r?.hastap ?? r?.HastaP ?? 999999)) || 999999;
+          fijo = parseFloat(String(r?.fijop ?? r?.FijoP ?? 0)) || 0;
+          divfijo = parseFloat(String(r?.divfijop ?? r?.DivFijoP ?? 0)) || 0;
+          adicional = parseFloat(String(r?.adicionalp ?? r?.AdicionalP ?? 0)) || 0;
         }
         if (divPorBoletoUnitario >= desde && divPorBoletoUnitario <= hasta) {
           encajaEnRango = true;
@@ -335,9 +357,10 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
   };
   // Filtrado de filas para la pestaña Pizarra Bases
   const reglasFiltradasPizarra = useMemo(() => {
-    if (!idHip) return reglasConfiguradas;
-    return reglasConfiguradas.filter((r) => {
-      const regId = (r.idhip || r.IdHip || r.id_hipodromo || "").toLowerCase().trim();
+    const lista = Array.isArray(reglasConfiguradas) ? reglasConfiguradas : [];
+    if (!idHip) return lista;
+    return lista.filter((r) => {
+      const regId = String(r?.idhip || r?.IdHip || r?.id_hipodromo || "").toLowerCase().trim();
       return regId === idHip.toLowerCase().trim();
     });
   }, [reglasConfiguradas, idHip]);
@@ -651,15 +674,15 @@ export function CalculadoraPage({ agencyID = "N/A" }: CalculadoraProps) {
                     </tr>
                   ) : (
                     reglasFiltradasPizarra.map((r, index) => {
-                      const idHipo = (r.idhip || r.IdHip || r.id_hipodromo || "S/H").toUpperCase();
+                      const idHipo = String(r?.idhip || r?.IdHip || r?.id_hipodromo || "S/H").toUpperCase();
                       const nroRango = index + 1;
-                      const d = parseFloat(String(r.desde ?? r.Desde ?? 0)) || 0;
-                      const h = parseFloat(String(r.hasta ?? r.Hasta ?? 0)) || 0;
-                      const f = parseFloat(String(r.fijo ?? r.Fijo ?? 0)) || 0;
-                      const df = parseFloat(String(r.divfijo ?? r.DivFijo ?? 0)) || 0;
-                      const a = parseFloat(String(r.adicional ?? r.Adicional ?? 0)) || 0;
+                      const d = parseFloat(String(r?.desde ?? r?.Desde ?? 0)) || 0;
+                      const h = parseFloat(String(r?.hasta ?? r?.Hasta ?? 0)) || 0;
+                      const f = parseFloat(String(r?.fijo ?? r?.Fijo ?? 0)) || 0;
+                      const df = parseFloat(String(r?.divfijo ?? r?.DivFijo ?? 0)) || 0;
+                      const a = parseFloat(String(r?.adicional ?? r?.Adicional ?? 0)) || 0;
                       return (
-                        <tr key={r.id_div ?? index} className="hover:bg-amber-950/20 transition-colors">
+                        <tr key={r?.id_div ?? index} className="hover:bg-amber-950/20 transition-colors">
                           <td className="py-4 px-4 font-black text-white bg-black/60">
                             {idHipo}
                           </td>
