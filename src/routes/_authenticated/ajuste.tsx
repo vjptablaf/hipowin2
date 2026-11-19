@@ -112,20 +112,15 @@ function AjusteAdminPage() {
       let q = supabase
         .from("movimientos")
         .select("*")
+        .eq("sub_tipo", "ajuste")
         .order("created_at", { ascending: false })
-        .limit(30);
+        .limit(15);
       if (selectedPlayerId) {
         q = q.eq("player_id", selectedPlayerId);
       }
       const { data, error } = await q;
       if (error) return [];
-      const rows = data ?? [];
-      const soloAjustes = rows.filter((m: any) => {
-        const sub = String(m.sub_tipo || "").toLowerCase();
-        const tip = String(m.tipo || "").toLowerCase();
-        return sub === "ajuste" || tip.includes("ajuste");
-      });
-      return (soloAjustes.length > 0 ? soloAjustes : rows).slice(0, 15);
+      return data ?? [];
     },
   });
 
@@ -158,7 +153,7 @@ function AjusteAdminPage() {
 
       const payload: Record<string, any> = {
         player_id: selectedPlayerId,
-        tipo: esAcreditar ? "ajuste_credito" : "ajuste_debito",
+        tipo: esAcreditar ? "deposito" : "retiro",
         sub_tipo: "ajuste",
         monto: montoFirmado,
         descripcion: conceptoLimpio,
