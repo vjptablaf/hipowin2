@@ -49,11 +49,49 @@ export const Route = createFileRoute("/_authenticated/resumen-ban")({
   ),
 });
 
+function todayCaracasISO() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Caracas",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function fechaCaracasISO(iso?: string | null) {
+  if (!iso || Number.isNaN(Date.parse(iso))) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Caracas",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(iso));
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function esMovimientoPremio(tipoRaw: string, subTipoRaw: string, descLower: string, estUpper: string) {
+  return (
+    subTipoRaw.includes("premio") ||
+    tipoRaw.includes("premio") ||
+    tipoRaw.includes("ganador") ||
+    tipoRaw.includes("cobrar") ||
+    descLower.includes("pago de remate") ||
+    descLower.includes("premio") ||
+    descLower.includes("ganador") ||
+    ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper)
+  );
+}
+
 type MovimientoBanquero = {
   id: string;
   player_id: string;
   player_name: string;
   tipo: string;
+  sub_tipo: string;
+  esPremio: boolean;
   monto: number;
   montoReal: number;
   descripcion: string;
@@ -64,8 +102,8 @@ type MovimientoBanquero = {
 
 function ResumenBanqueroPage() {
   const { data: session } = useSession();
-  const [fechaDesde, setFechaDesde] = useState(() => new Date().toISOString().split("T")[0]);
-  const [fechaHasta, setFechaHasta] = useState(() => new Date().toISOString().split("T")[0]);
+  const [fechaDesde, setFechaDesde] = useState(todayCaracasISO);
+  const [fechaHasta, setFechaHasta] = useState(todayCaracasISO);
   const [filtroTipo, setFiltroTipo] = useState("todos");
   const [filtroJugador, setFiltroJugador] = useState("todos");
   const [selectedMovement, setSelectedMovement] = useState<MovimientoBanquero | null>(null);
@@ -101,7 +139,6 @@ function ResumenBanqueroPage() {
       const playerIds = Object.keys(playersMap);
       if (playerIds.length === 0) return [];
 
-      // Consultamos por banquero_id o por player_id de sus jugadores vinculados
       const { data, error } = await supabase
         .from("movimientos")
         .select("*")
@@ -111,18 +148,37 @@ function ResumenBanqueroPage() {
       if (error) throw error;
 
       return (data ?? []).map((m: any) => {
-        const tipoRaw = String(m.tipo || "movimiento").toLowerCase();
-        const descLower = String(m.descripcion || "").toLowerCase();
+        const tipoRaw = String(m.tipo || "movimiento").toLowerCase().trim();
+        const subTipoRaw = String(m.sub_tipo || "").toLowerCase().trim();
+        const descLower = String(m.descripcion || "").toLowerCase().trim();
+        const estUpper = String(m.estado || "").toUpperCase().trim();
+
+        const esPremio = esMovimientoPremio(tipoRaw, subTipoRaw, descLower, estUpper);
 
         let tipoNormalizado = tipoRaw;
-        if (tipoRaw.includes("remate") || descLower.includes("remate")) {
+        if (
+          subTipoRaw.includes("remate") ||
+          tipoRaw.includes("remate") ||
+          descLower.includes("remate")
+        ) {
           tipoNormalizado = "remate";
-        } else if (["apuesta", "ticket", "jugada", "apuesta_win"].includes(tipoRaw)) {
-          tipoNormalizado = "ticket";
-        } else if (["deposito", "reembolso"].includes(tipoRaw)) {
+        } else if (
+          subTipoRaw === "deposito" ||
+          ["deposito", "reembolso"].includes(tipoRaw) ||
+          tipoRaw.includes("deposito")
+        ) {
           tipoNormalizado = "deposito";
-        } else if (tipoRaw === "retiro") {
+        } else if (subTipoRaw === "retiro" || tipoRaw.includes("retiro")) {
           tipoNormalizado = "retiro";
+        } else if (
+          ["apuesta", "ticket", "jugada", "apuesta_win"].includes(tipoRaw) ||
+          tipoRaw.includes("ticket") ||
+          tipoRaw.includes("tabla") ||
+          tipoRaw.includes("win")
+        ) {
+          tipoNormalizado = "ticket";
+        } else if (esPremio) {
+          tipoNormalizado = "premio";
         }
 
         const montoCrudo = Number(m.monto || 0);
@@ -131,6 +187,8 @@ function ResumenBanqueroPage() {
           player_id: m.player_id,
           player_name: playersMap[m.player_id] || "Jugador",
           tipo: tipoNormalizado,
+          sub_tipo: subTipoRaw,
+          esPremio,
           monto: Math.abs(montoCrudo),
           montoReal: montoCrudo,
           descripcion: m.descripcion || `Operación ${m.tipo}`,
@@ -144,7 +202,7 @@ function ResumenBanqueroPage() {
 
   const movimientos = movsQ.data ?? [];
 
-  // Filtrado por fecha, tipo y jugador
+  // Filtrado por fecha (Caracas), tipo y jugador
   const movimientosFiltrados = useMemo(() => {
     return movimientos.filter((m) => {
       if (filtroJugador !== "todos" && m.player_id !== filtroJugador) return false;
@@ -154,52 +212,76 @@ function ResumenBanqueroPage() {
         if (filtroTipo === "remate" && m.tipo !== "remate") return false;
         if (filtroTipo === "deposito" && m.tipo !== "deposito") return false;
         if (filtroTipo === "retiro" && m.tipo !== "retiro") return false;
+        if (filtroTipo === "premio" && !m.esPremio) return false;
       }
 
       if (m.created_at) {
-        const fechaMov = m.created_at.split("T")[0] ?? "";
-        if (fechaDesde && fechaMov < fechaDesde) return false;
-        if (fechaHasta && fechaMov > fechaHasta) return false;
+        const fechaMov = fechaCaracasISO(m.created_at);
+        if (fechaDesde && fechaMov && fechaMov < fechaDesde) return false;
+        if (fechaHasta && fechaMov && fechaMov > fechaHasta) return false;
       }
 
       return true;
     });
   }, [movimientos, filtroJugador, filtroTipo, fechaDesde, fechaHasta]);
 
-  // Cálculos financieros separados (Remates aparte de Jugadas)
-  const totalJugado = movimientosFiltrados
-    .filter((m) => m.tipo === "ticket" && m.estado !== "cancelado")
-    .reduce((acc, m) => acc + m.monto, 0);
+  // Cálculos financieros limpios (sin duplicar premios con jugadas)
+  const totalJugado = useMemo(() => {
+    return movimientosFiltrados
+      .filter((m) => {
+        const est = String(m.estado || "").toLowerCase();
+        return m.tipo === "ticket" && !m.esPremio && !["cancelado", "cancelled", "anulado"].includes(est);
+      })
+      .reduce((acc, m) => acc + m.monto, 0);
+  }, [movimientosFiltrados]);
 
-  const totalRemates = movimientosFiltrados
-    .filter((m) => m.tipo === "remate" && m.estado !== "cancelado")
-    .reduce((acc, m) => acc + m.monto, 0);
+  const totalRemates = useMemo(() => {
+    return movimientosFiltrados
+      .filter((m) => {
+        const est = String(m.estado || "").toLowerCase();
+        return m.tipo === "remate" && !m.esPremio && !["cancelado", "cancelled", "anulado"].includes(est);
+      })
+      .reduce((acc, m) => acc + m.monto, 0);
+  }, [movimientosFiltrados]);
 
-  const totalPremiosPagados = movimientosFiltrados
-    .filter((m) => {
-      const est = String(m.estado || "").toUpperCase();
-      return (
-        ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(est) ||
-        m.tipo === "ganador" ||
-        m.tipo === "cobrar"
-      );
-    })
-    .reduce((acc, m) => acc + m.monto, 0);
+  const totalPremiosPagados = useMemo(() => {
+    return movimientosFiltrados
+      .filter((m) => {
+        const est = String(m.estado || "").toLowerCase();
+        return m.esPremio && !["cancelado", "cancelled", "anulado"].includes(est);
+      })
+      .reduce((acc, m) => acc + m.monto, 0);
+  }, [movimientosFiltrados]);
 
-  const totalDepositos = movimientosFiltrados
-    .filter((m) => m.tipo === "deposito" && m.estado !== "cancelado")
-    .reduce((acc, m) => acc + m.monto, 0);
+  const totalDepositos = useMemo(() => {
+    return movimientosFiltrados
+      .filter((m) => {
+        const est = String(m.estado || "").toLowerCase();
+        return m.tipo === "deposito" && !["cancelado", "cancelled", "anulado"].includes(est);
+      })
+      .reduce((acc, m) => acc + m.monto, 0);
+  }, [movimientosFiltrados]);
 
-  const totalRetiros = movimientosFiltrados
-    .filter((m) => m.tipo === "retiro" && m.estado !== "cancelado")
-    .reduce((acc, m) => acc + m.monto, 0);
+  const totalRetiros = useMemo(() => {
+    return movimientosFiltrados
+      .filter((m) => {
+        const est = String(m.estado || "").toLowerCase();
+        return m.tipo === "retiro" && !["cancelado", "cancelled", "anulado"].includes(est);
+      })
+      .reduce((acc, m) => acc + m.monto, 0);
+  }, [movimientosFiltrados]);
 
   // Utilidad neta de la banca en el periodo (Ventas + Remates - Premios)
   const balanceBanca = totalJugado + totalRemates - totalPremiosPagados;
 
   const handleShareWhatsApp = () => {
-    let msg =
+    const jugadorLabel =
+      filtroJugador === "todos"
+        ? "Todos los jugadores"
+        : playersMap[filtroJugador] || "Jugador";
+    const msg =
       `📊 *RESUMEN GENERAL DEL BANQUERO*\n` +
+      `👤 Jugador: ${jugadorLabel}\n` +
       `📅 Periodo: ${fechaDesde || "Inicio"} al ${fechaHasta || "Hoy"}\n\n` +
       `🎟️ *Jugado (Tickets):* Bs. ${bs(totalJugado)}\n` +
       `🔥 *Jugado en Remates:* Bs. ${bs(totalRemates)}\n` +
@@ -214,7 +296,7 @@ function ResumenBanqueroPage() {
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-6 pb-24">
       <div className="mx-auto w-full max-w-5xl space-y-6 pt-4">
-        <AppNav title="Resumen del Banquero" />
+        <AppNav title="Resumen del Banquero" subtitle="Panel del Banquero" />
 
         <div className="rounded-2xl border-2 border-[#00ff66]/40 bg-[#060a08] p-4 sm:p-6 shadow-[0_0_25px_rgba(0,255,102,0.1)] space-y-6">
           {/* CABECERA Y BOTÓN ACTUALIZAR GRANDE */}
@@ -232,7 +314,7 @@ function ResumenBanqueroPage() {
               variant="outline"
               disabled={movsQ.isFetching}
               onClick={async () => {
-                await movsQ.refetch();
+                await Promise.all([playersQ.refetch(), movsQ.refetch()]);
                 toast.success("Datos actualizados");
               }}
               className="h-12 px-5 text-sm sm:text-base font-black uppercase tracking-wider border-2 border-[#00ff66] bg-[#00ff66]/15 text-[#00ff66] hover:bg-[#00ff66] hover:text-black transition-all"
@@ -251,7 +333,11 @@ function ResumenBanqueroPage() {
               <Input
                 type="date"
                 value={fechaDesde}
-                onChange={(e) => setFechaDesde(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFechaDesde(val);
+                  if (fechaHasta && val && val > fechaHasta) setFechaHasta(val);
+                }}
                 className="h-12 text-base font-bold bg-black border-2 border-[#00ff66]/50 text-white px-3"
               />
             </div>
@@ -263,7 +349,11 @@ function ResumenBanqueroPage() {
               <Input
                 type="date"
                 value={fechaHasta}
-                onChange={(e) => setFechaHasta(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFechaHasta(val);
+                  if (fechaDesde && val && val < fechaDesde) setFechaDesde(val);
+                }}
                 className="h-12 text-base font-bold bg-black border-2 border-[#00ff66]/50 text-white px-3"
               />
             </div>
@@ -298,6 +388,7 @@ function ResumenBanqueroPage() {
                 <option value="todos">Todos (Tickets y Remates)</option>
                 <option value="ticket">Solo Jugadas / Tickets</option>
                 <option value="remate">Solo Remates</option>
+                <option value="premio">Solo Premios</option>
                 <option value="deposito">Depósitos</option>
                 <option value="retiro">Retiros</option>
               </select>
@@ -355,7 +446,7 @@ function ResumenBanqueroPage() {
               <span className="text-xs sm:text-sm uppercase font-black text-[#00ff66] block">
                 📈 Balance Neto Banca
               </span>
-              <span className="text-2xl sm:text-3xl font-black text-white mt-1 block">
+              <span className={`text-2xl sm:text-3xl font-black mt-1 block ${balanceBanca >= 0 ? "text-white" : "text-rose-400"}`}>
                 Bs. {bs(balanceBanca)}
               </span>
             </div>
@@ -388,13 +479,13 @@ function ResumenBanqueroPage() {
               <div className="space-y-3">
                 {movimientosFiltrados.map((m) => {
                   const fechaHora = m.created_at
-                    ? new Date(m.created_at).toLocaleString()
+                    ? new Date(m.created_at).toLocaleString("es-VE", { timeZone: "America/Caracas" })
                     : "";
                   const isRemate = m.tipo === "remate";
                   const isDeposito = m.tipo === "deposito";
                   const isRetiro = m.tipo === "retiro";
                   const estUpper = String(m.estado || "").toUpperCase();
-                  const isGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper);
+                  const isGanador = m.esPremio || ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper);
                   const isPerdedor = ["PERDEDOR", "LOST", "PERDIÓ"].includes(estUpper);
 
                   return (
@@ -568,7 +659,7 @@ function TicketDetailModal({
   }, [movement]);
 
   const estUpper = String(movement.estado || "").toUpperCase();
-  const isGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper);
+  const isGanador = movement.esPremio || ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper);
   const isPerdedor = ["PERDEDOR", "LOST", "PERDIÓ"].includes(estUpper);
 
   return (
@@ -598,7 +689,7 @@ function TicketDetailModal({
               </span>
             </div>
             <div>
-              <span className="text-xs uppercase text-slate-400 block">Monto Apostado:</span>
+              <span className="text-xs uppercase text-slate-400 block">Monto:</span>
               <span className="font-black text-[#00ff66] text-lg sm:text-xl">
                 Bs. {bs(movement.monto)}
               </span>
@@ -606,7 +697,7 @@ function TicketDetailModal({
             <div>
               <span className="text-xs uppercase text-slate-400 block">Tipo:</span>
               <span className="font-bold text-amber-300 uppercase">
-                {movement.tipo}
+                {movement.esPremio ? `${movement.tipo} (premio)` : movement.tipo}
               </span>
             </div>
             <div>
