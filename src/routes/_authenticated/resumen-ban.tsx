@@ -72,6 +72,26 @@ function fechaCaracasISO(iso?: string | null) {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+function horaCaracasStr(iso?: string | null) {
+  if (!iso || Number.isNaN(Date.parse(iso))) return "N/D";
+  return new Date(iso).toLocaleTimeString("es-VE", {
+    timeZone: "America/Caracas",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function esEstadoGanador(status?: string | null) {
+  const est = String(status || "").toUpperCase().trim();
+  return ["GANADOR", "WON", "COBRADO", "GANÓ", "GANO"].includes(est);
+}
+
+function esEstadoPerdedor(status?: string | null) {
+  const est = String(status || "").toUpperCase().trim();
+  return ["PERDEDOR", "LOST", "PERDIÓ", "PERDIO"].includes(est);
+}
+
 function esMovimientoPremio(tipoRaw: string, subTipoRaw: string, descLower: string, estUpper: string) {
   return (
     subTipoRaw.includes("premio") ||
@@ -81,7 +101,7 @@ function esMovimientoPremio(tipoRaw: string, subTipoRaw: string, descLower: stri
     descLower.includes("pago de remate") ||
     descLower.includes("premio") ||
     descLower.includes("ganador") ||
-    ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper)
+    esEstadoGanador(estUpper)
   );
 }
 
@@ -90,10 +110,18 @@ type MovimientoBanquero = {
   player_id: string;
   player_name: string;
   tipo: string;
+  tipoJugadaLabel: string;
   sub_tipo: string;
   esPremio: boolean;
   monto: number;
   montoReal: number;
+  montoPremio: number;
+  serial: string;
+  hipodromo: string;
+  carrera: string;
+  caballo: string;
+  horaJugada: string;
+  resultadoLabel: "GANÓ" | "PERDIÓ" | "PENDIENTE";
   descripcion: string;
   estado: string;
   created_at: string;
@@ -131,21 +159,95 @@ function ResumenBanqueroPage() {
     return map;
   }, [playersQ.data]);
 
-  // 2. Cargar todos los movimientos (Tickets, Remates, Depósitos, Retiros)
+  const allPlayerIds = useMemo(() => Object.keys(playersMap), [playersMap]);
+  const targetPlayerIds = useMemo(() => {
+    if (filtroJugador !== "todos") return [filtroJugador];
+    return allPlayerIds;
+  }, [filtroJugador, allPlayerIds]);
+
+  // 2. Carreras y caballos en el rango de fechas para enriquecer tickets de Tabla Fija
+  const carrerasCtxQ = useQuery({
+    queryKey: ["banquero-resumen-carreras-horses", fechaDesde, fechaHasta],
+    queryFn: async () => {
+      let rQuery = supabase.from("races").select("id, race_number, track, premio_tabla, race_date");
+      if (fechaDesde) rQuery = rQuery.gte("race_date", fechaDesde);
+      if (fechaHasta) rQuery = rQuery.lte("race_date", fechaHasta);
+      const { data: racesData } = await rQuery;
+      const races = racesData ?? [];
+      if (races.length === 0) {
+        return { racesMap: {} as Record<string, any>, horsesMap: {} as Record<string, any> };
+      }
+      const raceIds = races.map((r: any) => r.id);
+      const { data: horsesData } = await supabase
+        .from("horses")
+        .select("id, race_id, number, name")
+        .in("race_id", raceIds);
+
+      const racesMap: Record<string, any> = {};
+      races.forEach((r: any) => {
+        racesMap[r.id] = r;
+      });
+
+      const horsesMap: Record<string, any> = {};
+      (horsesData ?? []).forEach((h: any) => {
+        horsesMap[h.id] = h;
+      });
+
+      return { racesMap, horsesMap };
+    },
+  });
+
+  // 3. Tickets de Tabla Fija en el rango
+  const ticketsTablaQ = useQuery({
+    queryKey: ["banquero-resumen-tickets-tf", targetPlayerIds, fechaDesde, fechaHasta, Object.keys(carrerasCtxQ.data?.racesMap ?? {}).length],
+    enabled: targetPlayerIds.length > 0,
+    queryFn: async () => {
+      const racesMap = carrerasCtxQ.data?.racesMap ?? {};
+      const raceIds = Object.keys(racesMap);
+      if (raceIds.length === 0) return [];
+
+      const { data, error } = await supabase
+        .from("tickets")
+        .select("id, race_id, horse_id, player_id, amount, multiplier, status, payout, code, created_at")
+        .in("player_id", targetPlayerIds)
+        .in("race_id", raceIds);
+
+      if (error) return [];
+      return (data ?? []).filter((t: any) => !["cancelled", "cancelado", "anulado"].includes(String(t.status || "").toLowerCase()));
+    },
+  });
+
+  // 4. Apuestas Win / Place / Show en el rango
+  const apuestasWinQ = useQuery({
+    queryKey: ["banquero-resumen-apuestas-win", targetPlayerIds, fechaDesde, fechaHasta],
+    enabled: targetPlayerIds.length > 0,
+    queryFn: async () => {
+      let q = supabase.from("apuestas_win").select("*").in("user_id", targetPlayerIds);
+      if (fechaDesde) q = q.gte("fecha", fechaDesde);
+      if (fechaHasta) q = q.lte("fecha", fechaHasta);
+      const { data, error } = await q;
+      if (error) return [];
+      return (data ?? []).filter((t: any) => !["cancelled", "cancelado", "anulado"].includes(String(t.status || "").toLowerCase()));
+    },
+  });
+
+  // 5. Movimientos contables (Tickets, Remates, Depósitos, Retiros)
   const movsQ = useQuery({
-    queryKey: ["banquero-resumen-movimientos", session?.userId, Object.keys(playersMap).length],
+    queryKey: ["banquero-resumen-movimientos", session?.userId, allPlayerIds.length],
     enabled: !!session?.userId && !playersQ.isLoading,
     queryFn: async () => {
-      const playerIds = Object.keys(playersMap);
-      if (playerIds.length === 0) return [];
+      if (allPlayerIds.length === 0) return [];
 
       const { data, error } = await supabase
         .from("movimientos")
         .select("*")
-        .or(`banquero_id.eq.${session!.userId},player_id.in.(${playerIds.join(",")})`)
+        .or(`banquero_id.eq.${session!.userId},player_id.in.(${allPlayerIds.join(",")})`)
         .order("created_at", { ascending: false });
 
       if (error) throw error;
+
+      const racesMap = carrerasCtxQ.data?.racesMap ?? {};
+      const horsesMap = carrerasCtxQ.data?.horsesMap ?? {};
 
       return (data ?? []).map((m: any) => {
         const tipoRaw = String(m.tipo || "movimiento").toLowerCase().trim();
@@ -156,20 +258,25 @@ function ResumenBanqueroPage() {
         const esPremio = esMovimientoPremio(tipoRaw, subTipoRaw, descLower, estUpper);
 
         let tipoNormalizado = tipoRaw;
+        let tipoJugadaLabel = (m.tipo || "MOVIMIENTO").toString().toUpperCase();
+
         if (
           subTipoRaw.includes("remate") ||
           tipoRaw.includes("remate") ||
           descLower.includes("remate")
         ) {
           tipoNormalizado = "remate";
+          tipoJugadaLabel = "REMATE";
         } else if (
           subTipoRaw === "deposito" ||
           ["deposito", "reembolso"].includes(tipoRaw) ||
           tipoRaw.includes("deposito")
         ) {
           tipoNormalizado = "deposito";
+          tipoJugadaLabel = tipoRaw.includes("reembolso") ? "REEMBOLSO" : "DEPÓSITO";
         } else if (subTipoRaw === "retiro" || tipoRaw.includes("retiro")) {
           tipoNormalizado = "retiro";
+          tipoJugadaLabel = "RETIRO";
         } else if (
           ["apuesta", "ticket", "jugada", "apuesta_win"].includes(tipoRaw) ||
           tipoRaw.includes("ticket") ||
@@ -177,20 +284,43 @@ function ResumenBanqueroPage() {
           tipoRaw.includes("win")
         ) {
           tipoNormalizado = "ticket";
+          tipoJugadaLabel = tipoRaw.includes("win") ? "WIN / PLACE / SHOW" : "TABLA FIJA";
         } else if (esPremio) {
           tipoNormalizado = "premio";
+          tipoJugadaLabel = "PREMIO";
         }
 
+        const raceRef = m.race_id ? racesMap[m.race_id] : null;
+        const horseRef = m.horse_id ? horsesMap[m.horse_id] : null;
+
         const montoCrudo = Number(m.monto || 0);
+        const absMonto = Math.abs(montoCrudo);
+        const gano = esPremio || esEstadoGanador(estUpper);
+        const perdio = !gano && esEstadoPerdedor(estUpper);
+
         return {
           id: String(m.id),
           player_id: m.player_id,
           player_name: playersMap[m.player_id] || "Jugador",
           tipo: tipoNormalizado,
+          tipoJugadaLabel,
           sub_tipo: subTipoRaw,
           esPremio,
-          monto: Math.abs(montoCrudo),
+          monto: absMonto,
           montoReal: montoCrudo,
+          montoPremio: gano ? absMonto : 0,
+          serial: m.code || m.nroticket || m.referencia_id || m.ticket_id || String(m.id),
+          hipodromo: m.hipodromo || m.track || raceRef?.track || "N/D",
+          carrera: m.carrera || (m.race_number ? `${m.race_number}ª Carrera` : raceRef?.race_number ? `${raceRef.race_number}ª Carrera` : "N/D"),
+          caballo:
+            m.caballo_nombre ||
+            m.nombre_caballo ||
+            m.ejemplar ||
+            (horseRef ? `#${horseRef.number} ${horseRef.name}` : "") ||
+            m.descripcion ||
+            "Ejemplar",
+          horaJugada: horaCaracasStr(m.created_at),
+          resultadoLabel: gano ? "GANÓ" : perdio ? "PERDIÓ" : "PENDIENTE",
           descripcion: m.descripcion || `Operación ${m.tipo}`,
           estado: m.estado || "completado",
           created_at: m.created_at,
@@ -225,34 +355,7 @@ function ResumenBanqueroPage() {
     });
   }, [movimientos, filtroJugador, filtroTipo, fechaDesde, fechaHasta]);
 
-  // Cálculos financieros limpios (sin duplicar premios con jugadas)
-  const totalJugado = useMemo(() => {
-    return movimientosFiltrados
-      .filter((m) => {
-        const est = String(m.estado || "").toLowerCase();
-        return m.tipo === "ticket" && !m.esPremio && !["cancelado", "cancelled", "anulado"].includes(est);
-      })
-      .reduce((acc, m) => acc + m.monto, 0);
-  }, [movimientosFiltrados]);
-
-  const totalRemates = useMemo(() => {
-    return movimientosFiltrados
-      .filter((m) => {
-        const est = String(m.estado || "").toLowerCase();
-        return m.tipo === "remate" && !m.esPremio && !["cancelado", "cancelled", "anulado"].includes(est);
-      })
-      .reduce((acc, m) => acc + m.monto, 0);
-  }, [movimientosFiltrados]);
-
-  const totalPremiosPagados = useMemo(() => {
-    return movimientosFiltrados
-      .filter((m) => {
-        const est = String(m.estado || "").toLowerCase();
-        return m.esPremio && !["cancelado", "cancelled", "anulado"].includes(est);
-      })
-      .reduce((acc, m) => acc + m.monto, 0);
-  }, [movimientosFiltrados]);
-
+  // Totales de Depósitos y Retiros desde movimientos filtrados
   const totalDepositos = useMemo(() => {
     return movimientosFiltrados
       .filter((m) => {
@@ -270,6 +373,80 @@ function ResumenBanqueroPage() {
       })
       .reduce((acc, m) => acc + m.monto, 0);
   }, [movimientosFiltrados]);
+
+  // Totales consolidados alineados con banquero_jugadores (Remates + Tabla Fija + Win)
+  const consolidado = useMemo(() => {
+    const racesMap = carrerasCtxQ.data?.racesMap ?? {};
+    const ticketsList = ticketsTablaQ.data ?? [];
+    const winList = apuestasWinQ.data ?? [];
+
+    let tfJugado = 0;
+    let tfGanado = 0;
+    ticketsList.forEach((t: any) => {
+      const rInfo = racesMap[t.race_id];
+      const cantTablas = Number(t.multiplier ?? 1);
+      const premioBase = Number(rInfo?.premio_tabla ?? 1000);
+      const pagoReal = Number(t.payout ?? 0);
+      const pagoMostrar = pagoReal > 0 ? pagoReal : cantTablas * premioBase;
+
+      tfJugado += Number(t.amount || 0);
+      if (esEstadoGanador(t.status)) {
+        tfGanado += pagoMostrar;
+      }
+    });
+
+    let winJugado = 0;
+    let winGanado = 0;
+    winList.forEach((w: any) => {
+      winJugado += Number(w.monto || 0);
+      if (esEstadoGanador(w.status)) {
+        winGanado += Number(w.monto_pagar || 0);
+      }
+    });
+
+    const movsRemateEnRango = movimientos.filter((m) => {
+      if (filtroJugador !== "todos" && m.player_id !== filtroJugador) return false;
+      const est = String(m.estado || "").toLowerCase();
+      if (["cancelado", "cancelled", "anulado"].includes(est)) return false;
+      if (m.tipo !== "remate") return false;
+      const fechaMov = fechaCaracasISO(m.created_at);
+      if (fechaDesde && fechaMov && fechaMov < fechaDesde) return false;
+      if (fechaHasta && fechaMov && fechaMov > fechaHasta) return false;
+      return true;
+    });
+
+    let rematesJugados = 0;
+    let rematesGanados = 0;
+    movsRemateEnRango.forEach((m) => {
+      if (m.esPremio) rematesGanados += m.monto;
+      else rematesJugados += m.monto;
+    });
+
+    // Respaldo si no hay registros en tickets/apuestas_win pero sí movimientos de ticket
+    const movsTicketEnRango = movimientosFiltrados.filter((m) => {
+      const est = String(m.estado || "").toLowerCase();
+      return m.tipo === "ticket" && !m.esPremio && !["cancelado", "cancelled", "anulado"].includes(est);
+    });
+    const movsTicketMonto = movsTicketEnRango.reduce((acc, m) => acc + m.monto, 0);
+
+    const totalTicketsJugado = tfJugado + winJugado > 0 ? tfJugado + winJugado : movsTicketMonto;
+    const totalPremios =
+      rematesGanados + tfGanado + winGanado > 0
+        ? rematesGanados + tfGanado + winGanado
+        : movimientosFiltrados
+            .filter((m) => m.esPremio && !["cancelado", "cancelled", "anulado"].includes(String(m.estado || "").toLowerCase()))
+            .reduce((acc, m) => acc + m.monto, 0);
+
+    return {
+      totalTicketsJugado,
+      rematesJugados,
+      totalPremios,
+    };
+  }, [carrerasCtxQ.data?.racesMap, ticketsTablaQ.data, apuestasWinQ.data, movimientos, movimientosFiltrados, filtroJugador, fechaDesde, fechaHasta]);
+
+  const totalJugado = consolidado.totalTicketsJugado;
+  const totalRemates = consolidado.rematesJugados;
+  const totalPremiosPagados = consolidado.totalPremios;
 
   // Utilidad neta de la banca en el periodo (Ventas + Remates - Premios)
   const balanceBanca = totalJugado + totalRemates - totalPremiosPagados;
@@ -312,9 +489,15 @@ function ResumenBanqueroPage() {
             <Button
               size="lg"
               variant="outline"
-              disabled={movsQ.isFetching}
+              disabled={movsQ.isFetching || ticketsTablaQ.isFetching || apuestasWinQ.isFetching}
               onClick={async () => {
-                await Promise.all([playersQ.refetch(), movsQ.refetch()]);
+                await Promise.all([
+                  playersQ.refetch(),
+                  carrerasCtxQ.refetch(),
+                  ticketsTablaQ.refetch(),
+                  apuestasWinQ.refetch(),
+                  movsQ.refetch(),
+                ]);
                 toast.success("Datos actualizados");
               }}
               className="h-12 px-5 text-sm sm:text-base font-black uppercase tracking-wider border-2 border-[#00ff66] bg-[#00ff66]/15 text-[#00ff66] hover:bg-[#00ff66] hover:text-black transition-all"
@@ -484,9 +667,8 @@ function ResumenBanqueroPage() {
                   const isRemate = m.tipo === "remate";
                   const isDeposito = m.tipo === "deposito";
                   const isRetiro = m.tipo === "retiro";
-                  const estUpper = String(m.estado || "").toUpperCase();
-                  const isGanador = m.esPremio || ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper);
-                  const isPerdedor = ["PERDEDOR", "LOST", "PERDIÓ"].includes(estUpper);
+                  const isGanador = m.resultadoLabel === "GANÓ";
+                  const isPerdedor = m.resultadoLabel === "PERDIÓ";
 
                   return (
                     <div
@@ -531,7 +713,7 @@ function ResumenBanqueroPage() {
                           </p>
 
                           <p className="text-xs sm:text-sm text-slate-400">
-                            📅 {fechaHora}
+                            📅 {fechaHora} · Serial: <span className="text-slate-300 font-bold">{m.serial}</span>
                           </p>
                         </div>
                       </div>
@@ -561,7 +743,7 @@ function ResumenBanqueroPage() {
                             }`}
                           >
                             {isGanador
-                              ? "🏆 GANADOR"
+                              ? "🏆 GANÓ"
                               : isPerdedor
                               ? "❌ PERDIÓ"
                               : m.estado}
@@ -587,7 +769,7 @@ function ResumenBanqueroPage() {
         </div>
       </div>
 
-      {/* MODAL DE DETALLE DEL TICKET / REMATE CON LETRA GRANDE */}
+      {/* MODAL DE DETALLE DEL TICKET CON FORMATO DE TICKET Y LOS 9 CAMPOS REQUERIDOS */}
       {selectedMovement && (
         <TicketDetailModal
           movement={selectedMovement}
@@ -605,70 +787,209 @@ function TicketDetailModal({
   movement: MovimientoBanquero;
   onClose: () => void;
 }) {
-  const [detalles, setDetalles] = useState<any>(null);
+  const [ticketInfo, setTicketInfo] = useState<{
+    hipodromo: string;
+    carrera: string;
+    horaJugada: string;
+    serial: string;
+    caballo: string;
+    tipoJugada: string;
+    montoJugada: number;
+    gano: boolean;
+    perdio: boolean;
+    montoSiGano: number;
+    items: Array<{
+      caballo: string;
+      carrera: string;
+      hipodromo: string;
+      monto: number | null;
+      premio: number | null;
+    }>;
+  }>(() => ({
+    hipodromo: movement.hipodromo || "N/D",
+    carrera: movement.carrera || "N/D",
+    horaJugada: movement.horaJugada || horaCaracasStr(movement.created_at),
+    serial: movement.serial || movement.id,
+    caballo: movement.caballo || movement.descripcion,
+    tipoJugada: movement.tipoJugadaLabel || movement.tipo.toUpperCase(),
+    montoJugada: movement.monto,
+    gano: movement.resultadoLabel === "GANÓ",
+    perdio: movement.resultadoLabel === "PERDIÓ",
+    montoSiGano: movement.resultadoLabel === "GANÓ" ? movement.montoPremio : 0,
+    items: [],
+  }));
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    let active = true;
+
     async function loadDetails() {
       try {
         setLoading(true);
-        const raw = movement.raw;
-        if (!raw) return;
+        const raw = movement.raw || {};
+        const refId = raw.ticket_id || raw.referencia_id || raw.id;
 
-        // 1. Buscar si es Ticket / Jugada
-        const ticketId = raw.ticket_id || raw.referencia_id || raw.id;
-        if (ticketId && movement.tipo === "ticket") {
+        if (refId && movement.tipo === "ticket") {
           const { data: ticketData } = await supabase
             .from("tickets")
             .select("*, ticket_items(*)")
-            .eq("id", ticketId)
+            .eq("id", refId)
             .maybeSingle();
 
-          if (ticketData) {
-            setDetalles(ticketData);
+          if (ticketData && active) {
+            let raceObj: any = null;
+            let horseObj: any = null;
+
+            if (ticketData.race_id) {
+              const { data: rData } = await supabase
+                .from("races")
+                .select("race_number, track, premio_tabla")
+                .eq("id", ticketData.race_id)
+                .maybeSingle();
+              raceObj = rData;
+            }
+
+            if (ticketData.horse_id) {
+              const { data: hData } = await supabase
+                .from("horses")
+                .select("number, name")
+                .eq("id", ticketData.horse_id)
+                .maybeSingle();
+              horseObj = hData;
+            }
+
+            const ganoTicket = movement.esPremio || esEstadoGanador(ticketData.status);
+            const perdioTicket = !ganoTicket && esEstadoPerdedor(ticketData.status);
+            const montoApuesta = Number(ticketData.amount ?? movement.monto ?? 0);
+            const cantTablas = Number(ticketData.multiplier ?? 1);
+            const premioBase = Number(raceObj?.premio_tabla ?? 1000);
+            const pagoCalc =
+              Number(ticketData.payout ?? 0) > 0
+                ? Number(ticketData.payout)
+                : cantTablas * premioBase;
+
+            const itemsList = Array.isArray(ticketData.ticket_items)
+              ? ticketData.ticket_items.map((it: any) => ({
+                  caballo: `#${it.numero_caballo || it.caballo_numero || horseObj?.number || "?"} ${
+                    it.nombre_caballo || it.caballo_nombre || horseObj?.name || "Ejemplar"
+                  }`,
+                  carrera: it.carrera || (raceObj?.race_number ? `${raceObj.race_number}ª Carrera` : "N/D"),
+                  hipodromo: it.hipodromo || raceObj?.track || movement.hipodromo || "N/D",
+                  monto: it.monto_jugado != null ? Number(it.monto_jugado) : null,
+                  premio: it.premio != null ? Number(it.premio) : null,
+                }))
+              : [];
+
+            const caballoPrincipal =
+              itemsList[0]?.caballo ||
+              (horseObj ? `#${horseObj.number} ${horseObj.name}` : movement.caballo);
+
+            setTicketInfo({
+              hipodromo: itemsList[0]?.hipodromo || raceObj?.track || movement.hipodromo || "N/D",
+              carrera:
+                itemsList[0]?.carrera ||
+                (raceObj?.race_number ? `${raceObj.race_number}ª Carrera` : movement.carrera || "N/D"),
+              horaJugada: horaCaracasStr(ticketData.created_at || movement.created_at),
+              serial: ticketData.code || raw.code || String(ticketData.id || movement.serial),
+              caballo: caballoPrincipal,
+              tipoJugada: "TABLA FIJA",
+              montoJugada: montoApuesta,
+              gano: ganoTicket,
+              perdio: perdioTicket,
+              montoSiGano: ganoTicket ? (pagoCalc > 0 ? pagoCalc : movement.montoPremio) : 0,
+              items: itemsList,
+            });
             return;
           }
         }
 
-        // 2. Buscar si es Remate
-        if (movement.tipo === "remate") {
-          const remateId = raw.referencia_id || raw.id;
-          if (remateId) {
-            const { data: remateData } = await supabase
-              .from("remates")
-              .select("*")
-              .eq("id", remateId)
-              .maybeSingle();
+        if (refId && movement.tipo === "remate") {
+          const { data: remateData } = await supabase
+            .from("remates")
+            .select("*")
+            .eq("id", refId)
+            .maybeSingle();
 
-            if (remateData) {
-              setDetalles(remateData);
-              return;
-            }
+          if (remateData && active) {
+            const ganoRem = movement.esPremio || esEstadoGanador(remateData.status || remateData.estado);
+            const perdioRem = !ganoRem && esEstadoPerdedor(remateData.status || remateData.estado);
+            const montoRem = Number(remateData.monto ?? remateData.amount ?? movement.monto ?? 0);
+            const premioRem = Number(remateData.premio ?? remateData.payout ?? movement.montoPremio ?? 0);
+
+            setTicketInfo({
+              hipodromo: remateData.hipodromo || remateData.track || movement.hipodromo || "N/D",
+              carrera: remateData.carrera
+                ? `${remateData.carrera}ª Carrera`
+                : remateData.race_number
+                ? `${remateData.race_number}ª Carrera`
+                : movement.carrera || "N/D",
+              horaJugada: horaCaracasStr(remateData.created_at || movement.created_at),
+              serial: remateData.code || remateData.serial || String(remateData.id || movement.serial),
+              caballo:
+                remateData.caballo_nombre ||
+                remateData.nombre_caballo ||
+                remateData.ejemplar ||
+                movement.caballo,
+              tipoJugada: "REMATE",
+              montoJugada: Math.abs(montoRem),
+              gano: ganoRem,
+              perdio: perdioRem,
+              montoSiGano: ganoRem ? (premioRem > 0 ? premioRem : Math.abs(montoRem)) : 0,
+              items: [],
+            });
+            return;
           }
         }
 
-        setDetalles(raw);
+        if (active) {
+          const ganoRaw = movement.esPremio || esEstadoGanador(raw.estado || raw.status);
+          const perdioRaw = !ganoRaw && esEstadoPerdedor(raw.estado || raw.status);
+          setTicketInfo({
+            hipodromo: raw.hipodromo || raw.track || movement.hipodromo || "N/D",
+            carrera: raw.carrera || (raw.race_number ? `${raw.race_number}ª Carrera` : movement.carrera || "N/D"),
+            horaJugada: horaCaracasStr(raw.created_at || movement.created_at),
+            serial: raw.code || raw.nroticket || raw.referencia_id || movement.serial || movement.id,
+            caballo: raw.caballo_nombre || raw.nombre_caballo || raw.ejemplar || movement.caballo,
+            tipoJugada: movement.tipoJugadaLabel || movement.tipo.toUpperCase(),
+            montoJugada: Math.abs(Number(raw.monto ?? movement.monto ?? 0)),
+            gano: ganoRaw,
+            perdio: perdioRaw,
+            montoSiGano: ganoRaw ? Number(raw.monto_pagar ?? raw.payout ?? movement.montoPremio ?? movement.monto) : 0,
+            items: [],
+          });
+        }
       } catch (err) {
-        console.error("Error cargando detalle:", err);
+        console.error("Error cargando detalle del ticket:", err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     loadDetails();
+    return () => {
+      active = false;
+    };
   }, [movement]);
 
-  const estUpper = String(movement.estado || "").toUpperCase();
-  const isGanador = movement.esPremio || ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper);
-  const isPerdedor = ["PERDEDOR", "LOST", "PERDIÓ"].includes(estUpper);
+  const resultadoTexto = ticketInfo.gano
+    ? "🏆 GANÓ"
+    : ticketInfo.perdio
+    ? "❌ PERDIÓ"
+    : "⏳ PENDIENTE";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md p-3 sm:p-6 font-mono">
-      <div className="w-full max-w-xl rounded-2xl border-2 border-[#00ff66] bg-[#060a08] p-5 sm:p-6 shadow-[0_0_50px_rgba(0,255,102,0.25)] text-white space-y-5 max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-[#00ff66]/40 pb-3">
-          <div className="flex items-center gap-2.5 text-[#00ff66] font-black text-lg sm:text-xl">
-            <FileText className="h-6 w-6" />
-            <span>DETALLE DE LA JUGADA</span>
+      <div className="w-full max-w-xl rounded-2xl border-2 border-dashed border-[#00ff66] bg-[#060a08] p-5 sm:p-6 shadow-[0_0_50px_rgba(0,255,102,0.25)] text-white space-y-4 max-h-[92vh] overflow-y-auto">
+        {/* ENCABEZADO TIPO TICKET */}
+        <div className="flex items-center justify-between border-b-2 border-dashed border-[#00ff66]/40 pb-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2 text-[#00ff66] font-black text-lg sm:text-xl">
+              <FileText className="h-6 w-6" />
+              <span>TICKET DE JUGADA</span>
+            </div>
+            <p className="text-xs text-slate-300 font-bold">
+              Jugador: <span className="text-white">{movement.player_name}</span>
+            </p>
           </div>
           <Button
             variant="ghost"
@@ -680,98 +1001,97 @@ function TicketDetailModal({
           </Button>
         </div>
 
-        <div className="space-y-4 text-sm sm:text-base">
-          <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#00ff66]/30 bg-black p-4">
-            <div>
-              <span className="text-xs uppercase text-slate-400 block">Jugador:</span>
-              <span className="font-black text-white text-base sm:text-lg">
-                {movement.player_name}
+        {loading ? (
+          <p className="py-8 text-center text-base text-[#00ff66] animate-pulse">
+            Cargando datos del ticket...
+          </p>
+        ) : (
+          <div className="rounded-xl border-2 border-[#00ff66]/40 bg-black p-4 space-y-3 text-sm sm:text-base">
+            <div className="flex justify-between items-center border-b border-dashed border-zinc-800 pb-2">
+              <span className="text-slate-400 font-bold">SERIAL DEL TICKET:</span>
+              <span className="font-black text-amber-300 text-sm sm:text-base">{ticketInfo.serial}</span>
+            </div>
+
+            <div className="flex justify-between items-center border-b border-dashed border-zinc-800 pb-2">
+              <span className="text-slate-400 font-bold">HIPÓDROMO:</span>
+              <span className="font-black text-white uppercase">{ticketInfo.hipodromo}</span>
+            </div>
+
+            <div className="flex justify-between items-center border-b border-dashed border-zinc-800 pb-2">
+              <span className="text-slate-400 font-bold">CARRERA:</span>
+              <span className="font-black text-cyan-300">{ticketInfo.carrera}</span>
+            </div>
+
+            <div className="flex justify-between items-center border-b border-dashed border-zinc-800 pb-2">
+              <span className="text-slate-400 font-bold">HORA DE LA JUGADA:</span>
+              <span className="font-black text-white">{ticketInfo.horaJugada}</span>
+            </div>
+
+            <div className="flex justify-between items-center border-b border-dashed border-zinc-800 pb-2">
+              <span className="text-slate-400 font-bold">TIPO DE JUGADA:</span>
+              <span className="font-black text-amber-400 uppercase">{ticketInfo.tipoJugada}</span>
+            </div>
+
+            <div className="border-b border-dashed border-zinc-800 pb-2 space-y-1.5">
+              <span className="text-xs uppercase font-bold text-cyan-300 block">
+                🐎 NOMBRE DEL CABALLO:
+              </span>
+              {ticketInfo.items.length > 0 ? (
+                <div className="space-y-1.5">
+                  {ticketInfo.items.map((it, idx) => (
+                    <div key={idx} className="rounded-lg border border-[#00ff66]/30 bg-[#060a08] px-3 py-2 flex justify-between items-center">
+                      <span className="font-black text-[#00ff66]">{it.caballo}</span>
+                      {it.monto != null && (
+                        <span className="text-xs text-slate-300 font-bold">Bs. {bs(it.monto)}</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-lg sm:text-xl font-black text-[#00ff66]">{ticketInfo.caballo}</p>
+              )}
+            </div>
+
+            <div className="flex justify-between items-center border-b border-dashed border-zinc-800 pb-2">
+              <span className="text-slate-400 font-bold">MONTO DE LA JUGADA:</span>
+              <span className="text-lg sm:text-xl font-black text-white">
+                Bs. {bs(ticketInfo.montoJugada)}
               </span>
             </div>
-            <div>
-              <span className="text-xs uppercase text-slate-400 block">Monto:</span>
-              <span className="font-black text-[#00ff66] text-lg sm:text-xl">
-                Bs. {bs(movement.monto)}
-              </span>
-            </div>
-            <div>
-              <span className="text-xs uppercase text-slate-400 block">Tipo:</span>
-              <span className="font-bold text-amber-300 uppercase">
-                {movement.esPremio ? `${movement.tipo} (premio)` : movement.tipo}
-              </span>
-            </div>
-            <div>
-              <span className="text-xs uppercase text-slate-400 block">Resultado:</span>
+
+            <div className="flex justify-between items-center border-b border-dashed border-zinc-800 pb-2">
+              <span className="text-slate-400 font-bold">RESULTADO:</span>
               <span
-                className={`font-black uppercase ${
-                  isGanador
+                className={`text-base sm:text-lg font-black uppercase ${
+                  ticketInfo.gano
                     ? "text-[#00ff66]"
-                    : isPerdedor
+                    : ticketInfo.perdio
                     ? "text-rose-400"
                     : "text-amber-300"
                 }`}
               >
-                {isGanador ? "🏆 GANÓ" : isPerdedor ? "❌ PERDIÓ" : movement.estado}
+                {resultadoTexto}
+              </span>
+            </div>
+
+            <div className="flex justify-between items-center pt-1">
+              <span className="text-slate-300 font-black">MONTO SI GANÓ:</span>
+              <span
+                className={`text-xl sm:text-2xl font-black ${
+                  ticketInfo.gano ? "text-[#00ff66]" : "text-slate-400"
+                }`}
+              >
+                Bs. {bs(ticketInfo.gano ? ticketInfo.montoSiGano : 0)}
               </span>
             </div>
           </div>
-
-          <div className="rounded-xl border border-cyan-500/40 bg-black p-4 space-y-3">
-            <span className="text-sm uppercase font-black text-cyan-300 block">
-              🐎 EJEMPLAR / CABALLO JUGADO:
-            </span>
-
-            {loading ? (
-              <p className="text-base text-slate-300 animate-pulse">
-                Buscando datos del caballo...
-              </p>
-            ) : detalles?.ticket_items && detalles.ticket_items.length > 0 ? (
-              <div className="space-y-3">
-                {detalles.ticket_items.map((item: any, idx: number) => (
-                  <div
-                    key={idx}
-                    className="rounded-lg border border-[#00ff66]/40 bg-[#060a08] p-3 space-y-1"
-                  >
-                    <p className="text-lg sm:text-xl font-black text-[#00ff66]">
-                      #{item.numero_caballo || item.caballo_numero || "?"}{" "}
-                      {item.nombre_caballo || item.caballo_nombre || "Ejemplar"}
-                    </p>
-                    <p className="text-sm sm:text-base text-slate-200">
-                      Carrera: <strong>{item.carrera || "?"}</strong>{" "}
-                      {item.hipodromo ? `· ${item.hipodromo}` : ""}
-                    </p>
-                    {item.monto_jugado && (
-                      <p className="text-sm text-slate-300">
-                        Monto: Bs. {bs(item.monto_jugado)}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : detalles?.caballo_nombre || detalles?.nombre_caballo || detalles?.ejemplar ? (
-              <div className="rounded-lg border border-amber-500/50 bg-[#060a08] p-3 space-y-1">
-                <p className="text-lg sm:text-xl font-black text-amber-300">
-                  #{detalles.numero || detalles.caballo_id || "?"}{" "}
-                  {detalles.caballo_nombre || detalles.nombre_caballo || detalles.ejemplar}
-                </p>
-                <p className="text-sm sm:text-base text-slate-200">
-                  Carrera: <strong>{detalles.carrera || "?"}</strong>{" "}
-                  {detalles.hipodromo ? `· ${detalles.hipodromo}` : ""}
-                </p>
-              </div>
-            ) : (
-              <p className="text-base text-white font-semibold">
-                {movement.descripcion}
-              </p>
-            )}
-          </div>
-        </div>
+        )}
 
         <Button
           onClick={onClose}
           className="w-full h-12 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider text-base"
         >
-          Cerrar Detalle
+          Cerrar Ticket
         </Button>
       </div>
     </div>
