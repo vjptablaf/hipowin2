@@ -88,11 +88,6 @@ function esEstadoGanador(status?: string | null) {
   return ["GANADOR", "WON", "COBRADO", "GANÓ", "GANO"].includes(est);
 }
 
-function esEstadoPerdedor(status?: string | null) {
-  const est = String(status || "").toUpperCase().trim();
-  return ["PERDEDOR", "LOST", "PERDIÓ", "PERDIO"].includes(est);
-}
-
 function esRematePremio(tipoRaw: string, subTipoRaw: string, descLower: string, estUpper: string) {
   return (
     subTipoRaw === "remate_premio" ||
@@ -362,17 +357,18 @@ function ResumenBanqueroPage() {
     });
 
     // C) Movimientos (Remates, Depósitos, Retiros)
-    rawMovs.forEach((m: any) => {
-      if (!targetPlayerIds.includes(m.player_id)) return;
-      if (filtroJugador !== "todos" && m.player_id !== filtroJugador) return;
-
+    const movsEnRango = rawMovs.filter((m: any) => {
+      if (!targetPlayerIds.includes(m.player_id)) return false;
+      if (filtroJugador !== "todos" && m.player_id !== filtroJugador) return false;
       const estLower = String(m.estado || "").toLowerCase().trim();
-      if (["cancelado", "cancelled", "anulado"].includes(estLower)) return;
-
+      if (["cancelado", "cancelled", "anulado"].includes(estLower)) return false;
       const fechaMov = fechaCaracasISO(m.created_at);
-      if (fechaDesde && fechaMov && fechaMov < fechaDesde) return;
-      if (fechaHasta && fechaMov && fechaMov > fechaHasta) return;
+      if (fechaDesde && fechaMov && fechaMov < fechaDesde) return false;
+      if (fechaHasta && fechaMov && fechaMov > fechaHasta) return false;
+      return true;
+    });
 
+    movsEnRango.forEach((m: any) => {
       const tipoRaw = String(m.tipo || "movimiento").toLowerCase().trim();
       const subTipoRaw = String(m.sub_tipo || "").toLowerCase().trim();
       const descLower = String(m.descripcion || "").toLowerCase().trim();
@@ -450,6 +446,14 @@ function ResumenBanqueroPage() {
           rematesJugados += absMonto;
         }
 
+        const campoApuestaExplicito = [
+          m.monto_apuesta,
+          m.apuesta,
+          m.monto_jugado,
+          m.monto_apostado,
+          m.cierre_monto,
+        ].find((v) => v != null && !Number.isNaN(Number(v)) && Number(v) > 0);
+
         const matchCarrera = (m.descripcion || "").match(/carrera\s*#?\s*(\d+)/i);
         const carreraRem = m.carrera
           ? `${m.carrera}ª Carrera`
@@ -466,6 +470,32 @@ function ResumenBanqueroPage() {
           m.ejemplar ||
           (matchCaballo ? matchCaballo[1].trim() : m.descripcion || "Remate");
 
+        let montoApuestaRemate = absMonto;
+        if (ganoRem) {
+          if (campoApuestaExplicito != null) {
+            montoApuestaRemate = Math.abs(Number(campoApuestaExplicito));
+          } else {
+            const cierreAsociado = movsEnRango.find((otro: any) => {
+              if (otro.id === m.id || otro.player_id !== m.player_id) return false;
+              const oTipo = String(otro.tipo || "").toLowerCase().trim();
+              const oSub = String(otro.sub_tipo || "").toLowerCase().trim();
+              const oDesc = String(otro.descripcion || "").toLowerCase().trim();
+              const oEst = String(otro.estado || "").toUpperCase().trim();
+              const esOtroRem =
+                oSub.includes("remate") ||
+                oTipo.includes("remate") ||
+                oDesc.includes("remate") ||
+                oDesc.includes("cierre");
+              if (!esOtroRem || esRematePremio(oTipo, oSub, oDesc, oEst)) return false;
+              if (m.referencia_id && otro.referencia_id && String(m.referencia_id) === String(otro.referencia_id)) {
+                return true;
+              }
+              return carreraRem !== "N/D" && oDesc.includes(carreraRem.toLowerCase().replace("ª carrera", ""));
+            });
+            montoApuestaRemate = cierreAsociado ? Math.abs(Number(cierreAsociado.monto || 0)) : 0;
+          }
+        }
+
         lista.push({
           id: `mov-rem-${m.id}`,
           player_id: m.player_id,
@@ -477,7 +507,7 @@ function ResumenBanqueroPage() {
           horaJugada: horaCaracasStr(m.created_at),
           serial: String(m.referencia_id || m.id),
           caballo: caballoRem,
-          montoJugada: absMonto,
+          montoJugada: montoApuestaRemate,
           esGanador: ganoRem,
           esPerdedor: !ganoRem,
           condicionLabel: ganoRem ? "GANADOR" : "PERDEDOR",
