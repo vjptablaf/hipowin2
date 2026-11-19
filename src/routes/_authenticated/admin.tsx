@@ -1,9 +1,27 @@
 // @ts-nocheck
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import { useState, useMemo } from "react";
 import { toast } from "sonner";
-import { HelpCircle, X, KeyRound, ShieldAlert, UserCheck, Tv, Trophy } from "lucide-react";
+import {
+  HelpCircle,
+  X,
+  KeyRound,
+  ShieldAlert,
+  UserCheck,
+  Tv,
+  Trophy,
+  MessageSquareWarning,
+  MessageCircle,
+  Save,
+  RefreshCw,
+  Phone,
+  CheckCircle2,
+  Clock,
+  Search,
+  Ticket,
+  User,
+} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -40,6 +58,34 @@ type Row = {
   roles?: string[];
 };
 
+type ReclamoItem = {
+  id: string;
+  player_id: string;
+  player_name?: string | null;
+  player_email?: string | null;
+  categoria?: string | null;
+  referencia_ticket?: string | null;
+  asunto: string;
+  mensaje: string;
+  estado: string;
+  respuesta_admin?: string | null;
+  respondido_at?: string | null;
+  created_at: string;
+  player_phone?: string | null;
+};
+
+function limpiarTelefonoWhatsApp(rawPhone?: string | null): string {
+  if (!rawPhone) return "";
+  let digits = String(rawPhone).replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.length === 11 && digits.startsWith("0")) {
+    digits = "58" + digits.slice(1);
+  } else if (digits.length === 10 && /^4\d{9}$/.test(digits)) {
+    digits = "58" + digits;
+  }
+  return digits;
+}
+
 function AdminPage() {
   const qc = useQueryClient();
   const [limites, setLimites] = useState<Record<string, string>>({});
@@ -48,6 +94,13 @@ function AdminPage() {
   const [assigning, setAssigning] = useState<string | null>(null);
 
   const [enablePasswordChange, setEnablePasswordChange] = useState(false);
+
+  // Estados para ver y responder reclamos de jugadores desde el panel admin
+  const [reclamosOpen, setReclamosOpen] = useState(false);
+  const [filtroReclamo, setFiltroReclamo] = useState<string>("todos");
+  const [borradoresReclamos, setBorradoresReclamos] = useState<
+    Record<string, { respuesta: string; estado: string; telefono: string }>
+  >({});
 
   const usersQ = useQuery({
     queryKey: ["admin-users-network"],
@@ -82,6 +135,145 @@ function AdminPage() {
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
+
+  const reclamosQ = useQuery({
+    queryKey: ["admin-reclamos-list"],
+    refetchInterval: 15000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("reclamos_jugadores")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        console.error("Error cargando reclamos:", error);
+        return [] as ReclamoItem[];
+      }
+
+      const rows = (data ?? []) as ReclamoItem[];
+      const playerIds = Array.from(new Set(rows.map((r) => r.player_id).filter(Boolean)));
+      const perfilesMap = new Map<string, { nombre?: string; email?: string; telefono?: string }>();
+
+      if (playerIds.length > 0) {
+        const { data: profData } = await supabase
+          .from("profiles")
+          .select("*")
+          .in("id", playerIds);
+
+        (profData ?? []).forEach((p: any) => {
+          perfilesMap.set(p.id, {
+            nombre: p.display_name || p.full_name || p.nombre || p.email,
+            email: p.email,
+            telefono: p.phone || p.telefono || p.whatsapp || p.celular || "",
+          });
+        });
+      }
+
+      return rows.map((r) => {
+        const prof = perfilesMap.get(r.player_id);
+        return {
+          ...r,
+          player_name: r.player_name || prof?.nombre || "Jugador",
+          player_email: r.player_email || prof?.email || "",
+          player_phone: prof?.telefono || "",
+        };
+      });
+    },
+  });
+
+  const reclamosLista = reclamosQ.data ?? [];
+  const pendientesCount = useMemo(
+    () => reclamosLista.filter((r) => String(r.estado || "").toLowerCase() === "pendiente").length,
+    [reclamosLista]
+  );
+
+  const reclamosFiltrados = useMemo(() => {
+    if (filtroReclamo === "todos") return reclamosLista;
+    return reclamosLista.filter((r) => String(r.estado || "pendiente").toLowerCase() === filtroReclamo);
+  }, [reclamosLista, filtroReclamo]);
+
+  function getBorradorReclamo(item: ReclamoItem) {
+    if (borradoresReclamos[item.id]) return borradoresReclamos[item.id];
+    return {
+      respuesta: item.respuesta_admin ?? "",
+      estado: item.estado || "pendiente",
+      telefono: item.player_phone ?? "",
+    };
+  }
+
+  function setBorradorCampo(
+    id: string,
+    item: ReclamoItem,
+    patch: Partial<{ respuesta: string; estado: string; telefono: string }>
+  ) {
+    const actual = getBorradorReclamo(item);
+    setBorradoresReclamos((prev) => ({
+      ...prev,
+      [id]: { ...actual, ...patch },
+    }));
+  }
+
+  const responderReclamoMutation = useMutation({
+    mutationFn: async ({
+      item,
+      respuesta,
+      estado,
+    }: {
+      item: ReclamoItem;
+      respuesta: string;
+      estado: string;
+    }) => {
+      if (!respuesta.trim()) {
+        throw new Error("Escribe una respuesta antes de guardar.");
+      }
+      const { data: authData } = await supabase.auth.getUser();
+      const { error } = await supabase
+        .from("reclamos_jugadores")
+        .update({
+          respuesta_admin: respuesta.trim(),
+          estado,
+          respondido_por: authData?.user?.id || null,
+          respondido_at: new Date().toISOString(),
+        })
+        .eq("id", item.id);
+
+      if (error) throw error;
+    },
+    onSuccess: async () => {
+      toast.success("Respuesta guardada en el reclamo.");
+      await qc.invalidateQueries({ queryKey: ["admin-reclamos-list"] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "Error al guardar respuesta.");
+    },
+  });
+
+  function enviarReclamoWhatsApp(item: ReclamoItem) {
+    const draft = getBorradorReclamo(item);
+    const texto = (draft.respuesta || item.respuesta_admin || "").trim();
+    if (!texto) {
+      toast.error("Escribe o guarda una respuesta antes de enviarla por WhatsApp.");
+      return;
+    }
+
+    const msg =
+      `*RESPUESTA A RECLAMO #${item.id.slice(0, 8).toUpperCase()}*\n` +
+      `Jugador: ${item.player_name || "Jugador"}\n` +
+      `Asunto: ${item.asunto}\n` +
+      (item.referencia_ticket ? `Referencia: ${item.referencia_ticket}\n` : "") +
+      `Estado: *${String(draft.estado || item.estado || "resuelto").toUpperCase()}*\n` +
+      `----------------------------------\n` +
+      `${texto}\n` +
+      `----------------------------------\n` +
+      `Tabla Fija Solutorres`;
+
+    const phone = limpiarTelefonoWhatsApp(draft.telefono);
+    const url = phone
+      ? `https://api.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(msg)}`
+      : `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
+
+    window.open(url, "_blank");
+  }
 
   const rawUsers = usersQ.data ?? [];
 
@@ -196,7 +388,7 @@ function AdminPage() {
         {/* Componente estándar de navegación superior */}
         <AppNav title="Administración" subtitle="Administrador" />
 
-        {/* BARRA SUPERIOR CON MONITOREAR Y EL NUEVO BOTÓN DUPLETA */}
+        {/* BARRA SUPERIOR CON MONITOREAR, DUPLETA Y RECLAMOS */}
         <div className="mb-4 flex flex-wrap items-center gap-2 pt-2">
           <Link
             to="/monitorear"
@@ -213,7 +405,227 @@ function AdminPage() {
             <Trophy className="h-4 w-4 text-black fill-black" />
             Dupleta
           </Link>
+
+          <button
+            type="button"
+            onClick={() => setReclamosOpen((prev) => !prev)}
+            className="h-10 px-5 rounded-full font-black text-sm bg-amber-300 text-black hover:bg-yellow-200 flex items-center gap-1.5 shadow-[0_0_18px_rgba(251,191,36,0.55)] transition-all cursor-pointer"
+          >
+            <MessageSquareWarning className="h-4 w-4 text-black stroke-[2.5]" />
+            <span>Reclamos ({pendientesCount})</span>
+          </button>
         </div>
+
+        {/* PANEL DESPLEGABLE DE RECLAMOS PARA RESPONDER Y ENVIAR POR WHATSAPP */}
+        {reclamosOpen && (
+          <section className="rounded-2xl border-2 border-amber-400 bg-[#060a08] p-4 sm:p-5 space-y-4 shadow-[0_0_25px_rgba(251,191,36,0.2)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 pb-3">
+              <div>
+                <h2 className="text-base sm:text-lg font-black text-amber-400 uppercase flex items-center gap-2">
+                  <MessageSquareWarning className="h-5 w-5" />
+                  Reclamos de Jugadores ({reclamosFiltrados.length})
+                </h2>
+                <p className="text-[11px] text-slate-400">
+                  Responde al jugador, guarda el estado y envíale la respuesta por WhatsApp.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => reclamosQ.refetch()}
+                  className="h-8 px-2.5 text-[11px] font-bold border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/20"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${reclamosQ.isFetching ? "animate-spin" : ""}`} />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => setReclamosOpen(false)}
+                  className="h-8 w-8 text-slate-400 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { key: "todos", label: `Todos (${reclamosLista.length})` },
+                { key: "pendiente", label: `Pendientes (${pendientesCount})` },
+                { key: "en_revision", label: "En Revisión" },
+                { key: "resuelto", label: "Resueltos" },
+                { key: "rechazado", label: "Cerrados" },
+              ].map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setFiltroReclamo(f.key)}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-black uppercase border transition-all cursor-pointer ${
+                    filtroReclamo === f.key
+                      ? "bg-amber-400 text-black border-amber-300"
+                      : "bg-black text-slate-300 border-zinc-800 hover:border-amber-500/50"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {reclamosQ.isLoading ? (
+              <p className="py-6 text-center text-xs text-amber-400 animate-pulse">
+                Cargando reclamos...
+              </p>
+            ) : reclamosFiltrados.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-400 bg-black/50 rounded-xl border border-zinc-800">
+                No hay reclamos en este filtro.
+              </p>
+            ) : (
+              <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
+                {reclamosFiltrados.map((item) => {
+                  const draft = getBorradorReclamo(item);
+                  const guardando =
+                    responderReclamoMutation.isPending &&
+                    responderReclamoMutation.variables?.item?.id === item.id;
+                  const estLower = String(item.estado || "pendiente").toLowerCase();
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-xl border border-zinc-800 bg-black/80 p-3.5 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            <span className="font-black text-cyan-300 inline-flex items-center gap-1">
+                              <User className="h-3 w-3" /> {item.player_name}
+                            </span>
+                            {item.player_email && (
+                              <span className="text-slate-400">({item.player_email})</span>
+                            )}
+                            <span className="text-zinc-600">•</span>
+                            <span className="text-slate-400">
+                              {item.created_at ? new Date(item.created_at).toLocaleString("es-VE") : ""}
+                            </span>
+                          </div>
+                          <h3 className="text-sm font-black text-white mt-0.5">{item.asunto}</h3>
+                        </div>
+
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                            estLower === "resuelto"
+                              ? "bg-[#00ff66]/15 text-[#00ff66] border-[#00ff66]/50"
+                              : estLower === "en_revision"
+                              ? "bg-cyan-500/15 text-cyan-300 border-cyan-400/50"
+                              : estLower === "rechazado"
+                              ? "bg-rose-500/15 text-rose-400 border-rose-500/50"
+                              : "bg-amber-500/20 text-amber-300 border-amber-400/50"
+                          }`}
+                        >
+                          {estLower === "resuelto" ? (
+                            <CheckCircle2 className="h-3 w-3" />
+                          ) : (
+                            <Clock className="h-3 w-3" />
+                          )}
+                          {item.estado || "pendiente"}
+                        </span>
+                      </div>
+
+                      {item.referencia_ticket && (
+                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-[11px] font-bold text-amber-300">
+                          <Ticket className="h-3 w-3" /> Ref: {item.referencia_ticket}
+                        </div>
+                      )}
+
+                      <p className="text-xs text-slate-200 bg-zinc-950 p-2.5 rounded-lg border border-zinc-900 whitespace-pre-line">
+                        {item.mensaje}
+                      </p>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <Label className="text-[10px] font-black uppercase text-amber-400">
+                            Estado:
+                          </Label>
+                          <select
+                            value={draft.estado}
+                            onChange={(e) =>
+                              setBorradorCampo(item.id, item, { estado: e.target.value })
+                            }
+                            className="w-full h-9 rounded-lg bg-[#060a08] border border-zinc-700 px-2 text-xs font-bold text-white"
+                          >
+                            <option value="pendiente">Pendiente</option>
+                            <option value="en_revision">En Revisión</option>
+                            <option value="resuelto">Resuelto</option>
+                            <option value="rechazado">Cerrado / No Procede</option>
+                          </select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <Label className="text-[10px] font-black uppercase text-amber-400 flex items-center gap-1">
+                            <Phone className="h-3 w-3" /> WhatsApp Jugador:
+                          </Label>
+                          <Input
+                            type="text"
+                            value={draft.telefono}
+                            onChange={(e) =>
+                              setBorradorCampo(item.id, item, { telefono: e.target.value })
+                            }
+                            placeholder="Ej: 04141234567"
+                            className="h-9 bg-[#060a08] border-zinc-700 text-white text-xs font-bold"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label className="text-[10px] font-black uppercase text-amber-400">
+                          Respuesta para el jugador:
+                        </Label>
+                        <textarea
+                          rows={2}
+                          value={draft.respuesta}
+                          onChange={(e) =>
+                            setBorradorCampo(item.id, item, { respuesta: e.target.value })
+                          }
+                          placeholder="Escribe la respuesta al reclamo..."
+                          className="w-full rounded-lg bg-[#060a08] border border-zinc-700 p-2 text-xs font-bold text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#00ff66]"
+                        />
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <Button
+                          type="button"
+                          disabled={guardando}
+                          onClick={() =>
+                            responderReclamoMutation.mutate({
+                              item,
+                              respuesta: draft.respuesta,
+                              estado: draft.estado,
+                            })
+                          }
+                          className="flex-1 h-9 rounded-lg bg-[#00ff66] hover:bg-[#00e65c] text-black font-black text-xs uppercase flex items-center justify-center gap-1.5"
+                        >
+                          <Save className="h-3.5 w-3.5" />
+                          <span>{guardando ? "Guardando..." : "Guardar Respuesta"}</span>
+                        </Button>
+
+                        <Button
+                          type="button"
+                          onClick={() => enviarReclamoWhatsApp(item)}
+                          className="flex-1 h-9 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs uppercase flex items-center justify-center gap-1.5"
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                          <span>Enviar por WhatsApp</span>
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
 
         <div className="flex items-center justify-between mb-4">
           <span className="text-xs text-zinc-400 font-bold uppercase tracking-wider">Gestión general del sistema</span>
@@ -242,7 +654,7 @@ function AdminPage() {
               </div>
               <div className="space-y-3 text-xs text-slate-300">
                 <p>
-                  Desde este panel puedes aprobar banqueros, retirar el rol de banquero, definir sus límites de tablas, cambiar contraseñas y asociar cada jugador a su respectivo banquero.
+                  Desde este panel puedes aprobar banqueros, retirar el rol de banquero, definir sus límites de tablas, cambiar contraseñas, asociar cada jugador a su respectivo banquero y responder reclamos por WhatsApp.
                 </p>
               </div>
               <div className="mt-6 flex justify-end">
