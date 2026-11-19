@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, MessageCircle, Filter, X, ShieldAlert, ShieldCheck, Eye } from "lucide-react";
+import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, MessageCircle, Filter, X, ShieldAlert, ShieldCheck, Eye, SlidersHorizontal } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
@@ -19,6 +19,7 @@ type MovimientoRow = {
   player_id: string;
   banquero_id?: string;
   tipo: string;
+  sub_tipo?: string;
   monto: number;
   descripcion: string;
   estado: string;
@@ -73,6 +74,12 @@ function etiquetaRango(desde: string, hasta: string): string {
   return `${desde} al ${hasta}`;
 }
 
+function esAjusteMovimiento(m: any): boolean {
+  const subTipo = String(m?.sub_tipo || "").toLowerCase().trim();
+  const desc = String(m?.descripcion || "").toLowerCase().trim();
+  return subTipo === "ajuste" || desc.startsWith("ajuste ");
+}
+
 // ---------------------------------------------------------------------------
 // MODALES AUXILIARES
 // ---------------------------------------------------------------------------
@@ -82,13 +89,14 @@ function PlayerDepositosModal({ playerId, playerName, fechaDesde, fechaHasta, on
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
+        if (esAjusteMovimiento(m)) return false;
         const esDep = String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso");
         return esDep && fechaEnRango(m.created_at, fechaDesde, fechaHasta);
       });
     },
   });
   const lista = q.data ?? [];
-  const total = lista.reduce((acc, m) => acc + Number(m.monto || 0), 0);
+  const total = lista.reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
   const rangoTxt = etiquetaRango(fechaDesde, fechaHasta);
 
   return (
@@ -111,7 +119,7 @@ function PlayerDepositosModal({ playerId, playerName, fechaDesde, fechaHasta, on
                   <span className="font-bold text-white">{m.descripcion || m.tipo}</span>
                   <span className="block text-[10px] text-slate-400">{m.created_at?.split("T")[0]}</span>
                 </div>
-                <span className="text-emerald-400 font-bold text-sm">+ Bs. {bs(m.monto)}</span>
+                <span className="text-emerald-400 font-bold text-sm">+ Bs. {bs(Math.abs(Number(m.monto || 0)))}</span>
               </div>
             ))}
           </div>
@@ -131,13 +139,14 @@ function PlayerRetirosModal({ playerId, playerName, fechaDesde, fechaHasta, onCl
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
+        if (esAjusteMovimiento(m)) return false;
         const esRetiro = String(m.tipo || "").toLowerCase().includes("retiro");
         return esRetiro && fechaEnRango(m.created_at, fechaDesde, fechaHasta);
       });
     },
   });
   const lista = q.data ?? [];
-  const total = lista.reduce((acc, m) => acc + Number(m.monto || 0), 0);
+  const total = lista.reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
   const rangoTxt = etiquetaRango(fechaDesde, fechaHasta);
 
   return (
@@ -160,7 +169,7 @@ function PlayerRetirosModal({ playerId, playerName, fechaDesde, fechaHasta, onCl
                   <span className="font-bold text-white">{m.descripcion || m.tipo}</span>
                   <span className="block text-[10px] text-slate-400">{m.created_at?.split("T")[0]}</span>
                 </div>
-                <span className="text-rose-400 font-bold text-sm">- Bs. {bs(m.monto)}</span>
+                <span className="text-rose-400 font-bold text-sm">- Bs. {bs(Math.abs(Number(m.monto || 0)))}</span>
               </div>
             ))}
           </div>
@@ -185,6 +194,7 @@ function PlayerRematesModal({ playerId, playerName, fechaDesde, fechaHasta, onCl
       }
 
       const filtrados = (data ?? []).filter((m: any) => {
+        if (esAjusteMovimiento(m)) return false;
         const tipoLower = String(m.tipo || "").toLowerCase();
         const descLower = String(m.descripcion || "").toLowerCase();
         const esRemate = tipoLower.includes("remate") || descLower.includes("remate");
@@ -713,6 +723,7 @@ function MovimientosPage() {
 
   const movimientosFiltrados = useMemo(() => {
     return movimientos.filter((m) => {
+      if (esAjusteMovimiento(m)) return true;
       const tipoLower = String(m.tipo || "").toLowerCase();
       const descLower = String(m.descripcion || "").toLowerCase();
 
@@ -730,6 +741,7 @@ function MovimientosPage() {
     let totalRemates = 0;
     let totalRematesPremios = 0;
     movimientos.forEach((m) => {
+      if (esAjusteMovimiento(m)) return;
       const tipo = String(m.tipo || "").toLowerCase();
       const desc = String(m.descripcion || "").toLowerCase();
       if (tipo.includes("remate") || desc.includes("remate")) {
@@ -745,14 +757,30 @@ function MovimientosPage() {
     const tf = tablaFijaQ.data || { totalApostado: 0, totalPremios: 0 };
     const w = winQ.data || { totalJugado: 0, totalPremios: 0 };
 
-    const totalDepositos = movimientos.filter(m => String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso")).reduce((acc, m) => acc + Number(m.monto || 0), 0);
-    const totalRetiros = movimientos.filter(m => String(m.tipo || "").toLowerCase().includes("retiro")).reduce((acc, m) => acc + Number(m.monto || 0), 0);
+    const totalDepositos = movimientos
+      .filter((m) => !esAjusteMovimiento(m) && (String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso")))
+      .reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
+
+    const totalRetiros = movimientos
+      .filter((m) => !esAjusteMovimiento(m) && String(m.tipo || "").toLowerCase().includes("retiro"))
+      .reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
+
+    const totalAjustesNetos = movimientos
+      .filter((m) => esAjusteMovimiento(m))
+      .reduce((acc, m) => {
+        const val = Number(m.monto || 0);
+        const t = String(m.tipo || "").toLowerCase();
+        if (val < 0 || t.includes("retiro") || t.includes("debito")) {
+          return acc - Math.abs(val);
+        }
+        return acc + Math.abs(val);
+      }, 0);
 
     const jugadasTotal = totalRemates + tf.totalApostado + w.totalJugado;
     const ganadasTotal = totalRematesPremios + tf.totalPremios + w.totalPremios;
     const perdidasTotal = jugadasTotal > ganadasTotal ? jugadasTotal - ganadasTotal : 0;
     
-    const saldoNeto = (totalDepositos + ganadasTotal) - (totalRetiros + jugadasTotal);
+    const saldoNeto = (totalDepositos + ganadasTotal) - (totalRetiros + jugadasTotal) + totalAjustesNetos;
 
     if (categoriaActiva === "remates") {
       const remNeto = totalRematesPremios - totalRemates;
@@ -780,6 +808,7 @@ function MovimientosPage() {
     let totalRemates = 0;
     let totalRematesPremios = 0;
     movimientos.forEach((m) => {
+      if (esAjusteMovimiento(m)) return;
       const tipo = String(m.tipo || "").toLowerCase();
       const desc = String(m.descripcion || "").toLowerCase();
       if (tipo.includes("remate") || desc.includes("remate")) {
@@ -793,12 +822,26 @@ function MovimientosPage() {
     });
     const tf = tablaFijaQ.data || { totalApostado: 0, totalPremios: 0 };
     const w = winQ.data || { totalJugado: 0, totalPremios: 0 };
-    const totalDepositos = movimientos.filter(m => String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso")).reduce((acc, m) => acc + Number(m.monto || 0), 0);
-    const totalRetiros = movimientos.filter(m => String(m.tipo || "").toLowerCase().includes("retiro")).reduce((acc, m) => acc + Number(m.monto || 0), 0);
+    const totalDepositos = movimientos
+      .filter((m) => !esAjusteMovimiento(m) && (String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso")))
+      .reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
+    const totalRetiros = movimientos
+      .filter((m) => !esAjusteMovimiento(m) && String(m.tipo || "").toLowerCase().includes("retiro"))
+      .reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
+    const totalAjustesNetos = movimientos
+      .filter((m) => esAjusteMovimiento(m))
+      .reduce((acc, m) => {
+        const val = Number(m.monto || 0);
+        const t = String(m.tipo || "").toLowerCase();
+        if (val < 0 || t.includes("retiro") || t.includes("debito")) {
+          return acc - Math.abs(val);
+        }
+        return acc + Math.abs(val);
+      }, 0);
     
     const jugadas = totalRemates + tf.totalApostado + w.totalJugado;
     const ganadas = totalRematesPremios + tf.totalPremios + w.totalPremios;
-    const neto = (totalDepositos + ganadas) - (totalRetiros + jugadas);
+    const neto = (totalDepositos + ganadas) - (totalRetiros + jugadas) + totalAjustesNetos;
     
     const leDebe = saldoCartera < 0 || neto < 0;
     return {
@@ -850,7 +893,13 @@ function MovimientosPage() {
 
         const tipo = String(m.tipo || "").toLowerCase();
 
-        if (tipo.includes("deposito") || tipo.includes("reembolso")) {
+        if (esAjusteMovimiento(m)) {
+          if (monto < 0 || tipo.includes("retiro") || tipo.includes("debito")) {
+            retiro = Math.abs(monto);
+          } else {
+            deposito = Math.abs(monto);
+          }
+        } else if (tipo.includes("deposito") || tipo.includes("reembolso")) {
           deposito = monto;
         } else if (tipo.includes("retiro")) {
           retiro = monto;
@@ -1184,14 +1233,20 @@ function MovimientosPage() {
               const fechaCorta = m.created_at ? m.created_at.split("T")[0] : "";
               const horaCorta = m.created_at ? new Date(m.created_at).toLocaleTimeString() : "";
               const tipoLower = String(m.tipo || "").toLowerCase();
-              const isDeposito = tipoLower.includes("deposito") || tipoLower.includes("reembolso");
-              const isRetiro = tipoLower.includes("retiro");
+              const esAjuste = esAjusteMovimiento(m);
+              const montoNum = Number(m.monto || 0);
+              const esDebitoAjuste =
+                esAjuste && (montoNum < 0 || tipoLower.includes("retiro") || tipoLower.includes("debito"));
+              const isDeposito = !esAjuste && (tipoLower.includes("deposito") || tipoLower.includes("reembolso"));
+              const isRetiro = !esAjuste && tipoLower.includes("retiro");
 
               return (
                 <li key={m.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 hover:bg-[#00ff66]/5 transition-colors">
                   <div className="min-w-0 flex items-start gap-3">
                     <div className="mt-0.5">
-                      {isDeposito ? (
+                      {esAjuste ? (
+                        <SlidersHorizontal className="h-6 w-6 text-amber-300" />
+                      ) : isDeposito ? (
                         <ArrowDownCircle className="h-6 w-6 text-[#00ff66]" />
                       ) : isRetiro ? (
                         <ArrowUpCircle className="h-6 w-6 text-red-400" />
@@ -1200,7 +1255,20 @@ function MovimientosPage() {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate font-bold text-slate-100 text-sm">{m.descripcion}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate font-bold text-slate-100 text-sm">{m.descripcion}</p>
+                        {esAjuste && (
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-black uppercase border ${
+                              esDebitoAjuste
+                                ? "bg-rose-950 text-rose-300 border-rose-500/50"
+                                : "bg-emerald-950 text-[#00ff66] border-[#00ff66]/50"
+                            }`}
+                          >
+                            {esDebitoAjuste ? "AJUSTE DÉBITO (-)" : "AJUSTE CRÉDITO (+)"}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-slate-400 mt-0.5">
                         {fechaCorta} {horaCorta && `· ${horaCorta}`} ·{" "}
                         <span className="font-bold uppercase text-[#00ff66]">{m.estado}</span>
@@ -1208,8 +1276,22 @@ function MovimientosPage() {
                     </div>
                   </div>
                   <div className="text-right shrink-0 pl-9 sm:pl-0">
-                    <span className={`font-mono text-base font-black ${isDeposito ? "text-[#00ff66]" : isRetiro ? "text-red-400" : "text-amber-400"}`}>
-                      {isDeposito ? "+" : isRetiro ? "-" : ""} Bs. {bs(Number(m.monto))}
+                    <span
+                      className={`font-mono text-base font-black ${
+                        esAjuste
+                          ? esDebitoAjuste
+                            ? "text-rose-400"
+                            : "text-[#00ff66]"
+                          : isDeposito
+                          ? "text-[#00ff66]"
+                          : isRetiro
+                          ? "text-red-400"
+                          : "text-amber-400"
+                      }`}
+                    >
+                      {esAjuste
+                        ? `${esDebitoAjuste ? "-" : "+"} Bs. ${bs(Math.abs(montoNum))}`
+                        : `${isDeposito ? "+" : isRetiro ? "-" : ""} Bs. ${bs(Math.abs(montoNum))}`}
                     </span>
                   </div>
                 </li>
