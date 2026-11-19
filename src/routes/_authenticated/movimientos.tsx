@@ -2,7 +2,7 @@
 // @ts-nocheck
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, MessageCircle, Filter, X, ShieldAlert, ShieldCheck, Eye } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -42,35 +42,67 @@ function todayISO() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+function isoDateFromCaracas(rawDate: string | null | undefined): string {
+  if (!rawDate) return "";
+  const str = String(rawDate).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  const parsed = new Date(str);
+  if (!Number.isNaN(parsed.getTime())) {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Caracas",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(parsed);
+    const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+    return `${part("year")}-${part("month")}-${part("day")}`;
+  }
+  return str.includes("T") ? str.split("T")[0] : str.slice(0, 10);
+}
+
+function fechaEnRango(fechaStr: string | null | undefined, desde: string, hasta: string): boolean {
+  if (!fechaStr) return false;
+  const f = fechaStr.includes("T") ? fechaStr.split("T")[0] : fechaStr.slice(0, 10);
+  if (desde && f < desde) return false;
+  if (hasta && f > hasta) return false;
+  return true;
+}
+
+function etiquetaRango(desde: string, hasta: string): string {
+  if (desde === hasta) return desde;
+  return `${desde} al ${hasta}`;
+}
+
 // ---------------------------------------------------------------------------
 // MODALES AUXILIARES
 // ---------------------------------------------------------------------------
-function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+function PlayerDepositosModal({ playerId, playerName, fechaDesde, fechaHasta, onClose }: { playerId: string; playerName: string; fechaDesde: string; fechaHasta: string; onClose: () => void }) {
   const q = useQuery({
-    queryKey: ["player-depositos", playerId, fecha],
+    queryKey: ["player-depositos", playerId, fechaDesde, fechaHasta],
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
         const esDep = String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso");
-        return esDep && m.created_at && m.created_at.startsWith(fecha);
+        return esDep && fechaEnRango(m.created_at, fechaDesde, fechaHasta);
       });
     },
   });
   const lista = q.data ?? [];
   const total = lista.reduce((acc, m) => acc + Number(m.monto || 0), 0);
+  const rangoTxt = etiquetaRango(fechaDesde, fechaHasta);
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-emerald-500 text-white font-mono shadow-[0_0_30px_rgba(16,185,129,0.3)]">
         <DialogHeader className="border-b border-emerald-500/30 pb-3 flex flex-row items-center justify-between">
           <DialogTitle className="text-lg font-black text-emerald-400 flex items-center gap-2">
-            <ArrowDownCircle className="h-5 w-5" /> Depósitos — {playerName} ({fecha})
+            <ArrowDownCircle className="h-5 w-5" /> Depósitos — {playerName} ({rangoTxt})
           </DialogTitle>
         </DialogHeader>
         {q.isLoading ? (
           <p className="py-8 text-center text-emerald-400 animate-pulse">Cargando depósitos...</p>
         ) : lista.length === 0 ? (
-          <p className="py-8 text-center text-slate-400">No hay depósitos registrados en esta fecha.</p>
+          <p className="py-8 text-center text-slate-400">No hay depósitos registrados en este rango de fechas.</p>
         ) : (
           <div className="space-y-2 mt-3">
             {lista.map((m: any, idx: number) => (
@@ -93,32 +125,33 @@ function PlayerDepositosModal({ playerId, playerName, fecha, onClose }: { player
   );
 }
 
-function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+function PlayerRetirosModal({ playerId, playerName, fechaDesde, fechaHasta, onClose }: { playerId: string; playerName: string; fechaDesde: string; fechaHasta: string; onClose: () => void }) {
   const q = useQuery({
-    queryKey: ["player-retiros", playerId, fecha],
+    queryKey: ["player-retiros", playerId, fechaDesde, fechaHasta],
     queryFn: async () => {
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
         const esRetiro = String(m.tipo || "").toLowerCase().includes("retiro");
-        return esRetiro && m.created_at && m.created_at.startsWith(fecha);
+        return esRetiro && fechaEnRango(m.created_at, fechaDesde, fechaHasta);
       });
     },
   });
   const lista = q.data ?? [];
   const total = lista.reduce((acc, m) => acc + Number(m.monto || 0), 0);
+  const rangoTxt = etiquetaRango(fechaDesde, fechaHasta);
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-rose-500 text-white font-mono shadow-[0_0_30px_rgba(244,63,94,0.3)]">
         <DialogHeader className="border-b border-rose-500/30 pb-3 flex flex-row items-center justify-between">
           <DialogTitle className="text-lg font-black text-rose-400 flex items-center gap-2">
-            <ArrowUpCircle className="h-5 w-5" /> Retiros — {playerName} ({fecha})
+            <ArrowUpCircle className="h-5 w-5" /> Retiros — {playerName} ({rangoTxt})
           </DialogTitle>
         </DialogHeader>
         {q.isLoading ? (
           <p className="py-8 text-center text-rose-400 animate-pulse">Cargando retiros...</p>
         ) : lista.length === 0 ? (
-          <p className="py-8 text-center text-slate-400">No hay retiros registrados en esta fecha.</p>
+          <p className="py-8 text-center text-slate-400">No hay retiros registrados en este rango de fechas.</p>
         ) : (
           <div className="space-y-2 mt-3">
             {lista.map((m: any, idx: number) => (
@@ -141,9 +174,9 @@ function PlayerRetirosModal({ playerId, playerName, fecha, onClose }: { playerId
   );
 }
 
-function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+function PlayerRematesModal({ playerId, playerName, fechaDesde, fechaHasta, onClose }: { playerId: string; playerName: string; fechaDesde: string; fechaHasta: string; onClose: () => void }) {
   const q = useQuery({
-    queryKey: ["player-remates-movimientos", playerId, fecha],
+    queryKey: ["player-remates-movimientos", playerId, fechaDesde, fechaHasta],
     queryFn: async () => {
       const { data, error } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       
@@ -155,7 +188,7 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
         const tipoLower = String(m.tipo || "").toLowerCase();
         const descLower = String(m.descripcion || "").toLowerCase();
         const esRemate = tipoLower.includes("remate") || descLower.includes("remate");
-        return esRemate && m.created_at && m.created_at.startsWith(fecha);
+        return esRemate && fechaEnRango(m.created_at, fechaDesde, fechaHasta);
       });
 
       return filtrados;
@@ -179,20 +212,21 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
   });
 
   const resultado = totalPremios - totalRemates;
+  const rangoTxt = etiquetaRango(fechaDesde, fechaHasta);
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-orange-500 text-white font-mono shadow-[0_0_30px_rgba(249,115,22,0.3)]">
         <DialogHeader className="border-b border-orange-500/30 pb-3 flex flex-row items-center justify-between">
           <DialogTitle className="text-lg font-black text-orange-400 flex items-center gap-2">
-            <Flame className="h-5 w-5" /> Mis Remates — {playerName} ({fecha})
+            <Flame className="h-5 w-5" /> Mis Remates — {playerName} ({rangoTxt})
           </DialogTitle>
         </DialogHeader>
 
         {q.isLoading ? (
           <p className="py-12 text-center text-orange-400 animate-pulse">Consultando remates...</p>
         ) : lista.length === 0 ? (
-          <p className="py-12 text-center text-slate-400">No tienes remates registrados en esta fecha.</p>
+          <p className="py-12 text-center text-slate-400">No tienes remates registrados en este rango de fechas.</p>
         ) : (
           <div className="space-y-2 mt-3">
             {lista.map((m: any, idx: number) => {
@@ -203,7 +237,7 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
                   <div>
                     <span className="font-bold text-white">{m.descripcion || m.tipo}</span>
                     <span className={`block font-bold ${esPremio ? "text-[#00ff66]" : "text-amber-300"}`}>
-                      {esPremio ? "🏆 PREMIO / GANADOR" : "Adjudicado / Cierre"}
+                      {esPremio ? "🏆 PREMIO / GANADOR" : "Adjudicado / Cierre"} · {m.created_at?.split("T")[0]}
                     </span>
                   </div>
                   <span className={`font-bold text-sm ${esPremio ? "text-[#00ff66]" : "text-amber-400"}`}>
@@ -228,11 +262,15 @@ function PlayerRematesModal({ playerId, playerName, fecha, onClose }: { playerId
   );
 }
 
-function PlayerTablaFijaModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+function PlayerTablaFijaModal({ playerId, playerName, fechaDesde, fechaHasta, onClose }: { playerId: string; playerName: string; fechaDesde: string; fechaHasta: string; onClose: () => void }) {
   const reportQ = useQuery({
-    queryKey: ["player-tabla-fija-modal", playerId, fecha],
+    queryKey: ["player-tabla-fija-modal", playerId, fechaDesde, fechaHasta],
     queryFn: async () => {
-      const { data: racesData, error: racesErr } = await supabase.from("races").select("id, race_number, track, premio_tabla").eq("race_date", fecha);
+      let racesQuery = supabase.from("races").select("id, race_number, track, premio_tabla, race_date");
+      if (fechaDesde) racesQuery = racesQuery.gte("race_date", fechaDesde);
+      if (fechaHasta) racesQuery = racesQuery.lte("race_date", fechaHasta);
+
+      const { data: racesData, error: racesErr } = await racesQuery;
       if (racesErr) throw racesErr;
       if (!racesData || racesData.length === 0) return [];
       const raceIds = racesData.map((r) => r.id);
@@ -259,6 +297,7 @@ function PlayerTablaFijaModal({ playerId, playerName, fecha, onClose }: { player
         carrerasMap.set(r.id, {
           raceNumber: r.race_number,
           track: r.track,
+          raceDate: r.race_date,
           premioTabla: Number(r.premio_tabla ?? 1000),
           tickets: [],
         });
@@ -297,25 +336,26 @@ function PlayerTablaFijaModal({ playerId, playerName, fecha, onClose }: { player
     });
   });
   const resultado = totalPremios - totalJugado;
+  const rangoTxt = etiquetaRango(fechaDesde, fechaHasta);
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-[#00ff66] text-white font-mono shadow-[0_0_30px_rgba(0,255,102,0.3)]">
         <DialogHeader className="border-b border-[#00ff66]/30 pb-3 flex flex-row items-center justify-between">
           <DialogTitle className="text-lg font-black text-[#00ff66] flex items-center gap-2">
-            <Ticket className="h-5 w-5" /> Mis Jugadas Tabla Fija — {playerName} ({fecha})
+            <Ticket className="h-5 w-5" /> Mis Jugadas Tabla Fija — {playerName} ({rangoTxt})
           </DialogTitle>
         </DialogHeader>
 
         {reportQ.isLoading ? (
           <p className="py-12 text-center text-[#00ff66] animate-pulse">Consultando tickets de tabla fija...</p>
         ) : carrerasReporte.length === 0 ? (
-          <p className="py-12 text-center text-slate-400">No tienes jugadas de tabla fija registradas en esta fecha.</p>
+          <p className="py-12 text-center text-slate-400">No tienes jugadas de tabla fija registradas en este rango de fechas.</p>
         ) : (
           <div className="space-y-3 mt-3">
             {carrerasReporte.map((c: any, idx: number) => (
               <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 space-y-2 text-xs">
-                <span className="font-bold text-amber-400 uppercase">🏁 {c.raceNumber}ª Carrera ({c.track})</span>
+                <span className="font-bold text-amber-400 uppercase">🏁 {c.raceNumber}ª Carrera ({c.track}) · {c.raceDate}</span>
                 {c.tickets.map((t: any, tIdx: number) => {
                   const cantTablas = Number(t.multiplier ?? 1);
                   const pagoReal = Number(t.payout ?? 0);
@@ -326,7 +366,7 @@ function PlayerTablaFijaModal({ playerId, playerName, fecha, onClose }: { player
                   return (
                     <div key={tIdx} className="flex justify-between items-center bg-zinc-950 p-2 rounded border border-zinc-900">
                       <div>
-                        <span className="font-bold text-white">Caballo #${t.horseNumber} {t.horseName} ({cantTablas} Tabla/s)</span>
+                        <span className="font-bold text-white">Caballo #{t.horseNumber} {t.horseName} ({cantTablas} Tabla/s)</span>
                         <span className={`block font-bold ${esGanador ? "text-[#00ff66]" : "text-amber-300"}`}>
                           {esGanador ? "🏆 GANADOR" : "Pendiente"}
                         </span>
@@ -356,11 +396,14 @@ function PlayerTablaFijaModal({ playerId, playerName, fecha, onClose }: { player
   );
 }
 
-function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: string; playerName: string; fecha: string; onClose: () => void }) {
+function PlayerWinModal({ playerId, playerName, fechaDesde, fechaHasta, onClose }: { playerId: string; playerName: string; fechaDesde: string; fechaHasta: string; onClose: () => void }) {
   const reportQ = useQuery({
-    queryKey: ["player-win-modal", playerId, fecha],
+    queryKey: ["player-win-modal", playerId, fechaDesde, fechaHasta],
     queryFn: async () => {
-      const { data, error } = await supabase.from("apuestas_win").select("*").eq("user_id", playerId).eq("fecha", fecha);
+      let q = supabase.from("apuestas_win").select("*").eq("user_id", playerId);
+      if (fechaDesde) q = q.gte("fecha", fechaDesde);
+      if (fechaHasta) q = q.lte("fecha", fechaHasta);
+      const { data, error } = await q;
       if (error) throw error;
       return (data ?? []).filter((t) => t.status !== "cancelled");
     },
@@ -376,20 +419,21 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
     }
   });
   const resultado = totalPremios - totalJugado;
+  const rangoTxt = etiquetaRango(fechaDesde, fechaHasta);
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-cyan-400 text-white font-mono shadow-[0_0_30px_rgba(34,211,238,0.3)]">
         <DialogHeader className="border-b border-cyan-500/30 pb-3 flex flex-row items-center justify-between">
           <DialogTitle className="text-lg font-black text-cyan-300 flex items-center gap-2">
-            <Tv className="h-5 w-5" /> Mis Jugadas Win — {playerName} ({fecha})
+            <Tv className="h-5 w-5" /> Mis Jugadas Win — {playerName} ({rangoTxt})
           </DialogTitle>
         </DialogHeader>
 
         {reportQ.isLoading ? (
           <p className="py-12 text-center text-cyan-300 animate-pulse">Consultando apuestas Win...</p>
         ) : apuestasList.length === 0 ? (
-          <p className="py-12 text-center text-slate-400">No tienes apuestas Win registradas en esta fecha.</p>
+          <p className="py-12 text-center text-slate-400">No tienes apuestas Win registradas en este rango de fechas.</p>
         ) : (
           <div className="space-y-2 mt-3">
             {apuestasList.map((t: any, idx: number) => {
@@ -397,9 +441,9 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
               return (
                 <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 flex justify-between items-center text-xs">
                   <div>
-                    <span className="font-bold text-white">Ticket #{t.nroticket || "N/D"} · {t.carrera}ª Carrera (Ejemplar #${t.nroejem})</span>
+                    <span className="font-bold text-white">Ticket #{t.nroticket || "N/D"} · {t.carrera}ª Carrera (Ejemplar #{t.nroejem})</span>
                     <span className={`block font-bold uppercase ${esGanador ? "text-[#00ff66]" : "text-amber-300"}`}>
-                      {esGanador ? "🏆 GANADOR" : t.status || "Pendiente"}
+                      {esGanador ? "🏆 GANADOR" : t.status || "Pendiente"} · {t.fecha}
                     </span>
                   </div>
                   <div className="text-right">
@@ -426,15 +470,16 @@ function PlayerWinModal({ playerId, playerName, fecha, onClose }: { playerId: st
 }
 
 // ---------------------------------------------------------------------------
-// MODAL DE DETALLE / AUDITORÍA FINANCIERA (EL RESUMEN DEL DÍA)
+// MODAL DE DETALLE / AUDITORÍA FINANCIERA (EL RESUMEN DEL RANGO)
 // ---------------------------------------------------------------------------
-function ResumenAuditoriaModal({ fecha, datos, onClose }: { fecha: string; datos: any; onClose: () => void }) {
+function ResumenAuditoriaModal({ fechaDesde, fechaHasta, datos, onClose }: { fechaDesde: string; fechaHasta: string; datos: any; onClose: () => void }) {
+  const rangoTxt = etiquetaRango(fechaDesde, fechaHasta);
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-[#00ff66] text-white font-mono shadow-[0_0_30px_rgba(0,255,102,0.3)]">
         <DialogHeader className="border-b border-[#00ff66]/30 pb-3 flex flex-row items-center justify-between">
           <DialogTitle className="text-lg font-black text-[#00ff66] flex items-center gap-2">
-            <Wallet className="h-5 w-5" /> Resumen Financiero ({fecha})
+            <Wallet className="h-5 w-5" /> Resumen Financiero ({rangoTxt})
           </DialogTitle>
         </DialogHeader>
 
@@ -451,7 +496,7 @@ function ResumenAuditoriaModal({ fecha, datos, onClose }: { fecha: string; datos
 
           {/* Depósitos y Retiros */}
           <div className="bg-black/60 p-3 rounded-xl border border-zinc-800 space-y-1">
-            <span className="font-bold text-slate-300 uppercase block mb-1">📥 Depósitos y Retiros del Día:</span>
+            <span className="font-bold text-slate-300 uppercase block mb-1">📥 Depósitos y Retiros del Período:</span>
             <div className="flex justify-between"><span>Depósitos:</span> <strong className="text-emerald-400">Bs. {bs(datos.depositos)}</strong></div>
             <div className="flex justify-between"><span>Retiros:</span> <strong className="text-rose-400">Bs. {bs(datos.retiros)}</strong></div>
           </div>
@@ -478,14 +523,14 @@ function ResumenAuditoriaModal({ fecha, datos, onClose }: { fecha: string; datos
 
           {/* Totales Consolidados */}
           <div className="bg-black/60 p-3 rounded-xl border border-zinc-800 space-y-1">
-            <span className="font-bold text-slate-300 uppercase block mb-1">💼 Totales Consolidados de la Jornada:</span>
+            <span className="font-bold text-slate-300 uppercase block mb-1">💼 Totales Consolidados del Período:</span>
             <div className="flex justify-between"><span>Total Jugado (Inversión):</span> <strong className="text-amber-400">Bs. {bs(datos.totalJugadas)}</strong></div>
             <div className="flex justify-between"><span>Total Ganado (Premios):</span> <strong className="text-[#00ff66]">Bs. {bs(datos.totalGanadas)}</strong></div>
           </div>
 
           {/* Movimiento Neto */}
           <div className="bg-[#00ff66]/10 p-3 rounded-xl border border-[#00ff66]/40 flex justify-between items-center">
-            <span className="font-bold text-white uppercase">Movimiento Neto del Día:</span>
+            <span className="font-bold text-white uppercase">Movimiento Neto del Período:</span>
             <strong className={`text-sm sm:text-base font-black ${datos.neto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
               {datos.neto >= 0 ? "+" : ""}Bs. {bs(datos.neto)}
             </strong>
@@ -519,12 +564,16 @@ function MovimientosPage() {
   const [showDepositosModal, setShowDepositosModal] = useState(false);
   const [showRetirosModal, setShowRetirosModal] = useState(false);
   const [showAuditoriaModal, setShowAuditoriaModal] = useState(false);
-  const [fechaConsulta, setFechaConsulta] = useState(todayISO);
+
+  const initialCreatedIso = isoDateFromCaracas(session?.profile?.created_at);
+  const [fechaDesde, setFechaDesde] = useState(() => initialCreatedIso || todayISO());
+  const [fechaHasta, setFechaHasta] = useState(todayISO);
+  const [desdeInicializado, setDesdeInicializado] = useState(() => Boolean(initialCreatedIso));
 
   const userId = session?.userId || session?.profile?.id;
   const nombreJugador = session?.profile?.display_name || session?.profile?.email || session?.email || "JUGADOR";
 
-  // 🌟 CONSULTA EN TIEMPO REAL DEL SALDO ACTUAL DEL JUGADOR DESDE 'profiles'
+  // 🌟 CONSULTA EN TIEMPO REAL DEL SALDO ACTUAL Y created_at DEL JUGADOR DESDE 'profiles'
   const perfilSaldoQ = useQuery({
     queryKey: ["movimientos-saldo-real-jugador", userId],
     enabled: !!userId,
@@ -532,22 +581,45 @@ function MovimientosPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("balance")
+        .select("balance, created_at")
         .eq("id", userId)
         .maybeSingle();
 
       if (error) {
         console.error("Error consultando saldo real del jugador:", error);
-        return Number(session?.profile?.balance || 0);
+        return {
+          balance: Number(session?.profile?.balance || 0),
+          createdAt: (session?.profile?.created_at as string | null) ?? null,
+        };
       }
-      return Number(data?.balance ?? session?.profile?.balance ?? 0);
+      return {
+        balance: Number(data?.balance ?? session?.profile?.balance ?? 0),
+        createdAt: (data?.created_at as string | null) ?? (session?.profile?.created_at as string | null) ?? null,
+      };
     },
   });
 
-  const saldoCartera = perfilSaldoQ.data !== undefined ? perfilSaldoQ.data : Number(session?.profile?.balance || 0);
+  useEffect(() => {
+    const rawCreated = perfilSaldoQ.data?.createdAt || session?.profile?.created_at;
+    if (!desdeInicializado && rawCreated) {
+      const isoDia = isoDateFromCaracas(rawCreated);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(isoDia)) {
+        setFechaDesde(isoDia);
+        if (fechaHasta && isoDia > fechaHasta) {
+          setFechaHasta(todayISO());
+        }
+      }
+      setDesdeInicializado(true);
+    }
+  }, [perfilSaldoQ.data?.createdAt, session?.profile?.created_at, desdeInicializado, fechaHasta]);
+
+  const saldoCartera =
+    perfilSaldoQ.data?.balance !== undefined
+      ? perfilSaldoQ.data.balance
+      : Number(session?.profile?.balance || 0);
 
   const movimientosQ = useQuery({
-    queryKey: ["movimientos-tabla", userId, fechaConsulta],
+    queryKey: ["movimientos-tabla", userId, fechaDesde, fechaHasta],
     enabled: !!userId,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -560,15 +632,19 @@ function MovimientosPage() {
         console.error("Error al cargar movimientos:", error);
         return [];
       }
-      return (data ?? []).filter((m: any) => m.created_at && m.created_at.startsWith(fechaConsulta)) as MovimientoRow[];
+      return (data ?? []).filter((m: any) => fechaEnRango(m.created_at, fechaDesde, fechaHasta)) as MovimientoRow[];
     },
   });
 
   const tablaFijaQ = useQuery({
-    queryKey: ["resumen-tablafija-card", userId, fechaConsulta],
+    queryKey: ["resumen-tablafija-card", userId, fechaDesde, fechaHasta],
     enabled: !!userId,
     queryFn: async () => {
-      const { data: racesData } = await supabase.from("races").select("id, premio_tabla").eq("race_date", fechaConsulta);
+      let racesQuery = supabase.from("races").select("id, premio_tabla, race_date");
+      if (fechaDesde) racesQuery = racesQuery.gte("race_date", fechaDesde);
+      if (fechaHasta) racesQuery = racesQuery.lte("race_date", fechaHasta);
+
+      const { data: racesData } = await racesQuery;
       if (!racesData || racesData.length === 0) return { totalApostado: 0, totalPremios: 0 };
       const raceIds = racesData.map((r) => r.id);
       const premioTablaMap = new Map(racesData.map((r) => [r.id, Number(r.premio_tabla ?? 1000)]));
@@ -576,7 +652,7 @@ function MovimientosPage() {
       const { data: ticketsData } = await supabase
         .from("tickets")
         .select("id, race_id, amount, multiplier, status, payout")
-        .eq("player_id", playerId)
+        .eq("player_id", userId)
         .in("race_id", raceIds);
 
       if (!ticketsData || ticketsData.length === 0) return { totalApostado: 0, totalPremios: 0 };
@@ -599,10 +675,14 @@ function MovimientosPage() {
   });
 
   const winQ = useQuery({
-    queryKey: ["resumen-win-card", userId, fechaConsulta],
+    queryKey: ["resumen-win-card", userId, fechaDesde, fechaHasta],
     enabled: !!userId,
     queryFn: async () => {
-      const { data } = await supabase.from("apuestas_win").select("*").eq("user_id", userId).eq("fecha", fechaConsulta);
+      let q = supabase.from("apuestas_win").select("*").eq("user_id", userId);
+      if (fechaDesde) q = q.gte("fecha", fechaDesde);
+      if (fechaHasta) q = q.lte("fecha", fechaHasta);
+
+      const { data } = await q;
       if (!data || data.length === 0) return { totalJugado: 0, totalPremios: 0 };
 
       let totalJugado = 0;
@@ -738,6 +818,8 @@ function MovimientosPage() {
     };
   }, [movimientos, tablaFijaQ.data, winQ.data, saldoCartera]);
 
+  const rangoTexto = etiquetaRango(fechaDesde, fechaHasta);
+
   function exportarAExcel() {
     if (movimientosFiltrados.length === 0) {
       toast.error("No hay datos para exportar con los filtros seleccionados.");
@@ -747,7 +829,7 @@ function MovimientosPage() {
     try {
       let csvContent = "ESTADO DE CUENTA - TABLA FIJA SOLUTORRES\n";
       csvContent += `JUGADOR: ${nombreJugador.toUpperCase()}\n`;
-      csvContent += `FECHA: ${fechaConsulta}\n`;
+      csvContent += `PERIODO: ${rangoTexto}\n`;
       csvContent += `SALDO ACTUAL DISPONIBLE: Bs. ${bs(saldoCartera)}\n\n`;
       csvContent += "FECHA;HORA;CONCEPTO;DEPOSITO;RETIRO;JUGADAS;TICKETS;COBRAR;SALDO\n";
 
@@ -790,7 +872,7 @@ function MovimientosPage() {
       const blob = new Blob(["\ufeff" + csvContent], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      const nombreArchivo = `Movimientos_${nombreJugador.replace(/\s+/g, "_")}_${fechaConsulta}.csv`;
+      const nombreArchivo = `Movimientos_${nombreJugador.replace(/\s+/g, "_")}_${fechaDesde}_a_${fechaHasta}.csv`;
 
       link.setAttribute("href", url);
       link.setAttribute("download", nombreArchivo);
@@ -811,7 +893,7 @@ function MovimientosPage() {
       return;
     }
 
-    let mensaje = `*RESUMEN DE CUENTA - ${fechaConsulta}*%0A`;
+    let mensaje = `*RESUMEN DE CUENTA - ${rangoTexto}*%0A`;
     mensaje += `Jugador: ${nombreJugador}%0A`;
     mensaje += `💰 *Saldo Actual:* Bs ${bs(saldoCartera)}%0A`;
     mensaje += `📥 Depósitos: Bs ${bs(resumenTotales.depositos)}%0A`;
@@ -834,14 +916,40 @@ function MovimientosPage() {
         
         <AppNav title="Movimientos" subtitle="Historial Financiero" />
 
-        <div className="rounded-xl border border-[#00ff66]/40 bg-[#060a08] p-3 flex items-center justify-between gap-3">
-          <Label className="text-xs font-bold text-[#00ff66] uppercase">Fecha de Consulta:</Label>
-          <Input
-            type="date"
-            value={fechaConsulta}
-            onChange={(e) => setFechaConsulta(e.target.value)}
-            className="h-10 max-w-xs bg-black border-[#00ff66]/60 text-white font-bold text-xs"
-          />
+        <div className="rounded-xl border border-[#00ff66]/40 bg-[#060a08] p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <Label htmlFor="mov-fecha-desde" className="text-xs font-bold text-[#00ff66] uppercase block">
+              Fecha Desde:
+            </Label>
+            <Input
+              id="mov-fecha-desde"
+              type="date"
+              value={fechaDesde}
+              onChange={(e) => {
+                const val = e.target.value;
+                setFechaDesde(val);
+                if (fechaHasta && val && val > fechaHasta) setFechaHasta(val);
+              }}
+              className="h-10 w-full bg-black border-[#00ff66]/60 text-white font-bold text-xs"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor="mov-fecha-hasta" className="text-xs font-bold text-[#00ff66] uppercase block">
+              Fecha Hasta:
+            </Label>
+            <Input
+              id="mov-fecha-hasta"
+              type="date"
+              value={fechaHasta}
+              onChange={(e) => {
+                const val = e.target.value;
+                setFechaHasta(val);
+                if (fechaDesde && val && val < fechaDesde) setFechaDesde(val);
+              }}
+              className="h-10 w-full bg-black border-[#00ff66]/60 text-white font-bold text-xs"
+            />
+          </div>
         </div>
 
         {/* TARJETA DE ESTATUS FRENTE AL BANQUERO Y SALDO ACTUAL REAL DEL JUGADOR */}
@@ -857,7 +965,7 @@ function MovimientosPage() {
               <ShieldCheck className="h-8 w-8 text-[#00ff66] shrink-0" />
             )}
             <div>
-              <span className="text-[10px] uppercase tracking-wider font-bold block text-slate-300">Estatus frente al Banquero ({fechaConsulta}):</span>
+              <span className="text-[10px] uppercase tracking-wider font-bold block text-slate-300">Estatus frente al Banquero ({rangoTexto}):</span>
               <strong className={`text-sm sm:text-base font-black uppercase ${estatusDeudaBanquero.leDebe ? "text-rose-400" : "text-[#00ff66]"}`}>
                 {estatusDeudaBanquero.leDebe ? "⚠️ LE DEBE AL BANQUERO" : "✅ SALDO A FAVOR / AL DÍA"}
               </strong>
@@ -972,7 +1080,7 @@ function MovimientosPage() {
         <div className="flex flex-wrap items-center justify-between border-b border-[#00ff66]/30 pb-3 gap-2">
           <h2 className="text-lg sm:text-xl font-black text-white uppercase tracking-tight flex items-center gap-2">
             <span className="text-[#00ff66] drop-shadow-[0_0_8px_rgba(0,255,102,0.6)]">●</span>
-            Resumen de Cuenta — {fechaConsulta} ({categoriaActiva.toUpperCase()})
+            Resumen de Cuenta — {rangoTexto} ({categoriaActiva.toUpperCase()})
           </h2>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -1110,7 +1218,7 @@ function MovimientosPage() {
 
             {movimientosVisuales.length === 0 && (
               <li className="px-4 py-10 text-center text-xs text-slate-400 font-mono">
-                No hay movimientos registrados para la fecha {fechaConsulta}. Todo en cero.
+                No hay movimientos registrados para el rango {rangoTexto}. Todo en cero.
               </li>
             )}
           </ul>
@@ -1118,12 +1226,12 @@ function MovimientosPage() {
 
       </div>
 
-      {showDepositosModal && <PlayerDepositosModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowDepositosModal(false)} />}
-      {showRetirosModal && <PlayerRetirosModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowRetirosModal(false)} />}
-      {showRemateModal && <PlayerRematesModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowRemateModal(false)} />}
-      {showTablaFijaModal && <PlayerTablaFijaModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowTablaFijaModal(false)} />}
-      {showWinModal && <PlayerWinModal playerId={userId} playerName={nombreJugador} fecha={fechaConsulta} onClose={() => setShowWinModal(false)} />}
-      {showAuditoriaModal && <ResumenAuditoriaModal fecha={fechaConsulta} datos={estatusDeudaBanquero} onClose={() => setShowAuditoriaModal(false)} />}
+      {showDepositosModal && <PlayerDepositosModal playerId={userId} playerName={nombreJugador} fechaDesde={fechaDesde} fechaHasta={fechaHasta} onClose={() => setShowDepositosModal(false)} />}
+      {showRetirosModal && <PlayerRetirosModal playerId={userId} playerName={nombreJugador} fechaDesde={fechaDesde} fechaHasta={fechaHasta} onClose={() => setShowRetirosModal(false)} />}
+      {showRemateModal && <PlayerRematesModal playerId={userId} playerName={nombreJugador} fechaDesde={fechaDesde} fechaHasta={fechaHasta} onClose={() => setShowRemateModal(false)} />}
+      {showTablaFijaModal && <PlayerTablaFijaModal playerId={userId} playerName={nombreJugador} fechaDesde={fechaDesde} fechaHasta={fechaHasta} onClose={() => setShowTablaFijaModal(false)} />}
+      {showWinModal && <PlayerWinModal playerId={userId} playerName={nombreJugador} fechaDesde={fechaDesde} fechaHasta={fechaHasta} onClose={() => setShowWinModal(false)} />}
+      {showAuditoriaModal && <ResumenAuditoriaModal fechaDesde={fechaDesde} fechaHasta={fechaHasta} datos={estatusDeudaBanquero} onClose={() => setShowAuditoriaModal(false)} />}
     </main>
   );
 }
