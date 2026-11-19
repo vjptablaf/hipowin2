@@ -80,6 +80,22 @@ function esAjusteMovimiento(m: any): boolean {
   return subTipo === "ajuste" || desc.startsWith("ajuste ");
 }
 
+function esEstadoAprobado(m: any): boolean {
+  return String(m?.estado || "").toLowerCase().trim() === "approved";
+}
+
+function esDepositoMovimiento(m: any): boolean {
+  const tipo = String(m?.tipo || "").toLowerCase();
+  const subTipo = String(m?.sub_tipo || "").toLowerCase();
+  return subTipo === "deposito" || tipo.includes("deposito") || tipo.includes("reembolso");
+}
+
+function esRetiroMovimiento(m: any): boolean {
+  const tipo = String(m?.tipo || "").toLowerCase();
+  const subTipo = String(m?.sub_tipo || "").toLowerCase();
+  return subTipo === "retiro" || tipo.includes("retiro");
+}
+
 // ---------------------------------------------------------------------------
 // MODALES AUXILIARES
 // ---------------------------------------------------------------------------
@@ -90,8 +106,8 @@ function PlayerDepositosModal({ playerId, playerName, fechaDesde, fechaHasta, on
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
         if (esAjusteMovimiento(m)) return false;
-        const esDep = String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso");
-        return esDep && fechaEnRango(m.created_at, fechaDesde, fechaHasta);
+        if (!esEstadoAprobado(m)) return false;
+        return esDepositoMovimiento(m) && fechaEnRango(m.created_at, fechaDesde, fechaHasta);
       });
     },
   });
@@ -140,8 +156,8 @@ function PlayerRetirosModal({ playerId, playerName, fechaDesde, fechaHasta, onCl
       const { data } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
       return (data ?? []).filter((m: any) => {
         if (esAjusteMovimiento(m)) return false;
-        const esRetiro = String(m.tipo || "").toLowerCase().includes("retiro");
-        return esRetiro && fechaEnRango(m.created_at, fechaDesde, fechaHasta);
+        if (!esEstadoAprobado(m)) return false;
+        return esRetiroMovimiento(m) && fechaEnRango(m.created_at, fechaDesde, fechaHasta);
       });
     },
   });
@@ -727,8 +743,8 @@ function MovimientosPage() {
       const tipoLower = String(m.tipo || "").toLowerCase();
       const descLower = String(m.descripcion || "").toLowerCase();
 
-      if (categoriaActiva === "depositos" && !tipoLower.includes("deposito") && !tipoLower.includes("reembolso")) return false;
-      if (categoriaActiva === "retiros" && !tipoLower.includes("retiro")) return false;
+      if (categoriaActiva === "depositos") return esDepositoMovimiento(m) && esEstadoAprobado(m);
+      if (categoriaActiva === "retiros") return esRetiroMovimiento(m) && esEstadoAprobado(m);
       if (categoriaActiva === "remates" && !tipoLower.includes("remate") && !descLower.includes("remate")) return false;
       if (categoriaActiva === "tabla_fija" && !tipoLower.includes("ticket") && !tipoLower.includes("tabla") && !descLower.includes("tabla")) return false;
       if (categoriaActiva === "win" && !tipoLower.includes("win") && !descLower.includes("win")) return false;
@@ -758,11 +774,11 @@ function MovimientosPage() {
     const w = winQ.data || { totalJugado: 0, totalPremios: 0 };
 
     const totalDepositos = movimientos
-      .filter((m) => !esAjusteMovimiento(m) && (String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso")))
+      .filter((m) => !esAjusteMovimiento(m) && esEstadoAprobado(m) && esDepositoMovimiento(m))
       .reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
 
     const totalRetiros = movimientos
-      .filter((m) => !esAjusteMovimiento(m) && String(m.tipo || "").toLowerCase().includes("retiro"))
+      .filter((m) => !esAjusteMovimiento(m) && esEstadoAprobado(m) && esRetiroMovimiento(m))
       .reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
 
     const totalAjustesNetos = movimientos
@@ -823,10 +839,10 @@ function MovimientosPage() {
     const tf = tablaFijaQ.data || { totalApostado: 0, totalPremios: 0 };
     const w = winQ.data || { totalJugado: 0, totalPremios: 0 };
     const totalDepositos = movimientos
-      .filter((m) => !esAjusteMovimiento(m) && (String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso")))
+      .filter((m) => !esAjusteMovimiento(m) && esEstadoAprobado(m) && esDepositoMovimiento(m))
       .reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
     const totalRetiros = movimientos
-      .filter((m) => !esAjusteMovimiento(m) && String(m.tipo || "").toLowerCase().includes("retiro"))
+      .filter((m) => !esAjusteMovimiento(m) && esEstadoAprobado(m) && esRetiroMovimiento(m))
       .reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
     const totalAjustesNetos = movimientos
       .filter((m) => esAjusteMovimiento(m))
@@ -899,10 +915,10 @@ function MovimientosPage() {
           } else {
             deposito = Math.abs(monto);
           }
-        } else if (tipo.includes("deposito") || tipo.includes("reembolso")) {
-          deposito = monto;
-        } else if (tipo.includes("retiro")) {
-          retiro = monto;
+        } else if (esDepositoMovimiento(m)) {
+          if (esEstadoAprobado(m)) deposito = monto;
+        } else if (esRetiroMovimiento(m)) {
+          if (esEstadoAprobado(m)) retiro = monto;
         } else if (tipo.includes("ganador") || tipo.includes("pago") || tipo.includes("cobrar")) {
           cobrar = monto;
         } else {
@@ -1237,8 +1253,8 @@ function MovimientosPage() {
               const montoNum = Number(m.monto || 0);
               const esDebitoAjuste =
                 esAjuste && (montoNum < 0 || tipoLower.includes("retiro") || tipoLower.includes("debito"));
-              const isDeposito = !esAjuste && (tipoLower.includes("deposito") || tipoLower.includes("reembolso"));
-              const isRetiro = !esAjuste && tipoLower.includes("retiro");
+              const isDeposito = !esAjuste && esDepositoMovimiento(m);
+              const isRetiro = !esAjuste && esRetiroMovimiento(m);
 
               return (
                 <li key={m.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 hover:bg-[#00ff66]/5 transition-colors">
