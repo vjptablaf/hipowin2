@@ -70,7 +70,7 @@ function RetirosPage() {
   const userId = session?.userId || session?.profile?.id;
   const banqueroId = session?.profile?.banquero_id;
 
-  // Consultar saldo real del jugador en profiles (solo refleja aprobaciones/liquidaciones aplicadas al balance)
+  // Consultar saldo actual del jugador en profiles
   const saldoQ = useQuery({
     queryKey: ["retiros-saldo-aprobado", userId],
     enabled: !!userId,
@@ -84,25 +84,6 @@ function RetirosPage() {
       if (profErr) {
         console.error("Error al consultar saldo del perfil:", profErr);
         return Number(session?.profile?.balance || 0);
-      }
-
-      const { data: movs, error: movErr } = await supabase
-        .from("movimientos")
-        .select("tipo, sub_tipo, monto, estado")
-        .eq("player_id", userId);
-
-      if (!movErr && Array.isArray(movs)) {
-        const retirosNoAprobados = movs
-          .filter((m: any) => {
-            const tipo = String(m?.tipo || "").toLowerCase();
-            const subTipo = String(m?.sub_tipo || "").toLowerCase();
-            const esRet = subTipo === "retiro" || tipo.includes("retiro");
-            return esRet && !esEstadoAprobado(m);
-          })
-          .reduce((acc: number, m: any) => acc + Math.abs(Number(m?.monto || 0)), 0);
-
-        const baseBalance = Number(prof?.balance ?? session?.profile?.balance ?? 0);
-        return baseBalance + retirosNoAprobados;
       }
 
       return Number(prof?.balance ?? session?.profile?.balance ?? 0);
@@ -187,6 +168,7 @@ function RetirosPage() {
 
     qc.invalidateQueries({ queryKey: ["my-retiros"] });
     qc.invalidateQueries({ queryKey: ["retiros-saldo-aprobado"] });
+    qc.invalidateQueries({ queryKey: ["session"] });
   }
 
   if (isLoading || !session?.profile) {
@@ -333,7 +315,7 @@ function RetirosPage() {
           <ul className="space-y-3 divide-y divide-zinc-800">
             {retiros.map((r) => {
               const isPending = r.status === "pending";
-              const isApproved = r.status === "approved";
+              const isApproved = esEstadoAprobado(r);
               return (
                 <li key={r.id} className="pt-4 first:pt-0">
                   <div className="flex items-center justify-between gap-2">
