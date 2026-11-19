@@ -2,7 +2,7 @@
 // @ts-nocheck
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   SlidersHorizontal,
   ArrowUpCircle,
@@ -61,7 +61,6 @@ function buildCaracasTimestamp(fechaISO: string) {
     second: "2-digit",
     hour12: false,
   }).format(new Date());
-  // America/Caracas es UTC-04:00
   return `${baseDate}T${nowCaracasHora}-04:00`;
 }
 
@@ -69,62 +68,74 @@ function AjusteAdminPage() {
   const { data: session } = useSession();
   const qc = useQueryClient();
 
-  const [playerId, setPlayerId] = useState("");
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string>("");
   const [fechaAjuste, setFechaAjuste] = useState(todayCaracasISO);
   const [operacion, setOperacion] = useState<"acreditar" | "debitar">("acreditar");
   const [montoStr, setMontoStr] = useState("");
   const [concepto, setConcepto] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Cargar jugadores disponibles
+  // Igual que en banquero_jugadores_2.tsx
   const playersQ = useQuery({
-    queryKey: ["admin-ajuste-jugadores", session?.userId],
-    enabled: !!session?.userId,
+    queryKey: ["ajuste-players-list"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("id, display_name, email, banquero_id, role")
-        .order("display_name", { ascending: true });
+        .select("id, display_name, email, balance, banquero_id")
+        .order("display_name");
       if (error) throw error;
-      const list = data ?? [];
-      const jugadores = list.filter(
-        (p: any) => !p.role || String(p.role).toLowerCase() === "jugador"
-      );
-      return jugadores.length > 0 ? jugadores : list;
+      return data ?? [];
     },
   });
 
+  const players = playersQ.data ?? [];
+
+  useEffect(() => {
+    if (players.length > 0 && !selectedPlayerId) {
+      setSelectedPlayerId(players[0].id);
+    }
+  }, [players, selectedPlayerId]);
+
   const playersMap = useMemo(() => {
     const map: Record<string, any> = {};
-    (playersQ.data ?? []).forEach((p: any) => {
+    players.forEach((p: any) => {
       map[p.id] = p;
     });
     return map;
-  }, [playersQ.data]);
+  }, [players]);
+
+  const jugadorActivo = playersMap[selectedPlayerId] || null;
+  const nombreJugadorActivo = jugadorActivo?.display_name || jugadorActivo?.email || "JUGADOR";
 
   // Últimos movimientos de ajuste registrados
   const ultimosAjustesQ = useQuery({
-    queryKey: ["admin-ultimos-ajustes", playerId || "todos"],
+    queryKey: ["admin-ultimos-ajustes", selectedPlayerId || "todos"],
+    enabled: !!session?.userId,
     queryFn: async () => {
       let q = supabase
         .from("movimientos")
         .select("*")
-        .eq("sub_tipo", "ajuste")
         .order("created_at", { ascending: false })
-        .limit(15);
-      if (playerId) {
-        q = q.eq("player_id", playerId);
+        .limit(30);
+      if (selectedPlayerId) {
+        q = q.eq("player_id", selectedPlayerId);
       }
       const { data, error } = await q;
       if (error) return [];
-      return data ?? [];
+      const rows = data ?? [];
+      const soloAjustes = rows.filter((m: any) => {
+        const sub = String(m.sub_tipo || "").toLowerCase();
+        const tip = String(m.tipo || "").toLowerCase();
+        return sub === "ajuste" || tip.includes("ajuste");
+      });
+      return (soloAjustes.length > 0 ? soloAjustes : rows).slice(0, 15);
     },
   });
 
   async function handleGuardarAjuste(e: React.FormEvent) {
     e.preventDefault();
 
-    if (!playerId) {
+    if (!selectedPlayerId) {
       toast.error("Selecciona un jugador");
       return;
     }
@@ -144,13 +155,12 @@ function AjusteAdminPage() {
 
     setSubmitting(true);
     try {
-      const jugadorSeleccionado = playersMap[playerId];
       const esAcreditar = operacion === "acreditar";
       const montoFirmado = esAcreditar ? Math.abs(montoNum) : -Math.abs(montoNum);
       const createdAtCaracas = buildCaracasTimestamp(fechaAjuste);
 
       const payload: Record<string, any> = {
-        player_id: playerId,
+        player_id: selectedPlayerId,
         tipo: esAcreditar ? "ajuste_credito" : "ajuste_debito",
         sub_tipo: "ajuste",
         monto: montoFirmado,
@@ -159,11 +169,11 @@ function AjusteAdminPage() {
         created_at: createdAtCaracas,
       };
 
-      if (jugadorSeleccionado?.banquero_id) {
-        payload.banquero_id = jugadorSeleccionado.banquero_id;
+      if (jugadorActivo?.banquero_id) {
+        payload.banquero_id = jugadorActivo.banquero_id;
       }
 
-      // ÚNICAMENTE inserta en `movimientos` (no modifica `profiles.balance`)
+      // ÚNICAMENTE inserta en `movimientos` (no toca `profiles.balance`)
       const { error } = await supabase.from("movimientos").insert(payload);
       if (error) throw error;
 
@@ -178,6 +188,7 @@ function AjusteAdminPage() {
       await Promise.all([
         ultimosAjustesQ.refetch(),
         qc.invalidateQueries({ queryKey: ["banquero-resumen-movimientos"] }),
+        qc.invalidateQueries({ queryKey: ["banquero-player-movimientos"] }),
       ]);
     } catch (err: any) {
       console.error("Error al registrar ajuste:", err);
@@ -202,7 +213,9 @@ function AjusteAdminPage() {
                 </h1>
               </div>
               <p className="text-xs sm:text-sm text-slate-300 mt-1">
-                Registra créditos o débitos solo en <span className="text-amber-300 font-bold">movimientos</span> sin alterar el saldo de perfil.
+                Registra créditos o débitos solo en{" "}
+                <span className="text-amber-300 font-bold">movimientos</span> sin alterar el saldo
+                de perfil.
               </p>
             </div>
 
@@ -215,7 +228,11 @@ function AjusteAdminPage() {
               }}
               className="h-11 px-4 border-2 border-amber-400/60 bg-amber-950/30 text-amber-300 hover:bg-amber-400 hover:text-black font-black text-xs sm:text-sm uppercase"
             >
-              <RefreshCw className={`h-4 w-4 mr-2 ${ultimosAjustesQ.isFetching ? "animate-spin" : ""}`} />
+              <RefreshCw
+                className={`h-4 w-4 mr-2 ${
+                  playersQ.isFetching || ultimosAjustesQ.isFetching ? "animate-spin" : ""
+                }`}
+              />
               Refrescar
             </Button>
           </div>
@@ -228,15 +245,14 @@ function AjusteAdminPage() {
                   <Users className="h-4 w-4" /> Seleccionar Jugador:
                 </Label>
                 <select
-                  value={playerId}
-                  onChange={(e) => setPlayerId(e.target.value)}
-                  className="h-12 w-full rounded-xl border-2 border-amber-400/50 bg-black px-3 text-sm sm:text-base font-bold text-white focus:border-amber-400 focus:outline-none"
+                  value={selectedPlayerId}
+                  onChange={(e) => setSelectedPlayerId(e.target.value)}
+                  className="h-12 w-full rounded-xl border-2 border-amber-400/50 bg-black px-3 text-xs sm:text-sm font-bold text-white focus:border-amber-400 focus:outline-none"
                   required
                 >
-                  <option value="">-- Elige un jugador --</option>
-                  {(playersQ.data ?? []).map((p: any) => (
+                  {players.map((p: any) => (
                     <option key={p.id} value={p.id}>
-                      {p.display_name ? `${p.display_name} (${p.email})` : p.email}
+                      {p.display_name ?? p.email} (Saldo: Bs. {bs(Number(p.balance || 0))})
                     </option>
                   ))}
                 </select>
@@ -346,7 +362,7 @@ function AjusteAdminPage() {
               <div className="space-y-2.5">
                 {(ultimosAjustesQ.data ?? []).map((mov: any) => {
                   const pInfo = playersMap[mov.player_id];
-                  const nombreJugador = pInfo?.display_name || pInfo?.email || mov.player_id;
+                  const nombreJugador = pInfo?.display_name ?? pInfo?.email ?? mov.player_id;
                   const esPositivo = Number(mov.monto || 0) >= 0;
                   const fechaFmt = mov.created_at
                     ? new Date(mov.created_at).toLocaleString("es-VE", {
