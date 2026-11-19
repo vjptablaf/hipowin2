@@ -75,7 +75,6 @@ function AjusteAdminPage() {
   const [concepto, setConcepto] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Igual que en banquero_jugadores_2.tsx
   const playersQ = useQuery({
     queryKey: ["ajuste-players-list"],
     queryFn: async () => {
@@ -105,9 +104,7 @@ function AjusteAdminPage() {
   }, [players]);
 
   const jugadorActivo = playersMap[selectedPlayerId] || null;
-  const nombreJugadorActivo = jugadorActivo?.display_name || jugadorActivo?.email || "JUGADOR";
 
-  // Últimos movimientos de ajuste registrados
   const ultimosAjustesQ = useQuery({
     queryKey: ["admin-ultimos-ajustes", selectedPlayerId || "todos"],
     enabled: !!session?.userId,
@@ -165,7 +162,7 @@ function AjusteAdminPage() {
         sub_tipo: "ajuste",
         monto: montoFirmado,
         descripcion: conceptoLimpio,
-        estado: "completado",
+        estado: "approved",
         created_at: createdAtCaracas,
       };
 
