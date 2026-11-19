@@ -107,6 +107,17 @@ function esAjusteMovimiento(m: any) {
   return subTipo === "ajuste" || desc.startsWith("ajuste ");
 }
 
+function esRetiroMovimiento(tipoRaw: string, subTipoRaw: string, descLower: string) {
+  return (
+    subTipoRaw === "retiro" ||
+    subTipoRaw === "retiros" ||
+    subTipoRaw.includes("retiro") ||
+    tipoRaw.includes("retiro") ||
+    tipoRaw.includes("withdrawal") ||
+    descLower.startsWith("retiro ")
+  );
+}
+
 type ItemDetalleBanquero = {
   id: string;
   player_id: string;
@@ -245,7 +256,7 @@ function ResumenBanqueroPage() {
 
   // 5. Movimientos (Remates, Depósitos, Retiros, Ajustes)
   const movsQ = useQuery({
-    queryKey: ["banquero-resumen-movimientos", session?.userId, allPlayerIds.length],
+    queryKey: ["banquero-resumen-movimientos", session?.userId, allPlayerIds],
     enabled: !!session?.userId && !playersQ.isLoading,
     queryFn: async () => {
       if (allPlayerIds.length === 0) return [];
@@ -369,7 +380,7 @@ function ResumenBanqueroPage() {
       if (!targetPlayerIds.includes(m.player_id)) return false;
       if (filtroJugador !== "todos" && m.player_id !== filtroJugador) return false;
       const estLower = String(m.estado || "").toLowerCase().trim();
-      if (["cancelado", "cancelled", "anulado"].includes(estLower)) return false;
+      if (["cancelado", "cancelled", "anulado", "rechazado", "rejected"].includes(estLower)) return false;
       const fechaMov = fechaCaracasISO(m.created_at);
       if (fechaDesde && fechaMov && fechaMov < fechaDesde) return false;
       if (fechaHasta && fechaMov && fechaMov > fechaHasta) return false;
@@ -413,11 +424,36 @@ function ResumenBanqueroPage() {
         return;
       }
 
+      if (esRetiroMovimiento(tipoRaw, subTipoRaw, descLower)) {
+        totalRetiros += absMonto;
+        lista.push({
+          id: `mov-ret-${m.id}`,
+          player_id: m.player_id,
+          player_name: playersMap[m.player_id] || "Jugador",
+          categoria: "retiro",
+          tipoJugada: "RETIRO",
+          hipodromo: "N/A",
+          carrera: "N/A",
+          horaJugada: horaCaracasStr(m.created_at),
+          serial: String(m.referencia_id || m.id),
+          caballo: "N/A",
+          montoJugada: absMonto,
+          esGanador: false,
+          esPerdedor: false,
+          condicionLabel: "MOVIMIENTO",
+          montoACobrar: 0,
+          descripcion: m.descripcion || "Retiro de cuenta",
+          estadoRaw: m.estado || "completado",
+          fechaOrd: m.created_at ? new Date(m.created_at).getTime() : 0,
+          created_at: m.created_at,
+        });
+        return;
+      }
+
       const esDep =
         subTipoRaw === "deposito" ||
         ["deposito", "reembolso"].includes(tipoRaw) ||
         tipoRaw.includes("deposito");
-      const esRet = subTipoRaw === "retiro" || tipoRaw.includes("retiro");
       const esRem =
         subTipoRaw.includes("remate") ||
         tipoRaw.includes("remate") ||
@@ -443,32 +479,6 @@ function ResumenBanqueroPage() {
           condicionLabel: "MOVIMIENTO",
           montoACobrar: 0,
           descripcion: m.descripcion || "Depósito en cuenta",
-          estadoRaw: m.estado || "completado",
-          fechaOrd: m.created_at ? new Date(m.created_at).getTime() : 0,
-          created_at: m.created_at,
-        });
-        return;
-      }
-
-      if (esRet) {
-        totalRetiros += absMonto;
-        lista.push({
-          id: `mov-ret-${m.id}`,
-          player_id: m.player_id,
-          player_name: playersMap[m.player_id] || "Jugador",
-          categoria: "retiro",
-          tipoJugada: "RETIRO",
-          hipodromo: "N/A",
-          carrera: "N/A",
-          horaJugada: horaCaracasStr(m.created_at),
-          serial: String(m.referencia_id || m.id),
-          caballo: "N/A",
-          montoJugada: absMonto,
-          esGanador: false,
-          esPerdedor: false,
-          condicionLabel: "MOVIMIENTO",
-          montoACobrar: 0,
-          descripcion: m.descripcion || "Retiro de cuenta",
           estadoRaw: m.estado || "completado",
           fechaOrd: m.created_at ? new Date(m.created_at).getTime() : 0,
           created_at: m.created_at,
@@ -564,7 +574,11 @@ function ResumenBanqueroPage() {
     const totalPremiosGanados = rematesGanados + tfGanado + winGanado;
     const totalInversionGeneral = totalJugadoTickets + rematesJugados;
     const balanceNetoBanca =
-      totalDepositos + totalPremiosGanados - totalInversionGeneral + totalAjustesNetos;
+      totalDepositos +
+      totalPremiosGanados -
+      totalInversionGeneral -
+      totalRetiros +
+      totalAjustesNetos;
 
     return {
       itemsDetallados: ordenados,
