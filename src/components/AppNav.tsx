@@ -11,8 +11,6 @@ const linksByRole: Record<AppRole, { to: string; label: string }[]> = {
   admin: [
     { to: "/carreras", label: "Carreras" },
     { to: "/admin", label: "Mis banqueros" },
-    { to: "/resumen-ban", label: "Resumen" },
-    { to: "/banquero_jugadores", label: "Resumen financiero" },
     { to: "/ajuste", label: "Ajuste" },
   ],
   banquero: [
@@ -65,7 +63,7 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
             className="shrink-0 rounded-full border-2 border-amber-400/50 bg-[#0b110d] px-4 py-2 text-sm font-black text-amber-200 hover:border-amber-400 hover:bg-amber-950/50 transition-colors"
             activeProps={{
               className:
-                "shrink-0 rounded-full border-2 border-amber-300 bg-amber-400 px-4 py-2 text-sm font-black text-black shadow-[0_0_15px_rgba(251,191,16,0.45)]",
+                "shrink-0 rounded-full border-2 border-amber-300 bg-amber-400 px-4 py-2 text-sm font-black text-black shadow-[0_0_15px_rgba(251,191,36,0.45)]",
             }}
           >
             {l.label}
