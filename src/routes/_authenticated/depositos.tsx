@@ -17,6 +17,11 @@ export const Route = createFileRoute("/_authenticated/depositos")({
   component: DepositosPage,
 });
 
+function esEstadoAprobado(item: any): boolean {
+  const est = String(item?.status ?? item?.estado ?? "").toLowerCase().trim();
+  return est === "approved";
+}
+
 function formatearMascaraInput(val: string): string {
   const limpio = val.replace(/\D/g, "");
   if (!limpio) return "";
@@ -45,18 +50,64 @@ function DepositosPage() {
   const [telefonoDestino, setTelefonoDestino] = useState("");
   const [cedulaDestino, setCedulaDestino] = useState("");
 
+  const userId = session?.userId || session?.profile?.id;
   const banqueroId = session?.profile?.banquero_id;
   const sinBanquero = session?.role === "jugador" && !banqueroId;
 
+  // Saldo real: solo refleja movimientos/depósitos con estado === "approved"
+  const saldoAprobadoQ = useQuery({
+    queryKey: ["depositos-saldo-aprobado", userId],
+    enabled: Boolean(userId),
+    queryFn: async () => {
+      if (!userId) return 0;
+      const { data: prof, error: profErr } = await supabase
+        .from("profiles")
+        .select("balance")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (profErr) {
+        console.error("Error consultando saldo del perfil:", profErr);
+        return Number(session?.profile?.balance || 0);
+      }
+
+      const { data: movs, error: movErr } = await supabase
+        .from("movimientos")
+        .select("tipo, sub_tipo, monto, estado")
+        .eq("player_id", userId);
+
+      if (!movErr && Array.isArray(movs)) {
+        const depositosNoAprobados = movs
+          .filter((m: any) => {
+            const tipo = String(m?.tipo || "").toLowerCase();
+            const subTipo = String(m?.sub_tipo || "").toLowerCase();
+            const esDep = subTipo === "deposito" || tipo.includes("deposito") || tipo.includes("reembolso");
+            return esDep && !esEstadoAprobado(m);
+          })
+          .reduce((acc: number, m: any) => acc + Math.abs(Number(m?.monto || 0)), 0);
+
+        const baseBalance = Number(prof?.balance ?? session?.profile?.balance ?? 0);
+        return Math.max(0, baseBalance - depositosNoAprobados);
+      }
+
+      return Number(prof?.balance ?? session?.profile?.balance ?? 0);
+    },
+  });
+
+  const saldoAprobado =
+    saldoAprobadoQ.data !== undefined
+      ? Number(saldoAprobadoQ.data)
+      : Number(session?.profile?.balance || 0);
+
   // Consulta de los depósitos del jugador
   const depositosQ = useQuery({
-    queryKey: ["mis-depositos", session?.userId],
-    enabled: !!session,
+    queryKey: ["mis-depositos", userId],
+    enabled: Boolean(userId),
     queryFn: async () => {
       const { data, error } = await supabase
         .from("depositos")
         .select("*")
-        .eq("player_id", session!.userId)
+        .eq("player_id", userId!)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
@@ -65,9 +116,13 @@ function DepositosPage() {
 
   const depositos = depositosQ.data ?? [];
 
+  async function handleActualizar() {
+    await Promise.all([depositosQ.refetch(), saldoAprobadoQ.refetch()]);
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!session || !banqueroId) {
+    if (!session || !userId || !banqueroId) {
       toast.error("No tienes un banquero asignado para reportar pagos.");
       return;
     }
@@ -84,7 +139,7 @@ function DepositosPage() {
 
     setLoading(true);
     const { error } = await supabase.from("depositos").insert({
-      player_id: session.userId,
+      player_id: userId,
       banquero_id: banqueroId,
       amount: montoNum,
       banco_origen: bancoOrigen,
@@ -111,7 +166,10 @@ function DepositosPage() {
     setReferencia("");
     setTelefonoOrigen("");
     qc.invalidateQueries({ queryKey: ["mis-depositos"] });
+    qc.invalidateQueries({ queryKey: ["depositos-saldo-aprobado"] });
   }
+
+  const estaRefrescando = depositosQ.isFetching || saldoAprobadoQ.isFetching;
 
   return (
     <div className="min-h-screen bg-black text-white p-3 sm:p-5">
@@ -134,11 +192,11 @@ function DepositosPage() {
             variant="outline"
             size="sm"
             className="h-10 px-4 border-2 border-amber-500/50 bg-[#0a0603] text-amber-400 hover:bg-amber-950/40 hover:border-amber-400 active:scale-95 transition-all font-black text-xs rounded-xl shadow-[0_0_10px_rgba(245,158,11,0.15)]"
-            disabled={depositosQ.isFetching}
-            onClick={() => depositosQ.refetch()}
+            disabled={estaRefrescando}
+            onClick={handleActualizar}
           >
-            <RefreshCw className={`h-4 w-4 mr-1.5 ${depositosQ.isFetching ? "animate-spin" : ""}`} />
-            {depositosQ.isFetching ? "Actualizando..." : "Actualizar"}
+            <RefreshCw className={`h-4 w-4 mr-1.5 ${estaRefrescando ? "animate-spin" : ""}`} />
+            {estaRefrescando ? "Actualizando..." : "Actualizar"}
           </Button>
         </div>
 
@@ -257,7 +315,7 @@ function DepositosPage() {
               <div className="divide-y divide-zinc-800 overflow-hidden rounded-2xl border-2 border-zinc-800 bg-black/60">
                 {depositos.map((dep) => {
                   const isPending = dep.status === "pending";
-                  const isApproved = dep.status === "approved";
+                  const isApproved = esEstadoAprobado(dep);
                   return (
                     <div key={dep.id} className="flex items-center justify-between p-4 text-sm hover:bg-zinc-900/60 transition-colors">
                       <div>
