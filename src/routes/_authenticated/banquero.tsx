@@ -72,6 +72,10 @@ type RequestItem = {
   type: "deposito" | "retiro";
 };
 
+function esEstadoAprobado(val: any): boolean {
+  return String(val ?? "").toLowerCase().trim() === "approved";
+}
+
 function todayISO() {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
@@ -97,6 +101,7 @@ function BanqueroPage() {
   const [raceId, setRaceId] = useState<string | null>(null);
   const [fecha, setFecha] = useState(todayISO);
   const [showHelp, setShowHelp] = useState(false);
+  const [processingReqId, setProcessingReqId] = useState<string | null>(null);
   
   const [selectedHorseId, setSelectedHorseId] = useState<string>("");
   const quantityInputRef = useRef<HTMLInputElement>(null);
@@ -156,38 +161,108 @@ function BanqueroPage() {
   const pendingRequests = requestsQ.data ?? [];
 
   async function handleApproveReject(id: string, type: "deposito" | "retiro", action: "approved" | "rejected", playerId: string, amount: number) {
+    if (processingReqId === id) return;
+    setProcessingReqId(id);
+
     try {
       const tableName = type === "deposito" ? "depositos" : "retiros";
+      const aprobado = esEstadoAprobado(action);
 
-      const { error: txError } = await supabase
+      // Verificar estado actual antes de aplicar cambios para evitar doble ejecución
+      const { data: currentRow, error: readErr } = await supabase
         .from(tableName)
-        .update({ status: action })
-        .eq("id", id);
+        .select("id, status, amount, player_id")
+        .eq("id", id)
+        .maybeSingle();
 
-      if (txError) throw txError;
+      if (readErr) throw readErr;
+      if (!currentRow) {
+        toast.error("La solicitud ya no existe.");
+        return;
+      }
+      if (String(currentRow.status || "").toLowerCase().trim() !== "pending") {
+        toast.info(`Esta solicitud ya fue procesada (${currentRow.status}).`);
+        qc.invalidateQueries({ queryKey: ["banquero-requests"] });
+        qc.invalidateQueries({ queryKey: ["my-players"] });
+        return;
+      }
 
-      if (action === "approved") {
-        const delta = type === "deposito" ? Number(amount) : -Number(amount);
+      const montoSeguro = Math.abs(Number(currentRow.amount ?? amount ?? 0));
+      const jugadorSeguro = currentRow.player_id || playerId;
+
+      if (aprobado) {
+        const delta = type === "deposito" ? montoSeguro : -montoSeguro;
         const reason = type === "deposito" ? "aprobación de depósito por banquero" : "aprobación de retiro por banquero";
 
-        const { error: rpcError } = await supabase.rpc("set_player_balance", {
-          _player: playerId,
-          _delta: delta,
-          _reason: reason,
-        });
+        // Revisar si ya existe un movimiento aprobado con esta referencia_id para no debitar/acreditar 2 veces
+        const { data: existingMovs } = await supabase
+          .from("movimientos")
+          .select("id, estado")
+          .eq("referencia_id", id);
 
-        if (rpcError) throw rpcError;
+        const yaExisteAprobado = (existingMovs ?? []).some((m: any) => esEstadoAprobado(m?.estado));
+
+        const { error: txError } = await supabase
+          .from(tableName)
+          .update({ status: "approved" })
+          .eq("id", id)
+          .eq("status", "pending");
+
+        if (txError) throw txError;
+
+        // Solo si no existe ya un movimiento aprobado asociado a esta solicitud, aplicamos el ajuste de saldo
+        if (!yaExisteAprobado) {
+          const { error: rpcError } = await supabase.rpc("set_player_balance", {
+            _player: jugadorSeguro,
+            _delta: delta,
+            _reason: reason,
+          });
+
+          if (rpcError) throw rpcError;
+
+          // Asegurar que el movimiento de DEPOSITO o RETIRO quede registrado con estado === "approved" y referencia_id = id
+          const { error: movErr } = await supabase.from("movimientos").insert({
+            player_id: jugadorSeguro,
+            banquero_id: session!.userId,
+            tipo: type === "deposito" ? "deposito" : "retiro",
+            sub_tipo: type === "deposito" ? "deposito" : "retiro",
+            monto: montoSeguro,
+            descripcion:
+              type === "deposito"
+                ? `Depósito aprobado (Bs. ${bs(montoSeguro)})`
+                : `Retiro aprobado (Bs. ${bs(montoSeguro)})`,
+            estado: "approved",
+            referencia_id: id,
+          });
+
+          if (movErr) {
+            console.warn("Nota al registrar movimiento aprobado:", movErr.message);
+          }
+        }
+      } else {
+        // Rechazado: no actualiza saldo ni crea movimiento aprobado
+        const { error: txError } = await supabase
+          .from(tableName)
+          .update({ status: "rejected" })
+          .eq("id", id)
+          .eq("status", "pending");
+
+        if (txError) throw txError;
       }
 
       toast.success(
-        action === "approved"
+        aprobado
           ? `${type === "deposito" ? "Depósito aprobado y saldo acreditado" : "Retiro aprobado y saldo descontado"} con éxito`
           : "Solicitud rechazada"
       );
       qc.invalidateQueries({ queryKey: ["banquero-requests"] });
       qc.invalidateQueries({ queryKey: ["my-players"] });
+      qc.invalidateQueries({ queryKey: ["movimientos-tabla"] });
+      qc.invalidateQueries({ queryKey: ["movimientos-saldo-real-jugador"] });
     } catch (err: any) {
       toast.error("Error al procesar la solicitud: " + (err.message || "Desconocido"));
+    } finally {
+      setProcessingReqId(null);
     }
   }
 
@@ -546,6 +621,7 @@ function BanqueroPage() {
             {pendingRequests.map((req) => {
               const playerName = req.profiles?.display_name || req.profiles?.email || "Jugador";
               const isDeposito = req.type === "deposito";
+              const isBusy = processingReqId === req.id;
               return (
                 <div key={req.id} className="flex flex-col gap-2 rounded-xl border border-[#00ff66]/20 bg-black/80 p-3 shadow-sm">
                   <div className="flex items-center justify-between">
@@ -579,6 +655,7 @@ function BanqueroPage() {
                     <Button
                       size="sm"
                       variant="outline"
+                      disabled={isBusy}
                       className="gap-1 h-9 border border-red-500/50 bg-red-950/40 text-red-400 hover:bg-red-600 hover:text-white"
                       onClick={() => handleApproveReject(req.id, req.type, "rejected", req.player_id, Number(req.amount))}
                     >
@@ -586,6 +663,7 @@ function BanqueroPage() {
                     </Button>
                     <Button
                       size="sm"
+                      disabled={isBusy}
                       className="gap-1 h-9 bg-[#00ff66] text-black font-bold hover:bg-[#00e65c] shadow-[0_0_10px_rgba(0,255,102,0.3)]"
                       onClick={() => handleApproveReject(req.id, req.type, "approved", req.player_id, Number(req.amount))}
                     >
@@ -912,7 +990,7 @@ function SellForm({
       className="mt-5 space-y-3.5 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 shadow-[0_0_20px_rgba(0,255,102,0.08)]"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!horse) return;
+        if (!horse || saving) return;
 
         if (horse.retired || horse.blocked) {
           toast.error("Acción denegada: Este caballo está retirado o bloqueado y no permite ventas.");
