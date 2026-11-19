@@ -65,6 +65,12 @@ function etiquetaRango(desde: string, hasta: string): string {
   return "Todas las fechas";
 }
 
+function esAjusteMovimiento(m: any): boolean {
+  const subTipo = String(m?.sub_tipo || "").toLowerCase().trim();
+  const desc = String(m?.descripcion || "").toLowerCase().trim();
+  return subTipo === "ajuste" || desc.startsWith("ajuste ");
+}
+
 // ---------------------------------------------------------------------------
 // MODALES AUXILIARES DE DESGLOSE
 // ---------------------------------------------------------------------------
@@ -81,6 +87,7 @@ function PlayerDepositosModal({ playerId, playerIds, playerName, fechaDesde, fec
       const { data } = await query;
 
       return (data ?? []).filter((m: any) => {
+        if (esAjusteMovimiento(m)) return false;
         const subTipo = String(m.sub_tipo || "").toLowerCase();
         const esDep = subTipo === "deposito" || String(m.tipo || "").toLowerCase().includes("deposito") || String(m.tipo || "").toLowerCase().includes("reembolso");
         return esDep && fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta);
@@ -137,6 +144,7 @@ function PlayerRetirosModal({ playerId, playerIds, playerName, fechaDesde, fecha
       const { data } = await query;
 
       return (data ?? []).filter((m: any) => {
+        if (esAjusteMovimiento(m)) return false;
         const subTipo = String(m.sub_tipo || "").toLowerCase();
         const esRetiro = subTipo === "retiro" || String(m.tipo || "").toLowerCase().includes("retiro");
         return esRetiro && fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta);
@@ -716,26 +724,40 @@ function BanqueroJugadoresPage() {
 
     const totalDepositos = movimientos
       .filter((m: any) => {
+        if (esAjusteMovimiento(m)) return false;
         const sub = String(m.sub_tipo || "").toLowerCase();
         const t = String(m.tipo || "").toLowerCase();
         return sub === "deposito" || t.includes("deposito") || t.includes("reembolso");
       })
-      .reduce((acc, m) => acc + Number(m.monto || 0), 0);
+      .reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
 
     const totalRetiros = movimientos
       .filter((m: any) => {
+        if (esAjusteMovimiento(m)) return false;
         const sub = String(m.sub_tipo || "").toLowerCase();
         const t = String(m.tipo || "").toLowerCase();
         return sub === "retiro" || t.includes("retiro");
       })
-      .reduce((acc, m) => acc + Number(m.monto || 0), 0);
+      .reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
+
+    const totalAjustesNetos = movimientos
+      .filter((m: any) => esAjusteMovimiento(m))
+      .reduce((acc, m) => {
+        const val = Number(m.monto || 0);
+        const t = String(m.tipo || "").toLowerCase();
+        if (val < 0 || t.includes("retiro") || t.includes("debito")) {
+          return acc - Math.abs(val);
+        }
+        return acc + Math.abs(val);
+      }, 0);
 
     const jugadasTotal = totalRematesJugados + tfData.totalApostado + winData.totalJugado;
     const ganadasTotal = totalRematesGanados + tfData.totalPremios + winData.totalPremios;
     const perdidasTotal = jugadasTotal > ganadasTotal ? jugadasTotal - ganadasTotal : 0;
     
     const saldoNeto = (totalDepositos + totalRematesGanados + tfData.totalPremios + winData.totalPremios) 
-      - (totalRetiros + totalRematesJugados + tfData.totalApostado + winData.totalJugado);
+      - (totalRetiros + totalRematesJugados + tfData.totalApostado + winData.totalJugado)
+      + totalAjustesNetos;
 
     const leDebe = saldoCartera < 0 || saldoNeto < 0;
     const estatusTexto = saldoNeto < 0 ? "LE DEBE AL BANQUERO" : "SALDO A FAVOR / AL DÍA";
@@ -743,6 +765,7 @@ function BanqueroJugadoresPage() {
     return {
       depositos: totalDepositos,
       retiros: totalRetiros,
+      ajustes: totalAjustesNetos,
       rematesJugados: totalRematesJugados,
       rematesGanados: totalRematesGanados,
       tfJugado: tfData.totalApostado,
