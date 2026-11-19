@@ -38,6 +38,11 @@ type RetiroItem = {
   created_at: string;
 };
 
+function esEstadoAprobado(item: any): boolean {
+  const est = String(item?.status ?? item?.estado ?? "").toLowerCase().trim();
+  return est === "approved";
+}
+
 function formatearMascaraInput(val: string): string {
   const limpio = val.replace(/\D/g, "");
   if (!limpio) return "";
@@ -62,18 +67,62 @@ function RetirosPage() {
   const [cedula, setCedula] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const userId = session?.userId || session?.profile?.id;
   const banqueroId = session?.profile?.banquero_id;
-  const saldoActual = Number(session?.profile?.balance || 0);
+
+  // Consultar saldo real del jugador en profiles (solo refleja aprobaciones/liquidaciones aplicadas al balance)
+  const saldoQ = useQuery({
+    queryKey: ["retiros-saldo-aprobado", userId],
+    enabled: !!userId,
+    queryFn: async () => {
+      const { data: prof, error: profErr } = await supabase
+        .from("profiles")
+        .select("balance")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (profErr) {
+        console.error("Error al consultar saldo del perfil:", profErr);
+        return Number(session?.profile?.balance || 0);
+      }
+
+      const { data: movs, error: movErr } = await supabase
+        .from("movimientos")
+        .select("tipo, sub_tipo, monto, estado")
+        .eq("player_id", userId);
+
+      if (!movErr && Array.isArray(movs)) {
+        const retirosNoAprobados = movs
+          .filter((m: any) => {
+            const tipo = String(m?.tipo || "").toLowerCase();
+            const subTipo = String(m?.sub_tipo || "").toLowerCase();
+            const esRet = subTipo === "retiro" || tipo.includes("retiro");
+            return esRet && !esEstadoAprobado(m);
+          })
+          .reduce((acc: number, m: any) => acc + Math.abs(Number(m?.monto || 0)), 0);
+
+        const baseBalance = Number(prof?.balance ?? session?.profile?.balance ?? 0);
+        return baseBalance + retirosNoAprobados;
+      }
+
+      return Number(prof?.balance ?? session?.profile?.balance ?? 0);
+    },
+  });
+
+  const saldoActual =
+    saldoQ.data !== undefined
+      ? Number(saldoQ.data)
+      : Number(session?.profile?.balance || 0);
 
   // Consultar historial de retiros del jugador
   const retirosQ = useQuery({
-    queryKey: ["my-retiros", session?.userId],
-    enabled: !!session?.userId,
+    queryKey: ["my-retiros", userId],
+    enabled: !!userId,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("retiros")
         .select("*")
-        .eq("player_id", session!.userId)
+        .eq("player_id", userId)
         .order("created_at", { ascending: false });
       if (error) {
         console.error("Error al cargar retiros:", error);
@@ -85,10 +134,14 @@ function RetirosPage() {
 
   const retiros = retirosQ.data ?? [];
 
+  async function handleActualizar() {
+    await Promise.all([retirosQ.refetch(), saldoQ.refetch()]);
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
-    if (!session || !banqueroId) {
+    if (!session || !userId || !banqueroId) {
       toast.error("No tienes un banquero asignado para procesar retiros.");
       return;
     }
@@ -111,7 +164,7 @@ function RetirosPage() {
 
     setLoading(true);
     const { error } = await supabase.from("retiros").insert({
-      player_id: session.userId,
+      player_id: userId,
       banquero_id: banqueroId,
       amount: montoNum,
       banco: banco.trim(),
@@ -131,8 +184,9 @@ function RetirosPage() {
     setBanco("");
     setTelefono("");
     setCedula("");
-    
+
     qc.invalidateQueries({ queryKey: ["my-retiros"] });
+    qc.invalidateQueries({ queryKey: ["retiros-saldo-aprobado"] });
   }
 
   if (isLoading || !session?.profile) {
@@ -142,6 +196,8 @@ function RetirosPage() {
       </div>
     );
   }
+
+  const estaRefrescando = retirosQ.isFetching || saldoQ.isFetching;
 
   return (
     <div className="min-h-screen bg-black text-white p-3 sm:p-5">
@@ -154,11 +210,11 @@ function RetirosPage() {
             variant="outline"
             size="sm"
             className="h-10 px-4 border-2 border-amber-500/50 bg-[#0a0603] text-amber-400 hover:bg-amber-950/40 hover:border-amber-400 active:scale-95 transition-all font-black text-xs rounded-xl shadow-[0_0_10px_rgba(245,158,11,0.15)]"
-            disabled={retirosQ.isFetching}
-            onClick={() => retirosQ.refetch()}
+            disabled={estaRefrescando}
+            onClick={handleActualizar}
           >
-            <RefreshCw className={`h-4 w-4 mr-1.5 ${retirosQ.isFetching ? "animate-spin" : ""}`} />
-            {retirosQ.isFetching ? "Actualizando..." : "Actualizar"}
+            <RefreshCw className={`h-4 w-4 mr-1.5 ${estaRefrescando ? "animate-spin" : ""}`} />
+            {estaRefrescando ? "Actualizando..." : "Actualizar"}
           </Button>
         </div>
 
