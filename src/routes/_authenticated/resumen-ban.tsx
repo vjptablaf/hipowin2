@@ -18,6 +18,7 @@ import {
   Search,
   Tv,
   SlidersHorizontal,
+  Layers,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
@@ -118,11 +119,23 @@ function esRetiroMovimiento(tipoRaw: string, subTipoRaw: string, descLower: stri
   );
 }
 
+function esDupletaMovimiento(m: any): boolean {
+  const tipoLower = String(m?.tipo || "").toLowerCase();
+  const subTipoLower = String(m?.sub_tipo || "").toLowerCase();
+  const descLower = String(m?.descripcion || "").toLowerCase();
+  return tipoLower.includes("dupleta") || subTipoLower.includes("dupleta") || descLower.includes("dupleta");
+}
+
+function esReembolsoMovimiento(tipoRaw: string, subTipoRaw: string, descLower: string) {
+  // Reembolso tiene prioridad: no es depósito, jugada ni premio.
+  return [tipoRaw, subTipoRaw, descLower].some((v) => v.includes("reembolso"));
+}
+
 type ItemDetalleBanquero = {
   id: string;
   player_id: string;
   player_name: string;
-  categoria: "ticket" | "remate" | "deposito" | "retiro" | "ajuste";
+  categoria: "ticket" | "remate" | "deposito" | "retiro" | "ajuste" | "dupleta" | "reembolso";
   tipoJugada: string;
   hipodromo: string;
   carrera: string;
@@ -291,6 +304,9 @@ function ResumenBanqueroPage() {
     let totalDepositos = 0;
     let totalRetiros = 0;
     let totalAjustesNetos = 0;
+    let totalReembolsos = 0;
+    let dupletaJugado = 0;
+    let dupletaGanado = 0;
 
     // A) Tabla Fija
     ticketsList.forEach((t: any) => {
@@ -452,9 +468,74 @@ function ResumenBanqueroPage() {
         return;
       }
 
+      // Reembolso tiene prioridad: no es depósito, jugada ni premio.
+      if (esReembolsoMovimiento(tipoRaw, subTipoRaw, descLower)) {
+        if (estLower !== "approved") return;
+        totalReembolsos += absMonto;
+        lista.push({
+          id: `mov-reemb-${m.id}`,
+          player_id: m.player_id,
+          player_name: playersMap[m.player_id] || "Jugador",
+          categoria: "reembolso",
+          tipoJugada: "REEMBOLSO",
+          hipodromo: "N/A",
+          carrera: "N/A",
+          horaJugada: horaCaracasStr(m.created_at),
+          serial: String(m.referencia_id || m.id),
+          caballo: "N/A",
+          montoJugada: absMonto,
+          esGanador: false,
+          esPerdedor: false,
+          condicionLabel: "MOVIMIENTO",
+          montoACobrar: 0,
+          descripcion: m.descripcion || "Reembolso acreditado",
+          estadoRaw: m.estado || "approved",
+          fechaOrd: m.created_at ? new Date(m.created_at).getTime() : 0,
+          created_at: m.created_at,
+        });
+        return;
+      }
+
+      if (esDupletaMovimiento(m)) {
+        const ganoDup =
+          ["won", "ganador", "ganado"].includes(estLower) ||
+          tipoRaw.includes("premio") ||
+          subTipoRaw.includes("premio") ||
+          descLower.includes("premio") ||
+          descLower.includes("ganador");
+        const perdioDup = ["lost", "perdedor", "perdido", "perdida"].includes(estLower);
+        if (ganoDup) {
+          dupletaGanado += absMonto;
+        } else {
+          dupletaJugado += absMonto;
+        }
+        lista.push({
+          id: `mov-dup-${m.id}`,
+          player_id: m.player_id,
+          player_name: playersMap[m.player_id] || "Jugador",
+          categoria: "dupleta",
+          tipoJugada: "DUPLETA",
+          hipodromo: m.hipodromo || m.track || "LA RINCONADA",
+          carrera: m.carrera ? `${m.carrera}ª Carrera` : "N/D",
+          horaJugada: horaCaracasStr(m.created_at),
+          serial: String(m.referencia_id || m.id),
+          caballo: m.caballo_nombre || m.nombre_caballo || "Combinada A x B",
+          montoJugada: absMonto,
+          esGanador: ganoDup,
+          esPerdedor: perdioDup,
+          condicionLabel: ganoDup ? "GANADOR" : perdioDup ? "PERDEDOR" : "MOVIMIENTO",
+          montoACobrar: ganoDup ? absMonto : 0,
+          descripcion: m.descripcion || "Jugada de Dupleta",
+          estadoRaw: m.estado || (ganoDup ? "won" : "approved"),
+          fechaOrd: m.created_at ? new Date(m.created_at).getTime() : 0,
+          created_at: m.created_at,
+        });
+        return;
+      }
+
       const esDep =
         subTipoRaw === "deposito" ||
-        ["deposito", "reembolso"].includes(tipoRaw) ||
+        tipoRaw === "deposito" ||
         tipoRaw.includes("deposito");
       const esRem =
         subTipoRaw.includes("remate") ||
@@ -470,7 +551,7 @@ function ResumenBanqueroPage() {
           player_id: m.player_id,
           player_name: playersMap[m.player_id] || "Jugador",
           categoria: "deposito",
-          tipoJugada: tipoRaw.includes("reembolso") ? "REEMBOLSO" : "DEPÓSITO",
+          tipoJugada: "DEPÓSITO",
           hipodromo: "N/A",
           carrera: "N/A",
           horaJugada: horaCaracasStr(m.created_at),
@@ -574,11 +655,12 @@ function ResumenBanqueroPage() {
 
     const ordenados = lista.sort((a, b) => b.fechaOrd - a.fechaOrd);
     const totalJugadoTickets = tfJugado + winJugado;
-    const totalPremiosGanados = rematesGanados + tfGanado + winGanado;
-    const totalInversionGeneral = totalJugadoTickets + rematesJugados;
+    const totalPremiosGanados = rematesGanados + tfGanado + winGanado + dupletaGanado;
+    const totalInversionGeneral = totalJugadoTickets + rematesJugados + dupletaJugado;
     const balanceNetoBanca =
       totalDepositos +
-      totalPremiosGanados -
+      totalPremiosGanados +
+      totalReembolsos -
       totalInversionGeneral -
       totalRetiros +
       totalAjustesNetos;
@@ -588,9 +670,11 @@ function ResumenBanqueroPage() {
       totales: {
         totalJugadoTickets,
         totalRemates: rematesJugados,
+        totalDupleta: dupletaJugado,
         totalPremiosGanados,
         totalDepositos,
         totalRetiros,
+        totalReembolsos,
         totalAjustesNetos,
         totalInversionGeneral,
         balanceNetoBanca,
@@ -616,6 +700,8 @@ function ResumenBanqueroPage() {
       if (filtroTipo === "deposito") return item.categoria === "deposito";
       if (filtroTipo === "retiro") return item.categoria === "retiro";
       if (filtroTipo === "ajuste") return item.categoria === "ajuste";
+      if (filtroTipo === "dupleta") return item.categoria === "dupleta";
+      if (filtroTipo === "reembolso") return item.categoria === "reembolso";
       if (filtroTipo === "ganador") return item.esGanador;
       if (filtroTipo === "perdedor") return item.esPerdedor;
       return true;
@@ -633,9 +719,11 @@ function ResumenBanqueroPage() {
       `📅 Periodo: ${fechaDesde || "Inicio"} al ${fechaHasta || "Hoy"}\n\n` +
       `🎟️ *Jugado (Tickets):* Bs. ${bs(totales.totalJugadoTickets)}\n` +
       `🔥 *Jugado en Remates:* Bs. ${bs(totales.totalRemates)}\n` +
+      `🟣 *Jugado en Dupleta:* Bs. ${bs(totales.totalDupleta)}\n` +
       `🏆 *Premios Ganados:* Bs. ${bs(totales.totalPremiosGanados)}\n` +
       `💵 *Depósitos:* Bs. ${bs(totales.totalDepositos)}\n` +
       `💸 *Retiros:* Bs. ${bs(totales.totalRetiros)}\n` +
+      `↩️ *Reembolsos:* Bs. ${bs(totales.totalReembolsos)}\n` +
       `📈 *Balance Banca:* Bs. ${bs(totales.balanceNetoBanca)}\n`;
 
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
@@ -751,8 +839,10 @@ function ResumenBanqueroPage() {
                 <option value="remate">Solo Remates</option>
                 <option value="ganador">Solo Ganadores</option>
                 <option value="perdedor">Solo Perdedores</option>
+                <option value="dupleta">Solo Dupleta</option>
                 <option value="deposito">Depósitos</option>
                 <option value="retiro">Retiros</option>
+                <option value="reembolso">Reembolsos</option>
                 <option value="ajuste">Ajustes</option>
               </select>
             </div>
@@ -775,6 +865,15 @@ function ResumenBanqueroPage() {
               </span>
               <span className="text-2xl sm:text-3xl font-black text-amber-300 mt-1 block">
                 Bs. {bs(totales.totalRemates)}
+              </span>
+            </div>
+
+            <div className="rounded-xl border-2 border-purple-500/60 bg-black p-4">
+              <span className="text-xs sm:text-sm uppercase font-bold text-purple-400 block">
+                🟣 Total Jugado en Dupleta
+              </span>
+              <span className="text-2xl sm:text-3xl font-black text-purple-300 mt-1 block">
+                Bs. {bs(totales.totalDupleta)}
               </span>
             </div>
 
@@ -802,6 +901,15 @@ function ResumenBanqueroPage() {
               </span>
               <span className="text-xl sm:text-2xl font-black text-slate-200 mt-1 block">
                 Bs. {bs(totales.totalRetiros)}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-teal-500/50 bg-black p-4">
+              <span className="text-xs sm:text-sm uppercase font-bold text-teal-300 block">
+                ↩️ Reembolsos
+              </span>
+              <span className="text-xl sm:text-2xl font-black text-teal-300 mt-1 block">
+                Bs. {bs(totales.totalReembolsos)}
               </span>
             </div>
 
@@ -849,6 +957,8 @@ function ResumenBanqueroPage() {
                   const isDeposito = item.categoria === "deposito";
                   const isRetiro = item.categoria === "retiro";
                   const isAjuste = item.categoria === "ajuste";
+                  const isDupleta = item.categoria === "dupleta";
+                  const isReembolso = item.categoria === "reembolso";
 
                   return (
                     <div
@@ -859,6 +969,10 @@ function ResumenBanqueroPage() {
                         <div className="mt-1 shrink-0">
                           {isAjuste ? (
                             <SlidersHorizontal className="h-7 w-7 text-amber-300" />
+                          ) : isDupleta ? (
+                            <Layers className="h-7 w-7 text-purple-400" />
+                          ) : isReembolso ? (
+                            <ArrowDownCircle className="h-7 w-7 text-teal-300" />
                           ) : isRemate ? (
                             <Flame className="h-7 w-7 text-amber-400" />
                           ) : isDeposito ? (
@@ -878,6 +992,10 @@ function ResumenBanqueroPage() {
                               className={`px-2.5 py-0.5 rounded text-xs font-black uppercase border ${
                                 isAjuste
                                   ? "bg-amber-950 text-amber-200 border-amber-400/60"
+                                  : isDupleta
+                                  ? "bg-purple-950 text-purple-300 border-purple-500/50"
+                                  : isReembolso
+                                  ? "bg-teal-950 text-teal-300 border-teal-500/50"
                                   : isRemate
                                   ? "bg-amber-950 text-amber-300 border-amber-500/50"
                                   : isDeposito
@@ -911,6 +1029,10 @@ function ResumenBanqueroPage() {
                             className={`text-lg sm:text-xl font-black ${
                               isAjuste
                                 ? "text-amber-200"
+                                : isDupleta
+                                ? "text-purple-300"
+                                : isReembolso
+                                ? "text-teal-300"
                                 : isRemate
                                 ? "text-amber-400"
                                 : isDeposito
