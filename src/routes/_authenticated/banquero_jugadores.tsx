@@ -127,7 +127,6 @@ function movimientosUnicos(rows: any[]): any[] {
   });
 }
 
-// Reembolsos válidos (no anulados/rechazados), igual que en movimientos_11-corregido.tsx
 function totalReembolsosValidos(rows: any[]): number {
   return movimientosUnicos(rows)
     .filter((m: any) => !esAjusteMovimiento(m) && esReembolsoMovimiento(m) && !esEstadoAnulado(m))
@@ -135,67 +134,84 @@ function totalReembolsosValidos(rows: any[]): number {
 }
 
 function claseMovimiento(m: any): string {
-  const tipo = String(m.tipo || "").toLowerCase();
-  const sub = String(m.sub_tipo || "").toLowerCase();
-  const desc = String(m.descripcion || "").toLowerCase();
+  const tipo = String(m?.tipo || "").toLowerCase();
+  const sub = String(m?.sub_tipo || "").toLowerCase();
+  const desc = String(m?.descripcion || "").toLowerCase();
   if (esAjusteMovimiento(m)) return "ajuste";
-  // Reembolso tiene prioridad: no es depósito, jugada ni premio.
-  if ([tipo, sub, desc].some(v => v.includes("reembolso"))) return "reembolso";
+  if (esReembolsoMovimiento(m)) return "reembolso";
   if (esDepositoMovimiento(m)) return "deposito";
   if (esRetiroMovimiento(m)) return "retiro";
-  const estado = String(m.estado || "").toLowerCase().trim();
-  if (Number(m.monto) < 0 || ((tipo === "remate" || tipo === "jugada" || sub === "dupleta") && !["won", "ganador", "ganado"].includes(estado) && !tipo.includes("premio") && !sub.includes("premio") && !/premio|pago de remate/.test(desc))) return "jugada";
-  if (tipo.includes("premio") || sub.includes("premio") || desc.includes("premio") || desc.includes("pago de remate") || desc.includes("ganador") || (["won", "ganador", "ganado"].includes(estado) && Number(m.monto) > 0)) return "premio";
+  if (esPremioMovimiento(m)) return "premio";
+  const estado = String(m?.estado || "").toLowerCase().trim();
+  if (
+    Number(m?.monto || 0) < 0 ||
+    tipo === "remate" ||
+    tipo === "jugada" ||
+    sub === "dupleta" ||
+    esDupletaMovimiento(m) ||
+    ["lost", "perdedor", "perdido", "perdida"].includes(estado)
+  ) {
+    return "jugada";
+  }
   return "jugada";
 }
+
 function claveJugada(m: any) {
-  const desc = String(m.descripcion || "").toLowerCase();
+  const desc = String(m?.descripcion || "").toLowerCase();
   const dupleta = desc.match(/c\d+\s*\(#\d+\)\s*x\s*c\d+\s*\(#\d+\)\s*\[[^\]]+\]/);
-  return dupleta ? `${m.player_id}|${dupleta[0].replace(/\s+/g, "")}` : "";
+  return dupleta ? `${m?.player_id || ""}|${dupleta[0].replace(/\s+/g, "")}` : "";
 }
+
 function resumirModalidad(rows: any[]) {
-  const lista = movimientosUnicos(rows).filter(m => !esAjusteMovimiento(m));
-  const totals = { jugadas: 0, ganadas: 0, reembolsos: 0, perdidas: 0 };
-  const valido = (m: any) => !esEstadoAnulado(m);
-  const reembolsos = lista.filter(m => claseMovimiento(m) === "reembolso" && valido(m));
+  const lista = movimientosUnicos(rows).filter((m) => !esAjusteMovimiento(m) && !esEstadoAnulado(m));
+  const totals = { jugadasBrutas: 0, ganadas: 0, reembolsos: 0, perdidas: 0 };
+  const reembolsos = lista.filter((m) => claseMovimiento(m) === "reembolso");
+
   for (const m of lista) {
-    if (!valido(m)) continue;
     const clase = claseMovimiento(m);
-    const monto = Math.abs(Number(m.monto || 0));
-    if (clase === "reembolso") totals.reembolsos += monto;
-    else if (clase === "premio") totals.ganadas += monto;
-    else if (clase === "jugada") {
-      totals.jugadas += monto;
-      // Solo estados de pérdida explícitos; la ausencia de premios no es una pérdida.
-      if (["lost", "perdedor", "perdido", "perdida"].includes(String(m.estado || "").toLowerCase())) {
-        const refund = reembolsos.filter(r => (r.referencia_id && (r.referencia_id === m.id || (m.referencia_id && r.referencia_id === m.referencia_id))) || (claveJugada(m) && claveJugada(r) === claveJugada(m))).reduce((n, r) => n + Math.abs(Number(r.monto || 0)), 0);
+    const monto = Math.abs(Number(m?.monto || 0));
+    if (clase === "reembolso") {
+      totals.reembolsos += monto;
+    } else if (clase === "premio") {
+      totals.ganadas += monto;
+    } else if (clase === "jugada") {
+      totals.jugadasBrutas += monto;
+      const estado = String(m?.estado || "").toLowerCase().trim();
+      if (["lost", "perdedor", "perdido", "perdida"].includes(estado)) {
+        const refund = reembolsos
+          .filter(
+            (r) =>
+              (r.referencia_id &&
+                (r.referencia_id === m.id || (m.referencia_id && r.referencia_id === m.referencia_id))) ||
+              (claveJugada(m) && claveJugada(r) === claveJugada(m))
+          )
+          .reduce((n, r) => n + Math.abs(Number(r?.monto || 0)), 0);
         totals.perdidas += Math.max(0, monto - refund);
       }
     }
   }
-  return totals;
-}
 
-function jugadaReal(bruta: number, reembolsos: number): number {
-  return Math.max(0, bruta - reembolsos);
-}
+  const jugadasNetas = Math.max(0, totals.jugadasBrutas - totals.reembolsos);
+  const neta = totals.ganadas + totals.reembolsos - totals.jugadasBrutas;
 
-// Misma clasificación y pérdidas explícitas que Movimientos; bruto y neto separados.
-function totalesDupleta(rows: any[]) {
-  const tot = resumirModalidad(rows.filter(esDupletaMovimiento));
   return {
-    jugadasBrutas: tot.jugadas,
-    jugadasNetas: jugadaReal(tot.jugadas, tot.reembolsos),
-    ganadas: tot.ganadas,
-    reembolsos: tot.reembolsos,
-    perdidas: tot.perdidas,
-    neta: tot.ganadas + tot.reembolsos - tot.jugadas,
+    jugadasBrutas: totals.jugadasBrutas,
+    jugadasNetas,
+    ganadas: totals.ganadas,
+    reembolsos: totals.reembolsos,
+    perdidas: totals.perdidas,
+    neta,
   };
+}
+
+function totalesDupleta(rows: any[]) {
+  return resumirModalidad(rows.filter(esDupletaMovimiento));
 }
 
 function fmtSignoMonto(val: number): string {
   const num = Number(val || 0);
-  return `${num >= 0 ? "+" : "-"}Bs. ${bs(Math.abs(num))}`;
+  if (Math.abs(num) < 0.005) return "Bs. 0,00";
+  return `${num > 0 ? "+" : "-"}Bs. ${bs(Math.abs(num))}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -455,7 +471,6 @@ function armarRematesRango(movimientos: any[], fechaDesde: string, fechaHasta: s
   let totalRematesReembolsos = 0;
 
   for (const m of movimientosUnicos(movimientos)) {
-    // Un premio o reembolso de Dupleta nunca pertenece a Remates.
     if (esDupletaMovimiento(m)) continue;
     if (!fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta)) continue;
     if (esEstadoAnulado(m)) continue;
@@ -1051,6 +1066,7 @@ function BanqueroJugadoresPage() {
   const resumenJugador = useMemo(() => {
     const totalRematesJugados = rematesQ.data?.totalRemates ?? 0;
     const totalRematesGanados = rematesQ.data?.totalPremios ?? 0;
+    const rematesReembolsos = rematesQ.data?.totalReembolsos ?? 0;
 
     const totalDepositos = movimientos
       .filter((m: any) => !esAjusteMovimiento(m) && esEstadoAprobado(m) && esDepositoMovimiento(m))
@@ -1073,14 +1089,12 @@ function BanqueroJugadoresPage() {
 
     const totalReembolsos = totalReembolsosValidos(movimientos);
     const dupData = totalesDupleta(movimientos);
-    const rematesReembolsos = rematesQ.data?.totalReembolsos ?? 0;
 
     const jugadasBrutas = totalRematesJugados + tfData.totalApostado + winData.totalJugado + dupData.jugadasBrutas;
     const ganadasTotal = totalRematesGanados + tfData.totalPremios + winData.totalPremios + dupData.ganadas;
-    // Jugadas muestra el bruto menos todos los reembolsos una sola vez, como Movimientos.
-    const jugadasNetas = jugadaReal(jugadasBrutas, totalReembolsos);
-    // Conservar el cálculo de otras modalidades; Dupleta solo pierde con estado explícito.
-    const otrasJugadasNetas = jugadaReal(totalRematesJugados + tfData.totalApostado + winData.totalJugado, rematesReembolsos);
+    const jugadasNetas = Math.max(0, jugadasBrutas - totalReembolsos);
+
+    const otrasJugadasNetas = Math.max(0, totalRematesJugados + tfData.totalApostado + winData.totalJugado - rematesReembolsos);
     const otrasGanadas = totalRematesGanados + tfData.totalPremios + winData.totalPremios;
     const perdidasTotal = Math.max(0, otrasJugadasNetas - otrasGanadas) + dupData.perdidas;
 
@@ -1338,8 +1352,8 @@ function BanqueroJugadoresPage() {
                     <span className="text-xs font-black uppercase tracking-wider">Dupleta (Neta)</span>
                     <Layers className="h-5 w-5" />
                   </div>
-                  <span className="text-lg font-black font-mono text-purple-300 truncate">
-                    Bs. {bs(resumenJugador.dupletaJugada)}
+                  <span className={`text-lg font-black font-mono truncate ${resumenJugador.dupletaNeta >= 0 ? "text-purple-300" : "text-rose-400"}`}>
+                    {fmtSignoMonto(resumenJugador.dupletaNeta)}
                   </span>
                 </div>
               </div>
@@ -1355,7 +1369,7 @@ function BanqueroJugadoresPage() {
               </div>
 
               <div className="w-full max-h-[280px] overflow-x-auto overflow-y-auto rounded-xl border border-zinc-800 bg-black">
-                <table className="w-full text-left text-xs text-white border-collapse min-w-[1550px]">
+                <table className="w-full text-left text-xs text-white border-collapse min-w-[1620px]">
                   <thead>
                     <tr className="bg-zinc-900 text-[#00ff66] font-black border-b border-zinc-800 text-[11px]">
                       <th className="p-3">Player ID</th>
@@ -1370,9 +1384,10 @@ function BanqueroJugadoresPage() {
                       <th className="p-3 text-right">TF Ganado</th>
                       <th className="p-3 text-right">Win Jugado</th>
                       <th className="p-3 text-right">Win Ganado</th>
-                      <th className="p-3 text-right text-purple-300">Dup. Jugado</th>
+                      <th className="p-3 text-right text-purple-300">Dup. Bruta</th>
+                      <th className="p-3 text-right text-purple-300">Dup. Neta Jug.</th>
                       <th className="p-3 text-right text-purple-300">Dup. Ganado</th>
-                      <th className="p-3 text-right text-purple-300">Dup. Reemb.</th>
+                      <th className="p-3 text-right text-sky-300">Dup. Reemb.</th>
                       <th className="p-3 text-right font-black text-amber-400">Total Jugadas</th>
                       <th className="p-3 text-right font-black text-[#00ff66]">Total Ganadas</th>
                       <th className="p-3 text-right font-black text-cyan-300">Movimiento Neto</th>
@@ -1393,6 +1408,7 @@ function BanqueroJugadoresPage() {
                       <td className="p-3 text-right text-[#00ff66]">Bs. {bs(resumenJugador.tfGanado)}</td>
                       <td className="p-3 text-right text-cyan-400">Bs. {bs(resumenJugador.winJugado)}</td>
                       <td className="p-3 text-right text-[#00ff66]">Bs. {bs(resumenJugador.winGanado)}</td>
+                      <td className="p-3 text-right text-purple-300">Bs. {bs(resumenJugador.dupletaJugadaBruta)}</td>
                       <td className="p-3 text-right text-purple-300">Bs. {bs(resumenJugador.dupletaJugada)}</td>
                       <td className="p-3 text-right text-purple-300">Bs. {bs(resumenJugador.dupletaGanada)}</td>
                       <td className="p-3 text-right text-sky-300">Bs. {bs(resumenJugador.dupletaReembolsos)}</td>
@@ -1482,7 +1498,7 @@ function BanqueroJugadoresPage() {
                   <span className="text-white font-bold">Bs. {bs(resumenJugador.winJugado)} / <span className="text-[#00ff66]">Bs. {bs(resumenJugador.winGanado)}</span></span>
                 </div>
                 <div className="rounded-xl border border-purple-500/40 bg-black/70 p-3 flex justify-between items-center">
-                  <span className="text-purple-300 font-bold">Dupleta (J/G/R):</span>
+                  <span className="text-purple-300 font-bold">Dupleta (JN/G/R):</span>
                   <span className="text-white font-bold">Bs. {bs(resumenJugador.dupletaJugada)} / <span className="text-[#00ff66]">Bs. {bs(resumenJugador.dupletaGanada)}</span> / <span className="text-sky-300">Bs. {bs(resumenJugador.dupletaReembolsos)}</span></span>
                 </div>
               </div>
