@@ -212,13 +212,17 @@ function BanqueroPage() {
 
         // Solo si no existe ya un movimiento aprobado asociado a esta solicitud, aplicamos el ajuste de saldo
         if (!yaExisteAprobado) {
-          const { error: rpcError } = await supabase.rpc("set_player_balance", {
-            _player: jugadorSeguro,
-            _delta: delta,
-            _reason: reason,
-          });
+          // El retiro ya se descontó del saldo al solicitarlo (lo hace la base de datos).
+          // Solo el depósito ajusta el saldo al aprobar, para no debitar dos veces.
+          if (type === "deposito") {
+            const { error: rpcError } = await supabase.rpc("set_player_balance", {
+              _player: jugadorSeguro,
+              _delta: delta,
+              _reason: reason,
+            });
 
-          if (rpcError) throw rpcError;
+            if (rpcError) throw rpcError;
+          }
 
           // Asegurar que el movimiento de DEPOSITO o RETIRO quede registrado con estado === "approved" y referencia_id = id
           const { error: movErr } = await supabase.from("movimientos").insert({
