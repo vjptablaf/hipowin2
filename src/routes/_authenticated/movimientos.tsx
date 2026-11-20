@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, Layers, MessageCircle, Filter, X, ShieldAlert, ShieldCheck, Eye, SlidersHorizontal } from "lucide-react";
+import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, Layers, MessageCircle, Filter, X, ShieldAlert, ShieldCheck, Eye, SlidersHorizontal, RotateCcw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
@@ -1266,7 +1266,17 @@ function MovimientosPage() {
               <Ticket className="h-5 w-5" />
             </div>
             <span className="text-base sm:text-lg font-black font-mono text-amber-300 truncate">
-              Bs. {bs(resumenTotales.jugadas)}
+              Bs. {bs(Math.max(0, resumenTotales.jugadas - resumenTotales.reembolsos))}
+            </span>
+          </div>
+
+          <div className="rounded-2xl border-2 border-sky-500/60 bg-sky-950/20 p-3.5 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-sky-400 mb-1">
+              <span className="text-[11px] font-black uppercase tracking-wider">Reembolsos</span>
+              <RotateCcw className="h-5 w-5" />
+            </div>
+            <span className="text-base sm:text-lg font-black font-mono text-sky-300 truncate">
+              Bs. {bs(resumenTotales.reembolsos)}
             </span>
           </div>
 
