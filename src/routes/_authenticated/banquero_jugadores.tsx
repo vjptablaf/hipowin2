@@ -49,14 +49,6 @@ function fechaEnRangoCaracas(iso: string | null | undefined, desde: string, hast
   return true;
 }
 
-function fechaDiaEnRango(fechaStr: string | null | undefined, desde: string, hasta: string): boolean {
-  if (!fechaStr) return false;
-  const f = String(fechaStr).includes("T") ? String(fechaStr).split("T")[0] : String(fechaStr).slice(0, 10);
-  if (desde && f < desde) return false;
-  if (hasta && f > hasta) return false;
-  return true;
-}
-
 function etiquetaRango(desde: string, hasta: string): string {
   if (desde && hasta && desde === hasta) return desde;
   if (desde && hasta) return `${desde} al ${hasta}`;
@@ -75,8 +67,13 @@ function esEstadoAprobado(m: any): boolean {
   return String(m?.estado || "").toLowerCase().trim() === "approved";
 }
 
-// El reembolso tiene prioridad de clasificación: devuelve dinero al jugador,
-// así que no es depósito, no es jugada y no es premio.
+function esEstadoAnulado(m: any): boolean {
+  return ["rejected", "rechazado", "cancelled", "cancelado", "anulado"].includes(
+    String(m?.estado || "").toLowerCase().trim()
+  );
+}
+
+// Reembolso tiene prioridad: devuelve dinero al jugador, no es depósito, jugada ni premio.
 function esReembolsoMovimiento(m: any): boolean {
   const tipo = String(m?.tipo || "").toLowerCase();
   const sub = String(m?.sub_tipo || "").toLowerCase();
@@ -114,34 +111,10 @@ function esPremioMovimiento(m: any): boolean {
     tipo.includes("premio") ||
     sub.includes("premio") ||
     desc.includes("premio") ||
+    desc.includes("pago de remate") ||
     desc.includes("ganador") ||
     (["won", "ganador", "ganado"].includes(est) && Number(m?.monto || 0) > 0)
   );
-}
-
-function esEstadoValido(m: any): boolean {
-  return !["rejected", "rechazado", "cancelled", "cancelado", "anulado"].includes(
-    String(m?.estado || "").toLowerCase().trim()
-  );
-}
-
-// Totales de Dupleta: jugadas, premios y reembolsos (reembolso primero, nunca es jugada ni premio).
-function totalesDupleta(rows: any[]): { jugadas: number; ganadas: number; reembolsos: number } {
-  const lista = movimientosUnicos(rows).filter(
-    (m: any) => esDupletaMovimiento(m) && !esAjusteMovimiento(m) && esEstadoValido(m)
-  );
-  const tot = { jugadas: 0, ganadas: 0, reembolsos: 0 };
-  for (const m of lista) {
-    const monto = Math.abs(Number(m?.monto || 0));
-    if (esReembolsoMovimiento(m)) {
-      if (esEstadoAprobado(m)) tot.reembolsos += monto;
-    } else if (esPremioMovimiento(m)) {
-      tot.ganadas += monto;
-    } else {
-      tot.jugadas += monto;
-    }
-  }
-  return tot;
 }
 
 function movimientosUnicos(rows: any[]): any[] {
@@ -154,11 +127,47 @@ function movimientosUnicos(rows: any[]): any[] {
   });
 }
 
-// Reembolsos ya acreditados: los aprobados, igual que depósitos y retiros.
-function totalReembolsosAprobados(rows: any[]): number {
+// Reembolsos válidos (no anulados/rechazados), igual que en movimientos_11-corregido.tsx
+function totalReembolsosValidos(rows: any[]): number {
   return movimientosUnicos(rows)
-    .filter((m: any) => !esAjusteMovimiento(m) && esReembolsoMovimiento(m) && esEstadoAprobado(m))
+    .filter((m: any) => !esAjusteMovimiento(m) && esReembolsoMovimiento(m) && !esEstadoAnulado(m))
     .reduce((acc: number, m: any) => acc + Math.abs(Number(m?.monto || 0)), 0);
+}
+
+// Totales de Dupleta alineados con movimientos_11-corregido.tsx
+function totalesDupleta(rows: any[]): {
+  jugadasBrutas: number;
+  jugadasNetas: number;
+  ganadas: number;
+  reembolsos: number;
+  neta: number;
+} {
+  const lista = movimientosUnicos(rows).filter(
+    (m: any) => esDupletaMovimiento(m) && !esAjusteMovimiento(m) && !esEstadoAnulado(m)
+  );
+  let jugadasBrutas = 0;
+  let ganadas = 0;
+  let reembolsos = 0;
+
+  for (const m of lista) {
+    const monto = Math.abs(Number(m?.monto || 0));
+    if (esReembolsoMovimiento(m)) {
+      reembolsos += monto;
+    } else if (esPremioMovimiento(m)) {
+      ganadas += monto;
+    } else {
+      jugadasBrutas += monto;
+    }
+  }
+
+  const jugadasNetas = Math.max(0, jugadasBrutas - reembolsos);
+  const neta = ganadas + reembolsos - jugadasBrutas;
+  return { jugadasBrutas, jugadasNetas, ganadas, reembolsos, neta };
+}
+
+function fmtSignoMonto(val: number): string {
+  const num = Number(val || 0);
+  return `${num >= 0 ? "+" : "-"}Bs. ${bs(Math.abs(num))}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -176,16 +185,15 @@ function PlayerDepositosModal({ playerId, playerIds, playerName, fechaDesde, fec
       query = esTodos ? query.in("player_id", playerIds) : query.eq("player_id", playerId);
       const { data } = await query;
 
-      return (data ?? []).filter((m: any) => {
+      return movimientosUnicos(data ?? []).filter((m: any) => {
         if (esAjusteMovimiento(m)) return false;
         if (!esEstadoAprobado(m)) return false;
-        const esDep = esDepositoMovimiento(m);
-        return esDep && fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta);
+        return esDepositoMovimiento(m) && fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta);
       });
     },
   });
   const lista = q.data ?? [];
-  const total = lista.reduce((acc, m) => acc + Number(m.monto || 0), 0);
+  const total = lista.reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -207,7 +215,7 @@ function PlayerDepositosModal({ playerId, playerIds, playerName, fechaDesde, fec
                   <span className="font-bold text-white">{m.descripcion || m.tipo}</span>
                   <span className="block text-[10px] text-slate-400">{fechaRemateCaracas(m.created_at) || m.created_at?.split("T")[0]}</span>
                 </div>
-                <span className="text-emerald-400 font-bold text-sm">+ Bs. {bs(m.monto)}</span>
+                <span className="text-emerald-400 font-bold text-sm">+ Bs. {bs(Math.abs(Number(m.monto || 0)))}</span>
               </div>
             ))}
           </div>
@@ -233,16 +241,15 @@ function PlayerRetirosModal({ playerId, playerIds, playerName, fechaDesde, fecha
       query = esTodos ? query.in("player_id", playerIds) : query.eq("player_id", playerId);
       const { data } = await query;
 
-      return (data ?? []).filter((m: any) => {
+      return movimientosUnicos(data ?? []).filter((m: any) => {
         if (esAjusteMovimiento(m)) return false;
         if (!esEstadoAprobado(m)) return false;
-        const esRetiro = esRetiroMovimiento(m);
-        return esRetiro && fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta);
+        return esRetiroMovimiento(m) && fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta);
       });
     },
   });
   const lista = q.data ?? [];
-  const total = lista.reduce((acc, m) => acc + Number(m.monto || 0), 0);
+  const total = lista.reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -264,7 +271,7 @@ function PlayerRetirosModal({ playerId, playerIds, playerName, fechaDesde, fecha
                   <span className="font-bold text-white">{m.descripcion || m.tipo}</span>
                   <span className="block text-[10px] text-slate-400">{fechaRemateCaracas(m.created_at) || m.created_at?.split("T")[0]}</span>
                 </div>
-                <span className="text-rose-400 font-bold text-sm">- Bs. {bs(m.monto)}</span>
+                <span className="text-rose-400 font-bold text-sm">- Bs. {bs(Math.abs(Number(m.monto || 0)))}</span>
               </div>
             ))}
           </div>
@@ -292,7 +299,7 @@ function PlayerReembolsosModal({ playerId, playerIds, playerName, fechaDesde, fe
 
       return movimientosUnicos(data ?? []).filter((m: any) => {
         if (esAjusteMovimiento(m)) return false;
-        if (!esEstadoAprobado(m)) return false;
+        if (esEstadoAnulado(m)) return false;
         return esReembolsoMovimiento(m) && fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta);
       });
     },
@@ -314,14 +321,14 @@ function PlayerReembolsosModal({ playerId, playerIds, playerName, fechaDesde, fe
         {q.isLoading ? (
           <p className="py-8 text-center text-sky-300 animate-pulse">Cargando reembolsos...</p>
         ) : lista.length === 0 ? (
-          <p className="py-8 text-center text-slate-400">No hay reembolsos acreditados en este rango de fechas.</p>
+          <p className="py-8 text-center text-slate-400">No hay reembolsos registrados en este rango de fechas.</p>
         ) : (
           <div className="space-y-2 mt-3">
             {lista.map((m: any, idx: number) => (
               <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 flex justify-between items-center text-xs">
                 <div>
                   <span className="font-bold text-white">{m.descripcion || m.tipo}</span>
-                  <span className="block text-[10px] text-slate-400">{fechaRemateCaracas(m.created_at) || m.created_at?.split("T")[0]}</span>
+                  <span className="block text-[10px] text-slate-400">{fechaRemateCaracas(m.created_at) || m.created_at?.split("T")[0]} · {String(m.estado || "").toUpperCase()}</span>
                 </div>
                 <span className="text-sky-300 font-bold text-sm">+ Bs. {bs(Math.abs(Number(m.monto || 0)))}</span>
               </div>
@@ -351,8 +358,7 @@ function PlayerDupletaModal({ playerId, playerIds, playerName, fechaDesde, fecha
 
       return movimientosUnicos(data ?? []).filter((m: any) => {
         if (esAjusteMovimiento(m)) return false;
-        if (!esEstadoValido(m)) return false;
-        if (esReembolsoMovimiento(m) && !esEstadoAprobado(m)) return false;
+        if (esEstadoAnulado(m)) return false;
         return esDupletaMovimiento(m) && fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta);
       });
     },
@@ -362,7 +368,6 @@ function PlayerDupletaModal({ playerId, playerIds, playerName, fechaDesde, fecha
 
   const lista = q.data ?? [];
   const tot = totalesDupleta(lista);
-  const resultado = tot.ganadas + tot.reembolsos - tot.jugadas;
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -399,10 +404,10 @@ function PlayerDupletaModal({ playerId, playerIds, playerName, fechaDesde, fecha
         )}
         <div className="border-t border-purple-500/30 pt-4 mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 bg-black/60 p-3 rounded-xl text-xs">
           <div className="space-y-0.5 text-slate-300">
-            <div>Total Dupletas: <strong className="text-purple-300">Bs. {bs(tot.jugadas)}</strong></div>
+            <div>Jugadas Netas: <strong className="text-purple-300">Bs. {bs(tot.jugadasNetas)}</strong> <span className="text-[10px] text-slate-400">(Brutas: Bs. {bs(tot.jugadasBrutas)})</span></div>
             <div>Total Premios: <strong className="text-[#00ff66]">Bs. {bs(tot.ganadas)}</strong></div>
             <div>Total Reembolsos: <strong className="text-sky-300">Bs. {bs(tot.reembolsos)}</strong></div>
-            <div>Resultado: <strong className={`font-black ${resultado >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>Bs. {bs(resultado)}</strong></div>
+            <div>Neta: <strong className={`font-black ${tot.neta >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>{fmtSignoMonto(tot.neta)}</strong></div>
           </div>
           <Button onClick={onClose} className="bg-purple-500 hover:bg-purple-600 text-black font-black h-9 px-5 uppercase text-xs">Cerrar Ventana</Button>
         </div>
@@ -417,8 +422,9 @@ function armarRematesRango(movimientos: any[], fechaDesde: string, fechaHasta: s
   let totalRematesGanados = 0;
   let totalRematesReembolsos = 0;
 
-  for (const m of movimientos) {
+  for (const m of movimientosUnicos(movimientos)) {
     if (!fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta)) continue;
+    if (esEstadoAnulado(m)) continue;
 
     const subTipo = String(m.sub_tipo || "").toLowerCase().trim();
     const tipo = String(m.tipo || "").toLowerCase().trim();
@@ -426,29 +432,26 @@ function armarRematesRango(movimientos: any[], fechaDesde: string, fechaHasta: s
     const valor = Number(m.monto || 0);
     const absVal = Math.abs(valor);
 
-    const esPremio = 
-      subTipo === "remate_premio" || 
-      subTipo.includes("premio") || 
-      tipo.includes("premio") || 
-      desc.includes("premio") || 
+    const esPremio =
+      subTipo === "remate_premio" ||
+      subTipo.includes("premio") ||
+      tipo.includes("premio") ||
+      desc.includes("premio") ||
       desc.includes("ganador") ||
       desc.includes("pago de remate");
 
-    const esRemateGeneral = 
+    const esRemateGeneral =
       esPremio ||
-      subTipo.includes("remate") || 
-      tipo.includes("remate") || 
+      subTipo.includes("remate") ||
+      tipo.includes("remate") ||
       desc.includes("remate") ||
       desc.includes("cierre");
 
     if (!esRemateGeneral) continue;
 
-    // El reembolso de un remate devuelve dinero: no se cuenta como jugada ni como premio.
     if (esReembolsoMovimiento(m)) {
-      if (esEstadoAprobado(m)) {
-        totalRematesReembolsos += absVal;
-        lista.push({ ...m, esPremio: false, esCredito: true, esReembolso: true, etiqueta: "↩️ REEMBOLSO" });
-      }
+      totalRematesReembolsos += absVal;
+      lista.push({ ...m, esPremio: false, esCredito: true, esReembolso: true, etiqueta: "↩️ REEMBOLSO" });
       continue;
     }
 
@@ -461,13 +464,20 @@ function armarRematesRango(movimientos: any[], fechaDesde: string, fechaHasta: s
     }
   }
 
-  return { lista, totalRemates: totalRematesJugados, totalPremios: totalRematesGanados, totalReembolsos: totalRematesReembolsos };
+  const totalRematesNetos = Math.max(0, totalRematesJugados - totalRematesReembolsos);
+  return {
+    lista,
+    totalRemates: totalRematesJugados,
+    totalRematesNetos,
+    totalPremios: totalRematesGanados,
+    totalReembolsos: totalRematesReembolsos,
+  };
 }
 
 async function cargarRematesRango(playerId: string, playerIds: string[] | undefined, fechaDesde: string, fechaHasta: string) {
   const esTodos = playerId === TODOS_JUGADORES_ID;
   if (esTodos && (!playerIds || playerIds.length === 0)) {
-    return { lista: [], totalRemates: 0, totalPremios: 0, totalReembolsos: 0 };
+    return { lista: [], totalRemates: 0, totalRematesNetos: 0, totalPremios: 0, totalReembolsos: 0 };
   }
 
   let query = supabase.from("movimientos").select("*").order("created_at", { ascending: false });
@@ -535,7 +545,7 @@ function PlayerRematesModal({ playerId, playerIds, playerName, fechaDesde, fecha
             <div>Total Remates: <strong className="text-amber-400">Bs. {bs(totalRemates)}</strong></div>
             <div>Total Premios: <strong className="text-[#00ff66]">Bs. {bs(totalPremios)}</strong></div>
             <div>Total Reembolsos: <strong className="text-sky-300">Bs. {bs(totalReembolsos)}</strong></div>
-            <div>Resultado: <strong className={`font-black ${resultado >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>Bs. {bs(resultado)}</strong></div>
+            <div>Resultado: <strong className={`font-black ${resultado >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>{fmtSignoMonto(resultado)}</strong></div>
           </div>
           <Button onClick={onClose} className="bg-orange-500 hover:bg-orange-600 text-black font-black h-10 px-6 uppercase text-xs">Cerrar Ventana</Button>
         </div>
@@ -673,7 +683,7 @@ function PlayerTablaFijaModal({ playerId, playerIds, playerName, fechaDesde, fec
           <div className="text-xs space-y-0.5 text-slate-300">
             <div>Total Apostado: <strong className="text-amber-400">Bs. {bs(totalJugado)}</strong></div>
             <div>Total Premios: <strong className="text-[#00ff66]">Bs. {bs(totalPremios)}</strong></div>
-            <div>Resultado: <strong className={`font-black ${resultado >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>Bs. {bs(resultado)}</strong></div>
+            <div>Resultado: <strong className={`font-black ${resultado >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>{fmtSignoMonto(resultado)}</strong></div>
           </div>
           <Button onClick={onClose} className="bg-[#00ff66] hover:bg-[#00ff66]/80 text-black font-black h-10 px-6 uppercase text-xs">Cerrar Ventana</Button>
         </div>
@@ -750,7 +760,7 @@ function PlayerWinModal({ playerId, playerIds, playerName, fechaDesde, fechaHast
           <div className="text-xs space-y-0.5 text-slate-300">
             <div>Total Jugado: <strong className="text-amber-400">Bs. {bs(totalJugado)}</strong></div>
             <div>Total Premios: <strong className="text-[#00ff66]">Bs. {bs(totalPremios)}</strong></div>
-            <div>Resultado: <strong className={`font-black ${resultado >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>Bs. {bs(resultado)}</strong></div>
+            <div>Resultado: <strong className={`font-black ${resultado >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>{fmtSignoMonto(resultado)}</strong></div>
           </div>
           <Button onClick={onClose} className="bg-cyan-400 hover:bg-cyan-500 text-black font-black h-10 px-6 uppercase text-xs">Cerrar Ventana</Button>
         </div>
@@ -761,6 +771,11 @@ function PlayerWinModal({ playerId, playerIds, playerName, fechaDesde, fechaHast
 
 function ResumenAuditoriaModal({ fechaDesde, fechaHasta, datos, playerName, onClose }: { fechaDesde: string; fechaHasta: string; datos: any; playerName: string; onClose: () => void }) {
   const rangoTxt = etiquetaRango(fechaDesde, fechaHasta);
+  const remNeta = datos.rematesGanados + datos.rematesReembolsos - datos.rematesJugados;
+  const tfNeta = datos.tfGanado - datos.tfJugado;
+  const winNeta = datos.winGanado - datos.winJugado;
+  const dupNeta = datos.dupletaGanada + datos.dupletaReembolsos - datos.dupletaJugadaBruta;
+
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-[#00ff66] text-white font-mono shadow-[0_0_30px_rgba(0,255,102,0.3)]">
@@ -778,38 +793,50 @@ function ResumenAuditoriaModal({ fechaDesde, fechaHasta, datos, playerName, onCl
             <div className="flex justify-between">
               <span>Ajustes Aplicados:</span>
               <strong className={Number(datos.ajustes || 0) >= 0 ? "text-amber-300" : "text-rose-400"}>
-                {Number(datos.ajustes || 0) >= 0 ? "+" : ""}Bs. {bs(datos.ajustes || 0)}
+                {fmtSignoMonto(datos.ajustes || 0)}
               </strong>
             </div>
           </div>
 
           <div className="bg-black/60 p-3 rounded-xl border border-zinc-800 space-y-2">
             <span className="font-bold text-slate-300 uppercase block mb-1">📊 Desglose por Modalidad:</span>
-            
+
             <div className="flex justify-between items-center border-b border-zinc-900 pb-1.5">
               <span className="text-orange-400 font-bold">🟠 Remates:</span>
-              <span className="text-right">Jugados: Bs. {bs(datos.rematesJugados)} | Ganados: Bs. {bs(datos.rematesGanados)} | Reembolsos: Bs. {bs(datos.rematesReembolsos)} <span className="block font-bold text-[#00ff66]">(Neta: {datos.rematesGanados + datos.rematesReembolsos - datos.rematesJugados >= 0 ? "+" : ""}Bs. {bs(datos.rematesGanados + datos.rematesReembolsos - datos.rematesJugados)})</span></span>
+              <span className="text-right">
+                Jugados: Bs. {bs(datos.rematesJugados)} | Ganados: Bs. {bs(datos.rematesGanados)} | Reembolsos: Bs. {bs(datos.rematesReembolsos)}
+                <span className={`block font-bold ${remNeta >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>(Neta: {fmtSignoMonto(remNeta)})</span>
+              </span>
             </div>
 
             <div className="flex justify-between items-center border-b border-zinc-900 pb-1.5">
               <span className="text-[#00ff66] font-bold">🟢 Tabla Fija:</span>
-              <span className="text-right">Jugados: Bs. {bs(datos.tfJugado)} | Ganados: Bs. {bs(datos.tfGanado)} <span className="block font-bold text-[#00ff66]">(Neta: {datos.tfGanado - datos.tfJugado >= 0 ? "+" : ""}Bs. {bs(datos.tfGanado - datos.tfJugado)})</span></span>
+              <span className="text-right">
+                Jugados: Bs. {bs(datos.tfJugado)} | Ganados: Bs. {bs(datos.tfGanado)}
+                <span className={`block font-bold ${tfNeta >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>(Neta: {fmtSignoMonto(tfNeta)})</span>
+              </span>
             </div>
 
             <div className="flex justify-between items-center border-b border-zinc-900 pb-1.5">
               <span className="text-cyan-400 font-bold">📺 Win / Place / Show:</span>
-              <span className="text-right">Jugados: Bs. {bs(datos.winJugado)} | Ganados: Bs. {bs(datos.winGanado)} <span className="block font-bold text-[#00ff66]">(Neta: {datos.winGanado - datos.winJugado >= 0 ? "+" : ""}Bs. {bs(datos.winGanado - datos.winJugado)})</span></span>
+              <span className="text-right">
+                Jugados: Bs. {bs(datos.winJugado)} | Ganados: Bs. {bs(datos.winGanado)}
+                <span className={`block font-bold ${winNeta >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>(Neta: {fmtSignoMonto(winNeta)})</span>
+              </span>
             </div>
 
             <div className="flex justify-between items-center">
               <span className="text-purple-300 font-bold">🟣 Dupleta:</span>
-              <span className="text-right">Jugados: Bs. {bs(datos.dupletaJugada)} | Ganados: Bs. {bs(datos.dupletaGanada)} | Reembolsos: Bs. {bs(datos.dupletaReembolsos)} <span className="block font-bold text-[#00ff66]">(Neta: {datos.dupletaGanada + datos.dupletaReembolsos - datos.dupletaJugada >= 0 ? "+" : ""}Bs. {bs(datos.dupletaGanada + datos.dupletaReembolsos - datos.dupletaJugada)})</span></span>
+              <span className="text-right">
+                Jugados: Bs. {bs(datos.dupletaJugadaBruta)} | Ganados: Bs. {bs(datos.dupletaGanada)} | Reembolsos: Bs. {bs(datos.dupletaReembolsos)}
+                <span className={`block font-bold ${dupNeta >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>(Neta: {fmtSignoMonto(dupNeta)})</span>
+              </span>
             </div>
           </div>
 
           <div className="bg-black/60 p-3 rounded-xl border border-zinc-800 space-y-1">
             <span className="font-bold text-slate-300 uppercase block mb-1">💼 Totales Consolidados del Período:</span>
-            <div className="flex justify-between"><span>Total Jugado (Inversión):</span> <strong className="text-amber-400">Bs. {bs(datos.totalJugadas)}</strong></div>
+            <div className="flex justify-between"><span>Total Jugado (Neto):</span> <strong className="text-amber-400">Bs. {bs(datos.totalJugadas)}</strong></div>
             <div className="flex justify-between"><span>Total Ganado (Premios):</span> <strong className="text-[#00ff66]">Bs. {bs(datos.totalGanadas)}</strong></div>
             <div className="flex justify-between"><span>Total Reembolsos:</span> <strong className="text-sky-300">Bs. {bs(datos.reembolsos)}</strong></div>
           </div>
@@ -817,7 +844,7 @@ function ResumenAuditoriaModal({ fechaDesde, fechaHasta, datos, playerName, onCl
           <div className="bg-[#00ff66]/10 p-3 rounded-xl border border-[#00ff66]/40 flex justify-between items-center">
             <span className="font-bold text-white uppercase">Movimiento Neto:</span>
             <strong className={`text-sm sm:text-base font-black ${datos.neto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
-              {datos.neto >= 0 ? "+" : ""}Bs. {bs(datos.neto)}
+              {fmtSignoMonto(datos.neto)}
             </strong>
           </div>
         </div>
@@ -886,8 +913,7 @@ function BanqueroJugadoresPage() {
       const { data, error } = await query;
 
       if (error) return [];
-      
-      return (data ?? []).filter((m: any) => fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta));
+      return movimientosUnicos(data ?? []).filter((m: any) => fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta));
     },
   });
 
@@ -921,7 +947,8 @@ function BanqueroJugadoresPage() {
         const premioBase = premioTablaMap.get(t.race_id) ?? 1000;
         const pagoReal = Number(t.payout ?? 0);
         const pagoMostrar = pagoReal > 0 ? pagoReal : cantTablas * premioBase;
-        const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(String(t.status || "").toUpperCase());
+        const estUpper = String(t.status || "").toUpperCase();
+        const esGanador = ["GANADOR", "WON", "COBRADO", "GANÓ"].includes(estUpper);
 
         totalApostado += Number(t.amount || 0);
         if (esGanador) totalPremios += pagoMostrar;
@@ -967,26 +994,38 @@ function BanqueroJugadoresPage() {
   const tfData = tablaFijaQ.data ?? { totalApostado: 0, totalPremios: 0 };
   const winData = winQ.data ?? { totalJugado: 0, totalPremios: 0 };
 
+  const isRefreshing =
+    playersQ.isFetching ||
+    movimientosQ.isFetching ||
+    tablaFijaQ.isFetching ||
+    winQ.isFetching ||
+    rematesQ.isFetching;
+
+  async function handleRefresh() {
+    await Promise.all([
+      playersQ.refetch(),
+      movimientosQ.refetch(),
+      tablaFijaQ.refetch(),
+      winQ.refetch(),
+      rematesQ.refetch(),
+    ]);
+    toast.success("Datos actualizados");
+  }
+
   const resumenJugador = useMemo(() => {
     const totalRematesJugados = rematesQ.data?.totalRemates ?? 0;
     const totalRematesGanados = rematesQ.data?.totalPremios ?? 0;
 
     const totalDepositos = movimientos
-      .filter((m: any) => {
-        if (!esEstadoAprobado(m)) return false;
-        return esDepositoMovimiento(m);
-      })
+      .filter((m: any) => !esAjusteMovimiento(m) && esEstadoAprobado(m) && esDepositoMovimiento(m))
       .reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
 
     const totalRetiros = movimientos
-      .filter((m: any) => {
-        if (!esEstadoAprobado(m)) return false;
-        return esRetiroMovimiento(m);
-      })
+      .filter((m: any) => !esAjusteMovimiento(m) && esEstadoAprobado(m) && esRetiroMovimiento(m))
       .reduce((acc, m) => acc + Math.abs(Number(m.monto || 0)), 0);
 
     const totalAjustesNetos = movimientos
-      .filter((m: any) => esAjusteMovimiento(m))
+      .filter((m: any) => esAjusteMovimiento(m) && !esEstadoAnulado(m))
       .reduce((acc, m) => {
         const val = Number(m.monto || 0);
         const t = String(m.tipo || "").toLowerCase();
@@ -996,22 +1035,22 @@ function BanqueroJugadoresPage() {
         return acc + Math.abs(val);
       }, 0);
 
-    // Reembolsos acreditados: dinero devuelto al jugador, aparte de los depósitos.
-    const totalReembolsos = totalReembolsosAprobados(movimientos);
-    // Dupleta: jugadas, premios y reembolsos desde los movimientos.
+    const totalReembolsos = totalReembolsosValidos(movimientos);
     const dupData = totalesDupleta(movimientos);
-    // Los reembolsos de remates y dupleta devuelven jugadas contadas en esta pantalla.
     const reembolsosDeJugadas = (rematesQ.data?.totalReembolsos ?? 0) + dupData.reembolsos;
 
-    const jugadasTotal = totalRematesJugados + tfData.totalApostado + winData.totalJugado + dupData.jugadas;
+    const jugadasBrutas = totalRematesJugados + tfData.totalApostado + winData.totalJugado + dupData.jugadasBrutas;
     const ganadasTotal = totalRematesGanados + tfData.totalPremios + winData.totalPremios + dupData.ganadas;
-    // La jugada real es lo que se jugó menos lo que fue reembolsado.
-    const jugadasNetas = Math.max(0, jugadasTotal - reembolsosDeJugadas);
+    const jugadasNetas = Math.max(0, jugadasBrutas - reembolsosDeJugadas);
     const perdidasTotal = jugadasNetas > ganadasTotal ? jugadasNetas - ganadasTotal : 0;
 
-    const saldoNeto = (totalDepositos + totalRematesGanados + tfData.totalPremios + winData.totalPremios + dupData.ganadas + totalReembolsos) 
-      - (totalRetiros + totalRematesJugados + tfData.totalApostado + winData.totalJugado + dupData.jugadas)
-      + totalAjustesNetos;
+    const saldoNeto =
+      totalDepositos +
+      ganadasTotal +
+      totalReembolsos -
+      totalRetiros -
+      jugadasBrutas +
+      totalAjustesNetos;
 
     const leDebe = saldoCartera < 0 || saldoNeto < 0;
     const estatusTexto = saldoNeto < 0 ? "LE DEBE AL BANQUERO" : "SALDO A FAVOR / AL DÍA";
@@ -1026,13 +1065,15 @@ function BanqueroJugadoresPage() {
       tfGanado: tfData.totalPremios,
       winJugado: winData.totalJugado,
       winGanado: winData.totalPremios,
-      dupletaJugada: dupData.jugadas,
+      dupletaJugada: dupData.jugadasNetas,
+      dupletaJugadaBruta: dupData.jugadasBrutas,
       dupletaGanada: dupData.ganadas,
       dupletaReembolsos: dupData.reembolsos,
+      dupletaNeta: dupData.neta,
       totalJugadas: jugadasNetas,
       totalGanadas: ganadasTotal,
       jugadas: jugadasNetas,
-      jugadasBrutas: jugadasTotal,
+      jugadasBrutas,
       reembolsos: totalReembolsos,
       rematesReembolsos: reembolsosDeJugadas,
       ganadas: ganadasTotal,
@@ -1049,7 +1090,7 @@ function BanqueroJugadoresPage() {
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20 select-none">
       <div className="mx-auto w-full max-w-5xl space-y-5 pt-4">
-        
+
         <AppNav title="Control de Jugadores" subtitle="Panel del Banquero" />
 
         <div className="rounded-xl border border-[#00ff66]/40 bg-[#060a08] p-3.5 space-y-3">
@@ -1103,13 +1144,27 @@ function BanqueroJugadoresPage() {
               </select>
             </div>
           </div>
+
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isRefreshing}
+              onClick={handleRefresh}
+              className="h-8 px-3 text-xs font-bold uppercase border-[#00ff66]/50 bg-black text-[#00ff66] hover:bg-[#00ff66]/15"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${isRefreshing ? "animate-spin" : ""}`} />
+              Actualizar
+            </Button>
+          </div>
         </div>
 
         {selectedPlayerId ? (
           <>
             <div className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-3 ${
-              resumenJugador.leDebe 
-                ? "border-rose-500 bg-rose-950/30 text-rose-300 shadow-[0_0_20px_rgba(244,63,94,0.3)]" 
+              resumenJugador.leDebe
+                ? "border-rose-500 bg-rose-950/30 text-rose-300 shadow-[0_0_20px_rgba(244,63,94,0.3)]"
                 : "border-[#00ff66] bg-[#00ff66]/10 text-[#00ff66] shadow-[0_0_20px_rgba(0,255,102,0.2)]"
             }`}>
               <div className="flex items-center gap-3">
@@ -1130,7 +1185,7 @@ function BanqueroJugadoresPage() {
                 <div className="text-right">
                   <span className="text-[10px] uppercase tracking-wider font-bold block text-slate-300">Movimiento Neto:</span>
                   <span className={`text-sm sm:text-base font-black font-mono ${resumenJugador.saldoNeto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
-                    Bs. {bs(resumenJugador.saldoNeto)}
+                    {fmtSignoMonto(resumenJugador.saldoNeto)}
                   </span>
                 </div>
                 <Button
@@ -1146,11 +1201,11 @@ function BanqueroJugadoresPage() {
             </div>
 
             {rematesQ.error && <p className="text-sm text-destructive">No se pudieron cargar los remates: {rematesQ.error.message}</p>}
-            
+
             {/* TARJETAS SUPERIORES DE ACCESO RÁPIDO */}
             <div className="w-full max-h-[420px] overflow-x-auto overflow-y-auto rounded-2xl border-2 border-[#00ff66]/40 bg-[#060a08] p-4 shadow-[0_0_20px_rgba(0,255,102,0.1)]">
               <div className="min-w-[650px] grid grid-cols-3 gap-3.5">
-                <div 
+                <div
                   onClick={() => setShowDepositosModal(true)}
                   className="rounded-xl border-2 border-emerald-500/60 bg-emerald-950/20 p-4 flex flex-col justify-between cursor-pointer hover:border-emerald-400 transition-all min-h-[95px]"
                 >
@@ -1163,7 +1218,7 @@ function BanqueroJugadoresPage() {
                   </span>
                 </div>
 
-                <div 
+                <div
                   onClick={() => setShowRetirosModal(true)}
                   className="rounded-xl border-2 border-rose-500/60 bg-rose-950/20 p-4 flex flex-col justify-between cursor-pointer hover:border-rose-400 transition-all min-h-[95px]"
                 >
@@ -1176,7 +1231,7 @@ function BanqueroJugadoresPage() {
                   </span>
                 </div>
 
-                <div 
+                <div
                   onClick={() => setShowReembolsosModal(true)}
                   className="rounded-xl border-2 border-sky-500/60 bg-sky-950/20 p-4 flex flex-col justify-between cursor-pointer hover:border-sky-400 transition-all min-h-[95px]"
                 >
@@ -1189,7 +1244,7 @@ function BanqueroJugadoresPage() {
                   </span>
                 </div>
 
-                <div 
+                <div
                   onClick={() => setShowTablaFijaModal(true)}
                   className="rounded-xl border-2 border-amber-500/60 bg-amber-950/20 p-4 flex flex-col justify-between cursor-pointer hover:border-amber-400 transition-all min-h-[95px]"
                 >
@@ -1202,7 +1257,7 @@ function BanqueroJugadoresPage() {
                   </span>
                 </div>
 
-                <div 
+                <div
                   onClick={() => setShowTablaFijaModal(true)}
                   className="rounded-xl border-2 border-[#00ff66]/80 bg-[#00ff66]/10 p-4 flex flex-col justify-between cursor-pointer hover:border-[#00ff66] transition-all min-h-[95px]"
                 >
@@ -1230,8 +1285,8 @@ function BanqueroJugadoresPage() {
                     <span className="text-xs font-black uppercase tracking-wider">Movimiento Neto</span>
                     <Wallet className="h-5 w-5" />
                   </div>
-                  <span className="text-lg font-black font-mono text-cyan-200 truncate">
-                    Bs. {bs(resumenJugador.saldoNeto)}
+                  <span className={`text-lg font-black font-mono truncate ${resumenJugador.saldoNeto >= 0 ? "text-cyan-200" : "text-rose-400"}`}>
+                    {fmtSignoMonto(resumenJugador.saldoNeto)}
                   </span>
                 </div>
 
@@ -1240,7 +1295,7 @@ function BanqueroJugadoresPage() {
                   className="rounded-xl border-2 border-purple-500/60 bg-purple-950/20 p-4 flex flex-col justify-between cursor-pointer hover:border-purple-400 transition-all min-h-[95px]"
                 >
                   <div className="flex items-center justify-between text-purple-400 mb-1">
-                    <span className="text-xs font-black uppercase tracking-wider">Dupleta</span>
+                    <span className="text-xs font-black uppercase tracking-wider">Dupleta (Neta)</span>
                     <Layers className="h-5 w-5" />
                   </div>
                   <span className="text-lg font-black font-mono text-purple-300 truncate">
@@ -1260,7 +1315,7 @@ function BanqueroJugadoresPage() {
               </div>
 
               <div className="w-full max-h-[280px] overflow-x-auto overflow-y-auto rounded-xl border border-zinc-800 bg-black">
-                <table className="w-full text-left text-xs text-white border-collapse min-w-[1500px]">
+                <table className="w-full text-left text-xs text-white border-collapse min-w-[1550px]">
                   <thead>
                     <tr className="bg-zinc-900 text-[#00ff66] font-black border-b border-zinc-800 text-[11px]">
                       <th className="p-3">Player ID</th>
@@ -1277,6 +1332,7 @@ function BanqueroJugadoresPage() {
                       <th className="p-3 text-right">Win Ganado</th>
                       <th className="p-3 text-right text-purple-300">Dup. Jugado</th>
                       <th className="p-3 text-right text-purple-300">Dup. Ganado</th>
+                      <th className="p-3 text-right text-purple-300">Dup. Reemb.</th>
                       <th className="p-3 text-right font-black text-amber-400">Total Jugadas</th>
                       <th className="p-3 text-right font-black text-[#00ff66]">Total Ganadas</th>
                       <th className="p-3 text-right font-black text-cyan-300">Movimiento Neto</th>
@@ -1299,15 +1355,16 @@ function BanqueroJugadoresPage() {
                       <td className="p-3 text-right text-[#00ff66]">Bs. {bs(resumenJugador.winGanado)}</td>
                       <td className="p-3 text-right text-purple-300">Bs. {bs(resumenJugador.dupletaJugada)}</td>
                       <td className="p-3 text-right text-purple-300">Bs. {bs(resumenJugador.dupletaGanada)}</td>
+                      <td className="p-3 text-right text-sky-300">Bs. {bs(resumenJugador.dupletaReembolsos)}</td>
                       <td className="p-3 text-right text-amber-400 font-bold">Bs. {bs(resumenJugador.totalJugadas)}</td>
                       <td className="p-3 text-right text-[#00ff66] font-bold">Bs. {bs(resumenJugador.totalGanadas)}</td>
                       <td className={`p-3 text-right font-black ${resumenJugador.saldoNeto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
-                        {resumenJugador.saldoNeto >= 0 ? "+" : ""}Bs. {bs(resumenJugador.saldoNeto)}
+                        {fmtSignoMonto(resumenJugador.saldoNeto)}
                       </td>
                       <td className="p-3 text-center">
                         <span className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-black uppercase ${
-                          resumenJugador.leDebe 
-                            ? "bg-rose-950 text-rose-400 border border-rose-500/50 animate-pulse" 
+                          resumenJugador.leDebe
+                            ? "bg-rose-950 text-rose-400 border border-rose-500/50 animate-pulse"
                             : "bg-emerald-950 text-emerald-400 border border-emerald-500/50"
                         }`}>
                           {resumenJugador.estatusTexto}
@@ -1395,13 +1452,13 @@ function BanqueroJugadoresPage() {
                   <div>
                     <span className="text-amber-300 uppercase font-bold mr-1.5">Ajustes:</span>
                     <strong className={`text-sm font-black ${resumenJugador.ajustes >= 0 ? "text-amber-300" : "text-rose-400"}`}>
-                      {resumenJugador.ajustes >= 0 ? "+" : ""}Bs. {bs(resumenJugador.ajustes)}
+                      {fmtSignoMonto(resumenJugador.ajustes)}
                     </strong>
                   </div>
                   <div>
                     <span className="text-slate-300 uppercase font-bold mr-1.5">Movimiento Neto:</span>
                     <strong className={`text-sm font-black ${resumenJugador.saldoNeto >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>
-                      {resumenJugador.saldoNeto >= 0 ? "+" : ""}Bs. {bs(resumenJugador.saldoNeto)}
+                      {fmtSignoMonto(resumenJugador.saldoNeto)}
                     </strong>
                   </div>
                 </div>
