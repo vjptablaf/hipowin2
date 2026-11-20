@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, MessageCircle, Filter, X, ShieldAlert, ShieldCheck, Eye, SlidersHorizontal } from "lucide-react";
+import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, Layers, MessageCircle, Filter, X, ShieldAlert, ShieldCheck, Eye, SlidersHorizontal } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
@@ -94,6 +94,13 @@ function esRetiroMovimiento(m: any): boolean {
   const tipo = String(m?.tipo || "").toLowerCase();
   const subTipo = String(m?.sub_tipo || "").toLowerCase();
   return subTipo === "retiro" || tipo.includes("retiro");
+}
+
+function esDupletaMovimiento(m: any): boolean {
+  const tipoLower = String(m?.tipo || "").toLowerCase();
+  const subTipoLower = String(m?.sub_tipo || "").toLowerCase();
+  const descLower = String(m?.descripcion || "").toLowerCase();
+  return tipoLower.includes("dupleta") || subTipoLower.includes("dupleta") || descLower.includes("dupleta");
 }
 
 // ---------------------------------------------------------------------------
@@ -282,6 +289,87 @@ function PlayerRematesModal({ playerId, playerName, fechaDesde, fechaHasta, onCl
             <div>Resultado: <strong className={`font-black ${resultado >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>Bs. {bs(resultado)}</strong></div>
           </div>
           <Button onClick={onClose} className="bg-orange-500 hover:bg-orange-600 text-black font-black h-10 px-6 uppercase text-xs">Cerrar Ventana</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PlayerDupletaModal({ playerId, playerName, fechaDesde, fechaHasta, onClose }: { playerId: string; playerName: string; fechaDesde: string; fechaHasta: string; onClose: () => void }) {
+  const q = useQuery({
+    queryKey: ["player-dupleta-movimientos", playerId, fechaDesde, fechaHasta],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("movimientos").select("*").eq("player_id", playerId).order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []).filter((m: any) => {
+        if (esAjusteMovimiento(m)) return false;
+        return esDupletaMovimiento(m) && fechaEnRango(m.created_at, fechaDesde, fechaHasta);
+      });
+    },
+  });
+
+  const lista = q.data ?? [];
+  let totalJugado = 0;
+  let totalPremios = 0;
+
+  lista.forEach((m: any) => {
+    const desc = String(m.descripcion || "").toLowerCase();
+    const tipo = String(m.tipo || "").toLowerCase();
+    const monto = Math.abs(Number(m.monto || 0));
+    const esPremio = desc.includes("ganador") || desc.includes("premio") || desc.includes("pago") || tipo.includes("ganador") || tipo.includes("premio");
+    if (esPremio) {
+      totalPremios += monto;
+    } else {
+      totalJugado += monto;
+    }
+  });
+
+  const resultado = totalPremios - totalJugado;
+  const rangoTxt = etiquetaRango(fechaDesde, fechaHasta);
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-purple-400 text-white font-mono shadow-[0_0_30px_rgba(192,132,252,0.3)]">
+        <DialogHeader className="border-b border-purple-500/30 pb-3 flex flex-row items-center justify-between">
+          <DialogTitle className="text-lg font-black text-purple-300 flex items-center gap-2">
+            <Layers className="h-5 w-5" /> Mis Dupletas — {playerName} ({rangoTxt})
+          </DialogTitle>
+        </DialogHeader>
+
+        {q.isLoading ? (
+          <p className="py-12 text-center text-purple-300 animate-pulse">Consultando dupletas...</p>
+        ) : lista.length === 0 ? (
+          <p className="py-12 text-center text-slate-400">No tienes movimientos de dupleta registrados en este rango de fechas.</p>
+        ) : (
+          <div className="space-y-2 mt-3">
+            {lista.map((m: any, idx: number) => {
+              const desc = String(m.descripcion || "").toLowerCase();
+              const tipo = String(m.tipo || "").toLowerCase();
+              const esPremio = desc.includes("ganador") || desc.includes("premio") || desc.includes("pago") || tipo.includes("ganador") || tipo.includes("premio");
+              return (
+                <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 flex justify-between items-center text-xs">
+                  <div>
+                    <span className="font-bold text-white">{m.descripcion || m.tipo}</span>
+                    <span className={`block font-bold ${esPremio ? "text-[#00ff66]" : "text-purple-300"}`}>
+                      {esPremio ? "🏆 PREMIO / GANADOR" : "Jugada Dupleta"} · {m.created_at?.split("T")[0]}
+                    </span>
+                  </div>
+                  <span className={`font-bold text-sm ${esPremio ? "text-[#00ff66]" : "text-purple-300"}`}>
+                    {esPremio ? "+" : "-"} Bs. {bs(Math.abs(Number(m.monto)))}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="border-t border-purple-500/30 pt-4 mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 bg-black/60 p-3 rounded-xl">
+          <div className="text-xs space-y-0.5 text-slate-300">
+            <div>Total Dupletas: <strong className="text-purple-300">Bs. {bs(totalJugado)}</strong></div>
+            <div>Total Premios: <strong className="text-[#00ff66]">Bs. {bs(totalPremios)}</strong></div>
+            <div>Resultado: <strong className={`font-black ${resultado >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>Bs. {bs(resultado)}</strong></div>
+          </div>
+          <Button onClick={onClose} className="bg-purple-400 hover:bg-purple-500 text-black font-black h-10 px-6 uppercase text-xs">Cerrar Ventana</Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -537,6 +625,11 @@ function ResumenAuditoriaModal({ fechaDesde, fechaHasta, datos, onClose }: { fec
             </div>
 
             <div className="flex justify-between items-center border-b border-zinc-900 pb-1.5">
+              <span className="text-purple-300 font-bold">🟣 Dupleta:</span>
+              <span className="text-right">Jugados: Bs. {bs(datos.dupletaJugada)} | Ganados: Bs. {bs(datos.dupletaGanada)} <span className="block font-bold text-[#00ff66]">(Neta: +Bs. {bs(datos.dupletaGanada - datos.dupletaJugada)})</span></span>
+            </div>
+
+            <div className="flex justify-between items-center border-b border-zinc-900 pb-1.5">
               <span className="text-[#00ff66] font-bold">🟢 Tabla Fija:</span>
               <span className="text-right">Jugados: Bs. {bs(datos.tfJugado)} | Ganados: Bs. {bs(datos.tfGanado)} <span className="block font-bold text-[#00ff66]">(Neta: +Bs. {bs(datos.tfGanado - datos.tfJugado)})</span></span>
             </div>
@@ -585,6 +678,7 @@ function MovimientosPage() {
   const [categoriaActiva, setCategoriaActiva] = useState<string>("remates");
 
   const [showRemateModal, setShowRemateModal] = useState(false);
+  const [showDupletaModal, setShowDupletaModal] = useState(false);
   const [showTablaFijaModal, setShowTablaFijaModal] = useState(false);
   const [showWinModal, setShowWinModal] = useState(false);
   const [showDepositosModal, setShowDepositosModal] = useState(false);
@@ -746,6 +840,7 @@ function MovimientosPage() {
       if (categoriaActiva === "depositos") return esDepositoMovimiento(m) && esEstadoAprobado(m);
       if (categoriaActiva === "retiros") return esRetiroMovimiento(m) && esEstadoAprobado(m);
       if (categoriaActiva === "remates" && !tipoLower.includes("remate") && !descLower.includes("remate")) return false;
+      if (categoriaActiva === "dupleta" && !esDupletaMovimiento(m)) return false;
       if (categoriaActiva === "tabla_fija" && !tipoLower.includes("ticket") && !tipoLower.includes("tabla") && !descLower.includes("tabla")) return false;
       if (categoriaActiva === "win" && !tipoLower.includes("win") && !descLower.includes("win")) return false;
 
@@ -756,13 +851,24 @@ function MovimientosPage() {
   const resumenTotales = useMemo(() => {
     let totalRemates = 0;
     let totalRematesPremios = 0;
+    let totalDupleta = 0;
+    let totalDupletaPremios = 0;
+
     movimientos.forEach((m) => {
       if (esAjusteMovimiento(m)) return;
       const tipo = String(m.tipo || "").toLowerCase();
       const desc = String(m.descripcion || "").toLowerCase();
-      if (tipo.includes("remate") || desc.includes("remate")) {
-        const monto = Math.abs(Number(m.monto || 0));
-        if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio")) {
+      const monto = Math.abs(Number(m.monto || 0));
+      const esPremio = desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio") || desc.includes("pago") || tipo.includes("ganador") || tipo.includes("premio");
+
+      if (esDupletaMovimiento(m)) {
+        if (esPremio) {
+          totalDupletaPremios += monto;
+        } else {
+          totalDupleta += monto;
+        }
+      } else if (tipo.includes("remate") || desc.includes("remate")) {
+        if (esPremio) {
           totalRematesPremios += monto;
         } else {
           totalRemates += monto;
@@ -792,8 +898,8 @@ function MovimientosPage() {
         return acc + Math.abs(val);
       }, 0);
 
-    const jugadasTotal = totalRemates + tf.totalApostado + w.totalJugado;
-    const ganadasTotal = totalRematesPremios + tf.totalPremios + w.totalPremios;
+    const jugadasTotal = totalRemates + totalDupleta + tf.totalApostado + w.totalJugado;
+    const ganadasTotal = totalRematesPremios + totalDupletaPremios + tf.totalPremios + w.totalPremios;
     const perdidasTotal = jugadasTotal > ganadasTotal ? jugadasTotal - ganadasTotal : 0;
     
     const saldoNeto = (totalDepositos + ganadasTotal) - (totalRetiros + jugadasTotal) + totalAjustesNetos;
@@ -801,6 +907,10 @@ function MovimientosPage() {
     if (categoriaActiva === "remates") {
       const remNeto = totalRematesPremios - totalRemates;
       return { depositos: totalDepositos, retiros: totalRetiros, jugadas: totalRemates, ganadas: totalRematesPremios, perdidas: totalRemates > totalRematesPremios ? totalRemates - totalRematesPremios : 0, saldoNeto: remNeto };
+    }
+    if (categoriaActiva === "dupleta") {
+      const dupNeto = totalDupletaPremios - totalDupleta;
+      return { depositos: totalDepositos, retiros: totalRetiros, jugadas: totalDupleta, ganadas: totalDupletaPremios, perdidas: totalDupleta > totalDupletaPremios ? totalDupleta - totalDupletaPremios : 0, saldoNeto: dupNeto };
     }
     if (categoriaActiva === "tabla_fija") {
       const tfNeto = tf.totalPremios - tf.totalApostado;
@@ -823,13 +933,24 @@ function MovimientosPage() {
   const estatusDeudaBanquero = useMemo(() => {
     let totalRemates = 0;
     let totalRematesPremios = 0;
+    let totalDupleta = 0;
+    let totalDupletaPremios = 0;
+
     movimientos.forEach((m) => {
       if (esAjusteMovimiento(m)) return;
       const tipo = String(m.tipo || "").toLowerCase();
       const desc = String(m.descripcion || "").toLowerCase();
-      if (tipo.includes("remate") || desc.includes("remate")) {
-        const monto = Math.abs(Number(m.monto || 0));
-        if (desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio")) {
+      const monto = Math.abs(Number(m.monto || 0));
+      const esPremio = desc.includes("pago de remate") || desc.includes("ganador") || desc.includes("premio") || desc.includes("pago") || tipo.includes("ganador") || tipo.includes("premio");
+
+      if (esDupletaMovimiento(m)) {
+        if (esPremio) {
+          totalDupletaPremios += monto;
+        } else {
+          totalDupleta += monto;
+        }
+      } else if (tipo.includes("remate") || desc.includes("remate")) {
+        if (esPremio) {
           totalRematesPremios += monto;
         } else {
           totalRemates += monto;
@@ -855,8 +976,8 @@ function MovimientosPage() {
         return acc + Math.abs(val);
       }, 0);
     
-    const jugadas = totalRemates + tf.totalApostado + w.totalJugado;
-    const ganadas = totalRematesPremios + tf.totalPremios + w.totalPremios;
+    const jugadas = totalRemates + totalDupleta + tf.totalApostado + w.totalJugado;
+    const ganadas = totalRematesPremios + totalDupletaPremios + tf.totalPremios + w.totalPremios;
     const neto = (totalDepositos + ganadas) - (totalRetiros + jugadas) + totalAjustesNetos;
     
     const leDebe = saldoCartera < 0 || neto < 0;
@@ -866,6 +987,8 @@ function MovimientosPage() {
       retiros: totalRetiros,
       rematesJugados: totalRemates,
       rematesGanados: totalRematesPremios,
+      dupletaJugada: totalDupleta,
+      dupletaGanada: totalDupletaPremios,
       tfJugado: tf.totalApostado,
       tfGanado: tf.totalPremios,
       winJugado: w.totalJugado,
@@ -1112,6 +1235,21 @@ function MovimientosPage() {
 
             <Button
               onClick={() => {
+                setCategoriaActiva("dupleta");
+                setShowDupletaModal(true);
+              }}
+              className={`h-11 px-2 rounded-xl border-2 font-black text-xs flex items-center justify-center gap-1.5 uppercase font-mono transition-all ${
+                categoriaActiva === "dupleta"
+                  ? "bg-purple-400 text-black border-purple-200 shadow-[0_0_20px_rgba(192,132,252,0.5)] scale-[1.02]"
+                  : "border-purple-400 bg-purple-950/30 text-purple-300 hover:bg-purple-900/40 shadow-[0_0_15px_rgba(192,132,252,0.3)]"
+              }`}
+            >
+              <Layers className="h-4 w-4 text-purple-300" />
+              <span>Dupleta</span>
+            </Button>
+
+            <Button
+              onClick={() => {
                 setCategoriaActiva("tabla_fija");
                 setShowTablaFijaModal(true);
               }}
@@ -1130,7 +1268,7 @@ function MovimientosPage() {
                 setCategoriaActiva("win");
                 setShowWinModal(true);
               }}
-              className={`h-11 px-2 rounded-xl border-2 font-black text-xs flex items-center justify-center gap-1.5 uppercase font-mono transition-all col-span-2 sm:col-span-2 ${
+              className={`h-11 px-2 rounded-xl border-2 font-black text-xs flex items-center justify-center gap-1.5 uppercase font-mono transition-all ${
                 categoriaActiva === "win"
                   ? "bg-cyan-400 text-black border-cyan-200 shadow-[0_0_20px_rgba(34,211,238,0.5)] scale-[1.02]"
                   : "border-cyan-400 bg-cyan-950/30 text-cyan-300 hover:bg-cyan-900/40 shadow-[0_0_15px_rgba(34,211,238,0.3)]"
@@ -1255,6 +1393,7 @@ function MovimientosPage() {
                 esAjuste && (montoNum < 0 || tipoLower.includes("retiro") || tipoLower.includes("debito"));
               const isDeposito = !esAjuste && esDepositoMovimiento(m);
               const isRetiro = !esAjuste && esRetiroMovimiento(m);
+              const isDupleta = !esAjuste && esDupletaMovimiento(m);
 
               return (
                 <li key={m.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 hover:bg-[#00ff66]/5 transition-colors">
@@ -1266,6 +1405,8 @@ function MovimientosPage() {
                         <ArrowDownCircle className="h-6 w-6 text-[#00ff66]" />
                       ) : isRetiro ? (
                         <ArrowUpCircle className="h-6 w-6 text-red-400" />
+                      ) : isDupleta ? (
+                        <Layers className="h-6 w-6 text-purple-300" />
                       ) : (
                         <Ticket className="h-6 w-6 text-amber-400" />
                       )}
@@ -1302,6 +1443,8 @@ function MovimientosPage() {
                           ? "text-[#00ff66]"
                           : isRetiro
                           ? "text-red-400"
+                          : isDupleta
+                          ? "text-purple-300"
                           : "text-amber-400"
                       }`}
                     >
@@ -1327,6 +1470,7 @@ function MovimientosPage() {
       {showDepositosModal && <PlayerDepositosModal playerId={userId} playerName={nombreJugador} fechaDesde={fechaDesde} fechaHasta={fechaHasta} onClose={() => setShowDepositosModal(false)} />}
       {showRetirosModal && <PlayerRetirosModal playerId={userId} playerName={nombreJugador} fechaDesde={fechaDesde} fechaHasta={fechaHasta} onClose={() => setShowRetirosModal(false)} />}
       {showRemateModal && <PlayerRematesModal playerId={userId} playerName={nombreJugador} fechaDesde={fechaDesde} fechaHasta={fechaHasta} onClose={() => setShowRemateModal(false)} />}
+      {showDupletaModal && <PlayerDupletaModal playerId={userId} playerName={nombreJugador} fechaDesde={fechaDesde} fechaHasta={fechaHasta} onClose={() => setShowDupletaModal(false)} />}
       {showTablaFijaModal && <PlayerTablaFijaModal playerId={userId} playerName={nombreJugador} fechaDesde={fechaDesde} fechaHasta={fechaHasta} onClose={() => setShowTablaFijaModal(false)} />}
       {showWinModal && <PlayerWinModal playerId={userId} playerName={nombreJugador} fechaDesde={fechaDesde} fechaHasta={fechaHasta} onClose={() => setShowWinModal(false)} />}
       {showAuditoriaModal && <ResumenAuditoriaModal fechaDesde={fechaDesde} fechaHasta={fechaHasta} datos={estatusDeudaBanquero} onClose={() => setShowAuditoriaModal(false)} />}
