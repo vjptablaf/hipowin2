@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Trophy, ArrowLeft, Printer, MessageCircle, Award, CheckCircle, Lock, Edit3, DollarSign, Star, Download } from "lucide-react";
 
+const DUPLETA_DESHABILITADA = true;
+
 export const Route = createFileRoute("/_authenticated/dupleta")({
   head: () => ({ meta: [
     { title: "Dupleta | Softhípico" },
@@ -79,8 +81,10 @@ function DupletaView() {
 
   // Solo cargar opciones; nunca elegir carreras automáticamente para el administrador.
   const hipQuery = useQuery({
+    enabled: !DUPLETA_DESHABILITADA,
     queryKey: ["dupleta-hips", seleccion.fecha],
     queryFn: async () => {
+      if (DUPLETA_DESHABILITADA) return [];
       const { data, error } = await supabase.from("programa").select("idhip, carrera").eq("fecha", seleccion.fecha);
       if (error) throw error;
       const rows = data ?? [];
@@ -92,7 +96,7 @@ function DupletaView() {
   });
   const hipodromos = hipQuery.data ?? [];
   const carrerasDisponibles = hipodromos.find(h => h.idhip === seleccion.hip)?.carreras ?? [];
-  const seleccionValida = !!seleccion.fecha && !!seleccion.hip && seleccion.c1 > 0 && seleccion.c2 > 0 && seleccion.c1 !== seleccion.c2 && carrerasDisponibles.includes(seleccion.c1) && carrerasDisponibles.includes(seleccion.c2);
+  const seleccionValida = !DUPLETA_DESHABILITADA && !!seleccion.fecha && !!seleccion.hip && seleccion.c1 > 0 && seleccion.c2 > 0 && seleccion.c1 !== seleccion.c2 && carrerasDisponibles.includes(seleccion.c1) && carrerasDisponibles.includes(seleccion.c2);
   const seleccionPendiente = !cargada || seleccion.fecha !== fecha || seleccion.hip !== hip || seleccion.c1 !== c1 || seleccion.c2 !== c2;
   const hipActual = hip;
   const porcRet = 15;
@@ -110,21 +114,26 @@ function DupletaView() {
 
   // El jugador solo carga una configuración ya publicada por el administrador.
   const publicadaQuery = useQuery({
-    enabled: !!userId && rolQuery.isSuccess && !isAdmin,
+    enabled: !DUPLETA_DESHABILITADA && !!userId && rolQuery.isSuccess && !isAdmin,
     queryKey: ["dupleta-publicada", todayISO()],
     queryFn: async () => {
+      if (DUPLETA_DESHABILITADA) return null;
       const { data, error } = await supabase.from("dupletas_config").select("*").eq("fecha", todayISO()).eq("estado", "abierta").order("created_at", { ascending: false });
       if (error) throw error;
       return data?.[0] ?? null;
     },
   });
   useEffect(() => {
-    if (isAdmin || !publicadaQuery.data) return;
+    if (DUPLETA_DESHABILITADA || isAdmin || !publicadaQuery.data) return;
     const cfg = publicadaQuery.data;
     setFecha(cfg.fecha); setHip(cfg.idhip); setC1(Number(cfg.carrera_1)); setC2(Number(cfg.carrera_2)); setCargada(true);
   }, [isAdmin, publicadaQuery.data]);
 
   function cargarSeleccion() {
+    if (DUPLETA_DESHABILITADA) {
+      toast.info("La modalidad Dupleta se encuentra deshabilitada.");
+      return;
+    }
     if (!isAdmin || !seleccionValida) return;
     setFecha(seleccion.fecha); setHip(seleccion.hip); setC1(seleccion.c1); setC2(seleccion.c2); setCargada(true);
     setModoEditarPrecios(false); setTicketModal(null); setCeldaEditando(null); setShowFavoritosModal(false); setShowPremiacionModal(false);
@@ -133,9 +142,10 @@ function DupletaView() {
 
   // Configuración de dupleta
   const configQuery = useQuery({
-    enabled: cargada && !!hipActual && !!fecha && !!c1 && !!c2,
+    enabled: !DUPLETA_DESHABILITADA && cargada && !!hipActual && !!fecha && !!c1 && !!c2,
     queryKey: ["dupleta-config-exact", hipActual, fecha, c1, c2],
     queryFn: async () => {
+      if (DUPLETA_DESHABILITADA) return null;
       const { data, error } = await supabase
         .from("dupletas_config")
         .select("*")
@@ -149,26 +159,26 @@ function DupletaView() {
     },
   });
 
-  const dupletaConfig = configQuery.data;
+  const dupletaConfig = DUPLETA_DESHABILITADA ? null : configQuery.data;
   const precioDupletaBase = Number(dupletaConfig?.precio_dupleta) || precioFijo;
 
   // Sincronizar inputs de favoritos cuando carga la config
   useEffect(() => {
-    if (dupletaConfig) {
-      if (Array.isArray(dupletaConfig.favoritos_c1)) {
-        setFavsC1Input(dupletaConfig.favoritos_c1.join(", "));
-      }
-      if (Array.isArray(dupletaConfig.favoritos_c2)) {
-        setFavsC2Input(dupletaConfig.favoritos_c2.join(", "));
-      }
+    if (DUPLETA_DESHABILITADA || !dupletaConfig) return;
+    if (Array.isArray(dupletaConfig.favoritos_c1)) {
+      setFavsC1Input(dupletaConfig.favoritos_c1.join(", "));
+    }
+    if (Array.isArray(dupletaConfig.favoritos_c2)) {
+      setFavsC2Input(dupletaConfig.favoritos_c2.join(", "));
     }
   }, [dupletaConfig]);
 
   // Consultar precios especiales por combinación
   const preciosEspecialesQuery = useQuery({
-    enabled: !!dupletaConfig?.id,
+    enabled: !DUPLETA_DESHABILITADA && !!dupletaConfig?.id,
     queryKey: ["dupleta-precios-especiales", dupletaConfig?.id],
     queryFn: async () => {
+      if (DUPLETA_DESHABILITADA) return [];
       const { data, error } = await supabase
         .from("dupletas_precios")
         .select("*")
@@ -180,7 +190,7 @@ function DupletaView() {
       return data ?? [];
     },
   });
-  const preciosEspeciales = preciosEspecialesQuery.data || [];
+  const preciosEspeciales = DUPLETA_DESHABILITADA ? [] : (preciosEspecialesQuery.data || []);
 
   // FÓRMULA OFICIAL DE PRECIOS CON FACTORES DE FAVORITOS
   const getPrecioCelda = (num1: number, num2: number) => {
@@ -208,14 +218,15 @@ function DupletaView() {
     return { monto: montoFinal, esEspecial: esFav, tipo: 'auto' };
   };
 
-  const ganadorC1 = dupletaConfig?.caballo_ganador_1 !== null && dupletaConfig?.caballo_ganador_1 !== undefined ? Number(dupletaConfig.caballo_ganador_1) : null;
-  const ganadorC2 = dupletaConfig?.caballo_ganador_2 !== null && dupletaConfig?.caballo_ganador_2 !== undefined ? Number(dupletaConfig.caballo_ganador_2) : null;
+  const ganadorC1 = !DUPLETA_DESHABILITADA && dupletaConfig?.caballo_ganador_1 !== null && dupletaConfig?.caballo_ganador_1 !== undefined ? Number(dupletaConfig.caballo_ganador_1) : null;
+  const ganadorC2 = !DUPLETA_DESHABILITADA && dupletaConfig?.caballo_ganador_2 !== null && dupletaConfig?.caballo_ganador_2 !== undefined ? Number(dupletaConfig.caballo_ganador_2) : null;
 
   // Buscar IDs de programa y estado de bloqueo
   const progIdsQuery = useQuery({
-    enabled: !!hipActual && !!fecha && !!c1 && !!c2,
+    enabled: !DUPLETA_DESHABILITADA && !!hipActual && !!fecha && !!c1 && !!c2,
     queryKey: ["dupleta-prog-ids-direct", hipActual, fecha, c1, c2],
     queryFn: async () => {
+      if (DUPLETA_DESHABILITADA) return { idProg1: null, idProg2: null, carreraCerrada: true };
       const { data: rows, error } = await supabase.from("programa")
         .select("idprog, carrera, hora, bloquea_ok, idhip")
         .eq("fecha", fecha).eq("idhip", hipActual).in("carrera", [c1, c2]);
@@ -227,17 +238,16 @@ function DupletaView() {
     },
   });
 
-  const { idProg1, idProg2, carreraCerrada } = progIdsQuery.data || { 
-    idProg1: null, 
-    idProg2: null, 
-    carreraCerrada: false 
-  };
+  const { idProg1, idProg2, carreraCerrada } = DUPLETA_DESHABILITADA
+    ? { idProg1: null, idProg2: null, carreraCerrada: true }
+    : (progIdsQuery.data || { idProg1: null, idProg2: null, carreraCerrada: false });
 
   // Consultar caballos de detprog
   const horsesQuery = useQuery({
-    enabled: !!idProg1 && !!idProg2,
+    enabled: !DUPLETA_DESHABILITADA && !!idProg1 && !!idProg2,
     queryKey: ["dupleta-horses-unificada-v2", idProg1, idProg2],
     queryFn: async () => {
+      if (DUPLETA_DESHABILITADA) return { caballosC1: [], caballosC2: [] };
       const { data: allHorses, error } = await supabase
         .from("detprog")
         .select("idprog, numero:nroejem, ejemplar:nombreeje, retirado:ret_ok")
@@ -267,13 +277,16 @@ function DupletaView() {
     },
   });
 
-  const { caballosC1, caballosC2 } = horsesQuery.data || { caballosC1: [], caballosC2: [] };
+  const { caballosC1, caballosC2 } = DUPLETA_DESHABILITADA
+    ? { caballosC1: [], caballosC2: [] }
+    : (horsesQuery.data || { caballosC1: [], caballosC2: [] });
 
   // Apuestas realizadas
   const apuestasQuery = useQuery({
-    enabled: !!dupletaConfig?.id,
+    enabled: !DUPLETA_DESHABILITADA && !!dupletaConfig?.id,
     queryKey: ["dupleta-apuestas-lista-limpia", dupletaConfig?.id],
     queryFn: async () => {
+      if (DUPLETA_DESHABILITADA) return [];
       const { data, error } = await supabase
         .from("dupletas_apuestas")
         .select("*")
@@ -285,7 +298,7 @@ function DupletaView() {
       return data ?? [];
     },
   });
-  const apuestas = apuestasQuery.data || [];
+  const apuestas = DUPLETA_DESHABILITADA ? [] : (apuestasQuery.data || []);
 
   // Saldo del usuario
   const userSaldoQuery = useQuery({
@@ -300,6 +313,8 @@ function DupletaView() {
 
   // SUSCRIPCIÓN EN TIEMPO REAL
   useEffect(() => {
+    if (DUPLETA_DESHABILITADA) return;
+
     const channel = supabase
       .channel("dupleta-realtime-changes")
       .on("postgres_changes", { event: "*", schema: "public", table: "dupletas_apuestas" }, () => {
@@ -325,8 +340,9 @@ function DupletaView() {
     };
   }, [queryClient]);
 
-  // REEMBOLSO AUTOMÁTICO RETIRADOS
+  // REEMBOLSO AUTOMÁTICO RETIRADOS (DESHABILITADO)
   useEffect(() => {
+    if (DUPLETA_DESHABILITADA) return;
     if (!apuestas.length || (!caballosC1.length && !caballosC2.length)) return;
 
     const procesarRetirados = async () => {
@@ -369,6 +385,7 @@ function DupletaView() {
   // Guardar los 6 favoritos en la configuración
   const guardarFavoritosMutation = useMutation({
     mutationFn: async () => {
+      if (DUPLETA_DESHABILITADA) throw new Error("La modalidad Dupleta se encuentra deshabilitada.");
       if (!dupletaConfig?.id) throw new Error("Primero debes hacer clic en 'Abrir / Guardar' la dupleta.");
 
       const parseFavs = (str: string) =>
@@ -398,6 +415,7 @@ function DupletaView() {
   // Guardar / Eliminar precio especial de combinación
   const guardarPrecioEspecialMutation = useMutation({
     mutationFn: async ({ num1, num2, monto }: { num1: number; num2: number; monto: number | null }) => {
+      if (DUPLETA_DESHABILITADA) throw new Error("La modalidad Dupleta se encuentra deshabilitada.");
       if (!dupletaConfig?.id) throw new Error("Primero debes hacer clic en 'Abrir / Guardar' la dupleta.");
 
       if (!monto || monto <= 0) {
@@ -433,6 +451,7 @@ function DupletaView() {
 
   const actualizarGanadoresMutation = useMutation({
     mutationFn: async ({ g1, g2 }: { g1: number | null; g2: number | null }) => {
+      if (DUPLETA_DESHABILITADA) throw new Error("La modalidad Dupleta se encuentra deshabilitada.");
       if (!dupletaConfig?.id) throw new Error("No hay configuración de dupleta guardada.");
       const { error } = await supabase
         .from("dupletas_config")
@@ -451,6 +470,7 @@ function DupletaView() {
 
   const guardarConfigMutation = useMutation({
     mutationFn: async () => {
+      if (DUPLETA_DESHABILITADA) throw new Error("La modalidad Dupleta se encuentra deshabilitada.");
       if (!isAdmin || !cargada || seleccionPendiente || !idProg1 || !idProg2) throw new Error("Carga primero las carreras seleccionadas.");
       const resolvedProg1 = idProg1;
       const resolvedProg2 = idProg2;
@@ -499,6 +519,7 @@ function DupletaView() {
 
   const cerrarDupletaMutation = useMutation({
     mutationFn: async () => {
+      if (DUPLETA_DESHABILITADA) throw new Error("La modalidad Dupleta se encuentra deshabilitada.");
       if (!idProg1 || !idProg2) throw new Error("Programas no encontrados.");
       const { error } = await supabase
         .from("programa")
@@ -515,6 +536,7 @@ function DupletaView() {
 
   const apostarMutation = useMutation({
     mutationFn: async ({ num1, num2, retirado, nom1, nom2, montoCelda }: { num1: number; num2: number; retirado: boolean; nom1: string; nom2: string; montoCelda: number }) => {
+      if (DUPLETA_DESHABILITADA) throw new Error("La modalidad Dupleta está deshabilitada.");
       if (!userId || !dupletaConfig?.id) throw new Error("El administrador debe abrir/guardar esta dupleta primero.");
       if (isAdmin && seleccionPendiente) throw new Error("Carga primero las carreras seleccionadas.");
       if (carreraCerrada) throw new Error("Esta dupleta ya se encuentra cerrada.");
@@ -537,6 +559,7 @@ function DupletaView() {
 
   const acreditarPremioMutation = useMutation({
     mutationFn: async ({ ganadorUserId, montoPremio }: { ganadorUserId: string; montoPremio: number }) => {
+      if (DUPLETA_DESHABILITADA) throw new Error("La modalidad Dupleta se encuentra deshabilitada.");
       const { data: profileData } = await supabase.from("profiles").select("balance").eq("id", ganadorUserId).single();
       const saldoGanador = Number(profileData?.balance) || 0;
 
@@ -576,11 +599,11 @@ function DupletaView() {
     },
   });
 
-  const montoTotalJugado = apuestas.reduce((acc, a) => acc + Number(a.monto), 0);
+  const montoTotalJugado = DUPLETA_DESHABILITADA ? 0 : apuestas.reduce((acc, a) => acc + Number(a.monto), 0);
   const montoRetenido = (montoTotalJugado * porcRet) / 100;
   const premioTotal = montoTotalJugado - montoRetenido;
 
-  const apuestasGanadoras = (ganadorC1 !== null && ganadorC2 !== null)
+  const apuestasGanadoras = (!DUPLETA_DESHABILITADA && ganadorC1 !== null && ganadorC2 !== null)
     ? apuestas.filter((a) => Number(a.caballo_c1) === Number(ganadorC1) && Number(a.caballo_c2) === Number(ganadorC2))
     : [];
 
@@ -591,6 +614,10 @@ function DupletaView() {
         {/* NOTA INFORMATIVA */}
         <div className="bg-amber-950/40 border-2 border-amber-500/60 p-3 rounded-2xl text-amber-300 text-xs font-bold text-center shadow-md">
           ⭐ <strong className="text-amber-400">FÓRMULA OFICIAL APLICADA:</strong> Factores de favoritos (1º: 2.2, 2º: 1.9, 3º: 1.6, 4º: 1.4, 5º: 1.2, 6º: 1.1) con redondeo a 50.
+        </div>
+
+        <div className="bg-rose-950/60 border-2 border-rose-500/70 p-3 rounded-2xl text-rose-200 text-xs font-black text-center uppercase shadow-md">
+          🔒 MODALIDAD DUPLETA DESHABILITADA TEMPORALMENTE
         </div>
 
         {/* BARRA SUPERIOR */}
@@ -604,7 +631,7 @@ function DupletaView() {
               <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
             </Link>
 
-            {ganadorC1 !== null && ganadorC2 !== null && (
+            {!DUPLETA_DESHABILITADA && ganadorC1 !== null && ganadorC2 !== null && (
               <Button
                 onClick={() => setShowPremiacionModal(true)}
                 className="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs h-12 px-4 shadow-[0_0_15px_rgba(245,158,11,0.5)] animate-pulse"
@@ -618,27 +645,31 @@ function DupletaView() {
             {isAdmin && (
               <>
                 <Button
+                  disabled={DUPLETA_DESHABILITADA}
                   onClick={() => {
+                    if (DUPLETA_DESHABILITADA) return;
                     if (!dupletaConfig?.id) {
                       toast.error("Primero haz clic en 'Abrir / Guardar' para habilitar los favoritos.");
                       return;
                     }
                     setShowFavoritosModal(true);
                   }}
-                  className="bg-amber-600 hover:bg-amber-500 text-black font-black text-xs h-12 px-4 shadow-md"
+                  className="bg-amber-600 hover:bg-amber-500 text-black font-black text-xs h-12 px-4 shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Star className="h-4 w-4 mr-1 text-black fill-black" /> CONFIGURAR 6 FAVORITOS
                 </Button>
 
                 <Button
+                  disabled={DUPLETA_DESHABILITADA}
                   onClick={() => {
+                    if (DUPLETA_DESHABILITADA) return;
                     if (!dupletaConfig?.id) {
                       toast.error("Primero haz clic en 'Abrir / Guardar' para habilitar la edición de precios.");
                       return;
                     }
                     setModoEditarPrecios(!modoEditarPrecios);
                   }}
-                  className={`font-black text-xs h-12 px-4 shadow-md transition-all ${
+                  className={`font-black text-xs h-12 px-4 shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                     modoEditarPrecios
                       ? "bg-purple-600 hover:bg-purple-500 text-white border-2 border-purple-300 animate-pulse"
                       : "bg-zinc-900 hover:bg-zinc-800 text-purple-300 border border-purple-500/60"
@@ -649,8 +680,8 @@ function DupletaView() {
 
                 <Button
                   onClick={() => cerrarDupletaMutation.mutate()}
-                  disabled={!cargada || seleccionPendiente || !idProg1 || !idProg2 || carreraCerrada || cerrarDupletaMutation.isPending}
-                  className={`font-black text-xs h-12 px-4 shadow-md ${carreraCerrada ? 'bg-red-950 text-red-300 border border-red-500' : 'bg-rose-600 hover:bg-rose-500 text-white'}`}
+                  disabled={DUPLETA_DESHABILITADA || !cargada || seleccionPendiente || !idProg1 || !idProg2 || carreraCerrada || cerrarDupletaMutation.isPending}
+                  className={`font-black text-xs h-12 px-4 shadow-md disabled:opacity-50 disabled:cursor-not-allowed ${carreraCerrada ? 'bg-red-950 text-red-300 border border-red-500' : 'bg-rose-600 hover:bg-rose-500 text-white'}`}
                 >
                   <Lock className="h-4 w-4 mr-1" /> {carreraCerrada ? "DUPLETA CERRADA" : "CERRAR REMATE"}
                 </Button>
@@ -664,7 +695,7 @@ function DupletaView() {
         </div>
 
         {/* AVISOS DE MODOS ACTIVOS */}
-        {modoEditarPrecios && (
+        {!DUPLETA_DESHABILITADA && modoEditarPrecios && (
           <div className="bg-purple-950/70 border-2 border-purple-400 p-3 rounded-2xl text-purple-200 text-xs font-bold text-center shadow-[0_0_15px_rgba(168,85,247,0.4)]">
             ✏️ <strong>MODO EDICIÓN MANUAL ACTIVO:</strong> Haz clic sobre cualquier celda para asignarle un precio fijo personalizado.
           </div>
@@ -694,7 +725,7 @@ function DupletaView() {
               type="date" 
               aria-label="Fecha"
               value={isAdmin ? seleccion.fecha : fecha} 
-              disabled={!isAdmin} 
+              disabled={DUPLETA_DESHABILITADA || !isAdmin} 
               onChange={(e) => setSeleccion({ fecha: e.target.value, hip: "", c1: 0, c2: 0 })} 
               className="bg-black border-emerald-500/60 text-[#00ff66] h-12 text-sm font-black disabled:opacity-90 disabled:cursor-not-allowed" 
             />
@@ -704,7 +735,7 @@ function DupletaView() {
             <select 
               aria-label="Hipódromo"
               value={isAdmin ? seleccion.hip : hipActual} 
-              disabled={!isAdmin} 
+              disabled={DUPLETA_DESHABILITADA || !isAdmin} 
               onChange={(e) => setSeleccion(s => ({ ...s, hip: e.target.value, c1: 0, c2: 0 }))} 
               className="w-full bg-black border border-emerald-500/60 text-[#00ff66] h-12 rounded-md px-3 text-sm font-black disabled:opacity-90 disabled:cursor-not-allowed"
             >
@@ -718,7 +749,7 @@ function DupletaView() {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="text-xs uppercase text-emerald-400 font-black block mb-1">Carrera A</label>
-              <select aria-label="Carrera A" value={isAdmin ? seleccion.c1 : c1} disabled={!isAdmin || !seleccion.hip}
+              <select aria-label="Carrera A" value={isAdmin ? seleccion.c1 : c1} disabled={DUPLETA_DESHABILITADA || !isAdmin || !seleccion.hip}
                 onChange={(e) => setSeleccion(s => ({ ...s, c1: Number(e.target.value) }))}
                 className="w-full bg-black border border-emerald-500/60 text-[#00ff66] h-12 rounded-md px-3 text-sm font-black">
                 <option value={0}>Seleccionar</option>
@@ -727,7 +758,7 @@ function DupletaView() {
             </div>
             <div>
               <label className="text-xs uppercase text-emerald-400 font-black block mb-1">Carrera B</label>
-              <select aria-label="Carrera B" value={isAdmin ? seleccion.c2 : c2} disabled={!isAdmin || !seleccion.hip}
+              <select aria-label="Carrera B" value={isAdmin ? seleccion.c2 : c2} disabled={DUPLETA_DESHABILITADA || !isAdmin || !seleccion.hip}
                 onChange={(e) => setSeleccion(s => ({ ...s, c2: Number(e.target.value) }))}
                 className="w-full bg-black border border-emerald-500/60 text-[#00ff66] h-12 rounded-md px-3 text-sm font-black">
                 <option value={0}>Seleccionar</option>
@@ -739,8 +770,8 @@ function DupletaView() {
             <div className="space-y-1">
               <label className="text-xs uppercase text-amber-400 font-black block mb-1">Precio Base (Bs.)</label>
               <div className="flex gap-2">
-                <Input type="number" value={precioFijo} onChange={(e) => setPrecioFijo(Number(e.target.value))} className="bg-black border-amber-400 text-amber-300 h-12 text-sm font-black" />
-                <Button disabled={!cargada || seleccionPendiente || !idProg1 || !idProg2 || guardarConfigMutation.isPending} onClick={() => guardarConfigMutation.mutate()} className="bg-amber-500 text-black font-black text-xs h-12 px-4">Abrir / Guardar</Button>
+                <Input type="number" disabled={DUPLETA_DESHABILITADA} value={precioFijo} onChange={(e) => setPrecioFijo(Number(e.target.value))} className="bg-black border-amber-400 text-amber-300 h-12 text-sm font-black disabled:opacity-50 disabled:cursor-not-allowed" />
+                <Button disabled={DUPLETA_DESHABILITADA || !cargada || seleccionPendiente || !idProg1 || !idProg2 || guardarConfigMutation.isPending} onClick={() => guardarConfigMutation.mutate()} className="bg-amber-500 text-black font-black text-xs h-12 px-4 disabled:opacity-50 disabled:cursor-not-allowed">Abrir / Guardar</Button>
               </div>
             </div>
           ) : (
@@ -751,13 +782,13 @@ function DupletaView() {
           )}
         </div>
 
-        {isAdmin && <Button onClick={cargarSeleccion} disabled={!seleccionValida || hipQuery.isFetching} className="h-12 gap-2"><Download className="h-4 w-4" />Cargar información</Button>}
-        {(hipQuery.error || configQuery.error || progIdsQuery.error || horsesQuery.error || publicadaQuery.error) && <p role="alert">{(hipQuery.error || configQuery.error || progIdsQuery.error || horsesQuery.error || publicadaQuery.error)?.message}</p>}
-        {cargada && (progIdsQuery.isFetching || horsesQuery.isFetching) && <p role="status">Cargando dupleta…</p>}
-        {!cargada && <p role="status">{isAdmin ? "Sin carreras cargadas." : "No hay dupleta habilitada para hoy."}</p>}
+        {isAdmin && <Button onClick={cargarSeleccion} disabled={DUPLETA_DESHABILITADA || !seleccionValida || hipQuery.isFetching} className="h-12 gap-2 disabled:opacity-50 disabled:cursor-not-allowed"><Download className="h-4 w-4" />Cargar información</Button>}
+        {!DUPLETA_DESHABILITADA && (hipQuery.error || configQuery.error || progIdsQuery.error || horsesQuery.error || publicadaQuery.error) && <p role="alert">{(hipQuery.error || configQuery.error || progIdsQuery.error || horsesQuery.error || publicadaQuery.error)?.message}</p>}
+        {!DUPLETA_DESHABILITADA && cargada && (progIdsQuery.isFetching || horsesQuery.isFetching) && <p role="status">Cargando dupleta…</p>}
+        <p role="status">{DUPLETA_DESHABILITADA ? "Dupleta deshabilitada." : (!cargada ? (isAdmin ? "Sin carreras cargadas." : "No hay dupleta habilitada para hoy.") : null)}</p>
 
         {/* MATRIZ / GRID DE DUPLETA */}
-        {cargada && <div className="space-y-2">
+        {!DUPLETA_DESHABILITADA && cargada && <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300 px-1 flex-wrap gap-2">
             <span>🏁 CARRERA {c1}ª (Filas) vs CARRERA {c2}ª (Columnas) {isAdmin ? "— [Precios calculados con fórmula oficial]" : ""}</span>
             {preciosEspeciales.length > 0 && (
@@ -782,14 +813,15 @@ function DupletaView() {
                         <div className={`font-black text-sm ${h2.retirado ? 'text-rose-400 line-through' : 'text-amber-400'}`}>#{h2.numero}</div>
                         <div 
                           onClick={() => {
+                            if (DUPLETA_DESHABILITADA) return;
                             if (isAdmin && !h2.retirado) {
                               const nuevoG2 = esGanador2 ? null : h2.numero;
                               actualizarGanadoresMutation.mutate({ g1: ganadorC1, g2: nuevoG2 });
                               toast.success(esGanador2 ? `Se quitó el trofeo de C${c2}` : `🏆 ¡Caballo #${h2.numero} marcado como GANADOR en C${c2}!`);
                             }
                           }}
-                          className={`text-[10px] font-bold truncate max-w-[90px] ${isAdmin && !h2.retirado ? 'cursor-pointer hover:underline' : ''} ${h2.retirado ? 'text-rose-200' : esGanador2 ? 'text-amber-300 font-black text-xs' : 'text-slate-100'}`}
-                          title={isAdmin ? "Haz clic para marcar/desmarcar ganador" : ""}
+                          className={`text-[10px] font-bold truncate max-w-[90px] ${!DUPLETA_DESHABILITADA && isAdmin && !h2.retirado ? 'cursor-pointer hover:underline' : ''} ${h2.retirado ? 'text-rose-200' : esGanador2 ? 'text-amber-300 font-black text-xs' : 'text-slate-100'}`}
+                          title={!DUPLETA_DESHABILITADA && isAdmin ? "Haz clic para marcar/desmarcar ganador" : ""}
                         >
                           {h2.retirado ? 'RETIRADO' : `${esGanador2 ? '🏆 ' : ''}${h2.nombre}`}
                         </div>
@@ -809,14 +841,15 @@ function DupletaView() {
                         <div className={`font-black text-sm ${h1.retirado ? 'text-rose-400 line-through' : 'text-amber-400'}`}>#{h1.numero}</div>
                         <div 
                           onClick={() => {
+                            if (DUPLETA_DESHABILITADA) return;
                             if (isAdmin && !h1.retirado) {
                               const nuevoG1 = esGanador1 ? null : h1.numero;
                               actualizarGanadoresMutation.mutate({ g1: nuevoG1, g2: ganadorC2 });
                               toast.success(esGanador1 ? `Se quitó el trofeo de C${c1}` : `🏆 ¡Caballo #${h1.numero} marcado como GANADOR en C${c1}!`);
                             }
                           }}
-                          className={`text-[10px] font-bold truncate max-w-[110px] ${isAdmin && !h1.retirado ? 'cursor-pointer hover:underline' : ''} ${h1.retirado ? 'text-rose-200' : esGanador1 ? 'text-amber-300 font-black text-xs' : 'text-slate-100'}`}
-                          title={isAdmin ? "Haz clic para marcar/desmarcar ganador" : ""}
+                          className={`text-[10px] font-bold truncate max-w-[110px] ${!DUPLETA_DESHABILITADA && isAdmin && !h1.retirado ? 'cursor-pointer hover:underline' : ''} ${h1.retirado ? 'text-rose-200' : esGanador1 ? 'text-amber-300 font-black text-xs' : 'text-slate-100'}`}
+                          title={!DUPLETA_DESHABILITADA && isAdmin ? "Haz clic para marcar/desmarcar ganador" : ""}
                         >
                           {h1.retirado ? 'RETIRADO' : `${esGanador1 ? '🏆 ' : ''}${h1.nombre}`}
                         </div>
@@ -856,7 +889,7 @@ function DupletaView() {
                         }
 
                         // BLOQUEO TOTAL DE APUESTAS: Nadie puede jugar (excepto admin en modo edición manual)
-                        const isDisabled = !cargada || (isAdmin && seleccionPendiente) || apostarMutation.isPending || (modoEditarPrecios
+                        const isDisabled = DUPLETA_DESHABILITADA || !cargada || (isAdmin && seleccionPendiente) || apostarMutation.isPending || (modoEditarPrecios
                           ? !isAdmin || isRetirado || !!alguienJugo
                           : isRetirado || !!alguienJugo || carreraCerrada || !dupletaConfig?.id || dupletaConfig.estado !== "abierta" || ganadorC1 !== null || ganadorC2 !== null);
 
@@ -869,6 +902,7 @@ function DupletaView() {
                               type="button"
                               disabled={isDisabled}
                               onClick={() => {
+                                if (DUPLETA_DESHABILITADA) return;
                                 if (modoEditarPrecios && isAdmin) {
                                   setCeldaEditando({
                                     num1: h1.numero,
@@ -914,7 +948,7 @@ function DupletaView() {
       </div>
 
       {/* MODAL CONFIGURAR 6 FAVORITOS */}
-      {showFavoritosModal && (
+      {!DUPLETA_DESHABILITADA && showFavoritosModal && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
           <div className="bg-[#060a08] border-2 border-amber-500 p-6 rounded-2xl max-w-md w-full space-y-4 shadow-[0_0_30px_rgba(245,158,11,0.5)]">
             <div className="flex items-center justify-between border-b border-amber-500/40 pb-3">
@@ -973,7 +1007,7 @@ function DupletaView() {
       )}
 
       {/* MODAL EDITAR PRECIO MANUAL DE COMBINACIÓN (ADMIN) */}
-      {celdaEditando && (
+      {!DUPLETA_DESHABILITADA && celdaEditando && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
           <div className="bg-[#060a08] border-2 border-purple-500 p-6 rounded-2xl max-w-sm w-full space-y-4 shadow-[0_0_30px_rgba(168,85,247,0.5)]">
             <div className="flex items-center justify-between border-b border-purple-500/40 pb-3">
@@ -1031,7 +1065,7 @@ function DupletaView() {
       )}
 
       {/* MODAL TICKET */}
-      {ticketModal && (
+      {!DUPLETA_DESHABILITADA && ticketModal && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="bg-[#060a08] border-2 border-[#00ff66] p-6 rounded-2xl max-w-sm w-full space-y-4 text-center shadow-[0_0_25px_rgba(0,255,102,0.4)]">
             <h3 className="text-lg font-black text-[#00ff66] uppercase">🎟️ TICKET DE DUPLETA</h3>
@@ -1071,7 +1105,7 @@ function DupletaView() {
       )}
 
       {/* MODAL DE PREMIACIÓN */}
-      {showPremiacionModal && (
+      {!DUPLETA_DESHABILITADA && showPremiacionModal && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
           <div className="bg-[#060a08] border-2 border-amber-500 p-6 rounded-2xl max-w-lg w-full space-y-4 shadow-[0_0_30px_rgba(245,158,11,0.5)]">
             <div className="flex items-center justify-between border-b border-amber-500/40 pb-3">
