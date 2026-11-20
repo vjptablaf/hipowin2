@@ -134,35 +134,63 @@ function totalReembolsosValidos(rows: any[]): number {
     .reduce((acc: number, m: any) => acc + Math.abs(Number(m?.monto || 0)), 0);
 }
 
-// Totales de Dupleta alineados con movimientos_11-corregido.tsx
-function totalesDupleta(rows: any[]): {
-  jugadasBrutas: number;
-  jugadasNetas: number;
-  ganadas: number;
-  reembolsos: number;
-  neta: number;
-} {
-  const lista = movimientosUnicos(rows).filter(
-    (m: any) => esDupletaMovimiento(m) && !esAjusteMovimiento(m) && !esEstadoAnulado(m)
-  );
-  let jugadasBrutas = 0;
-  let ganadas = 0;
-  let reembolsos = 0;
-
+function claseMovimiento(m: any): string {
+  const tipo = String(m.tipo || "").toLowerCase();
+  const sub = String(m.sub_tipo || "").toLowerCase();
+  const desc = String(m.descripcion || "").toLowerCase();
+  if (esAjusteMovimiento(m)) return "ajuste";
+  // Reembolso tiene prioridad: no es depósito, jugada ni premio.
+  if ([tipo, sub, desc].some(v => v.includes("reembolso"))) return "reembolso";
+  if (esDepositoMovimiento(m)) return "deposito";
+  if (esRetiroMovimiento(m)) return "retiro";
+  const estado = String(m.estado || "").toLowerCase().trim();
+  if (Number(m.monto) < 0 || ((tipo === "remate" || tipo === "jugada" || sub === "dupleta") && !["won", "ganador", "ganado"].includes(estado) && !tipo.includes("premio") && !sub.includes("premio") && !/premio|pago de remate/.test(desc))) return "jugada";
+  if (tipo.includes("premio") || sub.includes("premio") || desc.includes("premio") || desc.includes("pago de remate") || desc.includes("ganador") || (["won", "ganador", "ganado"].includes(estado) && Number(m.monto) > 0)) return "premio";
+  return "jugada";
+}
+function claveJugada(m: any) {
+  const desc = String(m.descripcion || "").toLowerCase();
+  const dupleta = desc.match(/c\d+\s*\(#\d+\)\s*x\s*c\d+\s*\(#\d+\)\s*\[[^\]]+\]/);
+  return dupleta ? `${m.player_id}|${dupleta[0].replace(/\s+/g, "")}` : "";
+}
+function resumirModalidad(rows: any[]) {
+  const lista = movimientosUnicos(rows).filter(m => !esAjusteMovimiento(m));
+  const totals = { jugadas: 0, ganadas: 0, reembolsos: 0, perdidas: 0 };
+  const valido = (m: any) => !esEstadoAnulado(m);
+  const reembolsos = lista.filter(m => claseMovimiento(m) === "reembolso" && valido(m));
   for (const m of lista) {
-    const monto = Math.abs(Number(m?.monto || 0));
-    if (esReembolsoMovimiento(m)) {
-      reembolsos += monto;
-    } else if (esPremioMovimiento(m)) {
-      ganadas += monto;
-    } else {
-      jugadasBrutas += monto;
+    if (!valido(m)) continue;
+    const clase = claseMovimiento(m);
+    const monto = Math.abs(Number(m.monto || 0));
+    if (clase === "reembolso") totals.reembolsos += monto;
+    else if (clase === "premio") totals.ganadas += monto;
+    else if (clase === "jugada") {
+      totals.jugadas += monto;
+      // Solo estados de pérdida explícitos; la ausencia de premios no es una pérdida.
+      if (["lost", "perdedor", "perdido", "perdida"].includes(String(m.estado || "").toLowerCase())) {
+        const refund = reembolsos.filter(r => (r.referencia_id && (r.referencia_id === m.id || (m.referencia_id && r.referencia_id === m.referencia_id))) || (claveJugada(m) && claveJugada(r) === claveJugada(m))).reduce((n, r) => n + Math.abs(Number(r.monto || 0)), 0);
+        totals.perdidas += Math.max(0, monto - refund);
+      }
     }
   }
+  return totals;
+}
 
-  const jugadasNetas = Math.max(0, jugadasBrutas - reembolsos);
-  const neta = ganadas + reembolsos - jugadasBrutas;
-  return { jugadasBrutas, jugadasNetas, ganadas, reembolsos, neta };
+function jugadaReal(bruta: number, reembolsos: number): number {
+  return Math.max(0, bruta - reembolsos);
+}
+
+// Misma clasificación y pérdidas explícitas que Movimientos; bruto y neto separados.
+function totalesDupleta(rows: any[]) {
+  const tot = resumirModalidad(rows.filter(esDupletaMovimiento));
+  return {
+    jugadasBrutas: tot.jugadas,
+    jugadasNetas: jugadaReal(tot.jugadas, tot.reembolsos),
+    ganadas: tot.ganadas,
+    reembolsos: tot.reembolsos,
+    perdidas: tot.perdidas,
+    neta: tot.ganadas + tot.reembolsos - tot.jugadas,
+  };
 }
 
 function fmtSignoMonto(val: number): string {
@@ -354,7 +382,8 @@ function PlayerDupletaModal({ playerId, playerIds, playerName, fechaDesde, fecha
       if (esTodos && (!playerIds || playerIds.length === 0)) return [];
       let query = supabase.from("movimientos").select("*").order("created_at", { ascending: false });
       query = esTodos ? query.in("player_id", playerIds) : query.eq("player_id", playerId);
-      const { data } = await query;
+      const { data, error } = await query;
+      if (error) throw error;
 
       return movimientosUnicos(data ?? []).filter((m: any) => {
         if (esAjusteMovimiento(m)) return false;
@@ -379,13 +408,16 @@ function PlayerDupletaModal({ playerId, playerIds, playerName, fechaDesde, fecha
         </DialogHeader>
         {q.isLoading ? (
           <p className="py-8 text-center text-purple-300 animate-pulse">Consultando dupletas...</p>
+        ) : q.error ? (
+          <p className="py-8 text-center text-destructive">No se pudieron cargar las dupletas: {q.error.message}</p>
         ) : lista.length === 0 ? (
           <p className="py-8 text-center text-slate-400">No hay movimientos de dupleta registrados en este rango de fechas.</p>
         ) : (
           <div className="space-y-2 mt-3">
             {lista.map((m: any, idx: number) => {
-              const esReembolso = esReembolsoMovimiento(m);
-              const esPremio = !esReembolso && esPremioMovimiento(m);
+              const clase = claseMovimiento(m);
+              const esReembolso = clase === "reembolso";
+              const esPremio = clase === "premio";
               return (
                 <div key={idx} className="bg-black p-3 rounded-xl border border-zinc-800 flex justify-between items-center text-xs">
                   <div>
@@ -423,6 +455,8 @@ function armarRematesRango(movimientos: any[], fechaDesde: string, fechaHasta: s
   let totalRematesReembolsos = 0;
 
   for (const m of movimientosUnicos(movimientos)) {
+    // Un premio o reembolso de Dupleta nunca pertenece a Remates.
+    if (esDupletaMovimiento(m)) continue;
     if (!fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta)) continue;
     if (esEstadoAnulado(m)) continue;
 
@@ -828,7 +862,7 @@ function ResumenAuditoriaModal({ fechaDesde, fechaHasta, datos, playerName, onCl
             <div className="flex justify-between items-center">
               <span className="text-purple-300 font-bold">🟣 Dupleta:</span>
               <span className="text-right">
-                Jugados: Bs. {bs(datos.dupletaJugadaBruta)} | Ganados: Bs. {bs(datos.dupletaGanada)} | Reembolsos: Bs. {bs(datos.dupletaReembolsos)}
+                Jugados Brutos: Bs. {bs(datos.dupletaJugadaBruta)} | Jugados Netos: Bs. {bs(datos.dupletaJugada)} | Ganados: Bs. {bs(datos.dupletaGanada)} | Reembolsos: Bs. {bs(datos.dupletaReembolsos)}
                 <span className={`block font-bold ${dupNeta >= 0 ? "text-[#00ff66]" : "text-rose-400"}`}>(Neta: {fmtSignoMonto(dupNeta)})</span>
               </span>
             </div>
@@ -915,6 +949,8 @@ function BanqueroJugadoresPage() {
       if (error) return [];
       return movimientosUnicos(data ?? []).filter((m: any) => fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta));
     },
+    refetchInterval: 15000,
+    refetchIntervalInBackground: true,
   });
 
   const tablaFijaQ = useQuery({
@@ -1037,12 +1073,16 @@ function BanqueroJugadoresPage() {
 
     const totalReembolsos = totalReembolsosValidos(movimientos);
     const dupData = totalesDupleta(movimientos);
-    const reembolsosDeJugadas = (rematesQ.data?.totalReembolsos ?? 0) + dupData.reembolsos;
+    const rematesReembolsos = rematesQ.data?.totalReembolsos ?? 0;
 
     const jugadasBrutas = totalRematesJugados + tfData.totalApostado + winData.totalJugado + dupData.jugadasBrutas;
     const ganadasTotal = totalRematesGanados + tfData.totalPremios + winData.totalPremios + dupData.ganadas;
-    const jugadasNetas = Math.max(0, jugadasBrutas - reembolsosDeJugadas);
-    const perdidasTotal = jugadasNetas > ganadasTotal ? jugadasNetas - ganadasTotal : 0;
+    // Jugadas muestra el bruto menos todos los reembolsos una sola vez, como Movimientos.
+    const jugadasNetas = jugadaReal(jugadasBrutas, totalReembolsos);
+    // Conservar el cálculo de otras modalidades; Dupleta solo pierde con estado explícito.
+    const otrasJugadasNetas = jugadaReal(totalRematesJugados + tfData.totalApostado + winData.totalJugado, rematesReembolsos);
+    const otrasGanadas = totalRematesGanados + tfData.totalPremios + winData.totalPremios;
+    const perdidasTotal = Math.max(0, otrasJugadasNetas - otrasGanadas) + dupData.perdidas;
 
     const saldoNeto =
       totalDepositos +
@@ -1075,7 +1115,7 @@ function BanqueroJugadoresPage() {
       jugadas: jugadasNetas,
       jugadasBrutas,
       reembolsos: totalReembolsos,
-      rematesReembolsos: reembolsosDeJugadas,
+      rematesReembolsos,
       ganadas: ganadasTotal,
       perdidas: perdidasTotal,
       saldoNeto,
