@@ -75,37 +75,37 @@ function esEstadoAnulado(m: any): boolean {
 
 // Reembolso tiene prioridad: devuelve dinero al jugador, no es depósito, jugada ni premio.
 function esReembolsoMovimiento(m: any): boolean {
-  const tipo = String(m?.tipo || "").toLowerCase();
-  const sub = String(m?.sub_tipo || "").toLowerCase();
-  const desc = String(m?.descripcion || "").toLowerCase();
+  const tipo = String(m?.tipo || "").toLowerCase().trim();
+  const sub = String(m?.sub_tipo || "").toLowerCase().trim();
+  const desc = String(m?.descripcion || "").toLowerCase().trim();
   return [tipo, sub, desc].some((v) => v.includes("reembolso"));
 }
 
 function esDepositoMovimiento(m: any): boolean {
   if (esAjusteMovimiento(m) || esReembolsoMovimiento(m)) return false;
-  const sub = String(m?.sub_tipo || "").toLowerCase();
-  const tipo = String(m?.tipo || "").toLowerCase();
+  const sub = String(m?.sub_tipo || "").toLowerCase().trim();
+  const tipo = String(m?.tipo || "").toLowerCase().trim();
   return sub === "deposito" || tipo.includes("deposito");
 }
 
 function esRetiroMovimiento(m: any): boolean {
   if (esAjusteMovimiento(m) || esReembolsoMovimiento(m)) return false;
-  const sub = String(m?.sub_tipo || "").toLowerCase();
-  const tipo = String(m?.tipo || "").toLowerCase();
+  const sub = String(m?.sub_tipo || "").toLowerCase().trim();
+  const tipo = String(m?.tipo || "").toLowerCase().trim();
   return sub === "retiro" || tipo.includes("retiro");
 }
 
 function esDupletaMovimiento(m: any): boolean {
-  const tipo = String(m?.tipo || "").toLowerCase();
-  const sub = String(m?.sub_tipo || "").toLowerCase();
-  const desc = String(m?.descripcion || "").toLowerCase();
+  const tipo = String(m?.tipo || "").toLowerCase().trim();
+  const sub = String(m?.sub_tipo || "").toLowerCase().trim();
+  const desc = String(m?.descripcion || "").toLowerCase().trim();
   return tipo.includes("dupleta") || sub.includes("dupleta") || desc.includes("dupleta");
 }
 
 function esPremioMovimiento(m: any): boolean {
-  const tipo = String(m?.tipo || "").toLowerCase();
-  const sub = String(m?.sub_tipo || "").toLowerCase();
-  const desc = String(m?.descripcion || "").toLowerCase();
+  const tipo = String(m?.tipo || "").toLowerCase().trim();
+  const sub = String(m?.sub_tipo || "").toLowerCase().trim();
+  const desc = String(m?.descripcion || "").toLowerCase().trim();
   const est = String(m?.estado || "").toLowerCase().trim();
   return (
     tipo.includes("premio") ||
@@ -134,25 +134,11 @@ function totalReembolsosValidos(rows: any[]): number {
 }
 
 function claseMovimiento(m: any): string {
-  const tipo = String(m?.tipo || "").toLowerCase();
-  const sub = String(m?.sub_tipo || "").toLowerCase();
-  const desc = String(m?.descripcion || "").toLowerCase();
   if (esAjusteMovimiento(m)) return "ajuste";
   if (esReembolsoMovimiento(m)) return "reembolso";
   if (esDepositoMovimiento(m)) return "deposito";
   if (esRetiroMovimiento(m)) return "retiro";
   if (esPremioMovimiento(m)) return "premio";
-  const estado = String(m?.estado || "").toLowerCase().trim();
-  if (
-    Number(m?.monto || 0) < 0 ||
-    tipo === "remate" ||
-    tipo === "jugada" ||
-    sub === "dupleta" ||
-    esDupletaMovimiento(m) ||
-    ["lost", "perdedor", "perdido", "perdida"].includes(estado)
-  ) {
-    return "jugada";
-  }
   return "jugada";
 }
 
@@ -439,7 +425,7 @@ function PlayerDupletaModal({ playerId, playerIds, playerName, fechaDesde, fecha
                   <div>
                     <span className="font-bold text-white">{m.descripcion || m.tipo}</span>
                     <span className={`block font-bold uppercase ${esReembolso ? "text-sky-300" : esPremio ? "text-[#00ff66]" : "text-purple-300"}`}>
-                      {esReembolso ? "↩️ REEMBOLSO" : esPremio ? "🏆 PREMIO / GANADOR" : "Jugada Dupleta"} · {fechaRemateCaracas(m.created_at) || m.created_at?.split("T")[0]}
+                      {esReembolso ? "↩️ REEMBOLSO" : esPremio ? "🏆 PREMIO / GANADOR" : "Jugada Dupleta"} · {fechaRemateCaracas(m.created_at) || m.created_at?.split("T")[0]} · {String(m.estado || "").toUpperCase()}
                     </span>
                   </div>
                   <span className={`font-bold text-sm ${esReembolso ? "text-sky-300" : esPremio ? "text-[#00ff66]" : "text-purple-300"}`}>
