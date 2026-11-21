@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Trophy, ArrowLeft, Printer, MessageCircle, Award, CheckCircle, Lock, Edit3, DollarSign, Star, Download } from "lucide-react";
 
-const DUPLETA_DESHABILITADA = true;
+const DUPLETA_DESHABILITADA = false;
 
 export const Route = createFileRoute("/_authenticated/dupleta")({
   head: () => ({ meta: [
