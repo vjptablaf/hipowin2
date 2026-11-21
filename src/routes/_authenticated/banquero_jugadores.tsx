@@ -191,7 +191,16 @@ function resumirModalidad(rows: any[]) {
 }
 
 function totalesDupleta(rows: any[]) {
-  return resumirModalidad(rows.filter(esDupletaMovimiento));
+  const listaDupletas = movimientosUnicos(rows).filter(
+    (m: any) => !esAjusteMovimiento(m) && !esEstadoAnulado(m) && esDupletaMovimiento(m)
+  );
+  const res = resumirModalidad(listaDupletas);
+  return {
+    ...res,
+    jugadasBrutas: res.jugadasBrutas,
+    jugadasNetas: res.jugadasBrutas,
+    neta: res.ganadas + res.reembolsos - res.jugadasBrutas,
+  };
 }
 
 function fmtSignoMonto(val: number): string {
