@@ -357,16 +357,23 @@ function DupletaView() {
           const { error: errDel } = await supabase.from("dupletas_apuestas").delete().eq("id", ap.id);
           if (errDel) continue;
 
-          const { data: profData } = await supabase.from("profiles").select("balance").eq("id", ap.user_id).single();
+          const { data: profData } = await supabase
+            .from("profiles")
+            .select("balance, banquero_id")
+            .eq("id", ap.user_id)
+            .single();
           const saldoAnterior = Number(profData?.balance) || 0;
           const montoReembolso = Number(ap.monto);
+          const banqueroJugador = profData?.banquero_id || ap.banquero_id || banqueroIdUsuario || null;
 
           await supabase.from("profiles").update({ balance: saldoAnterior + montoReembolso }).eq("id", ap.user_id);
 
           await supabase.from("movimientos").insert({
             player_id: ap.user_id,
-            banquero_id: banqueroIdUsuario || null,
+            banquero_id: banqueroJugador,
             tipo: "reembolso",
+            sub_tipo: "dupleta",
+            estado: "approved",
             monto: montoReembolso,
             descripcion: `Reembolso Dupleta por Retirado C${c1}(#${ap.caballo_c1}) x C${c2}(#${ap.caballo_c2}) [${hipActual} - ${fecha}]`,
             created_at: new Date().toISOString(),
@@ -560,8 +567,13 @@ function DupletaView() {
   const acreditarPremioMutation = useMutation({
     mutationFn: async ({ ganadorUserId, montoPremio }: { ganadorUserId: string; montoPremio: number }) => {
       if (DUPLETA_DESHABILITADA) throw new Error("La modalidad Dupleta se encuentra deshabilitada.");
-      const { data: profileData } = await supabase.from("profiles").select("balance").eq("id", ganadorUserId).single();
+      const { data: profileData } = await supabase
+        .from("profiles")
+        .select("balance, banquero_id")
+        .eq("id", ganadorUserId)
+        .single();
       const saldoGanador = Number(profileData?.balance) || 0;
+      const banqueroGanador = profileData?.banquero_id || banqueroIdUsuario || null;
 
       const { error: errBal } = await supabase
         .from("profiles")
@@ -571,8 +583,10 @@ function DupletaView() {
 
       const { error: errMov } = await supabase.from("movimientos").insert({
         player_id: ganadorUserId,
-        banquero_id: banqueroIdUsuario || null,
+        banquero_id: banqueroGanador,
         tipo: "premio",
+        sub_tipo: "dupleta",
+        estado: "approved",
         monto: montoPremio,
         descripcion: `Premio Acertado Dupleta C${c1}xC${c2} [${hipActual} - ${fecha}]`,
         created_at: new Date().toISOString(),
@@ -580,8 +594,10 @@ function DupletaView() {
       if (errMov) {
         await supabase.from("movimientos").insert({
           player_id: ganadorUserId,
-          banquero_id: banqueroIdUsuario || null,
+          banquero_id: banqueroGanador,
           tipo: "reembolso",
+          sub_tipo: "dupleta",
+          estado: "approved",
           monto: montoPremio,
           descripcion: `Premio Acertado Dupleta C${c1}xC${c2} [${hipActual} - ${fecha}]`,
           created_at: new Date().toISOString(),
@@ -1170,3 +1186,4 @@ function DupletaView() {
     </main>
   );
 }
+```[cite: 3]
