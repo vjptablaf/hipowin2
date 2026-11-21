@@ -470,7 +470,6 @@ function ResumenBanqueroPage() {
 
       // Reembolso tiene prioridad: no es depósito, jugada ni premio.
       if (esReembolsoMovimiento(tipoRaw, subTipoRaw, descLower)) {
-        if (estLower !== "approved") return;
         totalReembolsos += absMonto;
         lista.push({
           id: `mov-reemb-${m.id}`,
