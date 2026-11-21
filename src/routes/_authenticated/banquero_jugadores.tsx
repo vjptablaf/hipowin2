@@ -74,6 +74,7 @@ function esEstadoAnulado(m: any): boolean {
 }
 
 // Reembolso tiene prioridad: devuelve dinero al jugador, no es depósito, jugada ni premio.
+// Nota: puede venir con estado "pending" o "approved" (se excluyen solo los anulados).
 function esReembolsoMovimiento(m: any): boolean {
   const tipo = String(m?.tipo || "").toLowerCase().trim();
   const sub = String(m?.sub_tipo || "").toLowerCase().trim();
@@ -190,21 +191,40 @@ function resumirModalidad(rows: any[]) {
   };
 }
 
-// Alineado con Movimientos.tsx para Dupleta:
-// jugadas = jugadasBrutas, ganadas = premios, reembolsos = reembolsos de dupleta,
-// neta = ganadas + reembolsos - jugadas
-function totalesDupleta(rows: any[]) {
-  const listaDupletas = movimientosUnicos(rows).filter(
-    (m: any) => !esAjusteMovimiento(m) && !esEstadoAnulado(m) && esDupletaMovimiento(m)
+function totalesDupleta(rows: any[], playerIdLog = "") {
+  const unicos = movimientosUnicos(rows).filter(
+    (m: any) => !esAjusteMovimiento(m) && !esEstadoAnulado(m)
   );
+  const jugadasYPremiosDup = unicos.filter((m: any) => esDupletaMovimiento(m) && !esReembolsoMovimiento(m));
+  const idsDup = new Set(jugadasYPremiosDup.map((m: any) => m.id).filter(Boolean));
+  const clavesDup = new Set(jugadasYPremiosDup.map((m: any) => claveJugada(m)).filter(Boolean));
+
+  const reembolsosDup = unicos.filter((m: any) => {
+    if (!esReembolsoMovimiento(m)) return false;
+    if (esDupletaMovimiento(m)) return true;
+    if (m.referencia_id && idsDup.has(m.referencia_id)) return true;
+    const c = claveJugada(m);
+    if (c && clavesDup.has(c)) return true;
+    return false;
+  });
+
+  const listaDupletas = movimientosUnicos([...jugadasYPremiosDup, ...reembolsosDup]);
   const res = resumirModalidad(listaDupletas);
   const jugadasNetas = Math.max(0, res.jugadasBrutas - res.reembolsos);
+  const neta = res.ganadas + res.reembolsos - res.jugadasBrutas;
+
+  console.groupCollapsed(`[DEBUG DUPLETA - player_id: ${playerIdLog || "N/A"}]`);
+  console.log("Jugadas/Premios Dupleta:", jugadasYPremiosDup.length, jugadasYPremiosDup);
+  console.log("Reembolsos Dupleta:", reembolsosDup.length, reembolsosDup);
+  console.log("Totales:", { jugadas: res.jugadasBrutas, jugadasNetas, ganadas: res.ganadas, reembolsos: res.reembolsos, neta });
+  console.groupEnd();
+
   return {
     ...res,
     jugadas: res.jugadasBrutas,
     jugadasBrutas: res.jugadasBrutas,
     jugadasNetas,
-    neta: res.ganadas + res.reembolsos - res.jugadasBrutas,
+    neta,
   };
 }
 
@@ -401,18 +421,30 @@ function PlayerDupletaModal({ playerId, playerIds, playerName, fechaDesde, fecha
       const { data, error } = await query;
       if (error) throw error;
 
-      return movimientosUnicos(data ?? []).filter((m: any) => {
-        if (esAjusteMovimiento(m)) return false;
-        if (esEstadoAnulado(m)) return false;
-        return esDupletaMovimiento(m) && fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta);
-      });
+      const enRango = movimientosUnicos(data ?? []).filter(
+        (m: any) => !esAjusteMovimiento(m) && !esEstadoAnulado(m) && fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta)
+      );
+      const jugadasDup = enRango.filter((m: any) => esDupletaMovimiento(m) && !esReembolsoMovimiento(m));
+      const idsDup = new Set(jugadasDup.map((m: any) => m.id).filter(Boolean));
+      const clavesDup = new Set(jugadasDup.map((m: any) => claveJugada(m)).filter(Boolean));
+
+      return movimientosUnicos([
+        ...jugadasDup,
+        ...enRango.filter((m: any) => {
+          if (!esReembolsoMovimiento(m)) return false;
+          if (esDupletaMovimiento(m)) return true;
+          if (m.referencia_id && idsDup.has(m.referencia_id)) return true;
+          const c = claveJugada(m);
+          return !!(c && clavesDup.has(c));
+        }),
+      ]);
     },
     refetchInterval: 15000,
     refetchIntervalInBackground: true,
   });
 
   const lista = q.data ?? [];
-  const tot = totalesDupleta(lista);
+  const tot = totalesDupleta(lista, playerId);
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -929,7 +961,7 @@ function BanqueroJugadoresPage() {
       const { data, error } = await supabase
         .from("profiles")
         .select("id, display_name, email, balance")
-        .order("display_name");
+        .order("id");
       if (error) throw error;
       return data ?? [];
     },
@@ -948,7 +980,7 @@ function BanqueroJugadoresPage() {
   const jugadorActivo = esTodos ? null : players.find((p) => p.id === selectedPlayerId) || null;
   const nombreJugadorActivo = esTodos
     ? `TODOS LOS JUGADORES (${players.length})`
-    : jugadorActivo?.display_name || jugadorActivo?.email || "JUGADOR";
+    : jugadorActivo?.display_name || jugadorActivo?.id || "JUGADOR";
   const saldoCartera = esTodos
     ? players.reduce((acc, p) => acc + Number(p.balance || 0), 0)
     : Number(jugadorActivo?.balance || 0);
@@ -962,7 +994,8 @@ function BanqueroJugadoresPage() {
       const { data, error } = await query;
 
       if (error) return [];
-      return movimientosUnicos(data ?? []).filter((m: any) => fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta));
+      const filtrados = movimientosUnicos(data ?? []).filter((m: any) => fechaEnRangoCaracas(m.created_at, fechaDesde, fechaHasta));
+      return filtrados;
     },
     refetchInterval: 15000,
     refetchIntervalInBackground: true,
@@ -1087,7 +1120,7 @@ function BanqueroJugadoresPage() {
         return acc + Math.abs(val);
       }, 0);
 
-    const dupData = totalesDupleta(movimientos);
+    const dupData = totalesDupleta(movimientos, selectedPlayerId);
     const totalReembolsos = totalReembolsosValidos(movimientos);
 
     const jugadasBrutas = totalRematesJugados + tfData.totalApostado + winData.totalJugado + dupData.jugadasBrutas;
@@ -1138,7 +1171,7 @@ function BanqueroJugadoresPage() {
       leDebe,
       estatusTexto,
     };
-  }, [movimientos, tfData, winData, saldoCartera, rematesQ.data]);
+  }, [movimientos, tfData, winData, saldoCartera, rematesQ.data, selectedPlayerId]);
 
   const rangoTexto = etiquetaRango(fechaDesde, fechaHasta);
 
@@ -1181,7 +1214,7 @@ function BanqueroJugadoresPage() {
             </div>
 
             <div className="space-y-1">
-              <Label htmlFor="bq-select-jugador" className="text-xs font-bold text-[#00ff66] uppercase">Seleccionar Jugador:</Label>
+              <Label htmlFor="bq-select-jugador" className="text-xs font-bold text-[#00ff66] uppercase">Seleccionar Jugador (Player ID):</Label>
               <select
                 id="bq-select-jugador"
                 value={selectedPlayerId}
@@ -1193,7 +1226,7 @@ function BanqueroJugadoresPage() {
                 </option>
                 {players.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.display_name ?? p.email} (Saldo: Bs. {bs(Number(p.balance))})
+                    {p.display_name || p.id} — ID: {String(p.id).slice(0, 8)} (Saldo: Bs. {bs(Number(p.balance))})
                   </option>
                 ))}
               </select>
@@ -1229,7 +1262,9 @@ function BanqueroJugadoresPage() {
                   <ShieldCheck className="h-8 w-8 text-[#00ff66] shrink-0" />
                 )}
                 <div>
-                  <span className="text-[10px] uppercase tracking-wider font-bold block text-slate-300">Jugador: {nombreJugadorActivo}</span>
+                  <span className="text-[10px] uppercase tracking-wider font-bold block text-slate-300">
+                    Jugador: {nombreJugadorActivo} {!esTodos && `· Player ID: ${selectedPlayerId}`}
+                  </span>
                   <strong className={`text-sm sm:text-base font-black uppercase ${resumenJugador.leDebe ? "text-rose-400" : "text-[#00ff66]"}`}>
                     {resumenJugador.leDebe ? "⚠️ LE DEBE AL BANQUERO" : "✅ SALDO A FAVOR / AL DÍA"}
                   </strong>
