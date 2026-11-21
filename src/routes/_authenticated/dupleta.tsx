@@ -604,7 +604,7 @@ function DupletaView() {
         .from("movimientos")
         .select("id")
         .eq("player_id", ganadorUserId)
-        .eq("tipo", "premio")
+        .eq("tipo", "apuesta_win")
         .eq("sub_tipo", "dupleta")
         .eq("descripcion", descPremio)
         .limit(1);
@@ -632,7 +632,7 @@ function DupletaView() {
       const { error: errMov } = await supabase.from("movimientos").insert({
         player_id: ganadorUserId,
         banquero_id: banqueroGanador,
-        tipo: "premio",
+        tipo: "apuesta_win",
         sub_tipo: "dupleta",
         estado: "approved",
         monto: montoPremio,
