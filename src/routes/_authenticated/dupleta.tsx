@@ -1186,4 +1186,3 @@ function DupletaView() {
     </main>
   );
 }
-```[cite: 3]
