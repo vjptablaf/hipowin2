@@ -69,6 +69,7 @@ function DupletaView() {
   const [ticketModal, setTicketModal] = useState<any | null>(null);
   const [showPremiacionModal, setShowPremiacionModal] = useState(false);
   const [showFavoritosModal, setShowFavoritosModal] = useState(false);
+  const [premiosAcreditadosIds, setPremiosAcreditadosIds] = useState<Record<string, boolean>>({});
 
   // Estados locales para los 6 favoritos que ingresa el admin
   const [favsC1Input, setFavsC1Input] = useState<string>("");
@@ -300,6 +301,26 @@ function DupletaView() {
   });
   const apuestas = DUPLETA_DESHABILITADA ? [] : (apuestasQuery.data || []);
 
+  // Nombres de jugadores para mostrar en combinaciones
+  const jugadoresIdsUnicos = [...new Set((apuestas || []).map((a: any) => a.user_id).filter(Boolean))];
+  const jugadoresQuery = useQuery({
+    enabled: !DUPLETA_DESHABILITADA && isAdmin && jugadoresIdsUnicos.length > 0,
+    queryKey: ["dupleta-jugadores-nombres", jugadoresIdsUnicos.join(",")],
+    queryFn: async () => {
+      if (DUPLETA_DESHABILITADA || jugadoresIdsUnicos.length === 0) return {};
+      const { data } = await supabase
+        .from("profiles")
+        .select("id, display_name, email")
+        .in("id", jugadoresIdsUnicos);
+      const map: Record<string, string> = {};
+      (data ?? []).forEach((p: any) => {
+        map[p.id] = p.display_name || p.email || `Jugador ${String(p.id).slice(0, 8)}`;
+      });
+      return map;
+    },
+  });
+  const jugadoresNombres = jugadoresQuery.data || {};
+
   // Saldo del usuario
   const userSaldoQuery = useQuery({
     enabled: !!userId,
@@ -468,8 +489,14 @@ function DupletaView() {
         })
         .eq("id", dupletaConfig.id);
       if (error) throw error;
+      return { g1, g2 };
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
+      if (res?.g1 !== null && res?.g2 !== null) {
+        toast.success(`🏆 Combinación #${res.g1} x #${res.g2} marcada como GANADORA.`);
+      } else {
+        toast.info("Ganadores actualizados.");
+      }
       queryClient.invalidateQueries({ queryKey: ["dupleta-config-exact"] });
     },
     onError: (e: any) => toast.error("Error al guardar ganador: " + e.message),
@@ -565,13 +592,34 @@ function DupletaView() {
   });
 
   const acreditarPremioMutation = useMutation({
-    mutationFn: async ({ ganadorUserId, montoPremio }: { ganadorUserId: string; montoPremio: number }) => {
+    mutationFn: async ({ apuestaId, ganadorUserId, montoPremio, combLabel }: { apuestaId?: string; ganadorUserId: string; montoPremio: number; combLabel?: string }) => {
       if (DUPLETA_DESHABILITADA) throw new Error("La modalidad Dupleta se encuentra deshabilitada.");
-      const { data: profileData } = await supabase
+      if (!ganadorUserId || montoPremio <= 0) throw new Error("Datos inválidos para acreditar el premio.");
+      if (apuestaId && premiosAcreditadosIds[apuestaId]) {
+        throw new Error("Este premio ya fue acreditado.");
+      }
+
+      const descPremio = `Premio Acertado Dupleta ${combLabel || `C${c1}xC${c2}`} [${hipActual} - ${fecha}]`;
+      const { data: movExistente } = await supabase
+        .from("movimientos")
+        .select("id")
+        .eq("player_id", ganadorUserId)
+        .eq("tipo", "premio")
+        .eq("sub_tipo", "dupleta")
+        .eq("descripcion", descPremio)
+        .limit(1);
+
+      if (movExistente && movExistente.length > 0) {
+        throw new Error("Este premio ya fue registrado anteriormente en movimientos.");
+      }
+
+      const { data: profileData, error: errProf } = await supabase
         .from("profiles")
         .select("balance, banquero_id")
         .eq("id", ganadorUserId)
         .single();
+      if (errProf) throw errProf;
+
       const saldoGanador = Number(profileData?.balance) || 0;
       const banqueroGanador = profileData?.banquero_id || banqueroIdUsuario || null;
 
@@ -588,23 +636,17 @@ function DupletaView() {
         sub_tipo: "dupleta",
         estado: "approved",
         monto: montoPremio,
-        descripcion: `Premio Acertado Dupleta C${c1}xC${c2} [${hipActual} - ${fecha}]`,
+        descripcion: descPremio,
         created_at: new Date().toISOString(),
       });
-      if (errMov) {
-        await supabase.from("movimientos").insert({
-          player_id: ganadorUserId,
-          banquero_id: banqueroGanador,
-          tipo: "reembolso",
-          sub_tipo: "dupleta",
-          estado: "approved",
-          monto: montoPremio,
-          descripcion: `Premio Acertado Dupleta C${c1}xC${c2} [${hipActual} - ${fecha}]`,
-          created_at: new Date().toISOString(),
-        });
-      }
+      if (errMov) throw errMov;
+
+      return { apuestaId };
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
+      if (res?.apuestaId) {
+        setPremiosAcreditadosIds((prev) => ({ ...prev, [res.apuestaId!]: true }));
+      }
       toast.success("¡Premio acreditado exitosamente y registrado en movimientos!");
       setShowPremiacionModal(false);
       queryClient.invalidateQueries({ queryKey: ["user-saldo-dupleta"] });
@@ -802,6 +844,108 @@ function DupletaView() {
         {!DUPLETA_DESHABILITADA && (hipQuery.error || configQuery.error || progIdsQuery.error || horsesQuery.error || publicadaQuery.error) && <p role="alert">{(hipQuery.error || configQuery.error || progIdsQuery.error || horsesQuery.error || publicadaQuery.error)?.message}</p>}
         {!DUPLETA_DESHABILITADA && cargada && (progIdsQuery.isFetching || horsesQuery.isFetching) && <p role="status">Cargando dupleta…</p>}
         <p role="status">{DUPLETA_DESHABILITADA ? "Dupleta deshabilitada." : (!cargada ? (isAdmin ? "Sin carreras cargadas." : "No hay dupleta habilitada para hoy.") : null)}</p>
+
+        {/* COMBINACIONES JUGADAS (SELECCIONAR GANADORA Y ACREDITAR) */}
+        {!DUPLETA_DESHABILITADA && cargada && isAdmin && apuestas.length > 0 && (
+          <div className="bg-[#060a08] border-2 border-amber-500/50 p-4 rounded-2xl space-y-3 shadow-lg">
+            <div className="flex items-center justify-between flex-wrap gap-2 border-b border-amber-500/30 pb-2">
+              <h2 className="text-sm sm:text-base font-black text-amber-400 uppercase flex items-center gap-2">
+                <Trophy className="h-5 w-5 text-amber-400" /> Combinaciones Jugadas ({apuestas.length})
+              </h2>
+              <span className="text-[11px] text-slate-300 font-bold">
+                Haz clic en una combinación para marcarla como ganadora y acreditar el premio
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {apuestas.map((ap: any) => {
+                const n1 = Number(ap.caballo_c1);
+                const n2 = Number(ap.caballo_c2);
+                const esCombGanadora = ganadorC1 === n1 && ganadorC2 === n2;
+                const yaAcreditado = !!premiosAcreditadosIds[ap.id];
+                const nombreJugador = jugadoresNombres[ap.user_id] || `Jugador ID: ${String(ap.user_id || "").slice(0, 8)}`;
+                const combLabel = `C${c1}(#${n1}) x C${c2}(#${n2})`;
+
+                return (
+                  <div
+                    key={ap.id}
+                    onClick={() => {
+                      if (!esCombGanadora) {
+                        actualizarGanadoresMutation.mutate({ g1: n1, g2: n2 });
+                      }
+                    }}
+                    className={`rounded-xl border-2 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all cursor-pointer ${
+                      esCombGanadora
+                        ? "bg-amber-950/50 border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.35)]"
+                        : "bg-black/90 border-emerald-500/30 hover:border-amber-400/70"
+                    }`}
+                  >
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-black text-white">
+                          #{n1} - #{n2}
+                        </span>
+                        {esCombGanadora && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-amber-500 text-black">
+                            🏆 GANADORA
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs font-bold text-[#00ff66] truncate">{nombreJugador}</p>
+                      <p className="text-[11px] text-slate-400">
+                        Jugado: <strong className="text-white">Bs. {Number(ap.monto || 0).toLocaleString("es-VE", { minimumFractionDigits: 2 })}</strong> · Premio: <strong className="text-amber-300">Bs. {premioTotal.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</strong>
+                      </p>
+                    </div>
+
+                    <div
+                      className="flex items-center gap-2 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Button
+                        type="button"
+                        disabled={actualizarGanadoresMutation.isPending || esCombGanadora}
+                        onClick={() => actualizarGanadoresMutation.mutate({ g1: n1, g2: n2 })}
+                        className={`h-10 px-3 text-xs font-black ${
+                          esCombGanadora
+                            ? "bg-amber-500 text-black"
+                            : "bg-zinc-900 hover:bg-amber-500 hover:text-black text-amber-300 border border-amber-500/50"
+                        }`}
+                      >
+                        {esCombGanadora ? "Ganadora" : "Marcar Ganadora"}
+                      </Button>
+
+                      <Button
+                        type="button"
+                        disabled={acreditarPremioMutation.isPending || yaAcreditado}
+                        onClick={async () => {
+                          let g1Actual = ganadorC1;
+                          let g2Actual = ganadorC2;
+                          if (g1Actual !== n1 || g2Actual !== n2) {
+                            await actualizarGanadoresMutation.mutateAsync({ g1: n1, g2: n2 });
+                            g1Actual = n1;
+                            g2Actual = n2;
+                          }
+                          if (confirm(`¿Confirma marcar ${combLabel} como ganadora y acreditar Bs. ${premioTotal.toFixed(2)} a ${nombreJugador}?`)) {
+                            acreditarPremioMutation.mutate({
+                              apuestaId: ap.id,
+                              ganadorUserId: ap.user_id,
+                              montoPremio: premioTotal,
+                              combLabel: `#${g1Actual}x#${g2Actual}`,
+                            });
+                          }
+                        }}
+                        className="h-10 px-3 text-xs font-black bg-[#00ff66] hover:bg-emerald-400 text-black disabled:opacity-50"
+                      >
+                        <CheckCircle className="h-4 w-4 mr-1" />
+                        {yaAcreditado ? "Acreditado" : "Acreditar"}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* MATRIZ / GRID DE DUPLETA */}
         {!DUPLETA_DESHABILITADA && cargada && <div className="space-y-2">
@@ -1146,7 +1290,8 @@ function DupletaView() {
                   </div>
                 ) : (
                   apuestasGanadoras.map((ap) => {
-                    const identificadorJugador = "Jugador ID: " + ap.user_id.slice(0, 8);
+                    const identificadorJugador = jugadoresNombres[ap.user_id] || ("Jugador ID: " + ap.user_id.slice(0, 8));
+                    const yaAcreditado = !!premiosAcreditadosIds[ap.id];
                     return (
                       <div key={ap.id} className="bg-zinc-950 p-3 rounded-xl border border-emerald-500/50 flex items-center justify-between gap-2">
                         <div>
@@ -1157,13 +1302,18 @@ function DupletaView() {
                           <Button
                             onClick={() => {
                               if (confirm(`¿Confirma acreditar el premio de Bs. ${premioTotal.toFixed(2)} a este jugador?`)) {
-                                acreditarPremioMutation.mutate({ ganadorUserId: ap.user_id, montoPremio: premioTotal });
+                                acreditarPremioMutation.mutate({
+                                  apuestaId: ap.id,
+                                  ganadorUserId: ap.user_id,
+                                  montoPremio: premioTotal,
+                                  combLabel: `#${ganadorC1}x#${ganadorC2}`,
+                                });
                               }
                             }}
-                            disabled={acreditarPremioMutation.isPending}
-                            className="bg-[#00ff66] hover:bg-emerald-400 text-black font-black text-xs px-4 h-10"
+                            disabled={acreditarPremioMutation.isPending || yaAcreditado}
+                            className="bg-[#00ff66] hover:bg-emerald-400 text-black font-black text-xs px-4 h-10 disabled:opacity-50"
                           >
-                            <CheckCircle className="h-4 w-4 mr-1" /> Acreditar Premio
+                            <CheckCircle className="h-4 w-4 mr-1" /> {yaAcreditado ? "Acreditado" : "Acreditar Premio"}
                           </Button>
                         )}
                       </div>
