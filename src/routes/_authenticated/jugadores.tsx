@@ -3,7 +3,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useMemo } from "react";
-import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, MessageCircle, ArrowDownCircle, ArrowUpCircle, Ticket, Database, Flame, DollarSign, KeyRound, ListOrdered } from "lucide-react";
+import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, MessageCircle, ArrowDownCircle, ArrowUpCircle, Ticket, Database, Flame, KeyRound, ListOrdered, UserPlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
@@ -120,7 +120,7 @@ function JugadoresPage() {
   const qc = useQueryClient();
   const [editingPlayer, setEditingPlayer] = useState<PlayerRow | null>(null);
   const [auditingPlayer, setAuditingPlayer] = useState<PlayerRow | null>(null);
-  const [editingBalancePlayer, setEditingBalancePlayer] = useState<PlayerRow | null>(null);
+  const [showAddPlayerModal, setShowAddPlayerModal] = useState(false);
   const [editingPasswordPlayer, setEditingPasswordPlayer] = useState<PlayerRow | null>(null);
 
   const playersQ = useQuery({
@@ -217,24 +217,35 @@ function JugadoresPage() {
 
         {/* LISTADO DE JUGADORES VINCULADOS */}
         <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
-          <div className="flex items-center justify-between gap-3 border-b border-[#00ff66]/20 pb-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap border-b border-[#00ff66]/20 pb-3">
             <h2 className="text-lg font-bold text-[#00ff66] flex items-center gap-2">
               <Users className="h-5 w-5" />
               Vinculados ({players.length})
             </h2>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/40 bg-black/60 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.1)] transition-all"
-              disabled={playersQ.isFetching}
-              onClick={async () => {
-                await playersQ.refetch();
-                toast.success("Lista actualizada");
-              }}
-            >
-              <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${playersQ.isFetching ? "animate-spin" : ""}`} />
-              {playersQ.isFetching ? "Actualizando..." : "Actualizar"}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/60 bg-[#00ff66]/20 text-[#00ff66] hover:bg-[#00ff66] hover:text-black shadow-[0_0_10px_rgba(0,255,102,0.15)] transition-all"
+                onClick={() => setShowAddPlayerModal(true)}
+              >
+                <UserPlus className="h-3.5 w-3.5 mr-1.5" />
+                Agregar jugador
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/40 bg-black/60 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.1)] transition-all"
+                disabled={playersQ.isFetching}
+                onClick={async () => {
+                  await playersQ.refetch();
+                  toast.success("Lista actualizada");
+                }}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${playersQ.isFetching ? "animate-spin" : ""}`} />
+                {playersQ.isFetching ? "Actualizando..." : "Actualizar"}
+              </Button>
+            </div>
           </div>
 
           <ul className="mt-4 space-y-3">
@@ -244,7 +255,6 @@ function JugadoresPage() {
                 player={p}
                 onEditLimits={(player) => setEditingPlayer(player)}
                 onAudit={(player) => setAuditingPlayer(player)}
-                onEditBalance={(player) => setEditingBalancePlayer(player)}
                 onEditPassword={(player) => setEditingPasswordPlayer(player)}
               />
             ))}
@@ -267,12 +277,12 @@ function JugadoresPage() {
         />
       )}
 
-      {editingBalancePlayer && (
-        <EditBalanceModal
-          player={editingBalancePlayer}
-          onClose={() => setEditingBalancePlayer(null)}
-          onUpdated={() => {
-            setEditingBalancePlayer(null);
+      {showAddPlayerModal && session?.userId && (
+        <AddPlayerModal
+          banqueroId={session.userId}
+          onClose={() => setShowAddPlayerModal(false)}
+          onCreated={() => {
+            setShowAddPlayerModal(false);
             qc.invalidateQueries({ queryKey: ["my-players", session?.userId] });
           }}
         />
@@ -299,13 +309,11 @@ function PlayerCard({
   player,
   onEditLimits,
   onAudit,
-  onEditBalance,
   onEditPassword,
 }: {
   player: PlayerRow;
   onEditLimits: (player: PlayerRow) => void;
   onAudit: (player: PlayerRow) => void;
-  onEditBalance: (player: PlayerRow) => void;
   onEditPassword: (player: PlayerRow) => void;
 }) {
   return (
@@ -337,15 +345,6 @@ function PlayerCard({
             <Button
               size="icon"
               variant="outline"
-              className="h-8 w-8 border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66]"
-              title="Modificar saldo del jugador"
-              onClick={() => onEditBalance(player)}
-            >
-              <DollarSign className="h-4 w-4" />
-            </Button>
-            <Button
-              size="icon"
-              variant="outline"
               className="h-8 w-8 border-amber-500/40 bg-amber-950/30 text-amber-400 hover:bg-amber-500 hover:text-black"
               title="Cambiar contraseña del jugador"
               onClick={() => onEditPassword(player)}
@@ -368,39 +367,76 @@ function PlayerCard({
   );
 }
 
-function EditBalanceModal({
-  player,
+function AddPlayerModal({
+  banqueroId,
   onClose,
-  onUpdated,
+  onCreated,
 }: {
-  player: PlayerRow;
+  banqueroId: string;
   onClose: () => void;
-  onUpdated: () => void;
+  onCreated: () => void;
 }) {
-  const [nuevoSaldo, setNuevoSaldo] = useState(String(player.balance ?? 0));
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [saldoInicial, setSaldoInicial] = useState("0");
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!email.trim() || !password || password.length < 6) {
+      toast.error("Ingresa un correo válido y una clave de al menos 6 caracteres.");
+      return;
+    }
+
     try {
       setIsSaving(true);
-      const val = Number(nuevoSaldo);
-      if (isNaN(val)) {
-        toast.error("Ingresa un monto válido.");
-        return;
+      const montoSaldo = Number(saldoInicial);
+      const balanceVal = isNaN(montoSaldo) ? 0 : montoSaldo;
+
+      const { data: authData, error: authErr } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          emailRedirectTo: window.location.origin,
+          data: {
+            display_name: displayName.trim() || null,
+            banquero_id: banqueroId,
+          },
+        },
+      });
+
+      if (authErr) throw authErr;
+
+      const createdUserId = authData?.user?.id;
+      if (createdUserId) {
+        const { error: profErr } = await supabase
+          .from("profiles")
+          .upsert(
+            {
+              id: createdUserId,
+              email: email.trim(),
+              display_name: displayName.trim() || null,
+              banquero_id: banqueroId,
+              balance: balanceVal,
+            },
+            { onConflict: "id" }
+          );
+
+        if (profErr) throw profErr;
+
+        await supabase
+          .from("user_roles")
+          .upsert(
+            { user_id: createdUserId, role: "jugador" },
+            { onConflict: "user_id,role" }
+          );
       }
 
-      const { error } = await supabase
-        .from("profiles")
-        .update({ balance: val })
-        .eq("id", player.id);
-
-      if (error) throw error;
-
-      toast.success(`Saldo actualizado exitosamente a Bs. ${bs(val)}`);
-      onUpdated();
+      toast.success("Jugador agregado y asociado a tu banca con éxito.");
+      onCreated();
     } catch (err: any) {
-      toast.error(err?.message || "Error al actualizar el saldo.");
+      toast.error(err?.message || "No se pudo agregar el jugador.");
     } finally {
       setIsSaving(false);
     }
@@ -411,8 +447,8 @@ function EditBalanceModal({
       <div className="w-full max-w-sm rounded-2xl border border-[#00ff66]/40 bg-[#060a08] p-5 shadow-[0_0_30px_rgba(0,255,102,0.15)] text-slate-100 space-y-4">
         <div className="flex items-center justify-between border-b border-[#00ff66]/30 pb-3">
           <div className="flex items-center gap-2 text-[#00ff66] font-bold text-sm">
-            <DollarSign className="h-5 w-5" />
-            <span>Modificar Saldo — {player.display_name || "Jugador"}</span>
+            <UserPlus className="h-5 w-5" />
+            <span>Agregar Jugador</span>
           </div>
           <Button
             variant="ghost"
@@ -424,16 +460,52 @@ function EditBalanceModal({
           </Button>
         </div>
 
-        <form onSubmit={handleSave} className="space-y-4 text-xs">
-          <div className="space-y-1.5">
-            <Label className="text-[10px] uppercase text-slate-400 font-bold">Nuevo Saldo (Bs.)</Label>
+        <form onSubmit={handleSave} className="space-y-3.5 text-xs">
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase text-slate-400 font-bold">Nombre</Label>
+            <Input
+              type="text"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="Nombre del jugador"
+              className="h-10 bg-black border-[#00ff66]/40 text-white font-bold text-xs"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase text-slate-400 font-bold">Correo</Label>
+            <Input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="jugador@correo.com"
+              className="h-10 bg-black border-[#00ff66]/40 text-white font-bold text-xs"
+              autoFocus
+            />
+          </div>
+
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase text-slate-400 font-bold">Clave (Mín. 6 caracteres)</Label>
+            <Input
+              type="password"
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••"
+              className="h-10 bg-black border-[#00ff66]/40 text-white font-bold text-xs"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase text-slate-400 font-bold">Saldo Inicial (Bs.)</Label>
             <Input
               type="number"
               step="0.01"
-              value={nuevoSaldo}
-              onChange={(e) => setNuevoSaldo(e.target.value)}
-              className="h-10 bg-black border-[#00ff66]/50 text-[#00ff66] font-bold text-base text-center"
-              autoFocus
+              value={saldoInicial}
+              onChange={(e) => setSaldoInicial(e.target.value)}
+              className="h-10 bg-black border-[#00ff66]/50 text-[#00ff66] font-bold text-sm text-center"
             />
           </div>
 
@@ -444,7 +516,7 @@ function EditBalanceModal({
               className="flex-1 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider h-10 shadow-[0_0_15px_rgba(0,255,102,0.3)] transition-all"
             >
               <Save className="w-4 h-4 mr-1.5" />
-              {isSaving ? "GUARDANDO..." : "ACTUALIZAR SALDO"}
+              {isSaving ? "GUARDANDO..." : "AGREGAR JUGADOR"}
             </Button>
             <Button
               type="button"
