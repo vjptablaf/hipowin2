@@ -86,18 +86,18 @@ function armarRematesJugador(movimientos: any[], playerId: string, playerName: s
     const valor = Number(m.monto || 0);
     const absVal = Math.abs(valor);
 
-    const esPremio = 
-      subTipo === "remate_premio" || 
-      subTipo.includes("premio") || 
-      tipo.includes("premio") || 
-      desc.includes("premio") || 
+    const esPremio =
+      subTipo === "remate_premio" ||
+      subTipo.includes("premio") ||
+      tipo.includes("premio") ||
+      desc.includes("premio") ||
       desc.includes("ganador") ||
       desc.includes("pago de remate");
 
-    const esRemateGeneral = 
+    const esRemateGeneral =
       esPremio ||
-      subTipo.includes("remate") || 
-      tipo.includes("remate") || 
+      subTipo.includes("remate") ||
+      tipo.includes("remate") ||
       desc.includes("remate") ||
       desc.includes("cierre");
 
@@ -394,6 +394,9 @@ function AddPlayerModal({
       const montoSaldo = Number(saldoInicial);
       const balanceVal = isNaN(montoSaldo) ? 0 : montoSaldo;
 
+      const { data: currentSessionData } = await supabase.auth.getSession();
+      const banqueroSession = currentSessionData?.session;
+
       const { data: authData, error: authErr } = await supabase.auth.signUp({
         email: email.trim(),
         password,
@@ -401,36 +404,32 @@ function AddPlayerModal({
           emailRedirectTo: window.location.origin,
           data: {
             display_name: displayName.trim() || null,
-            banquero_id: banqueroId,
           },
         },
       });
 
       if (authErr) throw authErr;
 
+      if (banqueroSession?.access_token && banqueroSession?.refresh_token) {
+        const { data: afterSession } = await supabase.auth.getSession();
+        if (afterSession?.session?.user?.id !== banqueroId) {
+          await supabase.auth.setSession({
+            access_token: banqueroSession.access_token,
+            refresh_token: banqueroSession.refresh_token,
+          });
+        }
+      }
+
       const createdUserId = authData?.user?.id;
       if (createdUserId) {
-        const { error: profErr } = await supabase
-          .from("profiles")
-          .upsert(
-            {
-              id: createdUserId,
-              email: email.trim(),
-              display_name: displayName.trim() || null,
-              banquero_id: banqueroId,
-              balance: balanceVal,
-            },
-            { onConflict: "id" }
-          );
+        const { error: rpcErr } = await supabase.rpc("banquero_crear_vincular_jugador", {
+          _player_id: createdUserId,
+          _email: email.trim(),
+          _display_name: displayName.trim() || null,
+          _saldo_inicial: balanceVal,
+        });
 
-        if (profErr) throw profErr;
-
-        await supabase
-          .from("user_roles")
-          .upsert(
-            { user_id: createdUserId, role: "jugador" },
-            { onConflict: "user_id,role" }
-          );
+        if (rpcErr) throw rpcErr;
       }
 
       toast.success("Jugador agregado y asociado a tu banca con éxito.");
@@ -643,7 +642,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   const [selectedMovement, setSelectedMovement] = useState<MovimientoAuditoria | null>(null);
   const [showAllDetailsModal, setShowAllDetailsModal] = useState(false);
   const qc = useQueryClient();
-  
+
   const [filtroTipo, setFiltroTipo] = useState<string>("todos");
   const [fechaDesde, setFechaDesde] = useState("");
   const [fechaHasta, setFechaHasta] = useState("");
@@ -666,7 +665,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
             const tipoRaw = String(m.tipo || "movimiento").toLowerCase();
             const descLower = String(m.descripcion || "").toLowerCase();
             const subTipo = String(m.sub_tipo || "").toLowerCase();
-            
+
             let tipoNormalizado = tipoRaw;
             if (subTipo.includes("remate") || tipoRaw.includes("remate") || descLower.includes("remate") || descLower.includes("cierre")) {
               tipoNormalizado = "remate";
@@ -796,7 +795,7 @@ function AuditPlayerModal({ player, onClose }: { player: PlayerRow; onClose: () 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5 font-mono">
       <div className="w-full max-w-2xl rounded-2xl border border-cyan-500/50 bg-[#060a08] p-5 shadow-[0_0_40px_rgba(6,182,212,0.2)] text-slate-100 space-y-3.5 max-h-[92vh] flex flex-col">
-        
+
         <div className="flex items-center justify-between border-b border-cyan-500/30 pb-3 shrink-0">
           <div>
             <h3 className="text-base sm:text-lg font-bold text-cyan-400 flex items-center gap-2">
@@ -1064,7 +1063,7 @@ function AllMovementsDetailsModal({
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/90 backdrop-blur-md p-3 sm:p-5 font-mono">
       <div className="w-full max-w-3xl rounded-2xl border border-cyan-500/60 bg-[#060a08] p-5 shadow-[0_0_50px_rgba(6,182,212,0.3)] text-slate-100 space-y-4 max-h-[92vh] flex flex-col">
-        
+
         <div className="flex items-center justify-between border-b border-cyan-500/30 pb-3 shrink-0">
           <div className="flex items-center gap-2 text-cyan-400 font-bold text-sm sm:text-base">
             <FileText className="h-5 w-5 text-cyan-400" />
@@ -1204,7 +1203,7 @@ function MovementDetailModal({
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-md p-3 sm:p-5 font-mono">
       <div className="w-full max-w-lg rounded-2xl border border-emerald-500/50 bg-[#060a08] p-5 shadow-[0_0_40px_rgba(16,185,129,0.2)] text-slate-100 space-y-4 max-h-[90vh] overflow-y-auto">
-        
+
         <div className="flex items-center justify-between border-b border-emerald-500/30 pb-3">
           <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm sm:text-base">
             <FileText className="h-5 w-5 text-emerald-400" />
@@ -1262,7 +1261,7 @@ function MovementDetailModal({
               <span className="text-emerald-400 block text-[11px] uppercase font-bold mb-1.5 flex items-center gap-1">
                 🐎 Caballo y Datos de la Operación:
               </span>
-              
+
               {loadingDetalles ? (
                 <p className="text-slate-400 italic text-[11px]">Cargando información del ejemplar...</p>
               ) : detallesApuesta ? (
