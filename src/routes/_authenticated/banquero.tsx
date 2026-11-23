@@ -220,23 +220,42 @@ function BanqueroPage() {
 
           if (rpcError) throw rpcError;
 
-          // Asegurar que el movimiento de DEPOSITO o RETIRO quede registrado con estado === "approved" y referencia_id = id
-          const { error: movErr } = await supabase.from("movimientos").insert({
-            player_id: jugadorSeguro,
-            banquero_id: session!.userId,
-            tipo: type === "deposito" ? "deposito" : "retiro",
-            sub_tipo: type === "deposito" ? "deposito" : "retiro",
-            monto: montoSeguro,
-            descripcion:
-              type === "deposito"
-                ? `Depósito aprobado (Bs. ${bs(montoSeguro)})`
-                : `Retiro aprobado (Bs. ${bs(montoSeguro)})`,
-            estado: "approved",
-            referencia_id: id,
-          });
+          const nuevaDescripcion =
+            type === "deposito"
+              ? `Depósito aprobado (Bs. ${bs(montoSeguro)})`
+              : `Retiro aprobado (Bs. ${bs(montoSeguro)})`;
 
-          if (movErr) {
-            console.warn("Nota al registrar movimiento aprobado:", movErr.message);
+          // Actualizar el movimiento existente sincronizado por trigger en vez de insertar uno duplicado
+          const { data: updatedMovs, error: updErr } = await supabase
+            .from("movimientos")
+            .update({
+              banquero_id: session!.userId,
+              sub_tipo: type === "deposito" ? "deposito" : "retiro",
+              monto: montoSeguro,
+              descripcion: nuevaDescripcion,
+              estado: "approved",
+            })
+            .eq("referencia_id", id)
+            .eq("tipo", type === "deposito" ? "deposito" : "retiro")
+            .select("id");
+
+          if (updErr) {
+            console.warn("Nota al actualizar movimiento aprobado:", updErr.message);
+          } else if (!updatedMovs || updatedMovs.length === 0) {
+            const { error: movErr } = await supabase.from("movimientos").insert({
+              player_id: jugadorSeguro,
+              banquero_id: session!.userId,
+              tipo: type === "deposito" ? "deposito" : "retiro",
+              sub_tipo: type === "deposito" ? "deposito" : "retiro",
+              monto: montoSeguro,
+              descripcion: nuevaDescripcion,
+              estado: "approved",
+              referencia_id: id,
+            });
+
+            if (movErr) {
+              console.warn("Nota al registrar movimiento aprobado:", movErr.message);
+            }
           }
         }
       } else {
