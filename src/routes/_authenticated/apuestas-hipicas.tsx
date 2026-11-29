@@ -367,7 +367,7 @@ function ApuestasHipicasPage() {
   const cosBol = Number(hipSel?.cos_bol) > 0 ? Number(hipSel?.cos_bol) : 20;
 
   const esTipo1 = hipSel?.tipo === 1 || !hipSel?.tipo;
-  const montosFijos = esTipo1 ? [100, 500, 1000, 2000] : [cosBol, cosBol * 2, cosBol * 5, cosBol * 10];
+  const montosFijos = esTipo1 ? [500, 1000, 2000, 5000] : [cosBol, cosBol * 2, cosBol * 5, cosBol * 10];
 
   const enviarTicketWhatsApp = (ticketData: any) => {
     let texto = `*TICKET HÍPICO #${ticketData.nroTicket}*\n`;
