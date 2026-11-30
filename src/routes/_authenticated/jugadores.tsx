@@ -376,10 +376,12 @@ function AddPlayerModal({
   onClose: () => void;
   onCreated: () => void;
 }) {
+  const qc = useQueryClient();
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [saldoInicial, setSaldoInicial] = useState("0");
+  const [alimentarMovimientos, setAlimentarMovimientos] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -430,6 +432,28 @@ function AddPlayerModal({
         });
 
         if (rpcErr) throw rpcErr;
+
+        if (alimentarMovimientos && balanceVal > 0) {
+          const { error: movErr } = await supabase.from("movimientos").insert({
+            player_id: createdUserId,
+            banquero_id: banqueroId,
+            tipo: "deposito",
+            sub_tipo: "deposito",
+            monto: Math.abs(balanceVal),
+            descripcion: `Depósito inicial registrado por banquero al crear jugador (${displayName.trim() || email.trim()})`,
+            estado: "approved",
+            created_at: new Date().toISOString(),
+          });
+
+          if (movErr) {
+            console.warn("Aviso al alimentar movimiento de depósito inicial:", movErr.message);
+          } else {
+            qc.invalidateQueries({ queryKey: ["audit-player-movements", createdUserId] });
+            qc.invalidateQueries({ queryKey: ["depositos-saldo-aprobado", createdUserId] });
+            qc.invalidateQueries({ queryKey: ["banquero-resumen-movimientos"] });
+            qc.invalidateQueries({ queryKey: ["banquero-player-movimientos"] });
+          }
+        }
       }
 
       toast.success("Jugador agregado y asociado a tu banca con éxito.");
@@ -506,6 +530,18 @@ function AddPlayerModal({
               onChange={(e) => setSaldoInicial(e.target.value)}
               className="h-10 bg-black border-[#00ff66]/50 text-[#00ff66] font-bold text-sm text-center"
             />
+          </div>
+
+          <div className="rounded-xl border border-[#00ff66]/30 bg-black/70 p-2.5">
+            <label className="flex items-center gap-2 cursor-pointer text-[11px] font-bold text-[#00ff66]">
+              <input
+                type="checkbox"
+                checked={alimentarMovimientos}
+                onChange={(e) => setAlimentarMovimientos(e.target.checked)}
+                className="h-4 w-4 rounded border-[#00ff66] bg-black text-[#00ff66] focus:ring-[#00ff66]"
+              />
+              <span>Alimentar movimientos (registrar depósito del banquero)</span>
+            </label>
           </div>
 
           <div className="flex gap-2 pt-2">
