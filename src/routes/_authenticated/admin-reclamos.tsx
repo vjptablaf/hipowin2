@@ -67,7 +67,6 @@ function limpiarTelefonoWhatsApp(rawPhone?: string | null): string {
   if (!rawPhone) return "";
   let digits = String(rawPhone).replace(/\D/g, "");
   if (!digits) return "";
-  // Si empieza con 0412, 0414, 0424, 0416, 0426 (11 dígitos en Venezuela), antepone 58
   if (digits.length === 11 && digits.startsWith("0")) {
     digits = "58" + digits.slice(1);
   } else if (digits.length === 10 && /^4\d{9}$/.test(digits)) {
@@ -80,16 +79,29 @@ function AdminReclamosPage() {
   const { data: session, isLoading: sessionLoading } = useSession();
   const qc = useQueryClient();
 
-  const rawRole =
-    session?.role ||
-    session?.profile?.role ||
-    (Array.isArray(session?.roles) ? session.roles[0] : "jugador");
-  const role = String(rawRole).toLowerCase();
-  const isSuperAdmin = role === "superadmin";
-  const isAdminOnly = role === "admin";
-  const isAdminOrSuper = role === "admin" || role === "superadmin";
-  const isBanquero = role === "banquero";
+  const rolesList = useMemo(() => {
+    const list: string[] = [];
+    if (session?.role) list.push(String(session.role).toLowerCase());
+    if (session?.profile?.role) list.push(String(session.profile.role).toLowerCase());
+    if (Array.isArray(session?.roles)) {
+      session.roles.forEach((r: any) => list.push(String(r).toLowerCase()));
+    }
+    return Array.from(new Set(list));
+  }, [session]);
+
+  const isSuperAdmin = rolesList.includes("superadmin");
+  const isAdminOnly = !isSuperAdmin && rolesList.includes("admin");
+  const isAdminOrSuper = isSuperAdmin || rolesList.includes("admin");
+  const isBanquero = rolesList.includes("banquero");
   const tieneAcceso = isAdminOrSuper || isBanquero;
+
+  const role = isSuperAdmin
+    ? "superadmin"
+    : rolesList.includes("admin")
+    ? "admin"
+    : isBanquero
+    ? "banquero"
+    : "jugador";
 
   const adminUserId = session?.userId || session?.profile?.id;
 
@@ -128,7 +140,6 @@ function AdminReclamosPage() {
   const [filtroEstado, setFiltroEstado] = useState<string>("todos");
   const [busqueda, setBusqueda] = useState<string>("");
 
-  // Borradores editables por cada reclamo: { [id]: { respuesta: string, estado: string, telefono: string } }
   const [borradores, setBorradores] = useState<
     Record<string, { respuesta: string; estado: string; telefono: string }>
   >({});
@@ -651,14 +662,3 @@ function AdminReclamosPage() {
 }
 
 export default AdminReclamosPage;
-```[cite: 4]
-
-### Verificación
-* **Si entra `superadmin`:** Ve el botón **MANTENIMIENTO** y todos los botones y reclamos sin restricción de `win/tabla/remate/dupleta`[cite: 4].
-* **Si entra `admin`:** No ve el botón **MANTENIMIENTO**; solo ve los elementos permitidos cuando `win`, `tabla`, `remate` o `dupleta` valen `1` en `profiles`, y si ninguno está en `1` no se muestran esos botones[cite: 4].
-* **Si el botón Mantenimiento aún marca error de ruta o permisos:** Indica el mensaje exacto de consola o error de red para revisarlo al instante.
-
-<ElicitationsGroup message="Si el error en Mantenimiento persiste o necesitas afinar las modalidades del Admin:">
-  <Elicitation label="Error de ruta /mantenimiento" query="El botón Mantenimiento sigue dando error al hacer clic. ¿Qué debo revisar en la ruta o en RoleGate?"/>
-  <Elicitation label="Ajustar reglas del Admin" query="¿Cómo ajusto qué botones o reclamos ve el admin según win, tabla, remate y dupleta en profiles?"/>
-</ElicitationsGroup>
