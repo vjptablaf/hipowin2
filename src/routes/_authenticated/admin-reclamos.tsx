@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import {
   ShieldCheck,
   RefreshCw,
-  Send,
   MessageCircle,
   Clock,
   CheckCircle2,
@@ -87,11 +86,44 @@ function AdminReclamosPage() {
     (Array.isArray(session?.roles) ? session.roles[0] : "jugador");
   const role = String(rawRole).toLowerCase();
   const isSuperAdmin = role === "superadmin";
+  const isAdminOnly = role === "admin";
   const isAdminOrSuper = role === "admin" || role === "superadmin";
   const isBanquero = role === "banquero";
   const tieneAcceso = isAdminOrSuper || isBanquero;
 
   const adminUserId = session?.userId || session?.profile?.id;
+
+  // Consultar campos win, tabla, remate, dupleta del perfil logueado
+  const perfilFlagsQ = useQuery({
+    queryKey: ["admin-profile-modalidades", adminUserId],
+    enabled: !!adminUserId && tieneAcceso,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("win, tabla, remate, dupleta")
+        .eq("id", adminUserId)
+        .maybeSingle();
+
+      if (error) {
+        console.warn("Error leyendo modalidades de profiles:", error);
+        return { win: 1, tabla: 1, remate: 1, dupleta: 1 };
+      }
+
+      return {
+        win: Number(data?.win ?? 1),
+        tabla: Number(data?.tabla ?? 1),
+        remate: Number(data?.remate ?? 1),
+        dupleta: Number(data?.dupleta ?? 1),
+      };
+    },
+  });
+
+  const flags = perfilFlagsQ.data ?? { win: 1, tabla: 1, remate: 1, dupleta: 1 };
+  const tieneAlgunaModalidadActiva =
+    flags.win === 1 || flags.tabla === 1 || flags.remate === 1 || flags.dupleta === 1;
+
+  // Si es ADMIN (no superadmin), solo se permiten acciones/categorías donde el campo en profiles = 1
+  const puedeUsarAccionesAdmin = !isAdminOnly || tieneAlgunaModalidadActiva;
 
   const [filtroEstado, setFiltroEstado] = useState<string>("todos");
   const [busqueda, setBusqueda] = useState<string>("");
@@ -261,6 +293,13 @@ function AdminReclamosPage() {
   const reclamosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return listaReclamos.filter((r) => {
+      if (isAdminOnly) {
+        const cat = String(r.categoria || "").toLowerCase();
+        if (cat === "tabla_fija" && flags.tabla !== 1) return false;
+        if (cat === "remate" && flags.remate !== 1) return false;
+        if (cat === "win_place" && flags.win !== 1 && flags.dupleta !== 1) return false;
+      }
+
       const est = String(r.estado || "pendiente").toLowerCase();
       if (filtroEstado !== "todos" && est !== filtroEstado) return false;
 
@@ -274,7 +313,7 @@ function AdminReclamosPage() {
         String(r.id || "").toLowerCase().includes(q)
       );
     });
-  }, [listaReclamos, filtroEstado, busqueda]);
+  }, [listaReclamos, filtroEstado, busqueda, isAdminOnly, flags]);
 
   function renderBadgeEstado(estado: string) {
     const est = String(estado || "pendiente").toLowerCase();
@@ -453,6 +492,14 @@ function AdminReclamosPage() {
                 guardarRespuestaMutation.isPending &&
                 guardarRespuestaMutation.variables?.item?.id === item.id;
 
+              const catLower = String(item.categoria || "").toLowerCase();
+              const modalidadHabilitadaParaAdmin =
+                !isAdminOnly ||
+                (catLower === "tabla_fija" && flags.tabla === 1) ||
+                (catLower === "remate" && flags.remate === 1) ||
+                (catLower === "win_place" && (flags.win === 1 || flags.dupleta === 1)) ||
+                (!["tabla_fija", "remate", "win_place"].includes(catLower) && tieneAlgunaModalidadActiva);
+
               return (
                 <article
                   key={item.id}
@@ -564,32 +611,34 @@ function AdminReclamosPage() {
                       />
                     </div>
 
-                    <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
-                      <Button
-                        type="button"
-                        disabled={guardandoEste}
-                        onClick={() =>
-                          guardarRespuestaMutation.mutate({
-                            item,
-                            respuestaTexto: draft.respuesta,
-                            nuevoEstado: draft.estado,
-                          })
-                        }
-                        className="flex-1 h-12 rounded-xl bg-[#00ff66] hover:bg-[#00e65c] text-black font-black text-xs sm:text-sm uppercase tracking-wider shadow-[0_0_15px_rgba(0,255,102,0.35)] flex items-center justify-center gap-2"
-                      >
-                        <Save className="h-4 w-4 stroke-[2.5]" />
-                        <span>{guardandoEste ? "GUARDANDO..." : "GUARDAR RESPUESTA"}</span>
-                      </Button>
+                    {puedeUsarAccionesAdmin && modalidadHabilitadaParaAdmin && (
+                      <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                        <Button
+                          type="button"
+                          disabled={guardandoEste}
+                          onClick={() =>
+                            guardarRespuestaMutation.mutate({
+                              item,
+                              respuestaTexto: draft.respuesta,
+                              nuevoEstado: draft.estado,
+                            })
+                          }
+                          className="flex-1 h-12 rounded-xl bg-[#00ff66] hover:bg-[#00e65c] text-black font-black text-xs sm:text-sm uppercase tracking-wider shadow-[0_0_15px_rgba(0,255,102,0.35)] flex items-center justify-center gap-2"
+                        >
+                          <Save className="h-4 w-4 stroke-[2.5]" />
+                          <span>{guardandoEste ? "GUARDANDO..." : "GUARDAR RESPUESTA"}</span>
+                        </Button>
 
-                      <Button
-                        type="button"
-                        onClick={() => enviarPorWhatsApp(item)}
-                        className="flex-1 h-12 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs sm:text-sm uppercase tracking-wider border-2 border-emerald-200 shadow-[0_0_15px_rgba(16,185,129,0.4)] flex items-center justify-center gap-2"
-                      >
-                        <MessageCircle className="h-5 w-5 stroke-[2.5]" />
-                        <span>ENVIAR POR WHATSAPP</span>
-                      </Button>
-                    </div>
+                        <Button
+                          type="button"
+                          onClick={() => enviarPorWhatsApp(item)}
+                          className="flex-1 h-12 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs sm:text-sm uppercase tracking-wider border-2 border-emerald-200 shadow-[0_0_15px_rgba(16,185,129,0.4)] flex items-center justify-center gap-2"
+                        >
+                          <MessageCircle className="h-5 w-5 stroke-[2.5]" />
+                          <span>ENVIAR POR WHATSAPP</span>
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </article>
               );
@@ -600,3 +649,16 @@ function AdminReclamosPage() {
     </main>
   );
 }
+
+export default AdminReclamosPage;
+```[cite: 4]
+
+### Verificación
+* **Si entra `superadmin`:** Ve el botón **MANTENIMIENTO** y todos los botones y reclamos sin restricción de `win/tabla/remate/dupleta`[cite: 4].
+* **Si entra `admin`:** No ve el botón **MANTENIMIENTO**; solo ve los elementos permitidos cuando `win`, `tabla`, `remate` o `dupleta` valen `1` en `profiles`, y si ninguno está en `1` no se muestran esos botones[cite: 4].
+* **Si el botón Mantenimiento aún marca error de ruta o permisos:** Indica el mensaje exacto de consola o error de red para revisarlo al instante.
+
+<ElicitationsGroup message="Si el error en Mantenimiento persiste o necesitas afinar las modalidades del Admin:">
+  <Elicitation label="Error de ruta /mantenimiento" query="El botón Mantenimiento sigue dando error al hacer clic. ¿Qué debo revisar en la ruta o en RoleGate?"/>
+  <Elicitation label="Ajustar reglas del Admin" query="¿Cómo ajusto qué botones o reclamos ve el admin según win, tabla, remate y dupleta en profiles?"/>
+</ElicitationsGroup>
