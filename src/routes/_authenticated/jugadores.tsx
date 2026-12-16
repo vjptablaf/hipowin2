@@ -389,6 +389,26 @@ function AddPlayerModal({
   const [alimentarMovimientos, setAlimentarMovimientos] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
+  const verificarSeudonimoUnico = async (alias: string) => {
+    const cleanAlias = alias.trim();
+    if (!cleanAlias) return true;
+
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("id, seudonimo")
+      .ilike("seudonimo", cleanAlias)
+      .limit(1);
+
+    if (error) {
+      throw new Error(error.message || "No se pudo validar la disponibilidad del seudónimo.");
+    }
+
+    const existe = (data ?? []).some(
+      (row: any) => String(row.seudonimo || "").trim().toLowerCase() === cleanAlias.toLowerCase()
+    );
+    return !existe;
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password || password.length < 6) {
@@ -396,11 +416,21 @@ function AddPlayerModal({
       return;
     }
 
+    const cleanSeudonimo = seudonimo.trim() || null;
+
     try {
       setIsSaving(true);
+
+      if (cleanSeudonimo) {
+        const esUnico = await verificarSeudonimoUnico(cleanSeudonimo);
+        if (!esUnico) {
+          toast.error(`El seudónimo "${cleanSeudonimo}" ya está registrado. Elige otro.`);
+          return;
+        }
+      }
+
       const montoSaldo = Number(saldoInicial);
       const balanceVal = isNaN(montoSaldo) ? 0 : montoSaldo;
-      const cleanSeudonimo = seudonimo.trim() || null;
 
       const { data: currentSessionData } = await supabase.auth.getSession();
       const banqueroSession = currentSessionData?.session;
@@ -440,6 +470,9 @@ function AddPlayerModal({
         });
 
         if (rpcErr) {
+          if (rpcErr.code === "23505" || String(rpcErr.message || "").toLowerCase().includes("seudónimo") || String(rpcErr.message || "").toLowerCase().includes("seudonimo")) {
+            throw new Error(`El seudónimo "${cleanSeudonimo}" ya está registrado. Elige otro.`);
+          }
           const { error: fallbackRpcErr } = await supabase.rpc("banquero_crear_vincular_jugador", {
             _player_id: createdUserId,
             _email: email.trim(),
@@ -449,13 +482,18 @@ function AddPlayerModal({
           if (fallbackRpcErr) throw fallbackRpcErr;
         }
 
-        const { error: profUpdateErr } = await supabase
-          .from("profiles")
-          .update({ seudonimo: cleanSeudonimo })
-          .eq("id", createdUserId);
+        if (cleanSeudonimo) {
+          const { error: profUpdateErr } = await supabase
+            .from("profiles")
+            .update({ seudonimo: cleanSeudonimo })
+            .eq("id", createdUserId);
 
-        if (profUpdateErr) {
-          console.warn("Aviso al guardar seudónimo en profiles:", profUpdateErr.message);
+          if (profUpdateErr) {
+            if (profUpdateErr.code === "23505") {
+              throw new Error(`El seudónimo "${cleanSeudonimo}" ya está registrado. Elige otro.`);
+            }
+            console.warn("Aviso al guardar seudónimo en profiles:", profUpdateErr.message);
+          }
         }
 
         if (alimentarMovimientos && balanceVal > 0) {
@@ -521,7 +559,7 @@ function AddPlayerModal({
           </div>
 
           <div className="space-y-1">
-            <Label className="text-[10px] uppercase text-slate-400 font-bold">Seudónimo</Label>
+            <Label className="text-[10px] uppercase text-slate-400 font-bold">Seudónimo (Único)</Label>
             <Input
               type="text"
               value={seudonimo}
