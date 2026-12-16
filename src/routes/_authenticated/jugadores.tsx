@@ -1,6 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useMemo } from "react";
 import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, MessageCircle, ArrowDownCircle, ArrowUpCircle, Ticket, Database, Flame, KeyRound, ListOrdered, UserPlus } from "lucide-react";
@@ -142,6 +142,7 @@ function armarRematesJugador(movimientos: any[], playerId: string, playerName: s
 function JugadoresPage() {
   const { data: session } = useSession();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [editingPlayer, setEditingPlayer] = useState<PlayerRow | null>(null);
   const [auditingPlayer, setAuditingPlayer] = useState<PlayerRow | null>(null);
   const [showAddPlayerModal, setShowAddPlayerModal] = useState(false);
@@ -306,10 +307,12 @@ function JugadoresPage() {
           banqueroId={session.userId}
           banqueroProfile={session?.profile}
           onClose={() => setShowAddPlayerModal(false)}
-          onCreated={() => {
+          onCreated={async () => {
             setShowAddPlayerModal(false);
-            qc.invalidateQueries({ queryKey: ["my-players", session?.userId] });
-            qc.invalidateQueries({ queryKey: ["session"] });
+            await qc.invalidateQueries({ queryKey: ["my-players", session?.userId] });
+            await qc.invalidateQueries({ queryKey: ["session"] });
+            await playersQ.refetch();
+            navigate({ to: "/jugadores", replace: true });
           }}
         />
       )}
@@ -405,7 +408,7 @@ function AddPlayerModal({
   banqueroId: string;
   banqueroProfile?: any;
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: () => void | Promise<void>;
 }) {
   const qc = useQueryClient();
   const [displayName, setDisplayName] = useState("");
@@ -589,7 +592,7 @@ function AddPlayerModal({
 
       await restaurarSesionBanquero(banqueroSession);
       toast.success("Jugador agregado y asociado a tu banca con éxito.");
-      onCreated();
+      await onCreated();
     } catch (err: any) {
       await restaurarSesionBanquero(banqueroSession);
       const msg = String(err?.message || "");
