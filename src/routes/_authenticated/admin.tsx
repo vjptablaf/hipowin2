@@ -1,16 +1,13 @@
 // @ts-nocheck
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import {
-  HelpCircle,
   X,
-  KeyRound,
   ShieldAlert,
   UserCheck,
-  Tv,
-  Trophy,
+  UserPlus,
   MessageSquareWarning,
   MessageCircle,
   Save,
@@ -34,10 +31,10 @@ export const Route = createFileRoute("/_authenticated/admin")({
       { title: "Usuarios y roles — Tabla Fija" },
       {
         name: "description",
-        content: "Panel del administrador: aprueba banqueros, fija límites, asigna jugadores y gestiona claves.",
+        content: "Panel del administrador: agrega banqueros, fija límites, asigna jugadores y responde reclamos.",
       },
       { property: "og:title", content: "Usuarios y roles — Tabla Fija" },
-      { property: "og:description", content: "Aprueba banqueros, fija límites y gestiona claves." },
+      { property: "og:description", content: "Agrega banqueros, fija límites y asigna jugadores." },
     ],
   }),
   component: () => (
@@ -89,11 +86,8 @@ function limpiarTelefonoWhatsApp(rawPhone?: string | null): string {
 function AdminPage() {
   const qc = useQueryClient();
   const [limites, setLimites] = useState<Record<string, string>>({});
-  const [passwords, setPasswords] = useState<Record<string, string>>({});
-  const [helpOpen, setHelpOpen] = useState(false);
   const [assigning, setAssigning] = useState<string | null>(null);
-
-  const [enablePasswordChange, setEnablePasswordChange] = useState(false);
+  const [showAddBanqueroModal, setShowAddBanqueroModal] = useState(false);
 
   // Estados para ver y responder reclamos de jugadores desde el panel admin
   const [reclamosOpen, setReclamosOpen] = useState(false);
@@ -353,6 +347,13 @@ function AdminPage() {
       return;
     }
 
+    if (enable && loggedAdminId) {
+      await supabase
+        .from("profiles")
+        .update({ admin_id: loggedAdminId })
+        .eq("id", String(userId).trim());
+    }
+
     toast.success(enable ? "Ahora es banquero" : "Rol de banquero retirado");
 
     await qc.invalidateQueries({ queryKey: ["admin-users-network"] });
@@ -383,65 +384,22 @@ function AdminPage() {
     await qc.refetchQueries({ queryKey: ["admin-users-network"] });
   }
 
-  async function actualizarClave(email: string | null) {
-    if (!email) {
-      toast.error("Este usuario no tiene correo asociado");
-      return;
-    }
-    const nuevaClave = passwords[email] || "87186233";
-
-    if (nuevaClave.length < 6) {
-      toast.error("La clave debe tener al menos 6 caracteres");
-      return;
-    }
-
-    const { error } = await supabase.rpc("admin_update_user_password", {
-      target_email: email.trim().toLowerCase(),
-      new_password: nuevaClave,
-    });
-
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-
-    toast.success(`¡Clave actualizada a "${nuevaClave}" para ${email}!`);
-    setPasswords((prev) => ({ ...prev, [email]: "" }));
-  }
-
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20 relative">
-      <div className="absolute top-2 left-2 z-20">
-        <input
-          type="checkbox"
-          checked={enablePasswordChange}
-          onChange={(e) => setEnablePasswordChange(e.target.checked)}
-          className="w-3 h-3 accent-[#00ff66] bg-black border-zinc-700 rounded cursor-pointer opacity-60 hover:opacity-100 transition-opacity"
-          title="Modo Edición Claves"
-        />
-      </div>
-
       <div className="mx-auto w-full max-w-xl space-y-5 pt-4">
         {/* Componente estándar de navegación superior */}
         <AppNav title="Administración" subtitle="Administrador" />
 
-        {/* BARRA SUPERIOR CON MONITOREAR, DUPLETA Y RECLAMOS */}
+        {/* BARRA SUPERIOR CON AGREGAR BANQUERO Y RECLAMOS */}
         <div className="mb-4 flex flex-wrap items-center gap-2 pt-2">
-          <Link
-            to="/monitorear"
-            className="h-10 px-5 rounded-full font-black text-sm bg-amber-500 text-black hover:bg-amber-400 flex items-center gap-1.5 shadow-[0_0_15px_rgba(245,158,11,0.4)] transition-all"
+          <button
+            type="button"
+            onClick={() => setShowAddBanqueroModal(true)}
+            className="h-10 px-5 rounded-full font-black text-sm bg-[#00ff66] text-black hover:bg-[#00e65c] flex items-center gap-1.5 shadow-[0_0_15px_rgba(0,255,102,0.4)] transition-all cursor-pointer"
           >
-            <Tv className="h-4 w-4 text-black fill-black" />
-            Monitorear
-          </Link>
-
-          <Link
-            to="/dupleta"
-            className="h-10 px-5 rounded-full font-black text-sm bg-emerald-500 text-black hover:bg-emerald-400 flex items-center gap-1.5 shadow-[0_0_15px_rgba(16,185,129,0.4)] transition-all"
-          >
-            <Trophy className="h-4 w-4 text-black fill-black" />
-            Dupleta
-          </Link>
+            <UserPlus className="h-4 w-4 text-black stroke-[2.5]" />
+            <span>Agregar banquero</span>
+          </button>
 
           <button
             type="button"
@@ -664,52 +622,21 @@ function AdminPage() {
           </section>
         )}
 
-        <div className="flex items-center justify-between mb-4">
-          <span className="text-xs text-zinc-400 font-bold uppercase tracking-wider">Gestión general del sistema</span>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/40 bg-black/60 text-[#00ff66] hover:bg-[#00ff66]/20 hover:border-[#00ff66] shadow-[0_0_10px_rgba(0,255,102,0.1)] transition-all gap-1.5"
-            onClick={() => setHelpOpen(true)}
-          >
-            <HelpCircle className="h-4 w-4" />
-            Ayuda
-          </Button>
-        </div>
-
-        {helpOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-            <div className="w-full max-w-lg rounded-2xl border border-[#00ff66]/40 bg-[#060a08] p-6 shadow-[0_0_25px_rgba(0,255,102,0.15)] max-h-[90vh] overflow-y-auto">
-              <div className="flex justify-between items-center mb-4 border-b border-[#00ff66]/20 pb-3">
-                <h3 className="text-lg font-bold text-[#00ff66] flex items-center gap-2">
-                  <HelpCircle className="h-5 w-5" />
-                  Ayuda: Gestión de Red
-                </h3>
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-white" onClick={() => setHelpOpen(false)}>
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-              <div className="space-y-3 text-xs text-slate-300">
-                <p>
-                  Desde este panel puedes aprobar banqueros, retirar el rol de banquero, definir sus límites de tablas, cambiar contraseñas, asociar cada jugador a su respectivo banquero y responder reclamos por WhatsApp.
-                </p>
-              </div>
-              <div className="mt-6 flex justify-end">
-                <Button
-                  className="h-10 px-6 font-bold uppercase tracking-wider bg-[#00ff66] hover:bg-[#00e65c] text-black shadow-[0_0_12px_rgba(0,255,102,0.3)] transition-all"
-                  onClick={() => setHelpOpen(false)}
-                >
-                  Entendido
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-
         <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
-          <h2 className="text-lg font-bold text-[#00ff66] flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5" /> Gestión de Red de Usuarios ({users.length})
-          </h2>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h2 className="text-lg font-bold text-[#00ff66] flex items-center gap-2">
+              <ShieldAlert className="h-5 w-5" /> Gestión de Red de Usuarios ({users.length})
+            </h2>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setShowAddBanqueroModal(true)}
+              className="h-9 px-3 text-xs font-bold uppercase tracking-wider bg-[#00ff66] hover:bg-[#00e65c] text-black shadow-[0_0_10px_rgba(0,255,102,0.25)] transition-all"
+            >
+              <UserPlus className="h-3.5 w-3.5 mr-1.5" />
+              Agregar banquero
+            </Button>
+          </div>
 
           <ul className="mt-4 divide-y divide-[#00ff66]/20 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
             {users.map((u) => {
@@ -717,7 +644,6 @@ function AdminPage() {
               const isJugador = !isBanquero;
 
               const currentVal = limites[u.id] !== undefined ? limites[u.id] : String(u.max_tablas ?? 10);
-              const userPassInput = u.email ? (passwords[u.email] !== undefined ? passwords[u.email] : "") : "";
 
               return (
                 <li key={u.id} className="px-4 py-4 space-y-3 hover:bg-[#00ff66]/5 transition-colors">
@@ -793,40 +719,232 @@ function AdminPage() {
                       </Button>
                     </div>
                   )}
-
-                  {enablePasswordChange && u.email && (
-                    <div className="flex items-end gap-2 pt-2 border-t border-[#00ff66]/15 bg-black/40 p-3 rounded-lg">
-                      <div className="flex-1 space-y-1">
-                        <Label htmlFor={`pass-${u.id}`} className="text-[11px] uppercase font-bold text-slate-300 flex items-center gap-1.5">
-                          <KeyRound className="h-3 w-3 text-[#00ff66]" /> Nueva clave (vacío = 87186233)
-                        </Label>
-                        <Input
-                          id={`pass-${u.id}`}
-                          type="text"
-                          className="h-9 bg-black border-[#00ff66]/40 text-white font-mono text-sm focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
-                          placeholder="87186233"
-                          value={userPassInput}
-                          onChange={(e) =>
-                            setPasswords((prev) => ({ ...prev, [u.email!]: e.target.value }))
-                          }
-                        />
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/50 bg-black/60 text-[#00ff66] hover:bg-[#00ff66] hover:text-black transition-all shadow-[0_0_8px_rgba(0,255,102,0.15)]"
-                        onClick={() => actualizarClave(u.email)}
-                      >
-                        Cambiar clave
-                      </Button>
-                    </div>
-                  )}
                 </li>
               );
             })}
           </ul>
         </section>
       </div>
+
+      {showAddBanqueroModal && loggedAdminId && (
+        <AddBanqueroModal
+          adminId={loggedAdminId}
+          onClose={() => setShowAddBanqueroModal(false)}
+          onCreated={async () => {
+            setShowAddBanqueroModal(false);
+            await qc.invalidateQueries({ queryKey: ["admin-users-network"] });
+            await qc.refetchQueries({ queryKey: ["admin-users-network"] });
+          }}
+        />
+      )}
     </main>
+  );
+}
+
+function AddBanqueroModal({
+  adminId,
+  onClose,
+  onCreated,
+}: {
+  adminId: string;
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const qc = useQueryClient();
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [saldoInicial, setSaldoInicial] = useState("0");
+  const [alimentarMovimientos, setAlimentarMovimientos] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !password || password.length < 6) {
+      toast.error("Ingresa un correo válido y una clave de al menos 6 caracteres.");
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+      const montoSaldo = Number(saldoInicial);
+      const balanceVal = Number.isNaN(montoSaldo) ? 0 : montoSaldo;
+
+      const { data: currentSessionData } = await supabase.auth.getSession();
+      const adminSession = currentSessionData?.session;
+
+      const { data: authData, error: authErr } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          emailRedirectTo: window.location.origin,
+          data: {
+            display_name: displayName.trim() || null,
+          },
+        },
+      });
+
+      if (authErr) throw authErr;
+
+      if (adminSession?.access_token && adminSession?.refresh_token) {
+        const { data: afterSession } = await supabase.auth.getSession();
+        if (afterSession?.session?.user?.id !== adminId) {
+          await supabase.auth.setSession({
+            access_token: adminSession.access_token,
+            refresh_token: adminSession.refresh_token,
+          });
+        }
+      }
+
+      const createdUserId = authData?.user?.id;
+      if (createdUserId) {
+        const { error: rpcErr } = await supabase.rpc("admin_set_banquero", {
+          _user_id: String(createdUserId).trim(),
+          _enable: true,
+        });
+
+        if (rpcErr) throw rpcErr;
+
+        const { error: profErr } = await supabase
+          .from("profiles")
+          .update({
+            admin_id: adminId,
+            display_name: displayName.trim() || email.trim(),
+            balance: balanceVal,
+          })
+          .eq("id", createdUserId);
+
+        if (profErr) throw profErr;
+
+        if (alimentarMovimientos && balanceVal > 0) {
+          const { error: movErr } = await supabase.from("movimientos").insert({
+            player_id: createdUserId,
+            banquero_id: createdUserId,
+            tipo: "deposito",
+            sub_tipo: "deposito",
+            monto: Math.abs(balanceVal),
+            descripcion: `Saldo inicial registrado por administrador (${displayName.trim() || email.trim()})`,
+            estado: "approved",
+            created_at: new Date().toISOString(),
+          });
+
+          if (movErr) {
+            console.warn("Aviso al alimentar movimiento de saldo inicial:", movErr.message);
+          } else {
+            qc.invalidateQueries({ queryKey: ["audit-player-movements", createdUserId] });
+            qc.invalidateQueries({ queryKey: ["depositos-saldo-aprobado", createdUserId] });
+          }
+        }
+      }
+
+      toast.success("Banquero agregado y asociado a tu administración con éxito.");
+      onCreated();
+    } catch (err: any) {
+      toast.error(err?.message || "No se pudo agregar el banquero.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 font-mono">
+      <div className="w-full max-w-sm rounded-2xl border border-[#00ff66]/40 bg-[#060a08] p-5 shadow-[0_0_30px_rgba(0,255,102,0.15)] text-slate-100 space-y-4">
+        <div className="flex items-center justify-between border-b border-[#00ff66]/30 pb-3">
+          <div className="flex items-center gap-2 text-[#00ff66] font-bold text-sm">
+            <UserPlus className="h-5 w-5" />
+            <span>Agregar Banquero</span>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 text-slate-400 hover:text-white hover:bg-black/50 rounded-full"
+            onClick={onClose}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <form onSubmit={handleSave} className="space-y-3.5 text-xs">
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase text-slate-400 font-bold">Nombre</Label>
+            <Input
+              type="text"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="Nombre del banquero"
+              className="h-10 bg-black border-[#00ff66]/40 text-white font-bold text-xs"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase text-slate-400 font-bold">Correo</Label>
+            <Input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="banquero@correo.com"
+              className="h-10 bg-black border-[#00ff66]/40 text-white font-bold text-xs"
+              autoFocus
+            />
+          </div>
+
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase text-slate-400 font-bold">Clave (Mín. 6 caracteres)</Label>
+            <Input
+              type="password"
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••"
+              className="h-10 bg-black border-[#00ff66]/40 text-white font-bold text-xs"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase text-slate-400 font-bold">Saldo Inicial (Bs.)</Label>
+            <Input
+              type="number"
+              step="0.01"
+              value={saldoInicial}
+              onChange={(e) => setSaldoInicial(e.target.value)}
+              className="h-10 bg-black border-[#00ff66]/50 text-[#00ff66] font-bold text-sm text-center"
+            />
+          </div>
+
+          <div className="rounded-xl border border-[#00ff66]/30 bg-black/70 p-2.5">
+            <label className="flex items-center gap-2 cursor-pointer text-[11px] font-bold text-[#00ff66]">
+              <input
+                type="checkbox"
+                checked={alimentarMovimientos}
+                onChange={(e) => setAlimentarMovimientos(e.target.checked)}
+                className="h-4 w-4 rounded border-[#00ff66] bg-black text-[#00ff66] focus:ring-[#00ff66]"
+              />
+              <span>Alimentar movimientos (registrar saldo inicial)</span>
+            </label>
+          </div>
+
+          <div className="flex gap-2 pt-2">
+            <Button
+              type="submit"
+              disabled={isSaving}
+              className="flex-1 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider h-10 shadow-[0_0_15px_rgba(0,255,102,0.3)] transition-all"
+            >
+              <Save className="w-4 h-4 mr-1.5" />
+              {isSaving ? "GUARDANDO..." : "AGREGAR BANQUERO"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              className="border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/20 h-10 font-bold"
+            >
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
