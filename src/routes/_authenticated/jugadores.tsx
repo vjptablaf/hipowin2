@@ -70,6 +70,23 @@ function normalizarFlag(val: unknown): number {
   return !Number.isNaN(num) && num === 1 ? 1 : 0;
 }
 
+function formatearMascaraMonto(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "0,00";
+  const cents = Number.parseInt(digits, 10) || 0;
+  return (cents / 100).toLocaleString("es-VE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function parsearMascaraMonto(masked: string): number {
+  const digits = masked.replace(/\D/g, "");
+  if (!digits) return 0;
+  const cents = Number.parseInt(digits, 10) || 0;
+  return Math.round(cents) / 100;
+}
+
 function fechaRemateCaracas(iso: string) {
   if (!iso || Number.isNaN(Date.parse(iso))) return "";
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
@@ -395,7 +412,7 @@ function AddPlayerModal({
   const [seudonimo, setSeudonimo] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [saldoInicial, setSaldoInicial] = useState("0");
+  const [saldoInicial, setSaldoInicial] = useState("0,00");
   const [alimentarMovimientos, setAlimentarMovimientos] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -465,7 +482,7 @@ function AddPlayerModal({
         }
       }
 
-      const montoSaldo = Number(saldoInicial);
+      const montoSaldo = parsearMascaraMonto(saldoInicial);
       const balanceVal = isNaN(montoSaldo) ? 0 : montoSaldo;
 
       const { data: authData, error: authErr } = await supabase.auth.signUp({
@@ -638,11 +655,13 @@ function AddPlayerModal({
           <div className="space-y-1">
             <Label className="text-[10px] uppercase text-slate-400 font-bold">Saldo Inicial (Bs.)</Label>
             <Input
-              type="number"
-              step="0.01"
+              type="text"
+              inputMode="numeric"
               value={saldoInicial}
-              onChange={(e) => setSaldoInicial(e.target.value)}
-              className="h-10 bg-black border-[#00ff66]/50 text-[#00ff66] font-bold text-sm text-center"
+              onChange={(e) => setSaldoInicial(formatearMascaraMonto(e.target.value))}
+              onFocus={(e) => e.target.select()}
+              placeholder="0,00"
+              className="h-10 bg-black border-[#00ff66]/50 text-[#00ff66] font-mono font-bold text-sm text-center"
             />
           </div>
 
