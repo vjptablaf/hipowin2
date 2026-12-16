@@ -562,7 +562,7 @@ function MonitorearRematesView() {
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      className="min-h-screen bg-black text-slate-100 pb-24 select-none"
+      className="min-h-screen bg-black text-slate-100 pb-8 select-none"
     >
       <style>{`
         :root {
@@ -581,7 +581,7 @@ function MonitorearRematesView() {
         }
       `}</style>
 
-      <div className="mx-auto w-full max-w-4xl px-2 sm:px-4 pt-4">
+      <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-6 pt-3">
         {pulling && (
           <div className="py-2 text-center text-xs font-mono text-[#00ff66] animate-pulse bg-emerald-950/40 rounded-lg mb-2">
             ↓ Suelta para actualizar monitor...
@@ -589,7 +589,7 @@ function MonitorearRematesView() {
         )}
 
         {/* SELECT DE JUGADORES AFUERA (GLOBAL - SOLO JUGADORES DE BANQUEROS DEL ADMIN) */}
-        <div className="my-4 rounded-2xl border-2 border-[#00ff66] bg-[#060a08] p-5 shadow-[0_0_25px_rgba(0,255,102,0.15)] flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="my-3 rounded-2xl border-2 border-[#00ff66] bg-[#060a08] p-4 shadow-[0_0_25px_rgba(0,255,102,0.15)] flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="w-full sm:flex-1 space-y-1.5">
             <label className="text-xs uppercase font-black text-[#00ff66] flex items-center gap-1.5 font-mono">
               <User className="h-4 w-4" /> Seleccionar Jugador para Reporte de Remates por WhatsApp
@@ -623,7 +623,7 @@ function MonitorearRematesView() {
           )}
         </div>
 
-        <div className="my-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="my-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Link
             to="/admin"
             className="h-12 px-4 rounded-xl border border-zinc-700 bg-black/90 text-zinc-300 hover:text-white hover:border-emerald-500 font-extrabold text-sm flex items-center justify-center gap-2 shadow-md transition-all font-mono"
@@ -743,7 +743,7 @@ function MonitorearRematesView() {
         </div>
 
         {/* SELECTOR DE CARRERAS */}
-        <div className="my-4 space-y-2 font-mono">
+        <div className="my-3 space-y-2 font-mono">
           <label className="block text-xs uppercase tracking-widest text-amber-400 font-bold mb-1">
             Selecciona la Carrera
           </label>
@@ -773,44 +773,46 @@ function MonitorearRematesView() {
           </div>
         </div>
 
-        <div className="my-4 rounded-2xl border-4 border-amber-400 bg-gradient-to-b from-amber-950/60 via-black to-black p-5 shadow-[0_0_35px_rgba(251,191,36,0.35)] space-y-4 font-mono">
-          <div className="flex items-center justify-between border-b border-amber-500/40 pb-3">
-            <h3 className="text-xl sm:text-2xl font-black uppercase text-amber-300 flex items-center gap-2.5 drop-shadow-[0_0_10px_rgba(251,191,36,0.6)]">
-              <Sparkles className="h-7 w-7 text-amber-400 animate-pulse" /> POTE DE LA CASA
-            </h3>
-            <span className="text-xs font-mono font-black bg-amber-500 text-black px-3 py-1 rounded-full uppercase tracking-wider">
-              MONITOR
-            </span>
-          </div>
-
-          <div className="w-full text-center bg-black py-4 rounded-xl border-2 border-amber-400 shadow-[inset_0_0_15px_rgba(251,191,36,0.2)]">
-            <span className="font-mono font-black text-4xl sm:text-5xl text-amber-300 tracking-tight drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">
-              Bs. {poteCasaConfirmado.toLocaleString("es-VE")}
-            </span>
-          </div>
-        </div>
-
-        <div className="my-4 rounded-2xl border-2 border-emerald-500 bg-[#040806] p-4 shadow-[0_0_20px_rgba(0,255,102,0.15)] space-y-3 font-mono">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-500/30 pb-3">
-            <h4 className="text-base font-black uppercase text-[#00ff66] flex items-center gap-2">
-              <Trophy className="h-5 w-5" /> Resumen de la Tabla
-            </h4>
-            <div className="flex items-center gap-2 text-sm font-mono text-slate-200 bg-black/80 px-3 py-1.5 rounded-full border border-emerald-500/40">
-              <Wallet className="h-4 w-4 text-[#00ff66]" />
-              <span>Tu monto global: <strong className="text-[#00ff66] font-black text-base">Bs. {montoJugadoUsuario.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</strong></span>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 my-4">
+          <div className="rounded-2xl border-4 border-amber-400 bg-gradient-to-b from-amber-950/60 via-black to-black p-5 shadow-[0_0_35px_rgba(251,191,36,0.35)] space-y-4 font-mono flex flex-col justify-between">
+            <div className="flex items-center justify-between border-b border-amber-500/40 pb-3">
+              <h3 className="text-xl sm:text-2xl font-black uppercase text-amber-300 flex items-center gap-2.5 drop-shadow-[0_0_10px_rgba(251,191,36,0.6)]">
+                <Sparkles className="h-7 w-7 text-amber-400 animate-pulse" /> POTE DE LA CASA
+              </h3>
+              <span className="text-xs font-mono font-black bg-amber-500 text-black px-3 py-1 rounded-full uppercase tracking-wider">
+                MONITOR
+              </span>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 gap-2 text-center">
-            <div className="rounded-xl bg-black border-2 border-emerald-500/50 p-4 shadow-inner">
-              <span className="text-sm uppercase font-mono text-slate-400 font-bold block mb-1">TOTAL TABLA NETA A REPARTIR</span>
-              <span className="font-display text-3xl sm:text-4xl font-black text-[#00ff66] truncate block">
-                Bs. {totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })}
+            <div className="w-full text-center bg-black py-4 rounded-xl border-2 border-amber-400 shadow-[inset_0_0_15px_rgba(251,191,36,0.2)]">
+              <span className="font-mono font-black text-3xl sm:text-5xl text-amber-300 tracking-tight drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">
+                Bs. {poteCasaConfirmado.toLocaleString("es-VE")}
               </span>
             </div>
           </div>
-          <div className="text-center text-xs font-mono text-slate-300">
-            Retención {porcRetRem.toLocaleString("es-VE")}% · Bruto Acumulado Bs. {brutoTotal.toLocaleString("es-VE", { minimumFractionDigits: 2 })}
+
+          <div className="rounded-2xl border-2 border-emerald-500 bg-[#040806] p-4 shadow-[0_0_20px_rgba(0,255,102,0.15)] space-y-3 font-mono flex flex-col justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-500/30 pb-3">
+              <h4 className="text-base font-black uppercase text-[#00ff66] flex items-center gap-2">
+                <Trophy className="h-5 w-5" /> Resumen de la Tabla
+              </h4>
+              <div className="flex items-center gap-2 text-sm font-mono text-slate-200 bg-black/80 px-3 py-1.5 rounded-full border border-emerald-500/40">
+                <Wallet className="h-4 w-4 text-[#00ff66]" />
+                <span>Tu monto global: <strong className="text-[#00ff66] font-black text-base">Bs. {montoJugadoUsuario.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</strong></span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 text-center">
+              <div className="rounded-xl bg-black border-2 border-emerald-500/50 p-4 shadow-inner">
+                <span className="text-sm uppercase font-mono text-slate-400 font-bold block mb-1">TOTAL TABLA NETA A REPARTIR</span>
+                <span className="font-display text-3xl sm:text-4xl font-black text-[#00ff66] block">
+                  Bs. {totalTabla1.toLocaleString("es-VE", { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+            </div>
+            <div className="text-center text-xs font-mono text-slate-300">
+              Retención {porcRetRem.toLocaleString("es-VE")}% · Bruto Acumulado Bs. {brutoTotal.toLocaleString("es-VE", { minimumFractionDigits: 2 })}
+            </div>
           </div>
         </div>
 
@@ -871,32 +873,32 @@ function MonitorearRematesView() {
 
             <p className="text-cyan-500">----------------------------------------</p>
             <p className="font-bold text-white pt-1">TOTALES GENERALES:</p>
-            <div className="grid grid-cols-1 gap-1 pl-2 text-xs sm:text-sm">
-              <div className="flex justify-between max-w-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pl-1 text-xs sm:text-sm">
+              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
                 <span className="text-slate-400">Total Jugado:</span>
                 <span className="font-bold text-white">Bs. {resumenGeneralJornada.sumaJugadoGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
               </div>
-              <div className="flex justify-between max-w-xs">
+              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
                 <span className="text-slate-400">Total Retenido:</span>
                 <span className="font-bold text-rose-400">Bs. {resumenGeneralJornada.sumaRetenidoGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
               </div>
-              <div className="flex justify-between max-w-xs">
+              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
                 <span className="text-slate-400">Total Repartir:</span>
                 <span className="font-bold text-[#00ff66]">Bs. {resumenGeneralJornada.sumaRepartirGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
               </div>
-              <div className="flex justify-between max-w-xs">
+              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
                 <span className="text-slate-400">Total Casa:</span>
                 <span className="font-bold text-amber-400">Bs. {resumenGeneralJornada.sumaCasaGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
               </div>
-              <div className="flex justify-between max-w-xs">
+              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
                 <span className="text-slate-400">Total Ganancia:</span>
                 <span className="font-bold text-cyan-300">Bs. {resumenGeneralJornada.totalGanancia.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
               </div>
-              <div className="flex justify-between max-w-xs">
+              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
                 <span className="text-slate-400">Rematador:</span>
                 <span className="font-bold text-white">0,00</span>
               </div>
-              <div className="flex justify-between max-w-xs">
+              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
                 <span className="text-slate-400">Adicional:</span>
                 <span className="font-bold text-white">0,00</span>
               </div>
@@ -931,7 +933,7 @@ function MonitorearRematesView() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 font-mono">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 font-mono">
             {remates.map((r) => {
               const precioNum = Number(r.precio1) || 0;
               const apostadorNombre = obtenerNombreApostador(r.apostador1);
@@ -1009,7 +1011,7 @@ function MonitorearRematesView() {
       {/* MODAL DETALLE DE CARRERA Y CASA */}
       {detalleCarreraModal && (
         <Dialog open onOpenChange={(open) => { if (!open) setDetalleCarreraModal(null); }}>
-          <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-cyan-500 text-white font-mono shadow-[0_0_40px_rgba(6,182,212,0.3)]">
+          <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto bg-[#060a08] border-2 border-cyan-500 text-white font-mono shadow-[0_0_40px_rgba(6,182,212,0.3)]">
             <DialogHeader className="border-b border-cyan-500/30 pb-3 flex flex-row items-center justify-between">
               <div>
                 <DialogTitle className="text-lg sm:text-xl font-black text-cyan-300 flex items-center gap-2">
@@ -1238,7 +1240,7 @@ function PlayerRematesReportModal({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto bg-[#060a08] border-2 border-[#00ff66]/70 text-white font-mono shadow-[0_0_40px_rgba(0,255,102,0.25)]">
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto bg-[#060a08] border-2 border-[#00ff66]/70 text-white font-mono shadow-[0_0_40px_rgba(0,255,102,0.25)]">
         <DialogHeader className="border-b border-[#00ff66]/30 pb-3 flex flex-row items-center justify-between">
           <div>
             <DialogTitle className="text-lg sm:text-xl font-black text-[#00ff66] flex items-center gap-2">
