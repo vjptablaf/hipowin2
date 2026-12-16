@@ -10,9 +10,22 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { 
-  ShieldAlert, KeyRound, UserX, Database, RefreshCw, 
-  Search, Lock, ShieldCheck, Wrench, Trash2, Download, CheckSquare, Square, DollarSign, Sliders 
+import {
+  ShieldAlert,
+  KeyRound,
+  UserX,
+  Database,
+  RefreshCw,
+  Search,
+  Lock,
+  ShieldCheck,
+  Wrench,
+  Trash2,
+  Download,
+  CheckSquare,
+  Square,
+  DollarSign,
+  Sliders,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -54,10 +67,11 @@ function MantenimientoPage() {
 
   // Estados para permisos de modalidades por Admin (cascada Admin -> Banqueros -> Jugadores)
   const [selectedAdminId, setSelectedAdminId] = useState("");
-  const [modWin, setModWin] = useState(true);
-  const [modTabla, setModTabla] = useState(true);
-  const [modRemate, setModRemate] = useState(true);
-  const [modDupleta, setModDupleta] = useState(true);
+  const [loadingAdminConfig, setLoadingAdminConfig] = useState(false);
+  const [modWin, setModWin] = useState(false);
+  const [modTabla, setModTabla] = useState(false);
+  const [modRemate, setModRemate] = useState(false);
+  const [modDupleta, setModDupleta] = useState(false);
   const [updatingModalidades, setUpdatingModalidades] = useState(false);
 
   const tablasDisponibles = [
@@ -97,31 +111,44 @@ function MantenimientoPage() {
   // Filtrar solo usuarios con rol 'admin'
   const adminsDisponibles = usuarios.filter((u) => u.roles?.includes("admin"));
 
+  // Leer win, tabla, remate, dupleta actuales del Admin seleccionado
+  async function cargarConfigAdmin(adminId: string) {
+    if (!adminId) return;
+    setLoadingAdminConfig(true);
+    try {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("win, tabla, remate, dupleta")
+        .eq("id", adminId)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      setModWin(Number(data?.win ?? 0) === 1);
+      setModTabla(Number(data?.tabla ?? 0) === 1);
+      setModRemate(Number(data?.remate ?? 0) === 1);
+      setModDupleta(Number(data?.dupleta ?? 0) === 1);
+    } catch (err: any) {
+      toast.error(err?.message || "No se pudo leer la configuración del Admin.");
+      setModWin(false);
+      setModTabla(false);
+      setModRemate(false);
+      setModDupleta(false);
+    } finally {
+      setLoadingAdminConfig(false);
+    }
+  }
+
   // Cargar valores actuales (win, tabla, remate, dupleta) al seleccionar un Admin
   useEffect(() => {
-    if (!selectedAdminId) return;
-
-    async function cargarConfigAdmin() {
-      try {
-        const { data, error } = await supabase
-          .from("profiles")
-          .select("win, tabla, remate, dupleta")
-          .eq("id", selectedAdminId)
-          .maybeSingle();
-
-        if (error) throw error;
-        if (data) {
-          setModWin(Number(data.win ?? 1) === 1);
-          setModTabla(Number(data.tabla ?? 1) === 1);
-          setModRemate(Number(data.remate ?? 1) === 1);
-          setModDupleta(Number(data.dupleta ?? 1) === 1);
-        }
-      } catch (err) {
-        console.warn("No se pudo leer configuración actual del admin:", err);
-      }
+    if (!selectedAdminId) {
+      setModWin(false);
+      setModTabla(false);
+      setModRemate(false);
+      setModDupleta(false);
+      return;
     }
-
-    cargarConfigAdmin();
+    cargarConfigAdmin(selectedAdminId);
   }, [selectedAdminId]);
 
   // Actualizar win, tabla, remate, dupleta en cascada: Admin -> Banqueros -> Jugadores
@@ -174,12 +201,15 @@ function MantenimientoPage() {
 
       if (errUpdate) throw errUpdate;
 
-      toast.success(
-        `Modalidades actualizadas: Admin (1), Banqueros (${banqueroIds.length}) y Jugadores (${jugadorIds.length}).`
-      );
+      await cargarConfigAdmin(selectedAdminId);
+      await qc.invalidateQueries({ queryKey: ["superadmin-users-mantenimiento"] });
       refetch();
+
+      toast.success(
+        `Modalidades guardadas (WIN=${payload.win}, TABLA=${payload.tabla}, REMATE=${payload.remate}, DUPLETA=${payload.dupleta}): Admin (1), Banqueros (${banqueroIds.length}) y Jugadores (${jugadorIds.length}).`
+      );
     } catch (err: any) {
-      toast.error(err.message || "Error al actualizar modalidades en cascada.");
+      toast.error(err?.message || "Error al actualizar modalidades en cascada.");
     } finally {
       setUpdatingModalidades(false);
     }
@@ -215,7 +245,11 @@ function MantenimientoPage() {
       toast.error("Selecciona al menos un usuario.");
       return;
     }
-    if (!confirm(`⚠️ ¿Estás seguro de llevar a 0.00 el saldo de los ${selectedUserIds.length} usuarios seleccionados?`)) {
+    if (
+      !confirm(
+        `⚠️ ¿Estás seguro de llevar a 0.00 el saldo de los ${selectedUserIds.length} usuarios seleccionados?`
+      )
+    ) {
       return;
     }
 
@@ -231,7 +265,7 @@ function MantenimientoPage() {
       setSelectedUserIds([]);
       refetch();
     } catch (err: any) {
-      toast.error(err.message || "Error al actualizar saldos.");
+      toast.error(err?.message || "Error al actualizar saldos.");
     } finally {
       setResettingBalance(false);
     }
@@ -239,7 +273,11 @@ function MantenimientoPage() {
 
   // Poner balance en 0 a TODOS los usuarios de la base de datos
   async function handleResetBalanceAll() {
-    if (!confirm("⚠️ ¡ADVERTENCIA EXTREMA! ¿Estás seguro de colocar el SALDO A 0.00 A TODOS LOS USUARIOS de la plataforma?")) {
+    if (
+      !confirm(
+        "⚠️ ¡ADVERTENCIA EXTREMA! ¿Estás seguro de colocar el SALDO A 0.00 A TODOS LOS USUARIOS de la plataforma?"
+      )
+    ) {
       return;
     }
 
@@ -255,7 +293,7 @@ function MantenimientoPage() {
       setSelectedUserIds([]);
       refetch();
     } catch (err: any) {
-      toast.error(err.message || "Error al reiniciar todos los saldos.");
+      toast.error(err?.message || "Error al reiniciar todos los saldos.");
     } finally {
       setResettingBalance(false);
     }
@@ -286,7 +324,7 @@ function MantenimientoPage() {
       setTargetEmail("");
       setNewPassword("");
     } catch (err: any) {
-      toast.error(err.message || "Error al actualizar contraseña.");
+      toast.error(err?.message || "Error al actualizar contraseña.");
     } finally {
       setUpdatingPass(false);
     }
@@ -294,7 +332,11 @@ function MantenimientoPage() {
 
   // Eliminar usuario completamente de la BD
   async function handleDeleteUser(userId: string, email: string) {
-    if (!confirm(`⚠️ ¿Estás seguro de ELIMINAR PERMANENTEMENTE al usuario ${email}? Esta acción borra su perfil y acceso.`)) {
+    if (
+      !confirm(
+        `⚠️ ¿Estás seguro de ELIMINAR PERMANENTEMENTE al usuario ${email}? Esta acción borra su perfil y acceso.`
+      )
+    ) {
       return;
     }
 
@@ -309,7 +351,7 @@ function MantenimientoPage() {
       toast.success(`Usuario ${email} eliminado correctamente.`);
       refetch();
     } catch (err: any) {
-      toast.error(err.message || "Error al eliminar usuario.");
+      toast.error(err?.message || "Error al eliminar usuario.");
     } finally {
       setDeletingUserId(null);
     }
@@ -318,7 +360,11 @@ function MantenimientoPage() {
   // Ejecutar mantenimiento de la tabla seleccionada
   async function handleMaintainTable(actionType: "TRUNCATE" | "VACUUM") {
     const actionLabel = actionType === "TRUNCATE" ? "VACIAR DATOS DE" : "OPTIMIZAR";
-    if (!confirm(`⚠️ ¿Estás seguro de ejecutar '${actionLabel}' en la tabla [${selectedTable}]?`)) {
+    if (
+      !confirm(
+        `⚠️ ¿Estás seguro de ejecutar '${actionLabel}' en la tabla [${selectedTable}]?`
+      )
+    ) {
       return;
     }
 
@@ -330,9 +376,11 @@ function MantenimientoPage() {
       });
 
       if (error) throw error;
-      toast.success(`Acción '${actionType}' ejecutada correctamente en la tabla ${selectedTable}.`);
+      toast.success(
+        `Acción '${actionType}' ejecutada correctamente en la tabla ${selectedTable}.`
+      );
     } catch (err: any) {
-      toast.error(err.message || "Error al realizar mantenimiento en la tabla.");
+      toast.error(err?.message || "Error al realizar mantenimiento en la tabla.");
     } finally {
       setLoadingTableAction(false);
     }
@@ -342,9 +390,7 @@ function MantenimientoPage() {
   async function handleExportDBF() {
     setExportingDBF(true);
     try {
-      const { data, error } = await supabase
-        .from(selectedTable)
-        .select("*");
+      const { data, error } = await supabase.from(selectedTable).select("*");
 
       if (error) throw error;
       if (!data || data.length === 0) {
@@ -357,17 +403,19 @@ function MantenimientoPage() {
       let csvContent = headers.join(",") + "\r\n";
 
       data.forEach((row) => {
-        const line = headers.map((header) => {
-          let val = row[header];
-          if (val === null || val === undefined) {
-            return '""';
-          }
-          if (typeof val === "object") {
-            val = JSON.stringify(val);
-          }
-          const str = String(val).replace(/"/g, '""');
-          return `"${str}"`;
-        }).join(",");
+        const line = headers
+          .map((header) => {
+            let val = row[header];
+            if (val === null || val === undefined) {
+              return '""';
+            }
+            if (typeof val === "object") {
+              val = JSON.stringify(val);
+            }
+            const str = String(val).replace(/"/g, '""');
+            return `"${str}"`;
+          })
+          .join(",");
         csvContent += line + "\r\n";
       });
 
@@ -382,7 +430,7 @@ function MantenimientoPage() {
 
       toast.success(`¡Tabla ${selectedTable} exportada a CSV para FoxPro!`);
     } catch (err: any) {
-      toast.error(err.message || "Error al exportar la tabla.");
+      toast.error(err?.message || "Error al exportar la tabla.");
     } finally {
       setExportingDBF(false);
     }
@@ -391,7 +439,6 @@ function MantenimientoPage() {
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20">
       <div className="mx-auto w-full max-w-5xl space-y-6 pt-4">
-        
         <AppNav title="Mantenimiento" subtitle="Superadmin" />
 
         {/* ENCABEZADO */}
@@ -435,7 +482,9 @@ function MantenimientoPage() {
                   className="w-full h-11 bg-black border border-[#00ff66]/40 text-[#00ff66] font-mono text-sm rounded-lg px-3 focus:border-[#00ff66] focus:outline-none"
                   required
                 >
-                  <option value="" className="bg-zinc-950 text-slate-400">-- Selecciona un usuario --</option>
+                  <option value="" className="bg-zinc-950 text-slate-400">
+                    -- Selecciona un usuario --
+                  </option>
                   {usuarios.map((u) => (
                     <option key={u.id} value={u.email} className="bg-zinc-950 text-[#00ff66]">
                       {u.display_name ? `${u.display_name} (${u.email})` : u.email}
@@ -470,7 +519,7 @@ function MantenimientoPage() {
           </CardContent>
         </Card>
 
-        {/* NUEVA TARJETA: MODALIDADES POR ADMIN (WIN, TABLA, REMATE, DUPLETA EN CASCADA) */}
+        {/* TARJETA: MODALIDADES POR ADMIN (WIN, TABLA, REMATE, DUPLETA EN CASCADA) */}
         <Card className="bg-[#060a08] border border-[#00ff66]/40 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
           <CardHeader className="border-b border-[#00ff66]/20 pb-3">
             <CardTitle className="text-base font-bold text-[#00ff66] flex items-center gap-2">
@@ -482,7 +531,7 @@ function MantenimientoPage() {
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
                 <div className="md:col-span-5 space-y-1.5">
                   <Label htmlFor="select-admin-mod" className="text-xs uppercase font-bold text-slate-300">
-                    Seleccionar Admin
+                    Seleccionar Admin {loadingAdminConfig ? "(Cargando...)" : ""}
                   </Label>
                   <select
                     id="select-admin-mod"
@@ -506,6 +555,7 @@ function MantenimientoPage() {
                   <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-white select-none">
                     <input
                       type="checkbox"
+                      disabled={!selectedAdminId || loadingAdminConfig}
                       checked={modWin}
                       onChange={(e) => setModWin(e.target.checked)}
                       className="h-4 w-4 accent-[#00ff66] rounded cursor-pointer"
@@ -516,6 +566,7 @@ function MantenimientoPage() {
                   <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-white select-none">
                     <input
                       type="checkbox"
+                      disabled={!selectedAdminId || loadingAdminConfig}
                       checked={modTabla}
                       onChange={(e) => setModTabla(e.target.checked)}
                       className="h-4 w-4 accent-[#00ff66] rounded cursor-pointer"
@@ -526,6 +577,7 @@ function MantenimientoPage() {
                   <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-white select-none">
                     <input
                       type="checkbox"
+                      disabled={!selectedAdminId || loadingAdminConfig}
                       checked={modRemate}
                       onChange={(e) => setModRemate(e.target.checked)}
                       className="h-4 w-4 accent-[#00ff66] rounded cursor-pointer"
@@ -536,6 +588,7 @@ function MantenimientoPage() {
                   <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-white select-none">
                     <input
                       type="checkbox"
+                      disabled={!selectedAdminId || loadingAdminConfig}
                       checked={modDupleta}
                       onChange={(e) => setModDupleta(e.target.checked)}
                       className="h-4 w-4 accent-[#00ff66] rounded cursor-pointer"
@@ -548,7 +601,7 @@ function MantenimientoPage() {
                   <Button
                     type="submit"
                     className="w-full h-11 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase text-xs tracking-wider shadow-[0_0_15px_rgba(0,255,102,0.3)] transition-all"
-                    disabled={updatingModalidades || !selectedAdminId}
+                    disabled={updatingModalidades || loadingAdminConfig || !selectedAdminId}
                   >
                     {updatingModalidades ? "Aplicando..." : "Aplicar en Cascada"}
                   </Button>
@@ -673,7 +726,9 @@ function MantenimientoPage() {
           </CardHeader>
           <CardContent className="pt-4">
             {isLoading ? (
-              <p className="py-8 text-center text-sm text-[#00ff66] animate-pulse">Cargando usuarios de la base de datos...</p>
+              <p className="py-8 text-center text-sm text-[#00ff66] animate-pulse">
+                Cargando usuarios de la base de datos...
+              </p>
             ) : usuariosFiltrados.length === 0 ? (
               <p className="py-8 text-center text-sm text-slate-400">No se encontraron usuarios.</p>
             ) : (
@@ -682,8 +737,13 @@ function MantenimientoPage() {
                   <thead>
                     <tr className="border-b border-[#00ff66]/30 text-left text-xs uppercase tracking-wider text-[#00ff66]/80">
                       <th className="py-2.5 px-3 w-10 text-center">
-                        <button type="button" onClick={toggleSelectAll} className="text-[#00ff66] hover:text-white">
-                          {selectedUserIds.length === usuariosFiltrados.length && usuariosFiltrados.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={toggleSelectAll}
+                          className="text-[#00ff66] hover:text-white"
+                        >
+                          {selectedUserIds.length === usuariosFiltrados.length &&
+                          usuariosFiltrados.length > 0 ? (
                             <CheckSquare className="h-4 w-4" />
                           ) : (
                             <Square className="h-4 w-4" />
@@ -706,8 +766,16 @@ function MantenimientoPage() {
                       return (
                         <tr key={u.id} className="hover:bg-[#00ff66]/5 transition-colors font-mono">
                           <td className="py-3 px-3 text-center">
-                            <button type="button" onClick={() => toggleSelectUser(u.id)} className="text-[#00ff66] hover:text-white">
-                              {isSelected ? <CheckSquare className="h-4 w-4 text-[#00ff66]" /> : <Square className="h-4 w-4 text-slate-500" />}
+                            <button
+                              type="button"
+                              onClick={() => toggleSelectUser(u.id)}
+                              className="text-[#00ff66] hover:text-white"
+                            >
+                              {isSelected ? (
+                                <CheckSquare className="h-4 w-4 text-[#00ff66]" />
+                              ) : (
+                                <Square className="h-4 w-4 text-slate-500" />
+                              )}
                             </button>
                           </td>
                           <td className="py-3 px-3">
@@ -771,7 +839,6 @@ function MantenimientoPage() {
             )}
           </CardContent>
         </Card>
-
       </div>
     </main>
   );
