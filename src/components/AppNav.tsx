@@ -99,14 +99,35 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
 
   const links = session ? linksByRole[session.role] : [];
 
-  const showMonitorear = isSuperAdmin || flags.win === 1 || flags.tabla === 1 || flags.remate === 1 || flags.dupleta === 1;
+  const showMonitorear =
+    isSuperAdmin ||
+    flags.win === 1 ||
+    flags.tabla === 1 ||
+    flags.remate === 1 ||
+    flags.dupleta === 1;
   const showDupleta = isSuperAdmin || flags.dupleta === 1;
   const showApostar = isSuperAdmin || flags.win === 1 || flags.tabla === 1;
   const showRemates = isSuperAdmin || flags.remate === 1;
   const showDividendos = isSuperAdmin || flags.win === 1 || flags.tabla === 1;
-  const showResultados = isSuperAdmin || flags.win === 1 || flags.tabla === 1 || flags.remate === 1 || flags.dupleta === 1;
-  const showRetrospectos = isSuperAdmin || flags.win === 1 || flags.tabla === 1 || flags.remate === 1 || flags.dupleta === 1;
-  const showCargarPrograma = isSuperAdmin || (isAdmin && (flags.win === 1 || flags.tabla === 1 || flags.remate === 1 || flags.dupleta === 1));
+  const showResultados =
+    isSuperAdmin ||
+    flags.win === 1 ||
+    flags.tabla === 1 ||
+    flags.remate === 1 ||
+    flags.dupleta === 1;
+  const showRetrospectos =
+    isSuperAdmin ||
+    flags.win === 1 ||
+    flags.tabla === 1 ||
+    flags.remate === 1 ||
+    flags.dupleta === 1;
+  const showCargarPrograma =
+    isSuperAdmin ||
+    (isAdmin &&
+      (flags.win === 1 ||
+        flags.tabla === 1 ||
+        flags.remate === 1 ||
+        flags.dupleta === 1));
 
   const tieneAlgunAccesoRapido =
     isSuperAdmin ||
@@ -326,22 +347,3 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
     </header>
   );
 }
-```[cite: 7]
-
-### Pasos para comprobar en `admin`, `banquero` y `jugador`
-
-<Steps>
-  <Step subtitle="src/components/AppNav.tsx" title="Reemplaza AppNav.tsx y despliega">
-    Guarda el archivo `AppNav.tsx` con el código anterior y súbelo/despliégalo a tu entorno (`hipowin.vercel.app`)[cite: 6, 7].
-    *Verificación:* La compilación termina sin errores de TypeScript ni Vite.
-  </Step>
-  <Step subtitle="SQL Editor de Supabase" title="Prueba dejando solo una modalidad en 1">
-    En la tabla `profiles` del usuario `admin`, `banquero` o `jugador` que vayas a probar, pon por ejemplo `remate = 1` y `win = 0, tabla = 0, dupleta = 0` (y asegúrate de que las políticas RLS permitan leer su propio perfil).
-    *Verificación:* Al iniciar sesión con ese usuario y recargar la página, solo aparecen los botones habilitados para sus campos en `1`[cite: 5, 7].
-  </Step>
-</Steps>
-
-<ElicitationsGroup message="Si quieres ajustar qué botón corresponde exactamente a cada campo:">
-  <Elicitation label="Ajustar mapeo de botones" query="¿Cómo cambio exactamente qué botones se muestran cuando win, tabla, remate o dupleta están en 1 en AppNav.tsx?"/>
-  <Elicitation label="Ocultar también en menú" query="¿También quieres ocultar enlaces de linksByRole en AppNav.tsx según win, tabla, remate y dupleta?"/>
-</ElicitationsGroup>
