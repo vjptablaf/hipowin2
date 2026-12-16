@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, Trophy, Layers, Wallet } from "lucide-react";
+import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, Trophy, Award, Ticket as TicketIcon, Layers, Users, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -76,17 +76,10 @@ function esEstadoAprobado(val: any): boolean {
   return String(val ?? "").toLowerCase().trim() === "approved";
 }
 
-function esFlagUno(val: any): boolean {
-  if (val === 1 || val === true) return true;
+function esIgualAUno(val: any): boolean {
+  if (val === 1) return true;
   const num = Number(val);
-  if (!Number.isNaN(num) && num === 1) return true;
-  return String(val ?? "").trim().toLowerCase() === "1";
-}
-
-function validarModoUnoProfile(profile: any): { ok: boolean; invalidos: string[] } {
-  const campos = ["win", "tabla", "remate", "dupleta"] as const;
-  const invalidos = campos.filter((campo) => !esFlagUno(profile?.[campo]));
-  return { ok: invalidos.length === 0, invalidos };
+  return !Number.isNaN(num) && num === 1;
 }
 
 function todayISO() {
@@ -118,10 +111,10 @@ function BanqueroPage() {
   const [selectedHorseId, setSelectedHorseId] = useState<string>("");
   const quantityInputRef = useRef<HTMLInputElement>(null);
 
-  const validacionModo = useMemo(
-    () => validarModoUnoProfile(session?.profile),
-    [session?.profile]
-  );
+  const showWinButton = esIgualAUno(session?.profile?.win);
+  const showTablaSection = esIgualAUno(session?.profile?.tabla);
+  const remateEnabled = esIgualAUno(session?.profile?.remate);
+  const dupletaEnabled = esIgualAUno(session?.profile?.dupleta);
 
   // Consulta combinada de depósitos y retiros pendientes
   const requestsQ = useQuery({
@@ -547,17 +540,19 @@ function BanqueroPage() {
             <span>BANQUERO</span>
           </div>
 
-          {/* BOTÓN DESTACADO DE GANADORES (WIN) */}
-          <Button
-            asChild
-            size="sm"
-            className="h-9 px-3 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider text-xs shadow-[0_0_15px_rgba(0,255,102,0.4)] gap-1.5 transition-all"
-          >
-            <Link to="/panel_bANQ">
-              <Trophy className="h-4 w-4 text-black" />
-              <span>GANADORES</span>
-            </Link>
-          </Button>
+          {/* BOTÓN DESTACADO DE GANADORES (WIN) — VISIBLE SOLO SI PROFILE.WIN = 1 */}
+          {showWinButton && (
+            <Button
+              asChild
+              size="sm"
+              className="h-9 px-3 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider text-xs shadow-[0_0_15px_rgba(0,255,102,0.4)] gap-1.5 transition-all"
+            >
+              <Link to="/panel_bANQ">
+                <Trophy className="h-4 w-4 text-black" />
+                <span>GANADORES</span>
+              </Link>
+            </Button>
+          )}
 
           {/* BOTÓN REMATES */}
           <Button
@@ -597,12 +592,6 @@ function BanqueroPage() {
           </Button>
         </div>
       </div>
-
-      {!validacionModo.ok && (
-        <section className="mb-4 rounded-2xl border border-amber-500/50 bg-[#060a08] p-3.5 text-amber-300 text-xs font-mono">
-          Validación de perfil: los campos <strong>{validacionModo.invalidos.join(", ")}</strong> deben tener valor <strong>1</strong> para operar en modo 1.
-        </section>
-      )}
 
       {/* SECCIÓN DE DEPÓSITOS Y RETIROS PENDIENTES */}
       <section id="pending-requests-section" className="mb-5 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 shadow-[0_0_15px_rgba(0,255,102,0.08)]">
@@ -689,225 +678,230 @@ function BanqueroPage() {
         </section>
       )}
 
-      {/* FILTRO DE FECHA */}
-      <RaceDateFilter value={fecha} onChange={setFecha} count={allRaces.length} />
-
-      {/* SELECTOR DE HIPÓDROMO Y CARRERA */}
-      <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <label className="block space-y-1 text-[11px] uppercase tracking-widest text-[#00ff66] font-bold">
-          Hipódromo
-          <select
-            value={hipQuery.data?.find((h) => allRaces.find((r) => r.track === h.idhip)?.id === raceId)?.idhip ?? ""}
-            onChange={(e) => {
-              const selectedHipId = e.target.value;
-              const primeraCarreraHip = allRaces.find((r) => r.track === selectedHipId);
-              if (primeraCarreraHip) {
-                setRaceId(primeraCarreraHip.id);
-              }
-            }}
-            className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm normal-case tracking-normal text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
-          >
-            <option value="" className="bg-black text-slate-400">Selecciona hipódromo</option>
-            {hipQuery.data?.map((h) => (
-              <option key={h.idhip} value={h.idhip}>
-                {h.nomhip.trim()} ({h.idhip})
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="block space-y-1 text-[11px] uppercase tracking-widest text-[#00ff66] font-bold">
-          Carrera (Próxima a cerrar por defecto)
-          <select
-            value={race?.id ?? ""}
-            onChange={(e) => setRaceId(e.target.value)}
-            className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm normal-case tracking-normal text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
-          >
-            {allRaces.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.track} · {r.race_number}ª {r.status === "open" ? "(ABIERTA)" : "(CERRADA)"} {r.valor_ticket ? `(Val: ${bs(r.valor_ticket)})` : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      {race ? (
+      {showTablaSection && (
         <>
-          <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-              <h2 className="truncate text-2xl font-black text-white">
-                {race.track} — {race.race_number}ª
-              </h2>
-              <span className="shrink-0 rounded-full bg-black border border-[#00ff66]/40 text-[#00ff66] px-2.5 py-1 text-[11px] font-bold uppercase">
-                {statusLabel[race.status]}
-              </span>
-            </div>
+          {/* FILTRO DE FECHA */}
+          <RaceDateFilter value={fecha} onChange={setFecha} count={allRaces.length} />
 
-            <p className="mt-1 text-xs text-muted-foreground">
-              {race.valor_ticket ? `Valor predeterminado del ticket: Bs ${bs(race.valor_ticket)}` : ""}
-              {" · Haz clic en un caballo para seleccionarlo y vender rápido"}
-            </p>
-
-            <ul className="mt-4 divide-y divide-[#00ff66]/15 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
-              {horses.map((h) => {
-                const isInactivo = h.retired || h.blocked;
-                const tablasCaballo = allMySales
-                  .filter((t) => t.race_id === race.id && t.horse_id === h.id)
-                  .reduce((acc, t) => acc + Number(t.multiplier || 0), 0);
-
-                const caballoLleno = tablasCaballo >= maxTablasPermitidas;
-                const valCaballo = Number(h.amount ?? h.valor ?? h.multiplier ?? 0);
-
-                return (
-                  <li
-                    key={h.id}
-                    onClick={() => handleSelectHorseFromList(h.id, Boolean(isInactivo))}
-                    className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 cursor-pointer transition-colors hover:bg-[#00ff66]/5 ${
-                      isInactivo ? "opacity-60 bg-destructive/5 cursor-not-allowed" : ""
-                    }`}
-                  >
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-black border border-[#00ff66]/40 text-[#00ff66] font-display font-bold">
-                      {h.number}
-                    </span>
-
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold flex items-center gap-2">
-                        {h.name}
-                        {h.retired && (
-                          <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
-                            RETIRADO
-                          </span>
-                        )}
-                        {h.blocked && (
-                          <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
-                            BLOQUEADO
-                          </span>
-                        )}
-                      </p>
-                      <p className={`text-[11px] font-medium ${caballoLleno ? "text-destructive" : "text-muted-foreground"}`}>
-                        Tablas vendidas: {tablasCaballo} / {maxTablasPermitidas} · Val: Bs {bs(valCaballo)}
-                      </p>
-                    </div>
-                    <span className="shrink-0 font-display font-mono text-lg text-[#00ff66] font-bold">
-                      x{bs(valCaballo)}
-                    </span>
-                  </li>
-                );
-              })}
-              {horses.length === 0 && (
-                <li className="px-3 py-5 text-center text-sm text-muted-foreground">
-                  El administrador aún no ha cargado la tabla de esta carrera.
-                </li>
-              )}
-            </ul>
-          </section>
-
-          {race.status === "open" && horses.length > 0 && (
-            <SellForm
-              race={race}
-              horses={horses}
-              players={players}
-              onSaved={() => {
-                qc.invalidateQueries({ queryKey: ["my-sales"] });
-                qc.invalidateQueries({ queryKey: ["all-my-sales"] });
-                qc.invalidateQueries({ queryKey: ["my-players"] });
-                qc.invalidateQueries({ queryKey: ["session"] });
-                qc.invalidateQueries({ queryKey: ["horses"] });
-              }}
-              allMySales={allMySales}
-              maxTablasPermitidas={maxTablasPermitidas}
-              selectedHorseId={selectedHorseId}
-              setSelectedHorseId={setSelectedHorseId}
-              quantityInputRef={quantityInputRef}
-              modoUnoValido={validacionModo.ok}
-              camposModoInvalidos={validacionModo.invalidos}
-            />
-          )}
-
-          <section className="mt-5 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
-            <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-black text-white">Mis ventas</h2>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="gap-2 h-9 border border-[#00ff66]/60 bg-black/60 text-[#00ff66] hover:bg-[#00ff66] hover:text-black font-bold shadow-[0_0_10px_rgba(0,255,102,0.15)]"
-                onClick={handleSendWhatsApp}
+          {/* SELECTOR DE HIPÓDROMO Y CARRERA */}
+          <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block space-y-1 text-[11px] uppercase tracking-widest text-[#00ff66] font-bold">
+              Hipódromo
+              <select
+                value={hipQuery.data?.find((h) => allRaces.find((r) => r.track === h.idhip)?.id === raceId)?.idhip ?? ""}
+                onChange={(e) => {
+                  const selectedHipId = e.target.value;
+                  const primeraCarreraHip = allRaces.find((r) => r.track === selectedHipId);
+                  if (primeraCarreraHip) {
+                    setRaceId(primeraCarreraHip.id);
+                  }
+                }}
+                className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm normal-case tracking-normal text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
               >
-                <Share2 className="h-4 w-4" />
-                Enviar a Admin
-              </Button>
-            </div>
+                <option value="" className="bg-black text-slate-400">Selecciona hipódromo</option>
+                {hipQuery.data?.map((h) => (
+                  <option key={h.idhip} value={h.idhip}>
+                    {h.nomhip.trim()} ({h.idhip})
+                  </option>
+                ))}
+              </select>
+            </label>
 
-            <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl border border-[#00ff66]/30 bg-black/80 p-3 shadow-xs">
-                <dt className="text-[11px] uppercase text-slate-400">Vendido</dt>
-                <dd className="font-display font-mono text-xl text-white font-bold">{bs(totals.vendido)}</dd>
-              </div>
-              <div className="rounded-xl border border-[#00ff66]/30 bg-black/80 p-3 shadow-xs">
-                <dt className="text-[11px] uppercase text-slate-400">Pagado</dt>
-                <dd className="font-display font-mono text-xl text-red-400 font-bold">{bs(totals.pagado)}</dd>
-              </div>
-              <div className="rounded-xl border border-[#00ff66]/30 bg-black/80 p-3 shadow-xs">
-                <dt className="text-[11px] uppercase text-[#00ff66] font-bold">Balance</dt>
-                <dd
-                  className={`font-display text-xl ${totals.neto >= 0 ? "text-[#00ff66]" : "text-red-400"}`}
-                >
-                  {bs(totals.neto)}
-                </dd>
-              </div>
-            </dl>
+            <label className="block space-y-1 text-[11px] uppercase tracking-widest text-[#00ff66] font-bold">
+              Carrera (Próxima a cerrar por defecto)
+              <select
+                value={race?.id ?? ""}
+                onChange={(e) => setRaceId(e.target.value)}
+                className="h-11 w-full rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 text-sm normal-case tracking-normal text-white focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+              >
+                {allRaces.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.track} · {r.race_number}ª {r.status === "open" ? "(ABIERTA)" : "(CERRADA)"} {r.valor_ticket ? `(Val: ${bs(r.valor_ticket)})` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
 
-            <ul className="mt-4 divide-y divide-[#00ff66]/15 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
-              {tickets.map((t) => {
-                const h = horses.find((x) => x.id === t.horse_id);
-                const isCancelled = t.status === "cancelled" || h?.retired;
-                return (
-                  <li key={t.id} className={`grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2.5 border-b border-[#00ff66]/15 hover:bg-[#00ff66]/5 transition-colors ${isCancelled ? "opacity-60 bg-red-950/20" : ""}`}>
-                    <div className="min-w-0">
-                      <p className={`truncate font-semibold ${isCancelled ? "line-through text-muted-foreground" : ""}`}>
-                        {t.code} · {t.player_name}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {h ? `${h.number} ${h.name}` : "—"} · {Number(t.multiplier)} tablas · Bs {bs(Number(t.amount))}
-                        {isCancelled && <span className="text-destructive font-bold ml-1.5">(ANULADO / RETIRADO)</span>}
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 self-center text-sm font-bold ${
-                        isCancelled
-                          ? "text-destructive line-through"
-                          : t.status === "won"
-                          ? "text-primary"
-                          : t.status === "lost"
-                          ? "text-destructive"
-                          : "text-muted-foreground"
-                      }`}
-                    >
-                      {isCancelled
-                        ? "Anulado"
-                        : t.status === "won"
-                        ? `Bs ${bs(Number(t.payout || 0))}`
-                        : t.status === "lost"
-                        ? "No pegó"
-                        : "En juego"}
-                    </span>
-                  </li>
-                );
-              })}
-              {tickets.length === 0 && (
-                <li className="px-3 py-5 text-center text-sm text-muted-foreground">
-                  Todavía no has vendido en esta carrera.
-                </li>
+          {race ? (
+            <>
+              <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                  <h2 className="truncate text-2xl font-black text-white">
+                    {race.track} — {race.race_number}ª
+                  </h2>
+                  <span className="shrink-0 rounded-full bg-black border border-[#00ff66]/40 text-[#00ff66] px-2.5 py-1 text-[11px] font-bold uppercase">
+                    {statusLabel[race.status]}
+                  </span>
+                </div>
+
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {race.valor_ticket ? `Valor predeterminado del ticket: Bs ${bs(race.valor_ticket)}` : ""}
+                  {" · Haz clic en un caballo para seleccionarlo y vender rápido"}
+                </p>
+
+                <ul className="mt-4 divide-y divide-[#00ff66]/15 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
+                  {horses.map((h) => {
+                    const isInactivo = h.retired || h.blocked;
+                    const tablasCaballo = allMySales
+                      .filter((t) => t.race_id === race.id && t.horse_id === h.id)
+                      .reduce((acc, t) => acc + Number(t.multiplier || 0), 0);
+
+                    const caballoLleno = tablasCaballo >= maxTablasPermitidas;
+                    const valCaballo = Number(h.amount ?? h.valor ?? h.multiplier ?? 0);
+
+                    return (
+                      <li
+                        key={h.id}
+                        onClick={() => handleSelectHorseFromList(h.id, Boolean(isInactivo))}
+                        className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 cursor-pointer transition-colors hover:bg-[#00ff66]/5 ${
+                          isInactivo ? "opacity-60 bg-destructive/5 cursor-not-allowed" : ""
+                        }`}
+                      >
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-black border border-[#00ff66]/40 text-[#00ff66] font-display font-bold">
+                          {h.number}
+                        </span>
+
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold flex items-center gap-2">
+                            {h.name}
+                            {h.retired && (
+                              <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
+                                RETIRADO
+                              </span>
+                            )}
+                            {h.blocked && (
+                              <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
+                                BLOQUEADO
+                              </span>
+                            )}
+                          </p>
+                          <p className={`text-[11px] font-medium ${caballoLleno ? "text-destructive" : "text-muted-foreground"}`}>
+                            Tablas vendidas: {tablasCaballo} / {maxTablasPermitidas} · Val: Bs {bs(valCaballo)}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-display font-mono text-lg text-[#00ff66] font-bold">
+                          x{bs(valCaballo)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                  {horses.length === 0 && (
+                    <li className="px-3 py-5 text-center text-sm text-muted-foreground">
+                      El administrador aún no ha cargado la tabla de esta carrera.
+                    </li>
+                  )}
+                </ul>
+              </section>
+
+              {race.status === "open" && horses.length > 0 && (
+                <SellForm
+                  race={race}
+                  horses={horses}
+                  players={players}
+                  onSaved={() => {
+                    qc.invalidateQueries({ queryKey: ["my-sales"] });
+                    qc.invalidateQueries({ queryKey: ["all-my-sales"] });
+                    qc.invalidateQueries({ queryKey: ["my-players"] });
+                    qc.invalidateQueries({ queryKey: ["session"] });
+                    qc.invalidateQueries({ queryKey: ["horses"] });
+                  }}
+                  allMySales={allMySales}
+                  maxTablasPermitidas={maxTablasPermitidas}
+                  selectedHorseId={selectedHorseId}
+                  setSelectedHorseId={setSelectedHorseId}
+                  quantityInputRef={quantityInputRef}
+                  tablaEnabled={showTablaSection}
+                  remateEnabled={remateEnabled}
+                  dupletaEnabled={dupletaEnabled}
+                />
               )}
-            </ul>
-          </section>
+
+              <section className="mt-5 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-2xl font-black text-white">Mis ventas</h2>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="gap-2 h-9 border border-[#00ff66]/60 bg-black/60 text-[#00ff66] hover:bg-[#00ff66] hover:text-black font-bold shadow-[0_0_10px_rgba(0,255,102,0.15)]"
+                    onClick={handleSendWhatsApp}
+                  >
+                    <Share2 className="h-4 w-4" />
+                    Enviar a Admin
+                  </Button>
+                </div>
+
+                <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl border border-[#00ff66]/30 bg-black/80 p-3 shadow-xs">
+                    <dt className="text-[11px] uppercase text-slate-400">Vendido</dt>
+                    <dd className="font-display font-mono text-xl text-white font-bold">{bs(totals.vendido)}</dd>
+                  </div>
+                  <div className="rounded-xl border border-[#00ff66]/30 bg-black/80 p-3 shadow-xs">
+                    <dt className="text-[11px] uppercase text-slate-400">Pagado</dt>
+                    <dd className="font-display font-mono text-xl text-red-400 font-bold">{bs(totals.pagado)}</dd>
+                  </div>
+                  <div className="rounded-xl border border-[#00ff66]/30 bg-black/80 p-3 shadow-xs">
+                    <dt className="text-[11px] uppercase text-[#00ff66] font-bold">Balance</dt>
+                    <dd
+                      className={`font-display text-xl ${totals.neto >= 0 ? "text-[#00ff66]" : "text-red-400"}`}
+                    >
+                      {bs(totals.neto)}
+                    </dd>
+                  </div>
+                </dl>
+
+                <ul className="mt-4 divide-y divide-[#00ff66]/15 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
+                  {tickets.map((t) => {
+                    const h = horses.find((x) => x.id === t.horse_id);
+                    const isCancelled = t.status === "cancelled" || h?.retired;
+                    return (
+                      <li key={t.id} className={`grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2.5 border-b border-[#00ff66]/15 hover:bg-[#00ff66]/5 transition-colors ${isCancelled ? "opacity-60 bg-red-950/20" : ""}`}>
+                        <div className="min-w-0">
+                          <p className={`truncate font-semibold ${isCancelled ? "line-through text-muted-foreground" : ""}`}>
+                            {t.code} · {t.player_name}
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {h ? `${h.number} ${h.name}` : "—"} · {Number(t.multiplier)} tablas · Bs {bs(Number(t.amount))}
+                            {isCancelled && <span className="text-destructive font-bold ml-1.5">(ANULADO / RETIRADO)</span>}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 self-center text-sm font-bold ${
+                            isCancelled
+                              ? "text-destructive line-through"
+                              : t.status === "won"
+                              ? "text-primary"
+                              : t.status === "lost"
+                              ? "text-destructive"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          {isCancelled
+                            ? "Anulado"
+                            : t.status === "won"
+                            ? `Bs ${bs(Number(t.payout || 0))}`
+                            : t.status === "lost"
+                            ? "No pegó"
+                            : "En juego"}
+                        </span>
+                      </li>
+                    );
+                  })}
+                  {tickets.length === 0 && (
+                    <li className="px-3 py-5 text-center text-sm text-muted-foreground">
+                      Todavía no has vendido en esta carrera.
+                    </li>
+                  )}
+                </ul>
+              </section>
+            </>
+          ) : (
+            <p className="rounded-2xl border bg-card p-5 text-center text-sm text-muted-foreground">
+              Tu administrador todavía no ha montado carreras.
+            </p>
+          )}
         </>
-      ) : (
-        <p className="rounded-2xl border bg-card p-5 text-center text-sm text-muted-foreground">
-          Tu administrador todavía no ha montado carreras.
-        </p>
       )}
     </main>
   );
@@ -923,8 +917,9 @@ function SellForm({
   selectedHorseId,
   setSelectedHorseId,
   quantityInputRef,
-  modoUnoValido,
-  camposModoInvalidos,
+  tablaEnabled,
+  remateEnabled,
+  dupletaEnabled,
 }: {
   race: Race;
   horses: (Horse & { retired?: boolean; blocked?: boolean; amount?: number; valor?: number; valor_ticket?: number })[];
@@ -935,9 +930,12 @@ function SellForm({
   selectedHorseId: string;
   setSelectedHorseId: (id: string) => void;
   quantityInputRef: React.RefObject<HTMLInputElement | null>;
-  modoUnoValido: boolean;
-  camposModoInvalidos: string[];
+  tablaEnabled: boolean;
+  remateEnabled: boolean;
+  dupletaEnabled: boolean;
 }) {
+  if (!tablaEnabled) return null;
+
   const firstAvailable = horses.find((h) => !h.retired && !h.blocked);
   const [playerId, setPlayerId] = useState("");
   const [street, setStreet] = useState("");
@@ -1000,12 +998,7 @@ function SellForm({
       className="mt-5 space-y-3.5 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-4 shadow-[0_0_20px_rgba(0,255,102,0.08)]"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!horse || saving) return;
-
-        if (!modoUnoValido) {
-          toast.error(`Configuración de perfil no válida: ${camposModoInvalidos.join(", ")} deben ser igual a 1.`);
-          return;
-        }
+        if (!horse || saving || !tablaEnabled) return;
 
         if (horse.retired || horse.blocked) {
           toast.error("Acción denegada: Este caballo está retirado o bloqueado y no permite ventas.");
@@ -1117,7 +1110,6 @@ function SellForm({
                 e.preventDefault();
                 if (
                   saving ||
-                  !modoUnoValido ||
                   sinSaldo ||
                   montoTotal <= 0 ||
                   isHorseInvalid ||
@@ -1145,11 +1137,6 @@ function SellForm({
           <strong className="text-[#00ff66] font-mono font-bold text-sm">Bs {bs(montoTotal)}</strong>
         </p>
         <p>Si pega, premio total: Bs {bs(pagaTotal)}</p>
-        {!modoUnoValido && (
-          <p className="text-amber-400 font-bold pt-1">
-            ⚠️ Perfil no habilitado en 1 ({camposModoInvalidos.join(", ")}).
-          </p>
-        )}
         {excederiaLimite && (
           <p className="text-destructive font-bold pt-1">
             ⚠️ Supera el límite permitido por este caballo ({tablasActualesCaballo + numTablas}/{maxTablasPermitidas} tablas)
@@ -1157,8 +1144,8 @@ function SellForm({
         )}
       </div>
 
-      <Button type="submit" className="w-full h-12 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider text-sm shadow-[0_0_20px_rgba(0,255,102,0.35)] transition-all disabled:opacity-40" disabled={saving || !modoUnoValido || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite}>
-        {!modoUnoValido ? "Perfil no en 1" : excederiaLimite ? "Supera el límite de tablas" : "Registrar jugada"}
+      <Button type="submit" className="w-full h-12 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider text-sm shadow-[0_0_20px_rgba(0,255,102,0.35)] transition-all disabled:opacity-40" disabled={saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite}>
+        {excederiaLimite ? "Supera el límite de tablas" : "Registrar jugada"}
       </Button>
     </form>
   );
