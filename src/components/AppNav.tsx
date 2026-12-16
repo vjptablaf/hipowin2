@@ -1,9 +1,7 @@
-import { useState, useEffect } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
 import {
-  HelpCircle,
-  X,
   Tv,
   Trophy,
   Ticket,
@@ -26,7 +24,7 @@ const linksByRole: Record<AppRole, { to: string; label: string; requiresWin?: bo
     { to: "/ajuste", label: "Ajuste" },
   ],
   banquero: [
-    { to: "/banquero", label: "Vender" },
+    { to: "/admin", label: "VOLVER" },
     { to: "/jugadores", label: "Mis jugadores" },
     { to: "/resumen-ban", label: "Resumen" },
     { to: "/banquero_jugadores", label: "Resumen financiero" },
@@ -133,7 +131,6 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
   const { data: session } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [helpOpen, setHelpOpen] = useState(false);
 
   const userId = session?.userId || session?.profile?.id;
   const role = session?.role;
@@ -294,16 +291,6 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
           <h1 className="truncate text-3xl sm:text-4xl font-black text-white">{title}</h1>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {session && (
-            <button
-              type="button"
-              onClick={() => setHelpOpen(true)}
-              className="shrink-0 rounded-xl border-2 border-amber-400/70 bg-amber-950/40 px-3.5 py-2 text-xs sm:text-sm font-black uppercase text-amber-200 hover:bg-amber-400 hover:text-black transition-colors inline-flex items-center gap-1.5"
-            >
-              <HelpCircle className="h-4 w-4 shrink-0" />
-              <span>Ayuda</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={signOut}
@@ -417,74 +404,6 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
               </Link>
             </div>
           )}
-        </div>
-      )}
-
-      {helpOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-[#060a08] border border-amber-400/50 p-6 shadow-[0_0_30px_rgba(251,191,36,0.15)] max-h-[90vh] overflow-y-auto text-left">
-            <div className="flex items-center justify-between gap-3 mb-4">
-              <h2 className="text-xl font-black text-white flex items-center gap-2">
-                <HelpCircle className="h-5 w-5 text-amber-400 shrink-0" />
-                <span>¿Qué hace el Admin y el Banquero?</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => setHelpOpen(false)}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-900 hover:text-white transition-colors"
-                aria-label="Cerrar ayuda"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="space-y-4 text-sm text-zinc-300">
-              <div className="rounded-xl border border-[#00ff66]/30 bg-black/60 p-4 space-y-1.5">
-                <p className="font-black uppercase tracking-wider text-xs text-[#00ff66]">
-                  Rol Admin
-                </p>
-                <p>
-                  Gestiona las carreras, ejemplares, retiros/bloqueos, cierre de apuestas,
-                  declaración del ganador y balance general desde{" "}
-                  <strong className="text-white">Carreras</strong>.
-                </p>
-                <p>
-                  Administra sus banqueros en <strong className="text-white">Mis banqueros</strong>,
-                  aplica correcciones manuales en <strong className="text-white">Ajuste</strong> y
-                  accede a sus accesos rápidos (<strong className="text-white">Monitorear</strong>,{" "}
-                  <strong className="text-white">Dupleta</strong>, <strong className="text-white">Apostar</strong>,{" "}
-                  <strong className="text-white">Remates</strong>, <strong className="text-white">Dividendos</strong>,{" "}
-                  <strong className="text-white">Resultados</strong>, <strong className="text-white">Retrospectos</strong> y{" "}
-                  <strong className="text-white">Cargar programa hípico</strong>).
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-amber-400/30 bg-black/60 p-4 space-y-1.5">
-                <p className="font-black uppercase tracking-wider text-xs text-amber-400">
-                  Rol Banquero
-                </p>
-                <p>
-                  Registra ventas en <strong className="text-white">Vender</strong> y gestiona su
-                  cartera de jugadores en <strong className="text-white">Mis jugadores</strong>.
-                </p>
-                <p>
-                  Consulta el cuadre operativo en <strong className="text-white">Resumen</strong> y el
-                  detalle de depósitos, retiros, jugadas, premios, ajustes y saldo neto por jugador en{" "}
-                  <strong className="text-white">Resumen financiero</strong>.
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setHelpOpen(false)}
-                className="rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-black text-black hover:bg-amber-300 transition-colors"
-              >
-                Entendido
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </header>
