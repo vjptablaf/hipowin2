@@ -184,6 +184,7 @@ function ApuestasHipicasPage() {
   const canTabla = esIgualAUno(perfil?.tabla ?? session?.profile?.tabla);
   const canRemate = esIgualAUno(perfil?.remate ?? session?.profile?.remate);
   const canDupleta = esIgualAUno(perfil?.dupleta ?? session?.profile?.dupleta);
+  const jugadorWinDeshabilitado = isJugador && !saldoLoading && !canWin;
 
   const saldoDisponible = Number(perfil?.balance ?? 0);
   const banqueroIdUsuario = perfil?.banquero_id ?? null;
@@ -209,7 +210,8 @@ function ApuestasHipicasPage() {
     enabled: !hip && hipodromos.length > 0,
     queryKey: ["apuestas-carrera-inicial-win", fecha, hipodromos.map((h) => h.idhip)],
     queryFn: async () => {
-      const { data, error } = await supabase.programa
+      const { data, error } = await supabase
+        .from("programa")
         .select("idprog, idhip, hora, bloquea_ok")
         .eq("fecha", fecha)
         .eq("bloquea_ok", false)
@@ -485,6 +487,10 @@ function ApuestasHipicasPage() {
   }, [ticket, hip, carreraSel]);
 
   function agregarCombinacionesDesdeModal() {
+    if (jugadorWinDeshabilitado) {
+      toast.error("No tienes habilitada la modalidad WIN (profile.win = 0).");
+      return;
+    }
     if (carreraEstaCerrada) {
       toast.error("Esta carrera se encuentra cerrada / bloqueada para apuestas");
       return;
@@ -556,6 +562,7 @@ function ApuestasHipicasPage() {
   const procesarTicketMutation = useMutation({
     mutationFn: async () => {
       if (!userId) throw new Error("Usuario no autenticado.");
+      if (jugadorWinDeshabilitado) throw new Error("No tienes habilitada la modalidad WIN (profile.win = 0).");
       
       await Promise.all([
         refetchSaldo(),
@@ -681,7 +688,7 @@ function ApuestasHipicasPage() {
     toast.success("Saldo y carreras actualizadas");
   };
 
-  if (sessionLoading) {
+  if (sessionLoading || saldoLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-black p-4 text-amber-400">
         <div className="flex items-center gap-2 font-mono text-sm">
@@ -848,411 +855,424 @@ function ApuestasHipicasPage() {
           </p>
         )}
 
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2">
-            <span className="text-amber-400 drop-shadow-[0_0_10px_rgba(245,158,11,0.8)]">●</span>
-            Apuestas Hípicas (Combinadas Win, Place & Show)
-          </h1>
-          <p className="text-xs text-slate-300 font-bold mt-1">
-            Selecciona ejemplares y combina múltiples modalidades de apuesta fácilmente.
-          </p>
-        </div>
-
-        <div className="space-y-4">
-          
-          {(isAdmin || isBanquero) && (
-            <div className="space-y-1.5 max-w-xs">
-              <Label htmlFor="win-fecha" className="text-xs uppercase font-black tracking-wider text-amber-400 flex items-center gap-1.5">
-                <CalendarIcon className="h-4 w-4" /> Fecha Carrera
-              </Label>
-              <div className="relative">
-                <Input
-                  id="win-fecha"
-                  type="date"
-                  value={fecha}
-                  onChange={(e) => {
-                    setFecha(e.target.value);
-                    setHip("");
-                    setIdprog(null);
-                    setCaballoSeleccionadoModal(null);
-                  }}
-                  className="h-12 bg-[#0a0603] border-2 border-amber-500/50 text-amber-400 font-black text-sm focus:border-amber-400 focus:ring-1 focus:ring-amber-400 pr-9 rounded-xl"
-                />
-                <CalendarIcon className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-amber-400 pointer-events-none" />
-              </div>
+        {jugadorWinDeshabilitado ? (
+          <div className="rounded-2xl border-2 border-amber-500/40 bg-[#0a0603] p-6 text-center space-y-2">
+            <p className="text-base font-black text-amber-400 uppercase">
+              Modalidad WIN no habilitada para tu usuario
+            </p>
+            <p className="text-xs text-slate-300 font-bold">
+              Tu perfil tiene win = 0. Consulta con tu banquero o administrador si necesitas activar esta opción.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div>
+              <h1 className="font-display text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2">
+                <span className="text-amber-400 drop-shadow-[0_0_10px_rgba(245,158,11,0.8)]">●</span>
+                Apuestas Hípicas (Combinadas Win, Place & Show)
+              </h1>
+              <p className="text-xs text-slate-300 font-bold mt-1">
+                Selecciona ejemplares y combina múltiples modalidades de apuesta fácilmente.
+              </p>
             </div>
-          )}
 
-          <div className="space-y-2">
-            <Label className="text-xs uppercase font-black tracking-wider text-amber-400">
-              Selecciona Hipódromo
-            </Label>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {hipQuery.isLoading ? (
-                <div className="col-span-full py-4 text-center text-sm font-black text-amber-400 animate-pulse">
-                  Cargando hipódromos...
-                </div>
-              ) : !hipodromos.length ? (
-                <div className="col-span-full py-4 text-center text-sm font-bold text-slate-400 bg-black/60 rounded-xl border border-zinc-800">
-                  Sin carreras disponibles en esta fecha
-                </div>
-              ) : (
-                hipodromos.map((h) => {
-                  const seleccionado = h.idhip === hip;
-                  return (
-                    <button
-                      key={h.idhip}
-                      type="button"
-                      onClick={() => {
-                        setHip(h.idhip);
+            <div className="space-y-4">
+              
+              {(isAdmin || isBanquero) && (
+                <div className="space-y-1.5 max-w-xs">
+                  <Label htmlFor="win-fecha" className="text-xs uppercase font-black tracking-wider text-amber-400 flex items-center gap-1.5">
+                    <CalendarIcon className="h-4 w-4" /> Fecha Carrera
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="win-fecha"
+                      type="date"
+                      value={fecha}
+                      onChange={(e) => {
+                        setFecha(e.target.value);
+                        setHip("");
                         setIdprog(null);
                         setCaballoSeleccionadoModal(null);
                       }}
-                      className={`relative flex items-center justify-between w-full h-15 px-5 rounded-2xl border-2 transition-all text-left shadow-lg ${
-                        seleccionado
-                          ? "bg-[#00ff66] border-[#00ff66] text-black shadow-[0_0_20px_rgba(0,255,102,0.4)] scale-[1.01]"
-                          : "bg-[#282f3a] border-zinc-700 text-slate-200 hover:border-emerald-500/50 active:scale-[0.99]"
-                      }`}
-                    >
-                      <div className="flex flex-col">
-                        <span className="font-black text-base sm:text-lg uppercase tracking-wide">
-                          {h.nomhip.trim()} {h.tipo === 1 ? "🌎 [Int]" : "🇻🇪 [Nac]"}
-                        </span>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className={`h-2.5 w-2.5 rounded-full ${seleccionado ? "bg-black" : "bg-[#00ff66] animate-pulse"}`} />
-                          <span className={`text-xs font-black uppercase ${seleccionado ? "text-black" : "text-emerald-400"}`}>
-                            ABIERTO
-                          </span>
-                        </div>
-                      </div>
-
-                      <CheckCircle2
-                        className={`h-7 w-7 transition-opacity ${
-                          seleccionado ? "opacity-100 text-black fill-white" : "opacity-0"
-                        }`}
-                      />
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          <div className="space-y-1.5 pt-2">
-            <Label className="text-xs uppercase font-black tracking-wider text-amber-400">
-              Selecciona la Carrera
-            </Label>
-            <div className="grid grid-cols-5 gap-2 sm:grid-cols-9" role="group" aria-label="Carreras del día">
-              {carrerasQuery.isLoading ? (
-                <span className="col-span-full text-sm text-slate-400 font-bold">Cargando carreras...</span>
-              ) : !hip ? (
-                <span className="col-span-full text-sm text-slate-400 font-bold">Selecciona un hipódromo arriba</span>
-              ) : !carreras.length ? (
-                <span className="col-span-full text-sm text-slate-400 font-bold">Sin carreras abiertas</span>
-              ) : (
-                carreras.map((c) => {
-                  const activa = c.idprog === idprog;
-                  return (
-                    <button
-                      key={c.idprog}
-                      type="button"
-                      title={`${c.carrera}ª Carrera${c.hora ? ` · ${c.hora}` : ""}${c.cerrada ? " (CERRADA)" : ""}`}
-                      aria-pressed={activa}
-                      onClick={() => { setIdprog(c.idprog); setCaballoSeleccionadoModal(null); }}
-                      className={`h-12 rounded-xl border-2 text-sm font-black transition-all ${
-                        activa
-                          ? "border-amber-400 bg-amber-400 text-black shadow-[0_0_15px_rgba(245,158,11,0.5)]"
-                          : c.cerrada
-                            ? "border-zinc-800 bg-[#060a08] text-slate-500 line-through opacity-60"
-                            : "border-zinc-700 bg-black text-amber-400 hover:border-amber-500/60"
-                      }`}
-                    >
-                      C{c.carrera}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* CONTENEDOR PRINCIPAL: LISTA DE CABALLOS Y TICKET */}
-        <div className="grid items-start gap-5">
-          
-          <Card className="min-w-0 bg-[#060a08] border-2 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.15)] rounded-2xl">
-            <CardHeader className="border-b border-zinc-800 pb-3">
-              <CardTitle className="text-base sm:text-lg font-black text-amber-400 flex items-center justify-between">
-                <span>Ejemplares del Programa (Selecciona para Apostar)</span>
-                {carreraSel && (
-                  <span className={`text-xs font-mono font-black ${carreraEstaCerrada ? "text-red-400 flex items-center gap-1" : "text-slate-300"}`}>
-                    {carreraEstaCerrada && <Lock className="h-4 w-4" />}
-                    Carrera #{carreraSel.carrera} {carreraEstaCerrada ? "(CERRADA)" : ""}
-                  </span>
-                )}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-4">
-              {idprog === null ? (
-                <p className="py-8 text-center text-sm text-slate-300 font-bold">
-                  Selecciona hipódromo y carrera para ver los ejemplares disponibles.
-                </p>
-              ) : ejemplaresQuery.isLoading ? (
-                <p className="py-8 text-center text-sm text-amber-400 font-bold animate-pulse">
-                  Cargando ejemplares...
-                </p>
-              ) : !ejemplares.length ? (
-                <p className="py-8 text-center text-sm text-slate-300 font-bold">
-                  Sin ejemplares registrados en esta carrera.
-                </p>
-              ) : (
-                <div className="space-y-4">
-                  {carreraSel?.conf_ok && (
-                    <div className="mb-3 rounded-xl border-2 border-[#00ff66]/50 bg-emerald-950/60 p-3 text-center text-xs font-black text-[#00ff66] flex flex-wrap items-center justify-center gap-2 shadow-[0_0_12px_rgba(0,255,102,0.2)]">
-                      <Trophy className="h-4 w-4 text-[#00ff66]" />
-                      <span>CARRERA CONFIRMADA · RESULTADO OFICIAL PUBLICADO</span>
-                    </div>
-                  )}
-
-                  {carreraEstaCerrada && !carreraSel?.conf_ok && (
-                    <div className="mb-3 rounded-xl border-2 border-red-500/40 bg-red-950/40 p-3 text-center text-xs font-black text-red-400 flex items-center justify-center gap-1.5">
-                      <Lock className="h-4 w-4" />
-                      Esta carrera está cerrada.
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {ejemplares.map((e, index) => {
-                      const divFijoNum = Number(e.div_fijo ?? 0);
-                      const tieneDivFijo = divFijoNum > 0;
-                      const bloqueado = carreraEstaCerrada || e.ret_ok || e.bloquea_ok;
-
-                      const nroClean = String(e.nroejem || "").trim().replace(/^0+/, "");
-                      const esGanador = carreraSel?.conf_ok && String(carreraSel?.cabgan || "").trim().replace(/^0+/, "") === nroClean;
-                      const esSegundo = carreraSel?.conf_ok && esInternacional && String(carreraSel?.cabpla || "").trim().replace(/^0+/, "") === nroClean;
-                      const esTercero = carreraSel?.conf_ok && esInternacional && String(carreraSel?.cabshow3 || "").trim().replace(/^0+/, "") === nroClean;
-
-                      const dWin = Number(e.divgan ?? (esGanador ? carreraSel?.divgan : 0));
-                      const dPlace = Number(e.divplace ?? 0);
-                      const dShow = Number(e.divshow ?? 0);
-
-                      return (
-                        <div
-                          key={`${e.nroejem}-${index}`}
-                          className={`flex flex-col justify-between p-3.5 rounded-2xl border-2 transition-all gap-2 ${
-                            esGanador
-                              ? "bg-emerald-950/80 border-[#00ff66] shadow-[0_0_15px_rgba(0,255,102,0.25)]"
-                              : esSegundo || esTercero
-                              ? "bg-purple-950/50 border-purple-500/60"
-                              : bloqueado
-                              ? "bg-zinc-950/60 border-zinc-800 opacity-60"
-                              : "bg-black border-amber-500/40 hover:border-amber-400 shadow-md"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between w-full">
-                            <div className="flex items-center gap-3 min-w-0 pr-2">
-                              <span className={`flex items-center justify-center h-11 w-11 shrink-0 rounded-xl font-mono font-black text-xl ${
-                                esGanador
-                                  ? "bg-[#00ff66] text-black font-black"
-                                  : esSegundo || esTercero
-                                  ? "bg-purple-600 text-white font-black"
-                                  : "bg-amber-500/20 border-2 border-amber-500/60 text-amber-400"
-                              }`}>
-                                {e.nroejem}
-                              </span>
-                              <div className="min-w-0">
-                                <div className={`text-sm sm:text-base truncate ${e.ret_ok ? "text-slate-500 line-through font-bold" : "text-slate-100 font-black"}`}>
-                                  {e.nombreeje || "Sin nombre"}
-                                </div>
-                                <div className="flex items-center gap-2 mt-0.5 font-mono text-xs">
-                                  {tieneDivFijo && !carreraSel?.conf_ok && (
-                                    <span className="text-amber-400 font-bold">Div: {fmt.format(divFijoNum)}</span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="shrink-0">
-                              {carreraEstaCerrada ? (
-                                <span className="px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-red-950 border border-red-500 text-red-300">
-                                  CERRADA
-                                </span>
-                              ) : e.ret_ok || e.bloquea_ok ? (
-                                <span className="px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-red-950 border border-red-500 text-red-300">
-                                  {e.ret_ok ? "RET." : "BLOQ."}
-                                </span>
-                              ) : (
-                                <Button
-                                  size="sm"
-                                  className="h-11 px-5 text-xs font-black uppercase tracking-wider bg-amber-400 hover:bg-amber-300 text-black border-2 border-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.4)] rounded-xl transition-all"
-                                  onClick={() => {
-                                    setCaballoSeleccionadoModal(e);
-                                    setTiposJugadaSeleccionados({ win: true, place: false, show: false });
-                                    setMontosPorTipo({ win: "", place: "", show: "" });
-                                  }}
-                                >
-                                  JUGAR
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-
-                          {carreraSel?.conf_ok && (esGanador || esSegundo || esTercero || dWin > 0 || dPlace > 0 || dShow > 0) && (
-                            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-zinc-800 text-[11px] font-mono font-black">
-                              {esGanador && (
-                                <span className="bg-[#00ff66]/20 text-[#00ff66] border border-[#00ff66]/50 px-2 py-0.5 rounded-lg flex items-center gap-1">
-                                  🏆 1° LUGAR
-                                </span>
-                              )}
-                              {esSegundo && (
-                                <span className="bg-purple-950 text-purple-300 border border-purple-500/50 px-2 py-0.5 rounded-lg">
-                                  🥈 2° LUGAR
-                                </span>
-                              )}
-                              {esTercero && (
-                                <span className="bg-purple-950 text-purple-300 border border-purple-500/50 px-2 py-0.5 rounded-lg">
-                                  🥉 3° LUGAR
-                                </span>
-                              )}
-
-                              {dWin > 0 && (
-                                <span className="text-[#00ff66] bg-black/60 px-2 py-0.5 rounded border border-emerald-500/30">
-                                  WIN: {esInternacional ? "$" : "Bs."} {fmt.format(dWin)}
-                                </span>
-                              )}
-                              {dPlace > 0 && esInternacional && (
-                                <span className="text-purple-300 bg-black/60 px-2 py-0.5 rounded border border-purple-500/30">
-                                  PLACE: ${fmt.format(dPlace)}
-                                </span>
-                              )}
-                              {dShow > 0 && esInternacional && (
-                                <span className="text-sky-300 bg-black/60 px-2 py-0.5 rounded border border-sky-500/30">
-                                  SHOW: ${fmt.format(dShow)}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                      className="h-12 bg-[#0a0603] border-2 border-amber-500/50 text-amber-400 font-black text-sm focus:border-amber-400 focus:ring-1 focus:ring-amber-400 pr-9 rounded-xl"
+                    />
+                    <CalendarIcon className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-amber-400 pointer-events-none" />
                   </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
 
-          <Card className="min-w-0 bg-[#060a08] border-2 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.15)] rounded-2xl">
-            <CardHeader className="border-b border-zinc-800 pb-3">
-              <CardTitle className="text-base font-black text-amber-400 uppercase">
-                Ticket de Apuestas Actual
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 pt-4">
-              
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-1" aria-live="polite">
-                {ticket.length === 0 ? (
-                  <p className="py-6 text-center text-xs text-slate-300 font-bold bg-black/40 rounded-xl border border-zinc-800">
-                    No hay apuestas agregadas en este ticket. Presiona <b className="text-amber-400">JUGAR</b> en cualquier caballo para seleccionarlo.
-                  </p>
-                ) : (
-                  ticket.map((l) => {
-                    const tipoLabel = (l.tipoJugada || "win").toUpperCase();
-                    return (
-                      <div
-                        key={l.id}
-                        className="flex items-center justify-between gap-2 rounded-xl bg-black border-2 border-amber-500/30 px-3.5 py-3 text-xs"
-                      >
-                        <div className="min-w-0 break-words font-bold">
-                          <div className="font-black text-amber-400 flex items-center gap-1.5">
-                            <span>{l.hip} · {l.carrera}ª</span>
-                            <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]">[{tipoLabel}]</span>
-                          </div>
-                          <div className="text-slate-100 text-sm">#{l.nro} {l.nombre}</div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-3">
-                          <span className="font-mono font-black text-white text-base">Bs. {fmt.format(l.monto)}</span>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 rounded-lg"
-                            aria-label={`Eliminar apuesta ${l.nro}`}
-                            title="Eliminar apuesta"
-                            onClick={() => setTicket((t) => t.filter((x) => x.id !== l.id))}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              <div className="space-y-1.5 pt-2 border-t border-zinc-800">
-                <Label htmlFor="metodo-pago" className="text-xs uppercase font-black tracking-wider text-amber-400 flex items-center gap-1.5">
-                  <CreditCard className="h-4 w-4" /> Método de Pago:
+              <div className="space-y-2">
+                <Label className="text-xs uppercase font-black tracking-wider text-amber-400">
+                  Selecciona Hipódromo
                 </Label>
-                <select
-                  id="metodo-pago"
-                  value={metodoPago}
-                  disabled={isJugador}
-                  onChange={(e) => setMetodoPago(e.target.value)}
-                  className="h-12 w-full rounded-xl border-2 border-amber-500/50 bg-black px-3 text-sm text-amber-400 font-black focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400 disabled:opacity-70 disabled:cursor-not-allowed"
-                >
-                  <optgroup label="Seleccione forma de pago" className="bg-[#060a08] text-amber-400">
-                    <option value="saldo">💰 Saldo (Cuenta)</option>
-                    <option value="efectivo">💵 Efectivo</option>
-                    <option value="pago_movil">📱 Pago Móvil</option>
-                    <option value="divisa">💲 Divisa</option>
-                    <option value="bio_pago">💳 Bio Pago</option>
-                    <option value="transferencia">🏦 Transferencia</option>
-                  </optgroup>
-                </select>
-                {isJugador && (
-                  <span className="text-[10px] text-slate-300 font-bold block mt-1">
-                    🔒 Las apuestas de jugadores se descuentan directamente del saldo disponible.
-                  </span>
-                )}
+                
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {hipQuery.isLoading ? (
+                    <div className="col-span-full py-4 text-center text-sm font-black text-amber-400 animate-pulse">
+                      Cargando hipódromos...
+                    </div>
+                  ) : !hipodromos.length ? (
+                    <div className="col-span-full py-4 text-center text-sm font-bold text-slate-400 bg-black/60 rounded-xl border border-zinc-800">
+                      Sin carreras disponibles en esta fecha
+                    </div>
+                  ) : (
+                    hipodromos.map((h) => {
+                      const seleccionado = h.idhip === hip;
+                      return (
+                        <button
+                          key={h.idhip}
+                          type="button"
+                          onClick={() => {
+                            setHip(h.idhip);
+                            setIdprog(null);
+                            setCaballoSeleccionadoModal(null);
+                          }}
+                          className={`relative flex items-center justify-between w-full h-15 px-5 rounded-2xl border-2 transition-all text-left shadow-lg ${
+                            seleccionado
+                              ? "bg-[#00ff66] border-[#00ff66] text-black shadow-[0_0_20px_rgba(0,255,102,0.4)] scale-[1.01]"
+                              : "bg-[#282f3a] border-zinc-700 text-slate-200 hover:border-emerald-500/50 active:scale-[0.99]"
+                          }`}
+                        >
+                          <div className="flex flex-col">
+                            <span className="font-black text-base sm:text-lg uppercase tracking-wide">
+                              {h.nomhip.trim()} {h.tipo === 1 ? "🌎 [Int]" : "🇻🇪 [Nac]"}
+                            </span>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className={`h-2.5 w-2.5 rounded-full ${seleccionado ? "bg-black" : "bg-[#00ff66] animate-pulse"}`} />
+                              <span className={`text-xs font-black uppercase ${seleccionado ? "text-black" : "text-emerald-400"}`}>
+                                ABIERTO
+                              </span>
+                            </div>
+                          </div>
+
+                          <CheckCircle2
+                            className={`h-7 w-7 transition-opacity ${
+                              seleccionado ? "opacity-100 text-black fill-white" : "opacity-0"
+                            }`}
+                          />
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-amber-500/60 bg-amber-950/30 p-4 shadow-[0_0_15px_rgba(245,158,11,0.2)]">
-                <span className="text-xs uppercase font-black tracking-wider text-slate-200">Total general ticket</span>
-                <span className="font-display font-mono text-3xl font-black text-amber-400 drop-shadow-[0_0_10px_rgba(245,158,11,0.6)]">
-                  Bs. {fmt.format(total)}
-                </span>
+              <div className="space-y-1.5 pt-2">
+                <Label className="text-xs uppercase font-black tracking-wider text-amber-400">
+                  Selecciona la Carrera
+                </Label>
+                <div className="grid grid-cols-5 gap-2 sm:grid-cols-9" role="group" aria-label="Carreras del día">
+                  {carrerasQuery.isLoading ? (
+                    <span className="col-span-full text-sm text-slate-400 font-bold">Cargando carreras...</span>
+                  ) : !hip ? (
+                    <span className="col-span-full text-sm text-slate-400 font-bold">Selecciona un hipódromo arriba</span>
+                  ) : !carreras.length ? (
+                    <span className="col-span-full text-sm text-slate-400 font-bold">Sin carreras abiertas</span>
+                  ) : (
+                    carreras.map((c) => {
+                      const activa = c.idprog === idprog;
+                      return (
+                        <button
+                          key={c.idprog}
+                          type="button"
+                          title={`${c.carrera}ª Carrera${c.hora ? ` · ${c.hora}` : ""}${c.cerrada ? " (CERRADA)" : ""}`}
+                          aria-pressed={activa}
+                          onClick={() => { setIdprog(c.idprog); setCaballoSeleccionadoModal(null); }}
+                          className={`h-12 rounded-xl border-2 text-sm font-black transition-all ${
+                            activa
+                              ? "border-amber-400 bg-amber-400 text-black shadow-[0_0_15px_rgba(245,158,11,0.5)]"
+                              : c.cerrada
+                                ? "border-zinc-800 bg-[#060a08] text-slate-500 line-through opacity-60"
+                                : "border-zinc-700 bg-black text-amber-400 hover:border-amber-500/60"
+                          }`}
+                        >
+                          C{c.carrera}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               </div>
+            </div>
 
-              <Button
-                ref={confirmarBtnRef}
-                size="lg"
-                className="w-full h-15 bg-amber-500 hover:bg-amber-400 text-black font-black uppercase text-base tracking-wider shadow-[0_0_25px_rgba(245,158,11,0.6)] rounded-2xl transition-all disabled:opacity-40"
-                disabled={ticket.length === 0 || procesarTicketMutation.isPending || !saldoVerificado || (!isBanquero && !isAdmin && total > saldoDisponible)}
-                onClick={() => procesarTicketMutation.mutate()}
-              >
-                <Send className="w-6 h-6 mr-2" />
-                {procesarTicketMutation.isPending
-                  ? "PROCESANDO..."
-                  : !saldoVerificado
-                  ? "VERIFICANDO SALDO..."
-                  : !isBanquero && !isAdmin && total > saldoDisponible
-                  ? "SALDO INSUFICIENTE"
-                  : "CONFIRMAR Y DESCONTAR TICKET"}
-              </Button>
+            {/* CONTENEDOR PRINCIPAL: LISTA DE CABALLOS Y TICKET */}
+            <div className="grid items-start gap-5">
+              
+              <Card className="min-w-0 bg-[#060a08] border-2 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.15)] rounded-2xl">
+                <CardHeader className="border-b border-zinc-800 pb-3">
+                  <CardTitle className="text-base sm:text-lg font-black text-amber-400 flex items-center justify-between">
+                    <span>Ejemplares del Programa (Selecciona para Apostar)</span>
+                    {carreraSel && (
+                      <span className={`text-xs font-mono font-black ${carreraEstaCerrada ? "text-red-400 flex items-center gap-1" : "text-slate-300"}`}>
+                        {carreraEstaCerrada && <Lock className="h-4 w-4" />}
+                        Carrera #{carreraSel.carrera} {carreraEstaCerrada ? "(CERRADA)" : ""}
+                      </span>
+                    )}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="pt-4">
+                  {idprog === null ? (
+                    <p className="py-8 text-center text-sm text-slate-300 font-bold">
+                      Selecciona hipódromo y carrera para ver los ejemplares disponibles.
+                    </p>
+                  ) : ejemplaresQuery.isLoading ? (
+                    <p className="py-8 text-center text-sm text-amber-400 font-bold animate-pulse">
+                      Cargando ejemplares...
+                    </p>
+                  ) : !ejemplares.length ? (
+                    <p className="py-8 text-center text-sm text-slate-300 font-bold">
+                      Sin ejemplares registrados en esta carrera.
+                    </p>
+                  ) : (
+                    <div className="space-y-4">
+                      {carreraSel?.conf_ok && (
+                        <div className="mb-3 rounded-xl border-2 border-[#00ff66]/50 bg-emerald-950/60 p-3 text-center text-xs font-black text-[#00ff66] flex flex-wrap items-center justify-center gap-2 shadow-[0_0_12px_rgba(0,255,102,0.2)]">
+                          <Trophy className="h-4 w-4 text-[#00ff66]" />
+                          <span>CARRERA CONFIRMADA · RESULTADO OFICIAL PUBLICADO</span>
+                        </div>
+                      )}
 
-              <p role="status" className="text-[11px] text-slate-300 font-bold text-center">
-                {!saldoVerificado
-                  ? "Verificando saldo disponible..."
-                  : ticket.length === 0
-                  ? "Agrega al menos una apuesta para registrar el ticket."
-                  : !isBanquero && !isAdmin && total > saldoDisponible
-                  ? `Te faltan Bs. ${fmt.format(total - saldoDisponible)} para confirmar este ticket.`
-                  : isBanquero || isAdmin
-                  ? "Modo Operador: Venta permitida sin restricción de saldo."
-                  : "Haz clic para registrar el ticket y descontar de tu saldo."}
-              </p>
-            </CardContent>
-          </Card>
-        </div>
+                      {carreraEstaCerrada && !carreraSel?.conf_ok && (
+                        <div className="mb-3 rounded-xl border-2 border-red-500/40 bg-red-950/40 p-3 text-center text-xs font-black text-red-400 flex items-center justify-center gap-1.5">
+                          <Lock className="h-4 w-4" />
+                          Esta carrera está cerrada.
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {ejemplares.map((e, index) => {
+                          const divFijoNum = Number(e.div_fijo ?? 0);
+                          const tieneDivFijo = divFijoNum > 0;
+                          const bloqueado = carreraEstaCerrada || e.ret_ok || e.bloquea_ok;
+
+                          const nroClean = String(e.nroejem || "").trim().replace(/^0+/, "");
+                          const esGanador = carreraSel?.conf_ok && String(carreraSel?.cabgan || "").trim().replace(/^0+/, "") === nroClean;
+                          const esSegundo = carreraSel?.conf_ok && esInternacional && String(carreraSel?.cabpla || "").trim().replace(/^0+/, "") === nroClean;
+                          const esTercero = carreraSel?.conf_ok && esInternacional && String(carreraSel?.cabshow3 || "").trim().replace(/^0+/, "") === nroClean;
+
+                          const dWin = Number(e.divgan ?? (esGanador ? carreraSel?.divgan : 0));
+                          const dPlace = Number(e.divplace ?? 0);
+                          const dShow = Number(e.divshow ?? 0);
+
+                          return (
+                            <div
+                              key={`${e.nroejem}-${index}`}
+                              className={`flex flex-col justify-between p-3.5 rounded-2xl border-2 transition-all gap-2 ${
+                                esGanador
+                                  ? "bg-emerald-950/80 border-[#00ff66] shadow-[0_0_15px_rgba(0,255,102,0.25)]"
+                                  : esSegundo || esTercero
+                                  ? "bg-purple-950/50 border-purple-500/60"
+                                  : bloqueado
+                                  ? "bg-zinc-950/60 border-zinc-800 opacity-60"
+                                  : "bg-black border-amber-500/40 hover:border-amber-400 shadow-md"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between w-full">
+                                <div className="flex items-center gap-3 min-w-0 pr-2">
+                                  <span className={`flex items-center justify-center h-11 w-11 shrink-0 rounded-xl font-mono font-black text-xl ${
+                                    esGanador
+                                      ? "bg-[#00ff66] text-black font-black"
+                                      : esSegundo || esTercero
+                                      ? "bg-purple-600 text-white font-black"
+                                      : "bg-amber-500/20 border-2 border-amber-500/60 text-amber-400"
+                                  }`}>
+                                    {e.nroejem}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className={`text-sm sm:text-base truncate ${e.ret_ok ? "text-slate-500 line-through font-bold" : "text-slate-100 font-black"}`}>
+                                      {e.nombreeje || "Sin nombre"}
+                                    </div>
+                                    <div className="flex items-center gap-2 mt-0.5 font-mono text-xs">
+                                      {tieneDivFijo && !carreraSel?.conf_ok && (
+                                        <span className="text-amber-400 font-bold">Div: {fmt.format(divFijoNum)}</span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="shrink-0">
+                                  {carreraEstaCerrada ? (
+                                    <span className="px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-red-950 border border-red-500 text-red-300">
+                                      CERRADA
+                                    </span>
+                                  ) : e.ret_ok || e.bloquea_ok ? (
+                                    <span className="px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-red-950 border border-red-500 text-red-300">
+                                      {e.ret_ok ? "RET." : "BLOQ."}
+                                    </span>
+                                  ) : (
+                                    <Button
+                                      size="sm"
+                                      className="h-11 px-5 text-xs font-black uppercase tracking-wider bg-amber-400 hover:bg-amber-300 text-black border-2 border-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.4)] rounded-xl transition-all"
+                                      onClick={() => {
+                                        setCaballoSeleccionadoModal(e);
+                                        setTiposJugadaSeleccionados({ win: true, place: false, show: false });
+                                        setMontosPorTipo({ win: "", place: "", show: "" });
+                                      }}
+                                    >
+                                      JUGAR
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+
+                              {carreraSel?.conf_ok && (esGanador || esSegundo || esTercero || dWin > 0 || dPlace > 0 || dShow > 0) && (
+                                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-zinc-800 text-[11px] font-mono font-black">
+                                  {esGanador && (
+                                    <span className="bg-[#00ff66]/20 text-[#00ff66] border border-[#00ff66]/50 px-2 py-0.5 rounded-lg flex items-center gap-1">
+                                      🏆 1° LUGAR
+                                    </span>
+                                  )}
+                                  {esSegundo && (
+                                    <span className="bg-purple-950 text-purple-300 border border-purple-500/50 px-2 py-0.5 rounded-lg">
+                                      🥈 2° LUGAR
+                                    </span>
+                                  )}
+                                  {esTercero && (
+                                    <span className="bg-purple-950 text-purple-300 border border-purple-500/50 px-2 py-0.5 rounded-lg">
+                                      🥉 3° LUGAR
+                                    </span>
+                                  )}
+
+                                  {dWin > 0 && (
+                                    <span className="text-[#00ff66] bg-black/60 px-2 py-0.5 rounded border border-emerald-500/30">
+                                      WIN: {esInternacional ? "$" : "Bs."} {fmt.format(dWin)}
+                                    </span>
+                                  )}
+                                  {dPlace > 0 && esInternacional && (
+                                    <span className="text-purple-300 bg-black/60 px-2 py-0.5 rounded border border-purple-500/30">
+                                      PLACE: ${fmt.format(dPlace)}
+                                    </span>
+                                  )}
+                                  {dShow > 0 && esInternacional && (
+                                    <span className="text-sky-300 bg-black/60 px-2 py-0.5 rounded border border-sky-500/30">
+                                      SHOW: ${fmt.format(dShow)}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card className="min-w-0 bg-[#060a08] border-2 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.15)] rounded-2xl">
+                <CardHeader className="border-b border-zinc-800 pb-3">
+                  <CardTitle className="text-base font-black text-amber-400 uppercase">
+                    Ticket de Apuestas Actual
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4 pt-4">
+                  
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1" aria-live="polite">
+                    {ticket.length === 0 ? (
+                      <p className="py-6 text-center text-xs text-slate-300 font-bold bg-black/40 rounded-xl border border-zinc-800">
+                        No hay apuestas agregadas en este ticket. Presiona <b className="text-amber-400">JUGAR</b> en cualquier caballo para seleccionarlo.
+                      </p>
+                    ) : (
+                      ticket.map((l) => {
+                        const tipoLabel = (l.tipoJugada || "win").toUpperCase();
+                        return (
+                          <div
+                            key={l.id}
+                            className="flex items-center justify-between gap-2 rounded-xl bg-black border-2 border-amber-500/30 px-3.5 py-3 text-xs"
+                          >
+                            <div className="min-w-0 break-words font-bold">
+                              <div className="font-black text-amber-400 flex items-center gap-1.5">
+                                <span>{l.hip} · {l.carrera}ª</span>
+                                <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]">[{tipoLabel}]</span>
+                              </div>
+                              <div className="text-slate-100 text-sm">#{l.nro} {l.nombre}</div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-3">
+                              <span className="font-mono font-black text-white text-base">Bs. {fmt.format(l.monto)}</span>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 rounded-lg"
+                                aria-label={`Eliminar apuesta ${l.nro}`}
+                                title="Eliminar apuesta"
+                                onClick={() => setTicket((t) => t.filter((x) => x.id !== l.id))}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 pt-2 border-t border-zinc-800">
+                    <Label htmlFor="metodo-pago" className="text-xs uppercase font-black tracking-wider text-amber-400 flex items-center gap-1.5">
+                      <CreditCard className="h-4 w-4" /> Método de Pago:
+                    </Label>
+                    <select
+                      id="metodo-pago"
+                      value={metodoPago}
+                      disabled={isJugador}
+                      onChange={(e) => setMetodoPago(e.target.value)}
+                      className="h-12 w-full rounded-xl border-2 border-amber-500/50 bg-black px-3 text-sm text-amber-400 font-black focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400 disabled:opacity-70 disabled:cursor-not-allowed"
+                    >
+                      <optgroup label="Seleccione forma de pago" className="bg-[#060a08] text-amber-400">
+                        <option value="saldo">💰 Saldo (Cuenta)</option>
+                        <option value="efectivo">💵 Efectivo</option>
+                        <option value="pago_movil">📱 Pago Móvil</option>
+                        <option value="divisa">💲 Divisa</option>
+                        <option value="bio_pago">💳 Bio Pago</option>
+                        <option value="transferencia">🏦 Transferencia</option>
+                      </optgroup>
+                    </select>
+                    {isJugador && (
+                      <span className="text-[10px] text-slate-300 font-bold block mt-1">
+                        🔒 Las apuestas de jugadores se descuentan directamente del saldo disponible.
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-amber-500/60 bg-amber-950/30 p-4 shadow-[0_0_15px_rgba(245,158,11,0.2)]">
+                    <span className="text-xs uppercase font-black tracking-wider text-slate-200">Total general ticket</span>
+                    <span className="font-display font-mono text-3xl font-black text-amber-400 drop-shadow-[0_0_10px_rgba(245,158,11,0.6)]">
+                      Bs. {fmt.format(total)}
+                    </span>
+                  </div>
+
+                  <Button
+                    ref={confirmarBtnRef}
+                    size="lg"
+                    className="w-full h-15 bg-amber-500 hover:bg-amber-400 text-black font-black uppercase text-base tracking-wider shadow-[0_0_25px_rgba(245,158,11,0.6)] rounded-2xl transition-all disabled:opacity-40"
+                    disabled={ticket.length === 0 || procesarTicketMutation.isPending || !saldoVerificado || (!isBanquero && !isAdmin && total > saldoDisponible)}
+                    onClick={() => procesarTicketMutation.mutate()}
+                  >
+                    <Send className="w-6 h-6 mr-2" />
+                    {procesarTicketMutation.isPending
+                      ? "PROCESANDO..."
+                      : !saldoVerificado
+                      ? "VERIFICANDO SALDO..."
+                      : !isBanquero && !isAdmin && total > saldoDisponible
+                      ? "SALDO INSUFICIENTE"
+                      : "CONFIRMAR Y DESCONTAR TICKET"}
+                  </Button>
+
+                  <p role="status" className="text-[11px] text-slate-300 font-bold text-center">
+                    {!saldoVerificado
+                      ? "Verificando saldo disponible..."
+                      : ticket.length === 0
+                      ? "Agrega al menos una apuesta para registrar el ticket."
+                      : !isBanquero && !isAdmin && total > saldoDisponible
+                      ? `Te faltan Bs. ${fmt.format(total - saldoDisponible)} para confirmar este ticket.`
+                      : isBanquero || isAdmin
+                      ? "Modo Operador: Venta permitida sin restricción de saldo."
+                      : "Haz clic para registrar el ticket y descontar de tu saldo."}
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+          </>
+        )}
 
         {/* HISTORIAL DE TICKETS */}
         <Card className="bg-[#060a08] border-2 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.15)] rounded-2xl mt-8">
@@ -1357,7 +1377,7 @@ function ApuestasHipicasPage() {
       </div>
 
       {/* MODAL GIGANTE CON MÁSCARA NUMÉRICA */}
-      {caballoSeleccionadoModal && (
+      {caballoSeleccionadoModal && !jugadorWinDeshabilitado && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="w-full max-w-lg rounded-3xl bg-[#0a0603] border-2 border-amber-500 shadow-[0_0_30px_rgba(245,158,11,0.4)] p-6 space-y-4 my-auto animate-in fade-in zoom-in-95 duration-200">
             
