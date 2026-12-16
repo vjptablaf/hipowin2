@@ -392,11 +392,11 @@ function AdminReclamosPage() {
         {/* ENCABEZADO Y BOTÓN VOLVER */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            to="/carreras"
+            to="/admin"
             className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-black rounded-xl border-2 border-amber-400 bg-[#0a0603] text-amber-400 hover:bg-amber-950/50 transition-all"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>VOLVER A CARRERAS</span>
+            <span>VOLVER</span>
           </Link>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -660,5 +660,3 @@ function AdminReclamosPage() {
     </main>
   );
 }
-
-export default AdminReclamosPage;
