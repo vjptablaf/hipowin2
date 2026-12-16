@@ -36,6 +36,30 @@ function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // Leer y guardar win, tabla, remate, dupleta de profiles para el usuario logueado
+  async function sincronizarModalidadesPerfil(userId: string) {
+    try {
+      const { data: modProfile } = await supabase
+        .from("profiles")
+        .select("win, tabla, remate, dupleta")
+        .eq("id", userId)
+        .maybeSingle();
+
+      const modalidades = {
+        userId,
+        win: Number(modProfile?.win ?? 0),
+        tabla: Number(modProfile?.tabla ?? 0),
+        remate: Number(modProfile?.remate ?? 0),
+        dupleta: Number(modProfile?.dupleta ?? 0),
+      };
+
+      sessionStorage.setItem("hipico_active_modalidades", JSON.stringify(modalidades));
+      localStorage.setItem("hipico_active_modalidades", JSON.stringify(modalidades));
+    } catch (e) {
+      console.warn("Aviso al sincronizar modalidades del perfil:", e);
+    }
+  }
+
   // Vincular automáticamente si el perfil recién creado no tiene banquero asignado
   async function asegurarBanqueroAsignado(userId: string) {
     try {
@@ -68,6 +92,7 @@ function AuthPage() {
   // Redirección basada en la tabla user_roles
   async function handleRoleRedirect(userId: string) {
     try {
+      await sincronizarModalidadesPerfil(userId);
       await asegurarBanqueroAsignado(userId);
 
       const { data: userRoles, error } = await supabase
