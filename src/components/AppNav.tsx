@@ -7,8 +7,6 @@ import {
   Ticket,
   Flame,
   Coins,
-  FileText,
-  Zap,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { roleLabel, useSession, type AppRole } from "@/hooks/useSession";
@@ -30,7 +28,7 @@ const linksByRole: Record<AppRole, { to: string; label: string; requiresWin?: bo
     { to: "/banquero_jugadores", label: "Resumen financiero" },
   ],
   jugador: [
-    { to: "/apuestas-hipicas", label: "Apuestas" },
+    { to: "/pizarra", label: "Pizarra" },
     { to: "/vincular", label: "Mi banquero" },
   ],
 };
@@ -202,9 +200,9 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
   const showRemates = isSuperAdmin || ((isAdmin || isBanquero) && flags.remate === 1);
   const showCerrarRemate = isSuperAdmin || (isAdmin && flags.remate === 1);
   const showDividendos = isSuperAdmin || ((isAdmin || isBanquero) && flags.dividendos === 1);
-  const showResultados = isSuperAdmin || ((isAdmin || isBanquero) && flags.resultados === 1);
-  const showRetrospectos = isSuperAdmin || ((isAdmin || isBanquero) && flags.retrospectos === 1);
-  const showCargarPrograma = isSuperAdmin || (isAdmin && flags.cargar === 1);
+  const showResultados = false;
+  const showRetrospectos = false;
+  const showCargarPrograma = false;
 
   const tieneAlgunAccesoRapido =
     !isJugador &&
@@ -307,7 +305,7 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
                 className="h-10 px-3.5 rounded-xl border border-rose-500/40 bg-[#060a08] text-white hover:border-rose-500 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_0_10px_rgba(244,63,94,0.12)]"
               >
                 <Flame className="h-4 w-4 text-rose-400" />
-                CERRAR REMATE
+                CERRAR/PREMIAR REMATE
               </Link>
             )}
 
@@ -320,39 +318,7 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
                 DIVIDENDOS
               </Link>
             )}
-
-            {showResultados && (
-              <Link
-                to="/resultados"
-                className="h-10 px-3.5 rounded-xl border border-purple-500/40 bg-[#060a08] text-white hover:border-purple-500 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_0_10px_rgba(168,85,247,0.1)]"
-              >
-                <Trophy className="h-4 w-4 text-purple-400" />
-                RESULTADOS
-              </Link>
-            )}
-
-            {showRetrospectos && (
-              <Link
-                to="/retrospectos"
-                className="h-10 px-3.5 rounded-xl border border-blue-500/40 bg-[#060a08] text-white hover:border-blue-500 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_0_10px_rgba(59,130,246,0.1)]"
-              >
-                <FileText className="h-4 w-4 text-blue-400" />
-                RETROSPECTOS
-              </Link>
-            )}
           </div>
-
-          {showCargarPrograma && (
-            <div>
-              <Link
-                to="/cargar-programa"
-                className="w-full h-14 bg-[#00ff66] text-black font-black text-base hover:bg-[#00e65c] active:scale-95 transition-all shadow-[0_0_25px_rgba(0,255,102,0.4)] rounded-2xl flex items-center justify-center gap-2 border-2 border-black/20"
-              >
-                <Zap className="h-6 w-6 text-black fill-black" />
-                CARGAR PROGRAMA HÍPICO
-              </Link>
-            </div>
-          )}
         </div>
       )}
     </header>
