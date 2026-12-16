@@ -73,6 +73,12 @@ type ReclamoItem = {
   player_phone?: string | null;
 };
 
+function normalizarFlag(val: unknown): number {
+  if (val === 1 || val === true || String(val).trim() === "1") return 1;
+  const num = Number(val);
+  return !Number.isNaN(num) && num === 1 ? 1 : 0;
+}
+
 function limpiarTelefonoWhatsApp(rawPhone?: string | null): string {
   if (!rawPhone) return "";
   let digits = String(rawPhone).replace(/\D/g, "");
@@ -821,6 +827,17 @@ function AddBanqueroModal({
   const [alimentarMovimientos, setAlimentarMovimientos] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
+  const restaurarSesionAdmin = async (adminSession: any) => {
+    if (!adminSession?.access_token || !adminSession?.refresh_token) return;
+    const { data: currentAuth } = await supabase.auth.getSession();
+    if (currentAuth?.session?.user?.id !== adminId) {
+      await supabase.auth.setSession({
+        access_token: adminSession.access_token,
+        refresh_token: adminSession.refresh_token,
+      });
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password || password.length < 6) {
@@ -828,13 +845,26 @@ function AddBanqueroModal({
       return;
     }
 
+    const { data: currentSessionData } = await supabase.auth.getSession();
+    const adminSession = currentSessionData?.session;
+
     try {
       setIsSaving(true);
       const montoSaldo = Number(saldoInicial);
       const balanceVal = Number.isNaN(montoSaldo) ? 0 : montoSaldo;
 
-      const { data: currentSessionData } = await supabase.auth.getSession();
-      const adminSession = currentSessionData?.session;
+      const { data: adminProfileData } = await supabase
+        .from("profiles")
+        .select("win, tabla, remate, dupleta")
+        .eq("id", adminId)
+        .maybeSingle();
+
+      const adminModalFlags = {
+        win: normalizarFlag(adminProfileData?.win),
+        tabla: normalizarFlag(adminProfileData?.tabla),
+        remate: normalizarFlag(adminProfileData?.remate),
+        dupleta: normalizarFlag(adminProfileData?.dupleta),
+      };
 
       const { data: authData, error: authErr } = await supabase.auth.signUp({
         email: email.trim(),
@@ -843,21 +873,14 @@ function AddBanqueroModal({
           emailRedirectTo: window.location.origin,
           data: {
             display_name: displayName.trim() || null,
+            ...adminModalFlags,
           },
         },
       });
 
-      if (authErr) throw authErr;
+      await restaurarSesionAdmin(adminSession);
 
-      if (adminSession?.access_token && adminSession?.refresh_token) {
-        const { data: afterSession } = await supabase.auth.getSession();
-        if (afterSession?.session?.user?.id !== adminId) {
-          await supabase.auth.setSession({
-            access_token: adminSession.access_token,
-            refresh_token: adminSession.refresh_token,
-          });
-        }
-      }
+      if (authErr) throw authErr;
 
       const createdUserId = authData?.user?.id;
       if (createdUserId) {
@@ -874,6 +897,10 @@ function AddBanqueroModal({
             admin_id: adminId,
             display_name: displayName.trim() || email.trim(),
             balance: balanceVal,
+            win: adminModalFlags.win,
+            tabla: adminModalFlags.tabla,
+            remate: adminModalFlags.remate,
+            dupleta: adminModalFlags.dupleta,
           })
           .eq("id", createdUserId);
 
@@ -900,9 +927,11 @@ function AddBanqueroModal({
         }
       }
 
+      await restaurarSesionAdmin(adminSession);
       toast.success("Banquero agregado y asociado a tu administración con éxito.");
       onCreated();
     } catch (err: any) {
+      await restaurarSesionAdmin(adminSession);
       toast.error(err?.message || "No se pudo agregar el banquero.");
     } finally {
       setIsSaving(false);
@@ -1011,3 +1040,8 @@ function AddBanqueroModal({
     </div>
   );
 }
+```[cite: 12]
+
+### Verificación rápida
+1. Abre la consola del navegador o revisa la tabla `profiles` tras crear el banquero[cite: 12].
+2. Confirma que la fila del nuevo banquero tenga `win`, `tabla`, `remate` y `dupleta` iguales a los del administrador y que `supabase.auth.getUser()` siga devolviendo el `id` del administrador[cite: 12].
