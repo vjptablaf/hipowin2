@@ -276,11 +276,11 @@ function MonitorearPage() {
         {/* BOTONES DE NAVEGACIÓN CONDICIONADOS POR PROFILE.TABLA Y PROFILE.REMATE */}
         <div className={`grid grid-cols-1 ${navColsClass} gap-3`}>
           <Link
-            to="/carreras"
+            to="/admin"
             className="h-12 px-4 rounded-xl border border-zinc-700 bg-black/90 text-zinc-300 hover:text-white hover:border-[#00ff66] font-extrabold text-sm flex items-center justify-center gap-2 shadow-md transition-all"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
+            <span className="uppercase tracking-wide">VOLVER</span>
           </Link>
 
           {puedeTabla && (
