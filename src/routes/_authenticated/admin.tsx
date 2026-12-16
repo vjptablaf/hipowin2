@@ -18,7 +18,6 @@ import {
   Phone,
   CheckCircle2,
   Clock,
-  Search,
   Ticket,
   User,
 } from "lucide-react";
@@ -54,6 +53,7 @@ type Row = {
   display_name: string | null;
   invite_code: string | null;
   banquero_id: string | null;
+  admin_id?: string | null;
   max_tablas: number | null;
   roles?: string[];
 };
@@ -105,9 +105,12 @@ function AdminPage() {
   const usersQ = useQuery({
     queryKey: ["admin-users-network"],
     queryFn: async () => {
+      const { data: authResp } = await supabase.auth.getUser();
+      const loggedAdminId = String(authResp?.user?.id ?? "").trim();
+
       const { data: profiles, error } = await supabase
         .from("profiles")
-        .select("id, email, display_name, invite_code, banquero_id, max_tablas")
+        .select("id, email, display_name, invite_code, banquero_id, admin_id, max_tablas")
         .order("created_at", { ascending: false });
 
       if (error) throw error;
@@ -124,13 +127,18 @@ function AdminPage() {
         }
       }
 
-      return (profiles as Row[]).map((p) => {
+      const mapped = (profiles as Row[]).map((p) => {
         const cleanId = String(p.id ?? "").trim();
         return {
           ...p,
           roles: byUser.get(cleanId) ?? [],
         };
       });
+
+      return {
+        loggedAdminId,
+        rows: mapped,
+      };
     },
     staleTime: 0,
     refetchOnWindowFocus: true,
@@ -275,15 +283,44 @@ function AdminPage() {
     window.open(url, "_blank");
   }
 
-  const rawUsers = usersQ.data ?? [];
+  const loggedAdminId = usersQ.data?.loggedAdminId ?? "";
+  const rawUsers = usersQ.data?.rows ?? [];
 
-  const users = rawUsers.filter((u) => {
-    const isSuperRole = u.roles?.includes("admin") || u.roles?.includes("superadmin");
-    const isSuperEmail = u.email?.toLowerCase().includes("superadmin") || u.email?.toLowerCase() === "superadmin@gmail.com";
-    return !isSuperRole && !isSuperEmail;
-  });
+  // Banqueros relacionados al admin que se logueó (admin_id === loggedAdminId)
+  const banquerosRelacionados = useMemo(() => {
+    return rawUsers.filter((u) => {
+      const esBanquero = u.roles?.some((r) => r.includes("banquero"));
+      const perteneceAlAdmin =
+        loggedAdminId && String(u.admin_id ?? "").trim() === loggedAdminId;
+      return Boolean(esBanquero && perteneceAlAdmin);
+    });
+  }, [rawUsers, loggedAdminId]);
 
-  const banquerosDisponibles = users.filter((u) => u.roles?.some((r) => r.includes("banquero")));
+  const banqueroRelacionadoIds = useMemo(
+    () => new Set(banquerosRelacionados.map((b) => String(b.id ?? "").trim())),
+    [banquerosRelacionados]
+  );
+
+  // En la lista solo aparecen los banqueros relacionados al admin logueado (y jugadores asignados a esos banqueros)
+  const users = useMemo(() => {
+    return rawUsers.filter((u) => {
+      const isSuperRole = u.roles?.includes("admin") || u.roles?.includes("superadmin");
+      const isSuperEmail =
+        u.email?.toLowerCase().includes("superadmin") ||
+        u.email?.toLowerCase() === "superadmin@gmail.com";
+      if (isSuperRole || isSuperEmail) return false;
+
+      const isBanquero = u.roles?.some((r) => r.includes("banquero")) || false;
+      if (isBanquero) {
+        return banqueroRelacionadoIds.has(String(u.id ?? "").trim());
+      }
+
+      // Jugadores cuyo banquero_id pertenece a un banquero relacionado al admin logueado
+      return Boolean(u.banquero_id && banqueroRelacionadoIds.has(String(u.banquero_id).trim()));
+    });
+  }, [rawUsers, banqueroRelacionadoIds]);
+
+  const banquerosDisponibles = banquerosRelacionados;
 
   async function handleAssignBanquero(jugadorId: string, banqueroId: string) {
     setAssigning(jugadorId);
@@ -317,7 +354,7 @@ function AdminPage() {
     }
 
     toast.success(enable ? "Ahora es banquero" : "Rol de banquero retirado");
-    
+
     await qc.invalidateQueries({ queryKey: ["admin-users-network"] });
     await qc.refetchQueries({ queryKey: ["admin-users-network"] });
   }
@@ -673,12 +710,12 @@ function AdminPage() {
           <h2 className="text-lg font-bold text-[#00ff66] flex items-center gap-2">
             <ShieldAlert className="h-5 w-5" /> Gestión de Red de Usuarios ({users.length})
           </h2>
-          
+
           <ul className="mt-4 divide-y divide-[#00ff66]/20 overflow-hidden rounded-xl border border-[#00ff66]/30 bg-black/60">
             {users.map((u) => {
               const isBanquero = u.roles?.some((r) => r.includes("banquero")) || false;
               const isJugador = !isBanquero;
-              
+
               const currentVal = limites[u.id] !== undefined ? limites[u.id] : String(u.max_tablas ?? 10);
               const userPassInput = u.email ? (passwords[u.email] !== undefined ? passwords[u.email] : "") : "";
 
