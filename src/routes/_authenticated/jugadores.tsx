@@ -64,6 +64,12 @@ type MovimientoAuditoria = {
   detallesExtra?: any;
 };
 
+function normalizarFlag(val: unknown): number {
+  if (val === 1 || val === true) return 1;
+  const num = Number(val);
+  return !Number.isNaN(num) && num === 1 ? 1 : 0;
+}
+
 function fechaRemateCaracas(iso: string) {
   if (!iso || Number.isNaN(Date.parse(iso))) return "";
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
@@ -281,10 +287,12 @@ function JugadoresPage() {
       {showAddPlayerModal && session?.userId && (
         <AddPlayerModal
           banqueroId={session.userId}
+          banqueroProfile={session?.profile}
           onClose={() => setShowAddPlayerModal(false)}
           onCreated={() => {
             setShowAddPlayerModal(false);
             qc.invalidateQueries({ queryKey: ["my-players", session?.userId] });
+            qc.invalidateQueries({ queryKey: ["session"] });
           }}
         />
       )}
@@ -373,10 +381,12 @@ function PlayerCard({
 
 function AddPlayerModal({
   banqueroId,
+  banqueroProfile,
   onClose,
   onCreated,
 }: {
   banqueroId: string;
+  banqueroProfile?: any;
   onClose: () => void;
   onCreated: () => void;
 }) {
@@ -409,6 +419,17 @@ function AddPlayerModal({
     return !existe;
   };
 
+  const restaurarSesionBanquero = async (banqueroSession: any) => {
+    if (!banqueroSession?.access_token || !banqueroSession?.refresh_token) return;
+    const { data: currentAuth } = await supabase.auth.getSession();
+    if (currentAuth?.session?.user?.id !== banqueroId) {
+      await supabase.auth.setSession({
+        access_token: banqueroSession.access_token,
+        refresh_token: banqueroSession.refresh_token,
+      });
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password || password.length < 6) {
@@ -417,9 +438,24 @@ function AddPlayerModal({
     }
 
     const cleanSeudonimo = seudonimo.trim() || null;
+    const { data: currentSessionData } = await supabase.auth.getSession();
+    const banqueroSession = currentSessionData?.session;
 
     try {
       setIsSaving(true);
+
+      const { data: banqueroDbProfile } = await supabase
+        .from("profiles")
+        .select("win, tabla, remate, dupleta")
+        .eq("id", banqueroId)
+        .maybeSingle();
+
+      const modalFlags = {
+        win: normalizarFlag(banqueroDbProfile?.win ?? banqueroProfile?.win),
+        tabla: normalizarFlag(banqueroDbProfile?.tabla ?? banqueroProfile?.tabla),
+        remate: normalizarFlag(banqueroDbProfile?.remate ?? banqueroProfile?.remate),
+        dupleta: normalizarFlag(banqueroDbProfile?.dupleta ?? banqueroProfile?.dupleta),
+      };
 
       if (cleanSeudonimo) {
         const esUnico = await verificarSeudonimoUnico(cleanSeudonimo);
@@ -432,9 +468,6 @@ function AddPlayerModal({
       const montoSaldo = Number(saldoInicial);
       const balanceVal = isNaN(montoSaldo) ? 0 : montoSaldo;
 
-      const { data: currentSessionData } = await supabase.auth.getSession();
-      const banqueroSession = currentSessionData?.session;
-
       const { data: authData, error: authErr } = await supabase.auth.signUp({
         email: email.trim(),
         password,
@@ -443,21 +476,14 @@ function AddPlayerModal({
           data: {
             display_name: displayName.trim() || null,
             seudonimo: cleanSeudonimo,
+            ...modalFlags,
           },
         },
       });
 
-      if (authErr) throw authErr;
+      await restaurarSesionBanquero(banqueroSession);
 
-      if (banqueroSession?.access_token && banqueroSession?.refresh_token) {
-        const { data: afterSession } = await supabase.auth.getSession();
-        if (afterSession?.session?.user?.id !== banqueroId) {
-          await supabase.auth.setSession({
-            access_token: banqueroSession.access_token,
-            refresh_token: banqueroSession.refresh_token,
-          });
-        }
-      }
+      if (authErr) throw authErr;
 
       const createdUserId = authData?.user?.id;
       if (createdUserId) {
@@ -467,6 +493,10 @@ function AddPlayerModal({
           _display_name: displayName.trim() || null,
           _saldo_inicial: balanceVal,
           _seudonimo: cleanSeudonimo,
+          _win: modalFlags.win,
+          _tabla: modalFlags.tabla,
+          _remate: modalFlags.remate,
+          _dupleta: modalFlags.dupleta,
         });
 
         if (rpcErr) {
@@ -482,18 +512,26 @@ function AddPlayerModal({
           if (fallbackRpcErr) throw fallbackRpcErr;
         }
 
+        const playerProfilePatch: Record<string, any> = {
+          win: modalFlags.win,
+          tabla: modalFlags.tabla,
+          remate: modalFlags.remate,
+          dupleta: modalFlags.dupleta,
+        };
         if (cleanSeudonimo) {
-          const { error: profUpdateErr } = await supabase
-            .from("profiles")
-            .update({ seudonimo: cleanSeudonimo })
-            .eq("id", createdUserId);
+          playerProfilePatch.seudonimo = cleanSeudonimo;
+        }
 
-          if (profUpdateErr) {
-            if (profUpdateErr.code === "23505") {
-              throw new Error(`El seudónimo "${cleanSeudonimo}" ya está registrado. Elige otro.`);
-            }
-            console.warn("Aviso al guardar seudónimo en profiles:", profUpdateErr.message);
+        const { error: profUpdateErr } = await supabase
+          .from("profiles")
+          .update(playerProfilePatch)
+          .eq("id", createdUserId);
+
+        if (profUpdateErr) {
+          if (profUpdateErr.code === "23505") {
+            throw new Error(`El seudónimo "${cleanSeudonimo}" ya está registrado. Elige otro.`);
           }
+          console.warn("Aviso al aplicar modalidades/seudónimo en profiles del jugador:", profUpdateErr.message);
         }
 
         if (alimentarMovimientos && balanceVal > 0) {
@@ -519,9 +557,11 @@ function AddPlayerModal({
         }
       }
 
+      await restaurarSesionBanquero(banqueroSession);
       toast.success("Jugador agregado y asociado a tu banca con éxito.");
       onCreated();
     } catch (err: any) {
+      await restaurarSesionBanquero(banqueroSession);
       toast.error(err?.message || "No se pudo agregar el jugador.");
     } finally {
       setIsSaving(false);
@@ -1635,3 +1675,4 @@ function EditLimitsModal({
     </div>
   );
 }
+```[cite: 13]
