@@ -902,8 +902,13 @@ function MonitorearRematesView() {
                     <span className="font-mono font-black text-2xl text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.3)] block">
                       Bs. {precioNum.toLocaleString("es-VE")}
                     </span>
-                    <div className={`text-xs font-black font-mono truncate max-w-full mt-2 pt-2 border-t border-zinc-800 ${apostadorNombre === "CASA" ? "text-slate-500" : "text-[#00ff66]"}`}>
-                      {r.retirado ? "---" : apostadorNombre}
+                    <div className="mt-2 pt-2 border-t border-zinc-800 space-y-0.5">
+                      <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold block">
+                        Seudónimo Jugador
+                      </span>
+                      <div className={`text-sm font-black font-mono uppercase truncate max-w-full ${apostadorNombre === "CASA" ? "text-amber-300" : "text-[#00ff66]"}`}>
+                        {r.retirado ? "---" : apostadorNombre}
+                      </div>
                     </div>
                   </div>
                 </div>
