@@ -1040,8 +1040,3 @@ function AddBanqueroModal({
     </div>
   );
 }
-```[cite: 12]
-
-### Verificación rápida
-1. Abre la consola del navegador o revisa la tabla `profiles` tras crear el banquero[cite: 12].
-2. Confirma que la fila del nuevo banquero tenga `win`, `tabla`, `remate` y `dupleta` iguales a los del administrador y que `supabase.auth.getUser()` siga devolviendo el `id` del administrador[cite: 12].
