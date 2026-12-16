@@ -39,6 +39,7 @@ export const Route = createFileRoute("/_authenticated/jugadores")({
 type PlayerRow = {
   id: string;
   display_name: string | null;
+  seudonimo?: string | null;
   email: string | null;
   balance: number;
   created_at: string;
@@ -130,7 +131,7 @@ function JugadoresPage() {
       const { data, error } = await supabase
         .from("profiles")
         .select(`
-          id, display_name, email, balance, created_at,
+          id, display_name, seudonimo, email, balance, created_at,
           limite_win_nac_carrera, limite_win_nac_caballo,
           limite_win_int_carrera, limite_win_int_caballo,
           limite_tabla_nac_carrera, limite_tabla_nac_caballo,
@@ -187,7 +188,7 @@ function JugadoresPage() {
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20">
       <div className="mx-auto w-full max-w-xl space-y-5 pt-4">
-        <AppNav title="Mis jugadores" />
+        <AppNav title="Mis jugadores" backTo="/admin" backLabel="VOLVER" showHelp={false} />
 
         {/* CÓDIGO DE INVITACIÓN */}
         <section className="rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 shadow-[0_0_20px_rgba(0,255,102,0.08)]">
@@ -322,6 +323,9 @@ function PlayerCard({
         <div className="min-w-0">
           <p className="truncate font-bold text-slate-100 text-sm">
             {player.display_name ?? "Sin nombre"}
+            {player.seudonimo ? (
+              <span className="ml-2 text-xs font-normal text-[#00ff66]">@{player.seudonimo}</span>
+            ) : null}
           </p>
           <p className="truncate text-xs text-slate-400 font-mono mt-0.5">{player.email}</p>
         </div>
@@ -378,6 +382,7 @@ function AddPlayerModal({
 }) {
   const qc = useQueryClient();
   const [displayName, setDisplayName] = useState("");
+  const [seudonimo, setSeudonimo] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [saldoInicial, setSaldoInicial] = useState("0");
@@ -395,6 +400,7 @@ function AddPlayerModal({
       setIsSaving(true);
       const montoSaldo = Number(saldoInicial);
       const balanceVal = isNaN(montoSaldo) ? 0 : montoSaldo;
+      const cleanSeudonimo = seudonimo.trim() || null;
 
       const { data: currentSessionData } = await supabase.auth.getSession();
       const banqueroSession = currentSessionData?.session;
@@ -406,6 +412,7 @@ function AddPlayerModal({
           emailRedirectTo: window.location.origin,
           data: {
             display_name: displayName.trim() || null,
+            seudonimo: cleanSeudonimo,
           },
         },
       });
@@ -429,9 +436,27 @@ function AddPlayerModal({
           _email: email.trim(),
           _display_name: displayName.trim() || null,
           _saldo_inicial: balanceVal,
+          _seudonimo: cleanSeudonimo,
         });
 
-        if (rpcErr) throw rpcErr;
+        if (rpcErr) {
+          const { error: fallbackRpcErr } = await supabase.rpc("banquero_crear_vincular_jugador", {
+            _player_id: createdUserId,
+            _email: email.trim(),
+            _display_name: displayName.trim() || null,
+            _saldo_inicial: balanceVal,
+          });
+          if (fallbackRpcErr) throw fallbackRpcErr;
+        }
+
+        const { error: profUpdateErr } = await supabase
+          .from("profiles")
+          .update({ seudonimo: cleanSeudonimo })
+          .eq("id", createdUserId);
+
+        if (profUpdateErr) {
+          console.warn("Aviso al guardar seudónimo en profiles:", profUpdateErr.message);
+        }
 
         if (alimentarMovimientos && balanceVal > 0) {
           const { error: movErr } = await supabase.from("movimientos").insert({
@@ -440,7 +465,7 @@ function AddPlayerModal({
             tipo: "deposito",
             sub_tipo: "deposito",
             monto: Math.abs(balanceVal),
-            descripcion: `Depósito inicial registrado por banquero al crear jugador (${displayName.trim() || email.trim()})`,
+            descripcion: `Depósito inicial registrado por banquero al crear jugador (${cleanSeudonimo || displayName.trim() || email.trim()})`,
             estado: "approved",
             created_at: new Date().toISOString(),
           });
@@ -492,6 +517,17 @@ function AddPlayerModal({
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="Nombre del jugador"
               className="h-10 bg-black border-[#00ff66]/40 text-white font-bold text-xs"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase text-slate-400 font-bold">Seudónimo</Label>
+            <Input
+              type="text"
+              value={seudonimo}
+              onChange={(e) => setSeudonimo(e.target.value)}
+              placeholder="Ej. ElRayo, Carlitos77"
+              className="h-10 bg-black border-[#00ff66]/40 text-[#00ff66] font-bold text-xs"
             />
           </div>
 
