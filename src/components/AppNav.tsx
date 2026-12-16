@@ -30,7 +30,7 @@ const linksByRole: Record<AppRole, { to: string; label: string; requiresWin?: bo
     { to: "/banquero_jugadores", label: "Resumen financiero" },
   ],
   jugador: [
-    { to: "/pizarra", label: "Pizarra" },
+    { to: "/apuestas-hipicas", label: "Apuestas" },
     { to: "/vincular", label: "Mi banquero" },
   ],
 };
