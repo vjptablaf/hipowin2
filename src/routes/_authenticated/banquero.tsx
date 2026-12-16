@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ChevronLeft, ChevronRight, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, HelpCircle, Info , Trophy, Award, Ticket as TicketIcon, Layers, Users, Wallet } from "lucide-react";
+import { RefreshCw, Share2, Bell, Check, X, ArrowDownLeft, ArrowUpRight, Trophy, Layers, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
@@ -76,6 +76,19 @@ function esEstadoAprobado(val: any): boolean {
   return String(val ?? "").toLowerCase().trim() === "approved";
 }
 
+function esFlagUno(val: any): boolean {
+  if (val === 1 || val === true) return true;
+  const num = Number(val);
+  if (!Number.isNaN(num) && num === 1) return true;
+  return String(val ?? "").trim().toLowerCase() === "1";
+}
+
+function validarModoUnoProfile(profile: any): { ok: boolean; invalidos: string[] } {
+  const campos = ["win", "tabla", "remate", "dupleta"] as const;
+  const invalidos = campos.filter((campo) => !esFlagUno(profile?.[campo]));
+  return { ok: invalidos.length === 0, invalidos };
+}
+
 function todayISO() {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
@@ -100,11 +113,15 @@ function BanqueroPage() {
   const { data: session } = useSession();
   const [raceId, setRaceId] = useState<string | null>(null);
   const [fecha, setFecha] = useState(todayISO);
-  const [showHelp, setShowHelp] = useState(false);
   const [processingReqId, setProcessingReqId] = useState<string | null>(null);
-  
+
   const [selectedHorseId, setSelectedHorseId] = useState<string>("");
   const quantityInputRef = useRef<HTMLInputElement>(null);
+
+  const validacionModo = useMemo(
+    () => validarModoUnoProfile(session?.profile),
+    [session?.profile]
+  );
 
   // Consulta combinada de depósitos y retiros pendientes
   const requestsQ = useQuery({
@@ -442,14 +459,13 @@ function BanqueroPage() {
     return { vendido, pagado, neto: vendido - pagado };
   }, [tickets, horses]);
 
-
   const handleSelectHorseFromList = (horseId: string, isInactive: boolean) => {
     if (isInactive) {
       toast.error("Este caballo está retirado o bloqueado.");
       return;
     }
     setSelectedHorseId(horseId);
-    
+
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         if (quantityInputRef.current) {
@@ -521,9 +537,9 @@ function BanqueroPage() {
 
   return (
     <main className="min-h-screen bg-black text-slate-100 mx-auto w-full max-w-xl px-3 sm:px-4 pb-24">
-      <AppNav title="Vender" />
+      <AppNav title="Vender" showHelp={false} />
 
-      {/* CABECERA CON BOTÓN DE GANADORES, REMATES, RESUMEN FINANCIERO Y AYUDA */}
+      {/* CABECERA CON BOTÓN DE GANADORES, REMATES Y RESUMEN FINANCIERO */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#00ff66]/30 pb-3">
         <div className="flex items-center gap-2 flex-wrap">
           <div className="rounded-lg border border-[#00ff66]/40 bg-[#060a08] px-3 py-1.5 text-xs font-mono font-bold text-[#00ff66] flex items-center gap-1.5 shadow-[0_0_10px_rgba(0,255,102,0.1)]">
@@ -573,16 +589,6 @@ function BanqueroPage() {
             variant="outline"
             size="sm"
             className="h-9 gap-1.5 text-xs font-semibold bg-black/60 text-[#00ff66] border border-[#00ff66]/40 hover:bg-[#00ff66]/15 hover:border-[#00ff66]"
-            onClick={() => setShowHelp(!showHelp)}
-          >
-            <HelpCircle className="h-3.5 w-3.5" />
-            {showHelp ? "Ocultar" : "Ayuda"}
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9 gap-1.5 text-xs font-semibold bg-black/60 text-[#00ff66] border border-[#00ff66]/40 hover:bg-[#00ff66]/15 hover:border-[#00ff66]"
             disabled={isRefreshing}
             onClick={handleRefresh}
           >
@@ -592,30 +598,9 @@ function BanqueroPage() {
         </div>
       </div>
 
-      {/* SECCIÓN DE AYUDA EXPLICATIVA */}
-      {showHelp && (
-        <section className="mb-5 rounded-2xl border border-[#00ff66]/40 bg-[#060a08] p-4 shadow-[0_0_15px_rgba(0,255,102,0.1)] space-y-3">
-          <div className="flex items-center gap-2">
-            <Info className="h-5 w-5 text-[#00ff66] shrink-0" />
-            <h3 className="font-bold text-base text-[#00ff66]">Guía del Panel de Banquero</h3>
-          </div>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            Este panel está diseñado para que administres la relación financiera y comercial con tus jugadores vinculados:
-          </p>
-          <ul className="text-xs space-y-2 text-muted-foreground list-disc pl-4">
-            <li>
-              <strong>Depósitos Pendientes:</strong> Cuando un jugador reporta un pago móvil, aparecerá aquí con su referencia y datos. Al hacer clic en <em>"Aprobar y Acreditar"</em>, el sistema sumará automáticamente el monto al saldo del jugador.
-            </li>
-            <li>
-              <strong>Retiros Pendientes:</strong> Las solicitudes de retiro de tus jugadores aparecen en esta misma sección. Al aprobarlas, el sistema descontará de manera segura el saldo de su cuenta.
-            </li>
-            <li>
-              <strong>Venta de Tickets:</strong> Selecciona una carrera activa y haz clic en cualquier caballo para vender tablas rápidamente. El sistema valida automáticamente que el jugador tenga saldo suficiente y respeta el límite máximo de tablas por caballo.
-            </li>
-            <li>
-              <strong>Reporte por WhatsApp:</strong> Al finalizar o durante las carreras, utiliza el botón <em>"Enviar a Admin"</em> para generar un informe detallado con las ventas, premios pagados y balance neto de tu banca directo al WhatsApp del administrador.
-            </li>
-          </ul>
+      {!validacionModo.ok && (
+        <section className="mb-4 rounded-2xl border border-amber-500/50 bg-[#060a08] p-3.5 text-amber-300 text-xs font-mono">
+          Validación de perfil: los campos <strong>{validacionModo.invalidos.join(", ")}</strong> deben tener valor <strong>1</strong> para operar en modo 1.
         </section>
       )}
 
@@ -835,6 +820,8 @@ function BanqueroPage() {
               selectedHorseId={selectedHorseId}
               setSelectedHorseId={setSelectedHorseId}
               quantityInputRef={quantityInputRef}
+              modoUnoValido={validacionModo.ok}
+              camposModoInvalidos={validacionModo.invalidos}
             />
           )}
 
@@ -936,6 +923,8 @@ function SellForm({
   selectedHorseId,
   setSelectedHorseId,
   quantityInputRef,
+  modoUnoValido,
+  camposModoInvalidos,
 }: {
   race: Race;
   horses: (Horse & { retired?: boolean; blocked?: boolean; amount?: number; valor?: number; valor_ticket?: number })[];
@@ -946,6 +935,8 @@ function SellForm({
   selectedHorseId: string;
   setSelectedHorseId: (id: string) => void;
   quantityInputRef: React.RefObject<HTMLInputElement | null>;
+  modoUnoValido: boolean;
+  camposModoInvalidos: string[];
 }) {
   const firstAvailable = horses.find((h) => !h.retired && !h.blocked);
   const [playerId, setPlayerId] = useState("");
@@ -987,13 +978,13 @@ function SellForm({
 
   const numTablas = Number.parseInt(quantity, 10) || 1;
   const valorPagoTabla = Number.parseFloat(unitAmount.replace(",", ".")) || 0;
-  
-  const montoTotal = numTablas * valorPagoTabla; 
+
+  const montoTotal = numTablas * valorPagoTabla;
   const pagaTotal = numTablas * valorPagoTabla;
 
   const player = players.find((p) => p.id === playerId) ?? null;
   const saldo = player ? Number(player.balance) : null;
-  
+
   const sinSaldo = saldo !== null && montoTotal > saldo;
   const isHorseInvalid = !horse || horse.retired || horse.blocked;
 
@@ -1010,6 +1001,11 @@ function SellForm({
       onSubmit={async (e) => {
         e.preventDefault();
         if (!horse || saving) return;
+
+        if (!modoUnoValido) {
+          toast.error(`Configuración de perfil no válida: ${camposModoInvalidos.join(", ")} deben ser igual a 1.`);
+          return;
+        }
 
         if (horse.retired || horse.blocked) {
           toast.error("Acción denegada: Este caballo está retirado o bloqueado y no permite ventas.");
@@ -1121,6 +1117,7 @@ function SellForm({
                 e.preventDefault();
                 if (
                   saving ||
+                  !modoUnoValido ||
                   sinSaldo ||
                   montoTotal <= 0 ||
                   isHorseInvalid ||
@@ -1148,6 +1145,11 @@ function SellForm({
           <strong className="text-[#00ff66] font-mono font-bold text-sm">Bs {bs(montoTotal)}</strong>
         </p>
         <p>Si pega, premio total: Bs {bs(pagaTotal)}</p>
+        {!modoUnoValido && (
+          <p className="text-amber-400 font-bold pt-1">
+            ⚠️ Perfil no habilitado en 1 ({camposModoInvalidos.join(", ")}).
+          </p>
+        )}
         {excederiaLimite && (
           <p className="text-destructive font-bold pt-1">
             ⚠️ Supera el límite permitido por este caballo ({tablasActualesCaballo + numTablas}/{maxTablasPermitidas} tablas)
@@ -1155,8 +1157,8 @@ function SellForm({
         )}
       </div>
 
-      <Button type="submit" className="w-full h-12 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider text-sm shadow-[0_0_20px_rgba(0,255,102,0.35)] transition-all disabled:opacity-40" disabled={saving || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite}>
-        {excederiaLimite ? "Supera el límite de tablas" : "Registrar jugada"}
+      <Button type="submit" className="w-full h-12 bg-[#00ff66] hover:bg-[#00e65c] text-black font-black uppercase tracking-wider text-sm shadow-[0_0_20px_rgba(0,255,102,0.35)] transition-all disabled:opacity-40" disabled={saving || !modoUnoValido || sinSaldo || montoTotal <= 0 || isHorseInvalid || horses.length === 0 || excederiaLimite}>
+        {!modoUnoValido ? "Perfil no en 1" : excederiaLimite ? "Supera el límite de tablas" : "Registrar jugada"}
       </Button>
     </form>
   );
