@@ -275,17 +275,20 @@ function MonitorearRematesView() {
     queryFn: async () => {
       const [{ data: roles }, { data: perfil }] = await Promise.all([
         supabase.from("user_roles").select("role").eq("user_id", userId),
-        supabase.from("profiles").select("balance").eq("id", userId).maybeSingle(),
+        supabase.from("profiles").select("balance, tabla").eq("id", userId).maybeSingle(),
       ]);
       return {
         isAdmin: (roles ?? []).some((x: any) => x.role === "admin" || x.role === "superadmin"),
         saldoActual: Number((perfil as any)?.balance) || 0,
+        puedeVerTablaFija: Number((perfil as any)?.tabla) === 1,
       };
     },
   });
   
   const isAdmin = rolQ.data?.isAdmin === true;
   const saldoActualUsuario = rolQ.data?.saldoActual ?? 0;
+  const puedeVerTablaFija =
+    rolQ.data?.puedeVerTablaFija ?? Number((session?.profile as any)?.tabla) === 1;
 
   const allRematesJornadaQ = useQuery({
     queryKey: ["remates-jornada-todos", hip, fecha, carreras.map(c => c.id).join(",")],
@@ -629,13 +632,15 @@ function MonitorearRematesView() {
             <span className="uppercase tracking-wide">VOLVER</span>
           </Link>
 
-          <Link
-            to="/monitorear_TABLA_FIJA"
-            className="h-12 px-4 rounded-xl border border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/10 font-bold text-sm flex items-center justify-center gap-2 transition-all font-mono"
-          >
-            <Tv className="h-5 w-5 text-[#00ff66]" />
-            <span className="uppercase tracking-wide">MONITOREAR TABLA FIJA</span>
-          </Link>
+          {puedeVerTablaFija && (
+            <Link
+              to="/monitorear_TABLA_FIJA"
+              className="h-12 px-4 rounded-xl border border-[#00ff66]/40 bg-black text-[#00ff66] hover:bg-[#00ff66]/10 font-bold text-sm flex items-center justify-center gap-2 transition-all font-mono"
+            >
+              <Tv className="h-5 w-5 text-[#00ff66]" />
+              <span className="uppercase tracking-wide">MONITOREAR TABLA FIJA</span>
+            </Link>
+          )}
         </div>
 
         <div className="my-3 flex items-center justify-between gap-2 flex-wrap font-mono">
