@@ -19,6 +19,7 @@ import {
   Phone,
   Save,
   Filter,
+  Wrench,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppNav } from "@/components/AppNav";
@@ -85,6 +86,7 @@ function AdminReclamosPage() {
     session?.profile?.role ||
     (Array.isArray(session?.roles) ? session.roles[0] : "jugador");
   const role = String(rawRole).toLowerCase();
+  const isSuperAdmin = role === "superadmin";
   const isAdminOrSuper = role === "admin" || role === "superadmin";
   const isBanquero = role === "banquero";
   const tieneAcceso = isAdminOrSuper || isBanquero;
@@ -347,17 +349,29 @@ function AdminReclamosPage() {
             <span>VOLVER A CARRERAS</span>
           </Link>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={reclamosQ.isFetching}
-            onClick={() => reclamosQ.refetch()}
-            className="h-10 px-4 text-xs font-black uppercase border-2 border-[#00ff66]/50 bg-black text-[#00ff66] hover:bg-[#00ff66]/20 rounded-xl"
-          >
-            <RefreshCw className={`h-4 w-4 mr-2 ${reclamosQ.isFetching ? "animate-spin" : ""}`} />
-            Actualizar Reclamos
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isSuperAdmin && (
+              <Link
+                to="/mantenimiento"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-black uppercase rounded-xl border-2 border-[#00ff66] bg-[#00ff66]/15 text-[#00ff66] hover:bg-[#00ff66]/25 transition-all shadow-[0_0_12px_rgba(0,255,102,0.2)]"
+              >
+                <Wrench className="h-4 w-4" />
+                <span>MANTENIMIENTO</span>
+              </Link>
+            )}
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={reclamosQ.isFetching}
+              onClick={() => reclamosQ.refetch()}
+              className="h-10 px-4 text-xs font-black uppercase border-2 border-[#00ff66]/50 bg-black text-[#00ff66] hover:bg-[#00ff66]/20 rounded-xl"
+            >
+              <RefreshCw className={`h-4 w-4 mr-2 ${reclamosQ.isFetching ? "animate-spin" : ""}`} />
+              Actualizar Reclamos
+            </Button>
+          </div>
         </div>
 
         {/* TARJETAS DE RESUMEN */}
@@ -586,5 +600,3 @@ function AdminReclamosPage() {
     </main>
   );
 }
-
-export default AdminReclamosPage;
