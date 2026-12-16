@@ -5,6 +5,7 @@ import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import {
   X,
+  KeyRound,
   ShieldAlert,
   UserCheck,
   UserPlus,
@@ -31,10 +32,10 @@ export const Route = createFileRoute("/_authenticated/admin")({
       { title: "Usuarios y roles — Tabla Fija" },
       {
         name: "description",
-        content: "Panel del administrador: agrega banqueros, fija límites, asigna jugadores y responde reclamos.",
+        content: "Panel del administrador: agrega banqueros, fija límites, asigna jugadores y gestiona claves.",
       },
       { property: "og:title", content: "Usuarios y roles — Tabla Fija" },
-      { property: "og:description", content: "Agrega banqueros, fija límites y asigna jugadores." },
+      { property: "og:description", content: "Agrega banqueros, fija límites y gestiona claves." },
     ],
   }),
   component: () => (
@@ -52,6 +53,7 @@ type Row = {
   banquero_id: string | null;
   admin_id?: string | null;
   max_tablas: number | null;
+  tabla?: number | boolean | null;
   roles?: string[];
 };
 
@@ -83,9 +85,14 @@ function limpiarTelefonoWhatsApp(rawPhone?: string | null): string {
   return digits;
 }
 
+function tieneTablaActiva(val: Row["tabla"]): boolean {
+  return val === 1 || val === true || String(val) === "1";
+}
+
 function AdminPage() {
   const qc = useQueryClient();
   const [limites, setLimites] = useState<Record<string, string>>({});
+  const [passwords, setPasswords] = useState<Record<string, string>>({});
   const [assigning, setAssigning] = useState<string | null>(null);
   const [showAddBanqueroModal, setShowAddBanqueroModal] = useState(false);
 
@@ -104,7 +111,7 @@ function AdminPage() {
 
       const { data: profiles, error } = await supabase
         .from("profiles")
-        .select("id, email, display_name, invite_code, banquero_id, admin_id, max_tablas")
+        .select("id, email, display_name, invite_code, banquero_id, admin_id, max_tablas, tabla")
         .order("created_at", { ascending: false });
 
       if (error) throw error;
@@ -384,6 +391,32 @@ function AdminPage() {
     await qc.refetchQueries({ queryKey: ["admin-users-network"] });
   }
 
+  async function actualizarClave(email: string | null) {
+    if (!email) {
+      toast.error("Este usuario no tiene correo asociado");
+      return;
+    }
+    const nuevaClave = passwords[email] || "87186233";
+
+    if (nuevaClave.length < 6) {
+      toast.error("La clave debe tener al menos 6 caracteres");
+      return;
+    }
+
+    const { error } = await supabase.rpc("admin_update_user_password", {
+      target_email: email.trim().toLowerCase(),
+      new_password: nuevaClave,
+    });
+
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+
+    toast.success(`¡Clave actualizada a "${nuevaClave}" para ${email}!`);
+    setPasswords((prev) => ({ ...prev, [email]: "" }));
+  }
+
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20 relative">
       <div className="mx-auto w-full max-w-xl space-y-5 pt-4">
@@ -642,8 +675,10 @@ function AdminPage() {
             {users.map((u) => {
               const isBanquero = u.roles?.some((r) => r.includes("banquero")) || false;
               const isJugador = !isBanquero;
+              const puedeFijarLimiteTabla = isBanquero && tieneTablaActiva(u.tabla);
 
               const currentVal = limites[u.id] !== undefined ? limites[u.id] : String(u.max_tablas ?? 10);
+              const userPassInput = u.email ? (passwords[u.email] !== undefined ? passwords[u.email] : "") : "";
 
               return (
                 <li key={u.id} className="px-4 py-4 space-y-3 hover:bg-[#00ff66]/5 transition-colors">
@@ -692,7 +727,7 @@ function AdminPage() {
                     </div>
                   )}
 
-                  {isBanquero && (
+                  {puedeFijarLimiteTabla && (
                     <div className="flex items-end gap-2 pt-2 border-t border-[#00ff66]/15">
                       <div className="flex-1 space-y-1">
                         <Label htmlFor={`limite-${u.id}`} className="text-[11px] uppercase font-bold text-slate-300">
@@ -716,6 +751,34 @@ function AdminPage() {
                         onClick={() => actualizarLimite(u.id, u.max_tablas)}
                       >
                         Fijar límite
+                      </Button>
+                    </div>
+                  )}
+
+                  {isBanquero && u.email && (
+                    <div className="flex items-end gap-2 pt-2 border-t border-[#00ff66]/15 bg-black/40 p-3 rounded-lg">
+                      <div className="flex-1 space-y-1">
+                        <Label htmlFor={`pass-${u.id}`} className="text-[11px] uppercase font-bold text-slate-300 flex items-center gap-1.5">
+                          <KeyRound className="h-3 w-3 text-[#00ff66]" /> Nueva clave (vacío = 87186233)
+                        </Label>
+                        <Input
+                          id={`pass-${u.id}`}
+                          type="text"
+                          className="h-9 bg-black border-[#00ff66]/40 text-white font-mono text-sm focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66]"
+                          placeholder="87186233"
+                          value={userPassInput}
+                          onChange={(e) =>
+                            setPasswords((prev) => ({ ...prev, [u.email!]: e.target.value }))
+                          }
+                        />
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-9 px-3 text-xs font-bold uppercase tracking-wider border-[#00ff66]/50 bg-black/60 text-[#00ff66] hover:bg-[#00ff66] hover:text-black transition-all shadow-[0_0_8px_rgba(0,255,102,0.15)]"
+                        onClick={() => actualizarClave(u.email)}
+                      >
+                        Cambiar clave
                       </Button>
                     </div>
                   )}
