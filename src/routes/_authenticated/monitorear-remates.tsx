@@ -816,101 +816,6 @@ function MonitorearRematesView() {
           </div>
         </div>
 
-        {/* RESUMEN GENERAL DE CARRERAS ("The CHARAMUSK") */}
-        <div className="my-4 rounded-2xl border-2 border-cyan-500/60 bg-[#060a08] p-4 sm:p-5 shadow-[0_0_25px_rgba(6,182,212,0.15)] space-y-4 font-mono">
-          <div className="flex items-center justify-between border-b border-cyan-500/30 pb-3">
-            <h4 className="text-base sm:text-lg font-black uppercase text-cyan-300 flex items-center gap-2">
-              <FileText className="h-5 w-5 text-cyan-400" /> RESUMEN GENERAL DE CARRERAS
-            </h4>
-            <span className="text-xs bg-cyan-950 text-cyan-300 border border-cyan-500/40 px-2.5 py-0.5 rounded font-bold">
-              TÉRMICO
-            </span>
-          </div>
-
-          <div className="text-xs sm:text-sm space-y-1 text-slate-300 bg-black p-3.5 rounded-xl border border-cyan-500/30">
-            <p>FECHA: {fecha.split("-").reverse().join("/")}</p>
-            <p>The CHARAMUSK</p>
-            <p>RESUMEN GENERAL DE CARRERAS</p>
-            <p>HIPÓDROMO: {hipSeleccionado ? hipSeleccionado.nomhip.trim().toUpperCase() : "N/D"}</p>
-            <p className="text-cyan-500">----------------------------------------</p>
-
-            <div className="overflow-x-auto py-1">
-              <table className="w-full text-left text-xs sm:text-sm whitespace-nowrap">
-                <thead>
-                  <tr className="border-b border-zinc-800 text-cyan-400">
-                    <th className="py-1 pr-3">Car</th>
-                    <th className="py-1 px-3">Jugado</th>
-                    <th className="py-1 px-3">Repartir</th>
-                    <th className="py-1 pl-3 flex items-center justify-between">
-                      <span>Casa</span>
-                      <span className="text-[10px] text-zinc-500 font-normal ml-3">Detalle</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-900">
-                  {resumenGeneralJornada.carrerasResumen.map((item) => (
-                    <tr key={item.id} className="hover:bg-cyan-950/20">
-                      <td className="py-1.5 pr-3 font-bold text-white">{item.carreraNum} |</td>
-                      <td className="py-1.5 px-3 text-emerald-400">{item.jugado.toLocaleString("es-VE", { minimumFractionDigits: 2 })} |</td>
-                      <td className="py-1.5 px-3 text-cyan-300">{item.repartir.toLocaleString("es-VE", { minimumFractionDigits: 2 })} |</td>
-                      <td className="py-1.5 pl-3 text-amber-300 flex items-center justify-between gap-4">
-                        <span>{item.casa.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          onClick={() => setDetalleCarreraModal(item)}
-                          className="h-7 w-7 border-cyan-500/50 bg-black text-cyan-400 hover:bg-cyan-500 hover:text-black shadow-[0_0_8px_rgba(6,182,212,0.3)] cursor-pointer"
-                          title="Ver detalle de la carrera en la Casa / Remates"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <p className="text-cyan-500">----------------------------------------</p>
-            <p className="font-bold text-white pt-1">TOTALES GENERALES:</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pl-1 text-xs sm:text-sm">
-              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
-                <span className="text-slate-400">Total Jugado:</span>
-                <span className="font-bold text-white">Bs. {resumenGeneralJornada.sumaJugadoGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
-                <span className="text-slate-400">Total Retenido:</span>
-                <span className="font-bold text-rose-400">Bs. {resumenGeneralJornada.sumaRetenidoGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
-                <span className="text-slate-400">Total Repartir:</span>
-                <span className="font-bold text-[#00ff66]">Bs. {resumenGeneralJornada.sumaRepartirGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
-                <span className="text-slate-400">Total Casa:</span>
-                <span className="font-bold text-amber-400">Bs. {resumenGeneralJornada.sumaCasaGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
-                <span className="text-slate-400">Total Ganancia:</span>
-                <span className="font-bold text-cyan-300">Bs. {resumenGeneralJornada.totalGanancia.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
-                <span className="text-slate-400">Rematador:</span>
-                <span className="font-bold text-white">0,00</span>
-              </div>
-              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
-                <span className="text-slate-400">Adicional:</span>
-                <span className="font-bold text-white">0,00</span>
-              </div>
-            </div>
-            <p className="text-cyan-500">----------------------------------------</p>
-            <div className="text-center pt-2 pb-1">
-              <p className="font-bold uppercase tracking-widest text-amber-300 text-sm">¡CIERRE DE JORNADA!</p>
-              <p className="text-[10px] text-slate-500 tracking-widest mt-1">x x x . .</p>
-            </div>
-          </div>
-        </div>
-
         <section className="space-y-4">
           <div className="flex items-center justify-between border-b border-zinc-800 pb-2 font-mono">
             <h3 className="text-sm font-black uppercase flex items-center gap-2 text-slate-200">
@@ -1006,6 +911,100 @@ function MonitorearRematesView() {
             })}
           </div>
         </section>
+
+        {/* RESUMEN GENERAL DE CARRERAS */}
+        <div className="my-4 rounded-2xl border-2 border-cyan-500/60 bg-[#060a08] p-4 sm:p-5 shadow-[0_0_25px_rgba(6,182,212,0.15)] space-y-4 font-mono">
+          <div className="flex items-center justify-between border-b border-cyan-500/30 pb-3">
+            <h4 className="text-base sm:text-lg font-black uppercase text-cyan-300 flex items-center gap-2">
+              <FileText className="h-5 w-5 text-cyan-400" /> RESUMEN GENERAL DE CARRERAS
+            </h4>
+            <span className="text-xs bg-cyan-950 text-cyan-300 border border-cyan-500/40 px-2.5 py-0.5 rounded font-bold">
+              TÉRMICO
+            </span>
+          </div>
+
+          <div className="text-xs sm:text-sm space-y-1 text-slate-300 bg-black p-3.5 rounded-xl border border-cyan-500/30">
+            <p>FECHA: {fecha.split("-").reverse().join("/")}</p>
+            <p>RESUMEN GENERAL DE CARRERAS</p>
+            <p>HIPÓDROMO: {hipSeleccionado ? hipSeleccionado.nomhip.trim().toUpperCase() : "N/D"}</p>
+            <p className="text-cyan-500">----------------------------------------</p>
+
+            <div className="overflow-x-auto py-1">
+              <table className="w-full text-left text-xs sm:text-sm whitespace-nowrap">
+                <thead>
+                  <tr className="border-b border-zinc-800 text-cyan-400">
+                    <th className="py-1 pr-3">Car</th>
+                    <th className="py-1 px-3">Jugado</th>
+                    <th className="py-1 px-3">Repartir</th>
+                    <th className="py-1 pl-3 flex items-center justify-between">
+                      <span>Casa</span>
+                      <span className="text-[10px] text-zinc-500 font-normal ml-3">Detalle</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-900">
+                  {resumenGeneralJornada.carrerasResumen.map((item) => (
+                    <tr key={item.id} className="hover:bg-cyan-950/20">
+                      <td className="py-1.5 pr-3 font-bold text-white">{item.carreraNum} |</td>
+                      <td className="py-1.5 px-3 text-emerald-400">{item.jugado.toLocaleString("es-VE", { minimumFractionDigits: 2 })} |</td>
+                      <td className="py-1.5 px-3 text-cyan-300">{item.repartir.toLocaleString("es-VE", { minimumFractionDigits: 2 })} |</td>
+                      <td className="py-1.5 pl-3 text-amber-300 flex items-center justify-between gap-4">
+                        <span>{item.casa.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          onClick={() => setDetalleCarreraModal(item)}
+                          className="h-7 w-7 border-cyan-500/50 bg-black text-cyan-400 hover:bg-cyan-500 hover:text-black shadow-[0_0_8px_rgba(6,182,212,0.3)] cursor-pointer"
+                          title="Ver detalle de la carrera en la Casa / Remates"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <p className="text-cyan-500">----------------------------------------</p>
+            <p className="font-bold text-white pt-1">TOTALES GENERALES:</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pl-1 text-xs sm:text-sm">
+              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
+                <span className="text-slate-400">Total Jugado:</span>
+                <span className="font-bold text-white">Bs. {resumenGeneralJornada.sumaJugadoGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+              </div>
+              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
+                <span className="text-slate-400">Total Retenido:</span>
+                <span className="font-bold text-rose-400">Bs. {resumenGeneralJornada.sumaRetenidoGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+              </div>
+              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
+                <span className="text-slate-400">Total Repartir:</span>
+                <span className="font-bold text-[#00ff66]">Bs. {resumenGeneralJornada.sumaRepartirGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+              </div>
+              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
+                <span className="text-slate-400">Total Casa:</span>
+                <span className="font-bold text-amber-400">Bs. {resumenGeneralJornada.sumaCasaGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+              </div>
+              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
+                <span className="text-slate-400">Total Ganancia:</span>
+                <span className="font-bold text-cyan-300">Bs. {resumenGeneralJornada.totalGanancia.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
+              </div>
+              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
+                <span className="text-slate-400">Rematador:</span>
+                <span className="font-bold text-white">0,00</span>
+              </div>
+              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
+                <span className="text-slate-400">Adicional:</span>
+                <span className="font-bold text-white">0,00</span>
+              </div>
+            </div>
+            <p className="text-cyan-500">----------------------------------------</p>
+            <div className="text-center pt-2 pb-1">
+              <p className="font-bold uppercase tracking-widest text-amber-300 text-sm">¡CIERRE DE JORNADA!</p>
+              <p className="text-[10px] text-slate-500 tracking-widest mt-1">x x x . .</p>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* MODAL DETALLE DE CARRERA Y CASA */}
