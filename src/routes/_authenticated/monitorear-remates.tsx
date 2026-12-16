@@ -39,6 +39,8 @@ type PlayerRow = {
   id: string;
   display_name: string | null;
   email: string | null;
+  banquero_id?: string | null;
+  admin_id?: string | null;
 };
 
 function todayISO() {
@@ -93,14 +95,76 @@ function MonitorearRematesView() {
     setTouchStartY(0);
   };
 
-  const { data: allPlayers = [] } = useQuery({
-    queryKey: ["monitorear-remates-players"],
+  const { data: redJugadoresData = { jugadores: [] as PlayerRow[], loggedAdminId: "" } } = useQuery({
+    queryKey: ["monitorear-remates-players", userId],
+    enabled: !!userId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("profiles").select("id, display_name, email");
-      if (error) throw error;
-      return data as PlayerRow[];
+      const { data: authData } = await supabase.auth.getUser();
+      const loggedAdminId = String(authData?.user?.id || userId || "").trim();
+      if (!loggedAdminId) {
+        return { jugadores: [] as PlayerRow[], loggedAdminId: "" };
+      }
+
+      const [{ data: perfiles, error: pErr }, { data: rolesData, error: rErr }] = await Promise.all([
+        supabase.from("profiles").select("id, display_name, email, banquero_id, admin_id"),
+        supabase.from("user_roles").select("user_id, role"),
+      ]);
+
+      if (pErr) throw pErr;
+      if (rErr) throw rErr;
+
+      const rolesPorUsuario = new Map<string, string[]>();
+      for (const r of rolesData ?? []) {
+        const uid = String(r.user_id || "").trim();
+        const role = String(r.role || "").trim().toLowerCase();
+        if (uid && role) {
+          rolesPorUsuario.set(uid, [...(rolesPorUsuario.get(uid) ?? []), role]);
+        }
+      }
+
+      const todosPerfiles = (perfiles ?? []) as PlayerRow[];
+
+      const banquerosDelAdminIds = new Set(
+        todosPerfiles
+          .filter((p) => {
+            const pid = String(p.id || "").trim();
+            const roles = rolesPorUsuario.get(pid) ?? [];
+            const esBanquero = roles.some((r) => r.includes("banquero"));
+            const perteneceAlAdmin = String(p.admin_id || "").trim() === loggedAdminId;
+            return esBanquero && perteneceAlAdmin;
+          })
+          .map((b) => String(b.id || "").trim())
+      );
+
+      const jugadoresFiltrados = todosPerfiles.filter((p) => {
+        const pid = String(p.id || "").trim();
+        const roles = rolesPorUsuario.get(pid) ?? [];
+        const esAdminOSuper = roles.includes("admin") || roles.includes("superadmin");
+        const esBanquero = roles.some((r) => r.includes("banquero"));
+        if (esAdminOSuper || esBanquero) return false;
+
+        const banqueroId = String(p.banquero_id || "").trim();
+        return Boolean(banqueroId && banquerosDelAdminIds.has(banqueroId));
+      });
+
+      return {
+        jugadores: jugadoresFiltrados,
+        loggedAdminId,
+      };
     },
   });
+
+  const allPlayers = redJugadoresData.jugadores;
+
+  useEffect(() => {
+    if (
+      selectedGlobalPlayerId !== "todos" &&
+      !allPlayers.some((p) => String(p.id) === String(selectedGlobalPlayerId))
+    ) {
+      setSelectedGlobalPlayerId("todos");
+      setShowPlayerReportModal(false);
+    }
+  }, [allPlayers, selectedGlobalPlayerId]);
 
   const perfilesQ = useQuery({
     queryKey: ["all-profiles-map-relacion"],
@@ -521,7 +585,7 @@ function MonitorearRematesView() {
           </div>
         )}
 
-        {/* SELECT DE JUGADORES AFUERA (GLOBAL) */}
+        {/* SELECT DE JUGADORES AFUERA (GLOBAL - SOLO JUGADORES DE BANQUEROS DEL ADMIN) */}
         <div className="my-4 rounded-2xl border-2 border-[#00ff66] bg-[#060a08] p-5 shadow-[0_0_25px_rgba(0,255,102,0.15)] flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="w-full sm:flex-1 space-y-1.5">
             <label className="text-xs uppercase font-black text-[#00ff66] flex items-center gap-1.5 font-mono">
@@ -558,11 +622,11 @@ function MonitorearRematesView() {
 
         <div className="my-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Link
-            to="/carreras"
+            to="/admin"
             className="h-12 px-4 rounded-xl border border-zinc-700 bg-black/90 text-zinc-300 hover:text-white hover:border-emerald-500 font-extrabold text-sm flex items-center justify-center gap-2 shadow-md transition-all font-mono"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span className="uppercase tracking-wide">VOLVER A CARRERAS</span>
+            <span className="uppercase tracking-wide">VOLVER</span>
           </Link>
 
           <Link
