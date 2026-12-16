@@ -111,6 +111,7 @@ function BanqueroPage() {
   const [selectedHorseId, setSelectedHorseId] = useState<string>("");
   const quantityInputRef = useRef<HTMLInputElement>(null);
 
+  const isBanqueroRole = String(session?.profile?.role || "").toLowerCase().trim() === "banquero";
   const showWinButton = esIgualAUno(session?.profile?.win);
   const showTablaSection = esIgualAUno(session?.profile?.tabla);
   const remateEnabled = esIgualAUno(session?.profile?.remate);
@@ -529,7 +530,24 @@ function BanqueroPage() {
   };
 
   return (
-    <main className="min-h-screen bg-black text-slate-100 mx-auto w-full max-w-xl px-3 sm:px-4 pb-24">
+    <main
+      data-role={isBanqueroRole ? "banquero" : undefined}
+      className="min-h-screen bg-black text-slate-100 mx-auto w-full max-w-xl px-3 sm:px-4 pb-24"
+    >
+      {isBanqueroRole && (
+        <style>{`
+          main[data-role="banquero"] nav a[href*="apostar"],
+          main[data-role="banquero"] nav a[href*="dividendos"],
+          main[data-role="banquero"] nav a[href*="resultados"],
+          main[data-role="banquero"] nav a[href*="retrospectos"],
+          main[data-role="banquero"] nav button[data-nav*="apostar"],
+          main[data-role="banquero"] nav button[data-nav*="dividendos"],
+          main[data-role="banquero"] nav button[data-nav*="resultados"],
+          main[data-role="banquero"] nav button[data-nav*="retrospectos"] {
+            display: none !important;
+          }
+        `}</style>
+      )}
       <AppNav title="Vender" showHelp={false} />
 
       {/* CABECERA CON BOTÓN DE GANADORES, REMATES Y RESUMEN FINANCIERO */}
