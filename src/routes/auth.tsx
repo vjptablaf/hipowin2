@@ -172,7 +172,7 @@ function AuthPage() {
         >
           ← Volver al inicio
         </Link>
-        
+
         <h1 className="text-3xl sm:text-4xl font-black text-white">
           {mode === "forgot" ? "Recuperar clave" : "Entrar"}
         </h1>
