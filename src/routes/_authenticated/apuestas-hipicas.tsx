@@ -22,6 +22,12 @@ export const Route = createFileRoute("/_authenticated/apuestas-hipicas")({
 
 const fmt = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+function esIgualAUno(val: unknown): boolean {
+  if (val === 1 || val === true) return true;
+  const num = Number(val);
+  return !Number.isNaN(num) && num === 1;
+}
+
 function formatearMascaraInput(val: string): string {
   const limpio = val.replace(/\D/g, "");
   if (!limpio) return "";
@@ -161,6 +167,7 @@ function ApuestasHipicasPage() {
         .from("profiles")
         .select(`
           balance, banquero_id,
+          win, tabla, remate, dupleta,
           limite_win_nac_carrera, limite_win_nac_caballo,
           limite_win_int_carrera, limite_win_int_caballo
         `)
@@ -172,6 +179,11 @@ function ApuestasHipicasPage() {
       return data;
     },
   });
+
+  const canWin = esIgualAUno(perfil?.win ?? session?.profile?.win);
+  const canTabla = esIgualAUno(perfil?.tabla ?? session?.profile?.tabla);
+  const canRemate = esIgualAUno(perfil?.remate ?? session?.profile?.remate);
+  const canDupleta = esIgualAUno(perfil?.dupleta ?? session?.profile?.dupleta);
 
   const saldoDisponible = Number(perfil?.balance ?? 0);
   const banqueroIdUsuario = perfil?.banquero_id ?? null;
@@ -742,44 +754,52 @@ function ApuestasHipicasPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             {/* 🟢 BOTÓN CUÁNTO PAGA -> APUNTA A Calculadora.tsx (/calculadora) */}
-            <Button
-              type="button"
-              onClick={() => navigate({ to: "/calculadora" as any })}
-              className="h-11 px-4 text-xs sm:text-sm font-black uppercase tracking-wider bg-[#00ff66] hover:bg-[#00e65c] text-black border-2 border-[#00ff66] shadow-[0_0_20px_rgba(0,255,102,0.65)] rounded-xl transition-all gap-1.5 animate-pulse"
-            >
-              <Calculator className="h-4 w-4 stroke-[3]" />
-              <span>CUÁNTO PAGA</span>
-            </Button>
+            {canWin && (
+              <Button
+                type="button"
+                onClick={() => navigate({ to: "/calculadora" as any })}
+                className="h-11 px-4 text-xs sm:text-sm font-black uppercase tracking-wider bg-[#00ff66] hover:bg-[#00e65c] text-black border-2 border-[#00ff66] shadow-[0_0_20px_rgba(0,255,102,0.65)] rounded-xl transition-all gap-1.5 animate-pulse"
+              >
+                <Calculator className="h-4 w-4 stroke-[3]" />
+                <span>CUÁNTO PAGA</span>
+              </Button>
+            )}
 
             {/* 🔵 BOTÓN TABLAS FIJAS -> APUNTA A carreras.tsx (/carreras) */}
-            <Button
-              type="button"
-              onClick={() => navigate({ to: "/carreras" as any })}
-              className="h-11 px-4 text-xs sm:text-sm font-black uppercase tracking-wider bg-sky-500 hover:bg-sky-400 text-black border-2 border-sky-300 shadow-[0_0_15px_rgba(14,165,233,0.45)] rounded-xl transition-all gap-1.5"
-            >
-              <LayoutGrid className="h-4 w-4 stroke-[3]" />
-              <span>TABLAS FIJAS</span>
-            </Button>
+            {canTabla && (
+              <Button
+                type="button"
+                onClick={() => navigate({ to: "/carreras" as any })}
+                className="h-11 px-4 text-xs sm:text-sm font-black uppercase tracking-wider bg-sky-500 hover:bg-sky-400 text-black border-2 border-sky-300 shadow-[0_0_15px_rgba(14,165,233,0.45)] rounded-xl transition-all gap-1.5"
+              >
+                <LayoutGrid className="h-4 w-4 stroke-[3]" />
+                <span>TABLAS FIJAS</span>
+              </Button>
+            )}
 
             {/* 🟠 BOTÓN REMATES -> APUNTA A remates.tsx (/remates) */}
-            <Button
-              type="button"
-              onClick={() => navigate({ to: "/remates" as any })}
-              className="h-11 px-4 text-xs sm:text-sm font-black uppercase tracking-wider bg-orange-500 hover:bg-orange-400 text-black border-2 border-orange-300 shadow-[0_0_15px_rgba(249,115,22,0.45)] rounded-xl transition-all gap-1.5"
-            >
-              <Flame className="h-4 w-4 stroke-[3]" />
-              <span>REMATES</span>
-            </Button>
+            {canRemate && (
+              <Button
+                type="button"
+                onClick={() => navigate({ to: "/remates" as any })}
+                className="h-11 px-4 text-xs sm:text-sm font-black uppercase tracking-wider bg-orange-500 hover:bg-orange-400 text-black border-2 border-orange-300 shadow-[0_0_15px_rgba(249,115,22,0.45)] rounded-xl transition-all gap-1.5"
+              >
+                <Flame className="h-4 w-4 stroke-[3]" />
+                <span>REMATES</span>
+              </Button>
+            )}
 
             {/* 🟡 BOTÓN JUGAR DUPLETA */}
-            <Button
-              type="button"
-              onClick={() => navigate({ to: "/dupleta" as any })}
-              className="h-11 px-4 text-xs sm:text-sm font-black uppercase tracking-wider bg-amber-400 hover:bg-amber-300 text-black border-2 border-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.45)] rounded-xl transition-all gap-1.5"
-            >
-              <Trophy className="h-4 w-4 stroke-[3]" />
-              <span>JUGAR DUPLETA</span>
-            </Button>
+            {canDupleta && (
+              <Button
+                type="button"
+                onClick={() => navigate({ to: "/dupleta" as any })}
+                className="h-11 px-4 text-xs sm:text-sm font-black uppercase tracking-wider bg-amber-400 hover:bg-amber-300 text-black border-2 border-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.45)] rounded-xl transition-all gap-1.5"
+              >
+                <Trophy className="h-4 w-4 stroke-[3]" />
+                <span>JUGAR DUPLETA</span>
+              </Button>
+            )}
 
             {/* 🟣 BOTÓN VER MOVIMIENTOS */}
             <Button
@@ -1554,3 +1574,4 @@ function ApuestasHipicasPage() {
     </div>
   );
 }
+```[cite: 12]
