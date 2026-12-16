@@ -65,13 +65,18 @@ function MantenimientoPage() {
   const [loadingTableAction, setLoadingTableAction] = useState(false);
   const [exportingDBF, setExportingDBF] = useState(false);
 
-  // Estados para permisos de modalidades por Admin (cascada Admin -> Banqueros -> Jugadores)
+  // Estados para permisos y accesos por Admin (cascada Admin -> Banqueros -> Jugadores)
   const [selectedAdminId, setSelectedAdminId] = useState("");
   const [loadingAdminConfig, setLoadingAdminConfig] = useState(false);
   const [modWin, setModWin] = useState(false);
   const [modTabla, setModTabla] = useState(false);
   const [modRemate, setModRemate] = useState(false);
   const [modDupleta, setModDupleta] = useState(false);
+  const [modApostar, setModApostar] = useState(false);
+  const [modDividendos, setModDividendos] = useState(false);
+  const [modResultados, setModResultados] = useState(false);
+  const [modRetrospectos, setModRetrospectos] = useState(false);
+  const [modCargar, setModCargar] = useState(false);
   const [updatingModalidades, setUpdatingModalidades] = useState(false);
 
   const tablasDisponibles = [
@@ -111,47 +116,62 @@ function MantenimientoPage() {
   // Filtrar solo usuarios con rol 'admin'
   const adminsDisponibles = usuarios.filter((u) => u.roles?.includes("admin"));
 
-  // Leer win, tabla, remate, dupleta actuales del Admin seleccionado
+  function resetCheckboxes() {
+    setModWin(false);
+    setModTabla(false);
+    setModRemate(false);
+    setModDupleta(false);
+    setModApostar(false);
+    setModDividendos(false);
+    setModResultados(false);
+    setModRetrospectos(false);
+    setModCargar(false);
+  }
+
+  // Leer valores actuales del Admin seleccionado
   async function cargarConfigAdmin(adminId: string) {
     if (!adminId) return;
     setLoadingAdminConfig(true);
     try {
       const { data, error } = await supabase
         .from("profiles")
-        .select("win, tabla, remate, dupleta")
+        .select("win, tabla, remate, dupleta, apostar, dividendos, resultados, retrospectos, cargar")
         .eq("id", adminId)
         .maybeSingle();
 
       if (error) throw error;
 
-      setModWin(Number(data?.win ?? 0) === 1);
-      setModTabla(Number(data?.tabla ?? 0) === 1);
-      setModRemate(Number(data?.remate ?? 0) === 1);
-      setModDupleta(Number(data?.dupleta ?? 0) === 1);
+      const winVal = Number(data?.win ?? 0) === 1;
+      const tablaVal = Number(data?.tabla ?? 0) === 1;
+      const remateVal = Number(data?.remate ?? 0) === 1;
+      const dupletaVal = Number(data?.dupleta ?? 0) === 1;
+
+      setModWin(winVal);
+      setModTabla(tablaVal);
+      setModRemate(remateVal);
+      setModDupleta(dupletaVal);
+      setModApostar(data?.apostar === undefined || data?.apostar === null ? (winVal || tablaVal) : Number(data.apostar) === 1);
+      setModDividendos(data?.dividendos === undefined || data?.dividendos === null ? (winVal || tablaVal) : Number(data.dividendos) === 1);
+      setModResultados(data?.resultados === undefined || data?.resultados === null ? (winVal || tablaVal || remateVal || dupletaVal) : Number(data.resultados) === 1);
+      setModRetrospectos(data?.retrospectos === undefined || data?.retrospectos === null ? (winVal || tablaVal || remateVal || dupletaVal) : Number(data.retrospectos) === 1);
+      setModCargar(data?.cargar === undefined || data?.cargar === null ? (winVal || tablaVal || remateVal || dupletaVal) : Number(data.cargar) === 1);
     } catch (err: any) {
       toast.error(err?.message || "No se pudo leer la configuración del Admin.");
-      setModWin(false);
-      setModTabla(false);
-      setModRemate(false);
-      setModDupleta(false);
+      resetCheckboxes();
     } finally {
       setLoadingAdminConfig(false);
     }
   }
 
-  // Cargar valores actuales (win, tabla, remate, dupleta) al seleccionar un Admin
   useEffect(() => {
     if (!selectedAdminId) {
-      setModWin(false);
-      setModTabla(false);
-      setModRemate(false);
-      setModDupleta(false);
+      resetCheckboxes();
       return;
     }
     cargarConfigAdmin(selectedAdminId);
   }, [selectedAdminId]);
 
-  // Actualizar win, tabla, remate, dupleta en cascada: Admin -> Banqueros -> Jugadores
+  // Actualizar modalidades y accesos en cascada: Admin -> Banqueros -> Jugadores
   async function handleUpdateModalidadesAdmin(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedAdminId) {
@@ -162,51 +182,32 @@ function MantenimientoPage() {
     setUpdatingModalidades(true);
     try {
       const payload = {
-        win: modWin ? 1 : 0,
-        tabla: modTabla ? 1 : 0,
-        remate: modRemate ? 1 : 0,
-        dupleta: modDupleta ? 1 : 0,
+        p_admin_id: selectedAdminId,
+        p_win: modWin ? 1 : 0,
+        p_tabla: modTabla ? 1 : 0,
+        p_remate: modRemate ? 1 : 0,
+        p_dupleta: modDupleta ? 1 : 0,
+        p_apostar: modApostar ? 1 : 0,
+        p_dividendos: modDividendos ? 1 : 0,
+        p_resultados: modResultados ? 1 : 0,
+        p_retrospectos: modRetrospectos ? 1 : 0,
+        p_cargar: modCargar ? 1 : 0,
       };
 
-      // 1. Buscar todos los banqueros asociados a este admin (admin_id = selectedAdminId)
-      const { data: banquerosData, error: errBanqueros } = await supabase
-        .from("profiles")
-        .select("id")
-        .eq("admin_id", selectedAdminId);
-
-      if (errBanqueros) throw errBanqueros;
-      const banqueroIds = (banquerosData || []).map((b) => b.id);
-
-      // 2. Buscar todos los jugadores asociados a esos banqueros (banquero_id IN banqueroIds)
-      let jugadorIds: string[] = [];
-      if (banqueroIds.length > 0) {
-        const { data: jugadoresData, error: errJugadores } = await supabase
-          .from("profiles")
-          .select("id")
-          .in("banquero_id", banqueroIds);
-
-        if (errJugadores) throw errJugadores;
-        jugadorIds = (jugadoresData || []).map((j) => j.id);
-      }
-
-      // 3. Unificar todos los IDs a actualizar (Admin + sus Banqueros + sus Jugadores)
-      const idsActualizar = Array.from(
-        new Set([selectedAdminId, ...banqueroIds, ...jugadorIds])
+      const { data: resCascade, error: errCascade } = await supabase.rpc(
+        "superadmin_set_modalidades_cascade",
+        payload
       );
 
-      const { error: errUpdate } = await supabase
-        .from("profiles")
-        .update(payload)
-        .in("id", idsActualizar);
-
-      if (errUpdate) throw errUpdate;
+      if (errCascade) throw errCascade;
 
       await cargarConfigAdmin(selectedAdminId);
       await qc.invalidateQueries({ queryKey: ["superadmin-users-mantenimiento"] });
       refetch();
 
+      const totalActualizados = Number(resCascade?.total_updated ?? 0);
       toast.success(
-        `Modalidades guardadas (WIN=${payload.win}, TABLA=${payload.tabla}, REMATE=${payload.remate}, DUPLETA=${payload.dupleta}): Admin (1), Banqueros (${banqueroIds.length}) y Jugadores (${jugadorIds.length}).`
+        `Actualizado (${totalActualizados} perfiles): WIN=${payload.p_win}, TABLA=${payload.p_tabla}, REMATE=${payload.p_remate}, DUPLETA=${payload.p_dupleta}, APOSTAR=${payload.p_apostar}, DIVIDENDOS=${payload.p_dividendos}, RESULTADOS=${payload.p_resultados}, RETROSPECTOS=${payload.p_retrospectos}, CARGAR=${payload.p_cargar}.`
       );
     } catch (err: any) {
       toast.error(err?.message || "Error al actualizar modalidades en cascada.");
@@ -221,7 +222,6 @@ function MantenimientoPage() {
       u.display_name?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  // Manejar selección individual de usuario
   const toggleSelectUser = (id: string) => {
     if (selectedUserIds.includes(id)) {
       setSelectedUserIds(selectedUserIds.filter((item) => item !== id));
@@ -230,7 +230,6 @@ function MantenimientoPage() {
     }
   };
 
-  // Seleccionar o deseleccionar todos los visibles
   const toggleSelectAll = () => {
     if (selectedUserIds.length === usuariosFiltrados.length) {
       setSelectedUserIds([]);
@@ -239,7 +238,6 @@ function MantenimientoPage() {
     }
   };
 
-  // Poner balance en 0 a los usuarios seleccionados
   async function handleResetBalanceSelected() {
     if (selectedUserIds.length === 0) {
       toast.error("Selecciona al menos un usuario.");
@@ -271,7 +269,6 @@ function MantenimientoPage() {
     }
   }
 
-  // Poner balance en 0 a TODOS los usuarios de la base de datos
   async function handleResetBalanceAll() {
     if (
       !confirm(
@@ -299,7 +296,6 @@ function MantenimientoPage() {
     }
   }
 
-  // Cambiar clave de cualquier usuario
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
     if (!targetEmail.trim() || !newPassword.trim()) {
@@ -330,7 +326,6 @@ function MantenimientoPage() {
     }
   }
 
-  // Eliminar usuario completamente de la BD
   async function handleDeleteUser(userId: string, email: string) {
     if (
       !confirm(
@@ -357,7 +352,6 @@ function MantenimientoPage() {
     }
   }
 
-  // Ejecutar mantenimiento de la tabla seleccionada
   async function handleMaintainTable(actionType: "TRUNCATE" | "VACUUM") {
     const actionLabel = actionType === "TRUNCATE" ? "VACIAR DATOS DE" : "OPTIMIZAR";
     if (
@@ -386,7 +380,6 @@ function MantenimientoPage() {
     }
   }
 
-  // EXPORTAR TABLA PARA VISUAL FOXPRO (CSV FORMATO COMPATIBLE)
   async function handleExportDBF() {
     setExportingDBF(true);
     try {
@@ -519,17 +512,17 @@ function MantenimientoPage() {
           </CardContent>
         </Card>
 
-        {/* TARJETA: MODALIDADES POR ADMIN (WIN, TABLA, REMATE, DUPLETA EN CASCADA) */}
+        {/* TARJETA: MODALIDADES Y ACCESOS POR ADMIN */}
         <Card className="bg-[#060a08] border border-[#00ff66]/40 shadow-[0_0_20px_rgba(0,255,102,0.08)] rounded-xl">
           <CardHeader className="border-b border-[#00ff66]/20 pb-3">
             <CardTitle className="text-base font-bold text-[#00ff66] flex items-center gap-2">
-              <Sliders className="h-5 w-5 text-[#00ff66]" /> Activar / Desactivar Modalidades por Admin (Cascada a Banqueros y Jugadores)
+              <Sliders className="h-5 w-5 text-[#00ff66]" /> Modalidades y Botones por Admin (Cascada a Banqueros y Jugadores)
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4">
             <form onSubmit={handleUpdateModalidadesAdmin} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-                <div className="md:col-span-5 space-y-1.5">
+                <div className="md:col-span-4 space-y-1.5">
                   <Label htmlFor="select-admin-mod" className="text-xs uppercase font-bold text-slate-300">
                     Seleccionar Admin {loadingAdminConfig ? "(Cargando...)" : ""}
                   </Label>
@@ -551,7 +544,7 @@ function MantenimientoPage() {
                   </select>
                 </div>
 
-                <div className="md:col-span-4 grid grid-cols-2 gap-2.5 bg-black/70 border border-[#00ff66]/30 rounded-lg p-2.5">
+                <div className="md:col-span-5 grid grid-cols-2 sm:grid-cols-3 gap-2.5 bg-black/70 border border-[#00ff66]/30 rounded-lg p-3">
                   <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-white select-none">
                     <input
                       type="checkbox"
@@ -560,7 +553,7 @@ function MantenimientoPage() {
                       onChange={(e) => setModWin(e.target.checked)}
                       className="h-4 w-4 accent-[#00ff66] rounded cursor-pointer"
                     />
-                    <span>WIN ({modWin ? "1" : "0"})</span>
+                    <span>WIN / CARRERAS ({modWin ? "1" : "0"})</span>
                   </label>
 
                   <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-white select-none">
@@ -595,6 +588,61 @@ function MantenimientoPage() {
                     />
                     <span>DUPLETA ({modDupleta ? "1" : "0"})</span>
                   </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-white select-none">
+                    <input
+                      type="checkbox"
+                      disabled={!selectedAdminId || loadingAdminConfig}
+                      checked={modApostar}
+                      onChange={(e) => setModApostar(e.target.checked)}
+                      className="h-4 w-4 accent-[#00ff66] rounded cursor-pointer"
+                    />
+                    <span>APOSTAS ({modApostar ? "1" : "0"})</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-white select-none">
+                    <input
+                      type="checkbox"
+                      disabled={!selectedAdminId || loadingAdminConfig}
+                      checked={modDividendos}
+                      onChange={(e) => setModDividendos(e.target.checked)}
+                      className="h-4 w-4 accent-[#00ff66] rounded cursor-pointer"
+                    />
+                    <span>DIVIDENDOS ({modDividendos ? "1" : "0"})</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-white select-none">
+                    <input
+                      type="checkbox"
+                      disabled={!selectedAdminId || loadingAdminConfig}
+                      checked={modResultados}
+                      onChange={(e) => setModResultados(e.target.checked)}
+                      className="h-4 w-4 accent-[#00ff66] rounded cursor-pointer"
+                    />
+                    <span>RESULTADOS ({modResultados ? "1" : "0"})</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-white select-none">
+                    <input
+                      type="checkbox"
+                      disabled={!selectedAdminId || loadingAdminConfig}
+                      checked={modRetrospectos}
+                      onChange={(e) => setModRetrospectos(e.target.checked)}
+                      className="h-4 w-4 accent-[#00ff66] rounded cursor-pointer"
+                    />
+                    <span>RETROSPECTOS ({modRetrospectos ? "1" : "0"})</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-white select-none">
+                    <input
+                      type="checkbox"
+                      disabled={!selectedAdminId || loadingAdminConfig}
+                      checked={modCargar}
+                      onChange={(e) => setModCargar(e.target.checked)}
+                      className="h-4 w-4 accent-[#00ff66] rounded cursor-pointer"
+                    />
+                    <span>CARGAR ({modCargar ? "1" : "0"})</span>
+                  </label>
                 </div>
 
                 <div className="md:col-span-3">
@@ -609,7 +657,7 @@ function MantenimientoPage() {
               </div>
 
               <p className="text-[11px] text-slate-400">
-                * Al aplicar, se actualizan los campos <code className="text-[#00ff66]">win</code>, <code className="text-[#00ff66]">tabla</code>, <code className="text-[#00ff66]">remate</code> y <code className="text-[#00ff66]">dupleta</code> en <code className="text-[#00ff66]">profiles</code> para el Admin seleccionado, todos sus banqueros (<code className="text-[#00ff66]">admin_id</code>) y todos los jugadores de esos banqueros (<code className="text-[#00ff66]">banquero_id</code>).
+                * Al aplicar, se actualizan <code className="text-[#00ff66]">win</code> (Carreras), <code className="text-[#00ff66]">tabla</code>, <code className="text-[#00ff66]">remate</code>, <code className="text-[#00ff66]">dupleta</code>, <code className="text-[#00ff66]">apostar</code>, <code className="text-[#00ff66]">dividendos</code>, <code className="text-[#00ff66]">resultados</code>, <code className="text-[#00ff66]">retrospectos</code> y <code className="text-[#00ff66]">cargar</code> en <code className="text-[#00ff66]">profiles</code> para el Admin, sus banqueros (<code className="text-[#00ff66]">admin_id</code>) y sus jugadores (<code className="text-[#00ff66]">banquero_id</code>).
               </p>
             </form>
           </CardContent>
