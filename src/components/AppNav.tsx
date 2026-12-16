@@ -59,6 +59,15 @@ const FLAGS_CERO: ModalidadesFlags = {
   cargar: 0,
 };
 
+function limpiarCacheModalidades() {
+  try {
+    sessionStorage.removeItem("hipico_active_modalidades");
+    localStorage.removeItem("hipico_active_modalidades");
+  } catch {
+    // ignorar errores de storage
+  }
+}
+
 function leerCacheModalidades(userId?: string): ModalidadesFlags | null {
   if (!userId) return null;
   try {
@@ -138,13 +147,20 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
   const isAdmin = role === "admin";
   const isBanquero = role === "banquero";
   const isJugador = role === "jugador";
-  const aplicaFiltroModalidades = isAdmin || isBanquero || isJugador;
+  const aplicaFiltroModalidades = !isBanquero && (isAdmin || isJugador);
 
-  const [flags, setFlags] = useState<ModalidadesFlags>(
-    () => leerCacheModalidades(userId) ?? FLAGS_CERO
-  );
+  const [flags, setFlags] = useState<ModalidadesFlags>(() => {
+    if (role === "banquero") return FLAGS_CERO;
+    return leerCacheModalidades(userId) ?? FLAGS_CERO;
+  });
 
   useEffect(() => {
+    if (isBanquero) {
+      limpiarCacheModalidades();
+      setFlags(FLAGS_CERO);
+      return;
+    }
+
     let active = true;
     const cached = leerCacheModalidades(userId);
     if (cached) {
@@ -230,11 +246,10 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
     return () => {
       active = false;
     };
-  }, [userId, aplicaFiltroModalidades]);
+  }, [userId, isBanquero, aplicaFiltroModalidades]);
 
   async function signOut() {
-    sessionStorage.removeItem("hipico_active_modalidades");
-    localStorage.removeItem("hipico_active_modalidades");
+    limpiarCacheModalidades();
     await qc.cancelQueries();
     qc.clear();
     await supabase.auth.signOut();
@@ -260,26 +275,27 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
     flags.retrospectos === 1 ||
     flags.cargar === 1;
 
-  const showMonitorear = isSuperAdmin || tieneAlgunaActiva;
-  const showDupleta = isSuperAdmin || flags.dupleta === 1;
-  const showApostar = isSuperAdmin || flags.apostar === 1;
-  const showRemates = isSuperAdmin || flags.remate === 1;
-  const showDividendos = isSuperAdmin || flags.dividendos === 1;
-  const showResultados = isSuperAdmin || flags.resultados === 1;
-  const showRetrospectos = isSuperAdmin || flags.retrospectos === 1;
-  const showCargarPrograma = isSuperAdmin || (isAdmin && flags.cargar === 1);
+  const showMonitorear = !isBanquero && (isSuperAdmin || tieneAlgunaActiva);
+  const showDupleta = !isBanquero && (isSuperAdmin || flags.dupleta === 1);
+  const showApostar = !isBanquero && (isSuperAdmin || flags.apostar === 1);
+  const showRemates = !isBanquero && (isSuperAdmin || flags.remate === 1);
+  const showDividendos = !isBanquero && (isSuperAdmin || flags.dividendos === 1);
+  const showResultados = !isBanquero && (isSuperAdmin || flags.resultados === 1);
+  const showRetrospectos = !isBanquero && (isSuperAdmin || flags.retrospectos === 1);
+  const showCargarPrograma = !isBanquero && (isSuperAdmin || (isAdmin && flags.cargar === 1));
 
   const tieneAlgunAccesoRapido =
-    isSuperAdmin ||
-    (aplicaFiltroModalidades &&
-      (showMonitorear ||
-        showDupleta ||
-        showApostar ||
-        showRemates ||
-        showDividendos ||
-        showResultados ||
-        showRetrospectos ||
-        showCargarPrograma));
+    !isBanquero &&
+    (isSuperAdmin ||
+      (aplicaFiltroModalidades &&
+        (showMonitorear ||
+          showDupleta ||
+          showApostar ||
+          showRemates ||
+          showDividendos ||
+          showResultados ||
+          showRetrospectos ||
+          showCargarPrograma)));
 
   return (
     <header className="turf-grain -mx-4 mb-5 border-b-2 border-amber-400/60 bg-black px-4 pb-4 pt-6 text-white">
