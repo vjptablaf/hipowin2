@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
@@ -97,6 +97,7 @@ function tieneTablaActiva(val: Row["tabla"]): boolean {
 
 function AdminPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [limites, setLimites] = useState<Record<string, string>>({});
   const [passwords, setPasswords] = useState<Record<string, string>>({});
   const [assigning, setAssigning] = useState<string | null>(null);
@@ -803,6 +804,7 @@ function AdminPage() {
             setShowAddBanqueroModal(false);
             await qc.invalidateQueries({ queryKey: ["admin-users-network"] });
             await qc.refetchQueries({ queryKey: ["admin-users-network"] });
+            await navigate({ to: "/admin" });
           }}
         />
       )}
