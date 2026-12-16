@@ -68,6 +68,58 @@ function limpiarCacheModalidades() {
   }
 }
 
+function esUno(val: unknown): number {
+  if (val === 1 || val === true) return 1;
+  const num = Number(val);
+  return !Number.isNaN(num) && num === 1 ? 1 : 0;
+}
+
+function construirFlags(source: any): ModalidadesFlags {
+  const win = esUno(source?.win);
+  const tabla = esUno(source?.tabla);
+  const remate = esUno(source?.remate);
+  const dupleta = esUno(source?.dupleta);
+  const tieneWinOTabla = win === 1 || tabla === 1;
+  const tieneAlguna = win === 1 || tabla === 1 || remate === 1 || dupleta === 1;
+
+  return {
+    win,
+    tabla,
+    remate,
+    dupleta,
+    apostar:
+      source?.apostar === undefined || source?.apostar === null
+        ? tieneWinOTabla
+          ? 1
+          : 0
+        : esUno(source.apostar),
+    dividendos:
+      source?.dividendos === undefined || source?.dividendos === null
+        ? tieneWinOTabla
+          ? 1
+          : 0
+        : esUno(source.dividendos),
+    resultados:
+      source?.resultados === undefined || source?.resultados === null
+        ? tieneAlguna
+          ? 1
+          : 0
+        : esUno(source.resultados),
+    retrospectos:
+      source?.retrospectos === undefined || source?.retrospectos === null
+        ? tieneAlguna
+          ? 1
+          : 0
+        : esUno(source.retrospectos),
+    cargar:
+      source?.cargar === undefined || source?.cargar === null
+        ? tieneAlguna
+          ? 1
+          : 0
+        : esUno(source.cargar),
+  };
+}
+
 function leerCacheModalidades(userId?: string): ModalidadesFlags | null {
   if (!userId) return null;
   try {
@@ -78,59 +130,7 @@ function leerCacheModalidades(userId?: string): ModalidadesFlags | null {
     const parsed = JSON.parse(raw);
     if (parsed?.userId && parsed.userId !== userId) return null;
 
-    const win = Number(parsed?.win ?? 0) === 1 ? 1 : 0;
-    const tabla = Number(parsed?.tabla ?? 0) === 1 ? 1 : 0;
-    const remate = Number(parsed?.remate ?? 0) === 1 ? 1 : 0;
-    const dupleta = Number(parsed?.dupleta ?? 0) === 1 ? 1 : 0;
-    const tieneWinOTabla = win === 1 || tabla === 1;
-    const tieneAlguna = win === 1 || tabla === 1 || remate === 1 || dupleta === 1;
-
-    return {
-      win,
-      tabla,
-      remate,
-      dupleta,
-      apostar:
-        parsed?.apostar === undefined || parsed?.apostar === null
-          ? tieneWinOTabla
-            ? 1
-            : 0
-          : Number(parsed.apostar) === 1
-          ? 1
-          : 0,
-      dividendos:
-        parsed?.dividendos === undefined || parsed?.dividendos === null
-          ? tieneWinOTabla
-            ? 1
-            : 0
-          : Number(parsed.dividendos) === 1
-          ? 1
-          : 0,
-      resultados:
-        parsed?.resultados === undefined || parsed?.resultados === null
-          ? tieneAlguna
-            ? 1
-            : 0
-          : Number(parsed.resultados) === 1
-          ? 1
-          : 0,
-      retrospectos:
-        parsed?.retrospectos === undefined || parsed?.retrospectos === null
-          ? tieneAlguna
-            ? 1
-            : 0
-          : Number(parsed.retrospectos) === 1
-          ? 1
-          : 0,
-      cargar:
-        parsed?.cargar === undefined || parsed?.cargar === null
-          ? tieneAlguna
-            ? 1
-            : 0
-          : Number(parsed.cargar) === 1
-          ? 1
-          : 0,
-    };
+    return construirFlags(parsed);
   } catch {
     return null;
   }
@@ -147,23 +147,27 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
   const isAdmin = role === "admin";
   const isBanquero = role === "banquero";
   const isJugador = role === "jugador";
-  const aplicaFiltroModalidades = !isBanquero && (isAdmin || isJugador);
+  const aplicaFiltroModalidades = isAdmin || isBanquero || isJugador;
 
   const [flags, setFlags] = useState<ModalidadesFlags>(() => {
-    if (role === "banquero") return FLAGS_CERO;
+    if (session?.profile && aplicaFiltroModalidades) {
+      return construirFlags(session.profile);
+    }
     return leerCacheModalidades(userId) ?? FLAGS_CERO;
   });
 
   useEffect(() => {
-    if (isBanquero) {
-      limpiarCacheModalidades();
-      setFlags(FLAGS_CERO);
-      return;
-    }
-
     let active = true;
     const cached = leerCacheModalidades(userId);
-    if (cached) {
+    if (session?.profile && aplicaFiltroModalidades) {
+      const fromProfile = construirFlags(session.profile);
+      setFlags(fromProfile);
+      if (userId) {
+        const payloadCache = JSON.stringify({ userId, ...fromProfile });
+        sessionStorage.setItem("hipico_active_modalidades", payloadCache);
+        localStorage.setItem("hipico_active_modalidades", payloadCache);
+      }
+    } else if (cached) {
       setFlags(cached);
     }
 
@@ -179,65 +183,12 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
 
       if (!active) return;
       if (!error && data) {
-        const win = Number(data.win ?? 0) === 1 ? 1 : 0;
-        const tabla = Number(data.tabla ?? 0) === 1 ? 1 : 0;
-        const remate = Number(data.remate ?? 0) === 1 ? 1 : 0;
-        const dupleta = Number(data.dupleta ?? 0) === 1 ? 1 : 0;
-        const tieneWinOTabla = win === 1 || tabla === 1;
-        const tieneAlguna = win === 1 || tabla === 1 || remate === 1 || dupleta === 1;
-
-        const nextFlags: ModalidadesFlags = {
-          win,
-          tabla,
-          remate,
-          dupleta,
-          apostar:
-            data.apostar === undefined || data.apostar === null
-              ? tieneWinOTabla
-                ? 1
-                : 0
-              : Number(data.apostar) === 1
-              ? 1
-              : 0,
-          dividendos:
-            data.dividendos === undefined || data.dividendos === null
-              ? tieneWinOTabla
-                ? 1
-                : 0
-              : Number(data.dividendos) === 1
-              ? 1
-              : 0,
-          resultados:
-            data.resultados === undefined || data.resultados === null
-              ? tieneAlguna
-                ? 1
-                : 0
-              : Number(data.resultados) === 1
-              ? 1
-              : 0,
-          retrospectos:
-            data.retrospectos === undefined || data.retrospectos === null
-              ? tieneAlguna
-                ? 1
-                : 0
-              : Number(data.retrospectos) === 1
-              ? 1
-              : 0,
-          cargar:
-            data.cargar === undefined || data.cargar === null
-              ? tieneAlguna
-                ? 1
-                : 0
-              : Number(data.cargar) === 1
-              ? 1
-              : 0,
-        };
-
+        const nextFlags = construirFlags(data);
         setFlags(nextFlags);
         const payloadCache = JSON.stringify({ userId, ...nextFlags });
         sessionStorage.setItem("hipico_active_modalidades", payloadCache);
         localStorage.setItem("hipico_active_modalidades", payloadCache);
-      } else if (!cached) {
+      } else if (!cached && !session?.profile) {
         setFlags(FLAGS_CERO);
       }
     }
@@ -246,7 +197,7 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
     return () => {
       active = false;
     };
-  }, [userId, isBanquero, aplicaFiltroModalidades]);
+  }, [userId, aplicaFiltroModalidades, session?.profile]);
 
   async function signOut() {
     limpiarCacheModalidades();
@@ -275,27 +226,26 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
     flags.retrospectos === 1 ||
     flags.cargar === 1;
 
-  const showMonitorear = !isBanquero && (isSuperAdmin || tieneAlgunaActiva);
-  const showDupleta = !isBanquero && (isSuperAdmin || flags.dupleta === 1);
-  const showApostar = !isBanquero && (isSuperAdmin || flags.apostar === 1);
-  const showRemates = !isBanquero && (isSuperAdmin || flags.remate === 1);
-  const showDividendos = !isBanquero && (isSuperAdmin || flags.dividendos === 1);
-  const showResultados = !isBanquero && (isSuperAdmin || flags.resultados === 1);
-  const showRetrospectos = !isBanquero && (isSuperAdmin || flags.retrospectos === 1);
-  const showCargarPrograma = !isBanquero && (isSuperAdmin || (isAdmin && flags.cargar === 1));
+  const showMonitorear = isSuperAdmin || (aplicaFiltroModalidades && tieneAlgunaActiva);
+  const showDupleta = isSuperAdmin || (aplicaFiltroModalidades && flags.dupleta === 1);
+  const showApostar = isSuperAdmin || (aplicaFiltroModalidades && flags.apostar === 1);
+  const showRemates = isSuperAdmin || (aplicaFiltroModalidades && flags.remate === 1);
+  const showDividendos = isSuperAdmin || (aplicaFiltroModalidades && flags.dividendos === 1);
+  const showResultados = isSuperAdmin || (aplicaFiltroModalidades && flags.resultados === 1);
+  const showRetrospectos = isSuperAdmin || (aplicaFiltroModalidades && flags.retrospectos === 1);
+  const showCargarPrograma = isSuperAdmin || (isAdmin && flags.cargar === 1);
 
   const tieneAlgunAccesoRapido =
-    !isBanquero &&
-    (isSuperAdmin ||
-      (aplicaFiltroModalidades &&
-        (showMonitorear ||
-          showDupleta ||
-          showApostar ||
-          showRemates ||
-          showDividendos ||
-          showResultados ||
-          showRetrospectos ||
-          showCargarPrograma)));
+    isSuperAdmin ||
+    (aplicaFiltroModalidades &&
+      (showMonitorear ||
+        showDupleta ||
+        showApostar ||
+        showRemates ||
+        showDividendos ||
+        showResultados ||
+        showRetrospectos ||
+        showCargarPrograma));
 
   return (
     <header className="turf-grain -mx-4 mb-5 border-b-2 border-amber-400/60 bg-black px-4 pb-4 pt-6 text-white">
