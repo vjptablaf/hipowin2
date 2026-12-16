@@ -1574,4 +1574,3 @@ function ApuestasHipicasPage() {
     </div>
   );
 }
-```[cite: 12]
