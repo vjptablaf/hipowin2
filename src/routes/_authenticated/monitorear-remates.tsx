@@ -973,32 +973,32 @@ function MonitorearRematesView() {
 
             <p className="text-cyan-500">----------------------------------------</p>
             <p className="font-bold text-white pt-1">TOTALES GENERALES:</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pl-1 text-xs sm:text-sm">
-              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5 pl-1 text-xs sm:text-sm">
+              <div className="flex justify-between gap-2 bg-zinc-950/80 px-2 py-1.5 rounded-lg border border-zinc-900">
                 <span className="text-slate-400">Total Jugado:</span>
                 <span className="font-bold text-white">Bs. {resumenGeneralJornada.sumaJugadoGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
               </div>
-              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
+              <div className="flex justify-between gap-2 bg-zinc-950/80 px-2 py-1.5 rounded-lg border border-zinc-900">
                 <span className="text-slate-400">Total Retenido:</span>
                 <span className="font-bold text-rose-400">Bs. {resumenGeneralJornada.sumaRetenidoGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
               </div>
-              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
+              <div className="flex justify-between gap-2 bg-zinc-950/80 px-2 py-1.5 rounded-lg border border-zinc-900">
                 <span className="text-slate-400">Total Repartir:</span>
                 <span className="font-bold text-[#00ff66]">Bs. {resumenGeneralJornada.sumaRepartirGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
               </div>
-              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
+              <div className="flex justify-between gap-2 bg-zinc-950/80 px-2 py-1.5 rounded-lg border border-zinc-900">
                 <span className="text-slate-400">Total Casa:</span>
                 <span className="font-bold text-amber-400">Bs. {resumenGeneralJornada.sumaCasaGral.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
               </div>
-              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
+              <div className="flex justify-between gap-2 bg-zinc-950/80 px-2 py-1.5 rounded-lg border border-zinc-900">
                 <span className="text-slate-400">Total Ganancia:</span>
                 <span className="font-bold text-cyan-300">Bs. {resumenGeneralJornada.totalGanancia.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</span>
               </div>
-              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
+              <div className="flex justify-between gap-2 bg-zinc-950/80 px-2 py-1.5 rounded-lg border border-zinc-900">
                 <span className="text-slate-400">Rematador:</span>
                 <span className="font-bold text-white">0,00</span>
               </div>
-              <div className="flex justify-between gap-3 bg-zinc-950/80 px-3 py-1.5 rounded-lg border border-zinc-900">
+              <div className="flex justify-between gap-2 bg-zinc-950/80 px-2 py-1.5 rounded-lg border border-zinc-900">
                 <span className="text-slate-400">Adicional:</span>
                 <span className="font-bold text-white">0,00</span>
               </div>
