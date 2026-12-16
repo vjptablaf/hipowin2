@@ -420,20 +420,31 @@ function AddPlayerModal({
     const cleanAlias = alias.trim();
     if (!cleanAlias) return true;
 
+    const { data: rpcDisponible, error: rpcErr } = await supabase.rpc(
+      "verificar_seudonimo_disponible",
+      { _seudonimo: cleanAlias }
+    );
+
+    if (!rpcErr && typeof rpcDisponible === "boolean") {
+      return rpcDisponible;
+    }
+
+    const escapedAlias = cleanAlias.replace(/[%_]/g, "\\$&");
     const { data, error } = await supabase
       .from("profiles")
       .select("id, seudonimo")
-      .ilike("seudonimo", cleanAlias)
-      .limit(1);
+      .ilike("seudonimo", escapedAlias);
 
     if (error) {
       throw new Error(error.message || "No se pudo validar la disponibilidad del seudónimo.");
     }
 
-    const existe = (data ?? []).some(
-      (row: any) => String(row.seudonimo || "").trim().toLowerCase() === cleanAlias.toLowerCase()
+    const coincide = (data ?? []).some(
+      (row: any) =>
+        String(row.seudonimo || "").trim().toLowerCase() === cleanAlias.toLowerCase()
     );
-    return !existe;
+
+    return !coincide;
   };
 
   const restaurarSesionBanquero = async (banqueroSession: any) => {
@@ -510,14 +521,16 @@ function AddPlayerModal({
           _display_name: displayName.trim() || null,
           _saldo_inicial: balanceVal,
           _seudonimo: cleanSeudonimo,
-          _win: modalFlags.win,
-          _tabla: modalFlags.tabla,
-          _remate: modalFlags.remate,
-          _dupleta: modalFlags.dupleta,
         });
 
         if (rpcErr) {
-          if (rpcErr.code === "23505" || String(rpcErr.message || "").toLowerCase().includes("seudónimo") || String(rpcErr.message || "").toLowerCase().includes("seudonimo")) {
+          const msgRpc = String(rpcErr.message || "").toLowerCase();
+          if (
+            rpcErr.code === "23505" ||
+            msgRpc.includes("seudónimo") ||
+            msgRpc.includes("seudonimo") ||
+            msgRpc.includes("ya está en uso")
+          ) {
             throw new Error(`El seudónimo "${cleanSeudonimo}" ya está registrado. Elige otro.`);
           }
           const { error: fallbackRpcErr } = await supabase.rpc("banquero_crear_vincular_jugador", {
@@ -579,7 +592,19 @@ function AddPlayerModal({
       onCreated();
     } catch (err: any) {
       await restaurarSesionBanquero(banqueroSession);
-      toast.error(err?.message || "No se pudo agregar el jugador.");
+      const msg = String(err?.message || "");
+      const esDuplicado =
+        err?.code === "23505" ||
+        msg.toLowerCase().includes("duplicate key") ||
+        msg.toLowerCase().includes("profiles_seudonimo") ||
+        msg.toLowerCase().includes("ya está en uso") ||
+        msg.toLowerCase().includes("ya está registrado");
+
+      if (esDuplicado && cleanSeudonimo) {
+        toast.error(`El seudónimo "${cleanSeudonimo}" ya está registrado. Elige otro.`);
+      } else {
+        toast.error(msg || "No se pudo agregar el jugador.");
+      }
     } finally {
       setIsSaving(false);
     }
