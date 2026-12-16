@@ -230,6 +230,7 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
   const showDupleta = isSuperAdmin || (aplicaFiltroModalidades && flags.dupleta === 1);
   const showApostar = isSuperAdmin || (aplicaFiltroModalidades && flags.apostar === 1);
   const showRemates = isSuperAdmin || (aplicaFiltroModalidades && flags.remate === 1);
+  const showCerrarRemate = isSuperAdmin || (isAdmin && flags.remate === 1);
   const showDividendos = isSuperAdmin || (aplicaFiltroModalidades && flags.dividendos === 1);
   const showResultados = isSuperAdmin || (aplicaFiltroModalidades && flags.resultados === 1);
   const showRetrospectos = isSuperAdmin || (aplicaFiltroModalidades && flags.retrospectos === 1);
@@ -242,6 +243,7 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
         showDupleta ||
         showApostar ||
         showRemates ||
+        showCerrarRemate ||
         showDividendos ||
         showResultados ||
         showRetrospectos ||
@@ -325,6 +327,16 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
               >
                 <Flame className="h-4 w-4 text-orange-400" />
                 REMATES
+              </Link>
+            )}
+
+            {showCerrarRemate && (
+              <Link
+                to="/remates"
+                className="h-10 px-3.5 rounded-xl border border-rose-500/40 bg-[#060a08] text-white hover:border-rose-500 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_0_10px_rgba(244,63,94,0.12)]"
+              >
+                <Flame className="h-4 w-4 text-rose-400" />
+                CERRAR REMATE
               </Link>
             )}
 
