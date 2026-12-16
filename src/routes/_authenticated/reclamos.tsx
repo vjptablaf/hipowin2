@@ -180,11 +180,11 @@ function ReclamosPage() {
         {/* Botón rápido de retorno a Pizarra */}
         <div className="flex items-center justify-between">
           <Link
-            to="/pizarra"
+            to="/apuestas-hipicas"
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-black rounded-xl border-2 border-amber-500/60 bg-[#0a0603] text-amber-400 hover:bg-amber-950/40 transition-all"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>VOLVER A PIZARRA</span>
+            <span>VOLVER A APUESTAS</span>
           </Link>
 
           <span className="text-xs text-slate-400 font-bold">
