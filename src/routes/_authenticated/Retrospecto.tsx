@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Upload, Download, FileText, Calendar, Trash2, RefreshCw } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/neonClient";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
 import { Input } from "@/components/ui/input";

@@ -20,7 +20,7 @@ import {
   TrendingUp,
   Layers,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/neonClient";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
 import { useSession } from "@/hooks/useSession";

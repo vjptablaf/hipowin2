@@ -3,7 +3,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/neonClient";
 import { RoleGate } from "@/components/RoleGate";
 import { AppNav } from "@/components/AppNav";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

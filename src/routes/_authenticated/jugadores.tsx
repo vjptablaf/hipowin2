@@ -4,7 +4,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useMemo } from "react";
 import { RefreshCw, Copy, Users, SlidersHorizontal, X, Save, ShieldAlert, Eye, FileText, MessageCircle, ArrowDownCircle, ArrowUpCircle, Ticket, Database, Flame, KeyRound, ListOrdered, UserPlus } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/neonClient";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
 import { useSession } from "@/hooks/useSession";

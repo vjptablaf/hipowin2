@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { RefreshCw, Send, ArrowDownCircle, ArrowUpCircle, Ticket, FileSpreadsheet, Wallet, Trophy, TrendingDown, Flame, Tv, Layers, MessageCircle, Filter, X, ShieldAlert, ShieldCheck, Eye, SlidersHorizontal, RotateCcw } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/neonClient";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
 import { bs } from "@/lib/tabla";

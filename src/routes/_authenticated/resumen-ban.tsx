@@ -20,7 +20,7 @@ import {
   SlidersHorizontal,
   Layers,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/neonClient";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
 import { useSession } from "@/hooks/useSession";

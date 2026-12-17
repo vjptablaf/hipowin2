@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, PlusCircle, Clock, CheckCircle2, XCircle, RefreshCw, Wallet } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/neonClient";
 import { AppNav } from "@/components/AppNav";
 import { useSession } from "@/hooks/useSession";
 import { bs } from "@/lib/tabla";

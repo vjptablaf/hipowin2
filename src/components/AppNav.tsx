@@ -8,7 +8,7 @@ import {
   Flame,
   Coins,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/neonClient";
 import { roleLabel, useSession, type AppRole } from "@/hooks/useSession";
 
 const linksByRole: Record<AppRole, { to: string; label: string; requiresWin?: boolean }[]> = {

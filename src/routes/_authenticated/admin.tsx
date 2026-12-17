@@ -19,7 +19,7 @@ import {
   Ticket,
   User,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/neonClient";
 import { AppNav } from "@/components/AppNav";
 import { RoleGate } from "@/components/RoleGate";
 import { Button } from "@/components/ui/button";

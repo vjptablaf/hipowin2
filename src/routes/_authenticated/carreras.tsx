@@ -17,7 +17,7 @@ import {
   Ban,
   HelpCircle,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/neonClient";
 import { AppNav } from "@/components/AppNav";
 import { RaceDateFilter } from "@/components/RaceDateFilter";
 import { RoleGate } from "@/components/RoleGate";
