@@ -1,23 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Pool } from "pg";
-
-declare global {
-  // eslint-disable-next-line no-var
-  var __neonPool: Pool | undefined;
-}
-
-const pool =
-  globalThis.__neonPool ??
-  new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: process.env.DATABASE_URL?.includes("localhost")
-      ? false
-      : { rejectUnauthorized: false },
-  });
-
-if (!globalThis.__neonPool) {
-  globalThis.__neonPool = pool;
-}
+import { neon, Pool } from "@neondatabase/serverless";
 
 type FilterOp =
   | { kind: "eq"; column: string; value: unknown }
@@ -173,6 +155,15 @@ function jsonResponse(payload: unknown, status = 200): Response {
   });
 }
 
+async function runQuery(
+  sql: string,
+  params: unknown[] = []
+): Promise<{ rows: Record<string, unknown>[] }> {
+  const sqlClient = neon(process.env.DATABASE_URL!);
+  const rows = (await sqlClient.query(sql, params)) as Record<string, unknown>[];
+  return { rows: Array.isArray(rows) ? rows : [] };
+}
+
 async function handleDbRequest(request: Request): Promise<Response> {
   if (request.method !== "POST") {
     return jsonResponse(
@@ -226,7 +217,7 @@ async function handleDbRequest(request: Request): Promise<Response> {
         );
       }
 
-      const existing = await pool.query(
+      const existing = await runQuery(
         `SELECT id FROM public.users WHERE LOWER(email) = $1 LIMIT 1`,
         [email]
       );
@@ -237,7 +228,8 @@ async function handleDbRequest(request: Request): Promise<Response> {
         );
       }
 
-      const client = await pool.connect();
+      const txPool = new Pool({ connectionString: process.env.DATABASE_URL });
+      const client = await txPool.connect();
       try {
         await client.query("BEGIN");
 
@@ -249,7 +241,7 @@ async function handleDbRequest(request: Request): Promise<Response> {
           `,
           [email, password]
         );
-        const newUser = insertedUser.rows[0];
+        const newUser = insertedUser.rows[0] as { id: string; email: string };
 
         await client.query(
           `
@@ -308,6 +300,7 @@ async function handleDbRequest(request: Request): Promise<Response> {
         throw txErr;
       } finally {
         client.release();
+        await txPool.end();
       }
     }
 
@@ -323,7 +316,7 @@ async function handleDbRequest(request: Request): Promise<Response> {
         );
       }
 
-      const authQuery = await pool.query(
+      const authQuery = await runQuery(
         `
         SELECT
           u.id,
@@ -354,7 +347,17 @@ async function handleDbRequest(request: Request): Promise<Response> {
         [email, password]
       );
 
-      const userRow = authQuery.rows[0];
+      const userRow = authQuery.rows[0] as
+        | {
+            id: string;
+            email: string;
+            activo?: boolean | null;
+            display_name?: string | null;
+            seudonimo?: string | null;
+            role?: string | null;
+          }
+        | undefined;
+
       if (!userRow) {
         return jsonResponse(
           { data: null, error: { message: "Correo o clave incorrectos" } },
@@ -485,7 +488,7 @@ async function handleDbRequest(request: Request): Promise<Response> {
       );
     }
 
-    const result = await pool.query(sql, params);
+    const result = await runQuery(sql, params);
 
     if (single) {
       if (result.rows.length === 0) {
@@ -515,7 +518,6 @@ async function handleDbRequest(request: Request): Promise<Response> {
   }
 }
 
-// Ruta de servidor de TanStack Start: POST /api/db
 export const Route = createFileRoute("/api/db")({
   server: {
     handlers: {
