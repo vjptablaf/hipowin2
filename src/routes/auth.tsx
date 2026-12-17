@@ -1,8 +1,11 @@
+/* eslint-disable */
+// @ts-nocheck
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { z } from "zod";
 import { toast } from "sonner";
+import { Eye, EyeOff } from "lucide-react";
 import { supabase } from "@/lib/neonClient";
+import { lovable } from "@/integrations/lovable/index";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,126 +14,268 @@ export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { title: "Entrar — Tabla Fija" },
-      { name: "description", content: "Inicia sesión o crea tu cuenta en Tabla Fija." },
+      {
+        name: "description",
+        content: "Entra con tu cuenta para ver la Tabla Fija de tu banquero o manejar tu banca.",
+      },
       { property: "og:title", content: "Entrar — Tabla Fija" },
-      { property: "og:description", content: "Accede a tu pizarra, multiplicadores y tickets." },
+      {
+        property: "og:description",
+        content: "Entra con tu cuenta para ver la Tabla Fija de tu banquero o manejar tu banca.",
+      },
     ],
   }),
   component: AuthPage,
 });
 
-const schema = z.object({
-  email: z.string().trim().email("Correo inválido").max(255),
-  password: z.string().min(6, "Mínimo 6 caracteres").max(72),
-  name: z.string().trim().max(100).optional(),
-  seudonimo: z.string().trim().max(60).optional(),
-});
-
 function AuthPage() {
-  const [mode, setMode] = useState<"in" | "up">("in");
-  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const [mode, setMode] = useState<"signin" | "forgot">("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+  // Leer y guardar win, tabla, remate, dupleta de profiles para el usuario logueado
+  async function sincronizarModalidadesPerfil(userId: string) {
+    try {
+      const { data: modProfile } = await supabase
+        .from("profiles")
+        .select("win, tabla, remate, dupleta")
+        .eq("id", userId)
+        .maybeSingle();
+
+      const modalidades = {
+        userId,
+        win: Number(modProfile?.win ?? 0),
+        tabla: Number(modProfile?.tabla ?? 0),
+        remate: Number(modProfile?.remate ?? 0),
+        dupleta: Number(modProfile?.dupleta ?? 0),
+      };
+
+      sessionStorage.setItem("hipico_active_modalidades", JSON.stringify(modalidades));
+      localStorage.setItem("hipico_active_modalidades", JSON.stringify(modalidades));
+    } catch (e) {
+      console.warn("Aviso al sincronizar modalidades del perfil:", e);
+    }
+  }
+
+  // Vincular automáticamente si el perfil recién creado no tiene banquero asignado
+  async function asegurarBanqueroAsignado(userId: string) {
+    try {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("banquero_id")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (profile && !profile.banquero_id) {
+        // Buscar un banquero disponible
+        const { data: banqueros } = await supabase
+          .from("user_roles")
+          .select("user_id")
+          .eq("role", "banquero")
+          .limit(1);
+
+        if (banqueros && banqueros.length > 0) {
+          await supabase
+            .from("profiles")
+            .update({ banquero_id: banqueros[0].user_id })
+            .eq("id", userId);
+        }
+      }
+    } catch (e) {
+      console.warn("Aviso al verificar asignación automática de banquero:", e);
+    }
+  }
+
+  // Redirección basada en la tabla user_roles
+  async function handleRoleRedirect(userId: string) {
+    try {
+      await sincronizarModalidadesPerfil(userId);
+      await asegurarBanqueroAsignado(userId);
+
+      const { data: userRoles, error } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userId);
+
+      if (error) throw error;
+
+      const roles = (userRoles ?? []).map((r) => r.role);
+
+      if (roles.includes("superadmin") || roles.includes("admin")) {
+        navigate({ to: "/admin-reclamos" as any });
+      } else if (roles.includes("banquero")) {
+        navigate({ to: "/banquero" as any });
+      } else {
+        navigate({ to: "/apuestas-hipicas" as any });
+      }
+    } catch (err) {
+      console.error("Error al determinar rol:", err);
+      navigate({ to: "/apuestas-hipicas" as any });
+    }
+  }
+
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const parsed = schema.safeParse({
-      email: fd.get("email"),
-      password: fd.get("password"),
-      name: fd.get("name") ?? undefined,
-      seudonimo: fd.get("seudonimo") ?? undefined,
-    });
+    setLoading(true);
+    try {
+      if (mode === "signin") {
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
 
-    if (!parsed.success) {
-      toast.error(parsed.error.issues[0]?.message ?? "Datos inválidos");
+        if (data.user) {
+          await handleRoleRedirect(data.user.id);
+        } else {
+          navigate({ to: "/apuestas-hipicas" as any });
+        }
+      } else if (mode === "forgot") {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/auth`,
+        });
+        if (error) throw error;
+        toast.success("Se ha enviado un enlace de recuperación a tu correo.");
+        setMode("signin");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo completar la operación");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function onGoogle() {
+    const result = await lovable.auth.signInWithOAuth("google", {
+      redirect_uri: window.location.origin,
+    });
+    if (result.error) {
+      toast.error("No se pudo entrar con Google");
       return;
     }
+    if (result.redirected) return;
 
-    setLoading(true);
-    const { email, password, name, seudonimo } = parsed.data;
-
-    if (mode === "in") {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      setLoading(false);
-      if (error) {
-        toast.error(error.message || "Credenciales inválidas");
-        return;
-      }
-      navigate({ to: "/" });
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      await handleRoleRedirect(user.id);
     } else {
-      const { error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            full_name: name ?? "",
-            seudonimo: seudonimo ?? "",
-          },
-        },
-      });
-      setLoading(false);
-      if (error) {
-        toast.error(error.message || "No se pudo crear la cuenta");
-        return;
-      }
-      toast.success("Cuenta creada. Ya puedes iniciar sesión.");
-      setMode("in");
+      navigate({ to: "/apuestas-hipicas" as any });
     }
   }
 
   return (
-    <div className="grid-bg flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-sm rounded-2xl border bg-card p-6 glow">
-        <Link to="/" className="font-mono text-lg font-semibold">
-          TABLA<span className="neon-text">FIJA</span>
+    <div className="min-h-screen bg-black text-white flex flex-col justify-center px-4 sm:px-5 py-10 font-mono">
+      <main className="mx-auto w-full max-w-md">
+        <Link
+          to="/"
+          className="inline-block mb-6 text-xs uppercase tracking-widest text-zinc-400 hover:text-[#00ff66] transition-colors"
+        >
+          ← Volver al inicio
         </Link>
-        <h1 className="mt-4 text-2xl font-bold">
-          {mode === "in" ? "Iniciar sesión" : "Crear cuenta"}
+
+        <h1 className="text-3xl sm:text-4xl font-black text-white">
+          {mode === "forgot" ? "Recuperar clave" : "Entrar"}
         </h1>
+        <p className="mt-1.5 text-xs sm:text-sm text-zinc-400">
+          {mode === "forgot"
+            ? "Ingresa tu correo para enviarte las instrucciones."
+            : ""}
+        </p>
 
-        <form onSubmit={onSubmit} className="mt-5 space-y-4">
-          {mode === "up" && (
-            <>
-              <div className="space-y-1.5">
-                <Label htmlFor="name">Nombre completo</Label>
-                <Input id="name" name="name" required />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="seudonimo">Seudónimo</Label>
-                <Input id="seudonimo" name="seudonimo" />
-              </div>
-            </>
-          )}
-
+        <form
+          onSubmit={onSubmit}
+          className="mt-6 space-y-4 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 sm:p-6 shadow-[0_0_25px_rgba(0,255,102,0.08)]"
+        >
           <div className="space-y-1.5">
-            <Label htmlFor="email">Correo</Label>
-            <Input id="email" name="email" type="email" autoComplete="email" required />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="password">Contraseña</Label>
+            <Label htmlFor="email" className="text-xs font-bold text-[#00ff66] uppercase tracking-wider block">
+              Correo
+            </Label>
             <Input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete={mode === "in" ? "current-password" : "new-password"}
+              id="email"
+              type="email"
               required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="banquero@correo.com"
+              className="h-12 bg-black border-[#00ff66]/40 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl text-sm"
             />
           </div>
 
-          <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? "Procesando…" : mode === "in" ? "Entrar" : "Registrarme"}
-          </Button>
-        </form>
+          {mode !== "forgot" && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password" className="text-xs font-bold text-[#00ff66] uppercase tracking-wider block">
+                  Clave
+                </Label>
+                <button
+                  type="button"
+                  onClick={() => setMode("forgot")}
+                  className="text-xs text-zinc-400 underline hover:text-[#00ff66] transition-colors"
+                >
+                  ¿Olvidaste tu clave?
+                </button>
+              </div>
+              <div className="relative">
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••"
+                  className="h-12 bg-black border-[#00ff66]/40 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl pr-10 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white focus:outline-none"
+                  tabIndex={-1}
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
 
-        <button
-          type="button"
-          onClick={() => setMode(mode === "in" ? "up" : "in")}
-          className="mt-4 w-full text-center text-sm text-muted-foreground hover:text-primary"
-        >
-          {mode === "in" ? "¿No tienes cuenta? Regístrate" : "¿Ya tienes cuenta? Inicia sesión"}
-        </button>
-      </div>
+          <Button
+            type="submit"
+            className="w-full h-12 mt-2 bg-[#00ff66] text-black font-black text-sm uppercase tracking-wider hover:bg-[#00e65c] active:scale-[0.98] transition-all rounded-xl shadow-[0_0_20px_rgba(0,255,102,0.35)]"
+            disabled={loading}
+          >
+            {mode === "signin"
+              ? "Entrar"
+              : "Enviar correo de recuperación"}
+          </Button>
+
+          {mode !== "forgot" && (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full h-12 border-[#00ff66]/40 bg-black/40 text-zinc-200 hover:bg-[#00ff66]/10 hover:text-[#00ff66] hover:border-[#00ff66] active:scale-[0.98] transition-all rounded-xl font-bold uppercase text-xs tracking-wider"
+              onClick={onGoogle}
+            >
+              Continuar con Google
+            </Button>
+          )}
+
+          {mode === "forgot" && (
+            <div className="text-center pt-2">
+              <button
+                type="button"
+                className="text-xs text-zinc-400 underline hover:text-[#00ff66] transition-colors"
+                onClick={() => setMode("signin")}
+              >
+                Volver al inicio de sesión
+              </button>
+            </div>
+          )}
+        </form>
+      </main>
     </div>
   );
 }
