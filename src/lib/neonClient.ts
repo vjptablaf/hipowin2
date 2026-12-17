@@ -16,8 +16,8 @@ interface OrderBy {
 }
 
 interface DbPayload {
-  table: string;
-  action: "select" | "insert" | "update" | "delete" | "upsert" | "login";
+  table?: string;
+  action: "select" | "insert" | "update" | "delete" | "upsert" | "login" | "register";
   select?: string;
   filters?: FilterOp[];
   order?: OrderBy[];
@@ -28,59 +28,47 @@ interface DbPayload {
   onConflict?: string;
   email?: string;
   password?: string;
+  display_name?: string;
+  seudonimo?: string;
 }
 
 export interface NeonUser {
   id: string;
   email: string;
-  role?: string;
-  display_name?: string | null;
-  seudonimo?: string | null;
+  role: string;
+  display_name: string | null;
+  seudonimo: string | null;
 }
 
-export interface NeonSession {
-  user: NeonUser;
-}
+const SESSION_KEY = "neon_session_user";
 
-type AuthCallback = (event: string, session: NeonSession | null) => void;
-
-const SESSION_STORAGE_KEY = "hipowin_neon_session";
-const authListeners = new Set<AuthCallback>();
-
-function readStoredSession(): NeonSession | null {
+function readStoredUser(): NeonUser | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as NeonSession;
-    return parsed?.user?.id ? parsed : null;
+    const raw = window.localStorage.getItem(SESSION_KEY);
+    return raw ? (JSON.parse(raw) as NeonUser) : null;
   } catch {
     return null;
   }
 }
 
-function writeStoredSession(session: NeonSession | null) {
+function storeUser(user: NeonUser | null) {
   if (typeof window === "undefined") return;
-  try {
-    if (session) {
-      window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
-    } else {
-      window.localStorage.removeItem(SESSION_STORAGE_KEY);
-    }
-  } catch {
-    // Ignorar errores de almacenamiento del navegador
-  }
+  if (user) window.localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+  else window.localStorage.removeItem(SESSION_KEY);
 }
 
-function notifyAuth(event: string, session: NeonSession | null) {
+type AuthCallback = (event: string, session: unknown) => void;
+
+const authListeners = new Set<AuthCallback>();
+
+function notifyAuth(event: string, session: unknown) {
   for (const cb of authListeners) {
     cb(event, session);
   }
 }
 
-async function callDbApi<T = unknown>(
-  payload: DbPayload
-): Promise<{ data: T; error: { message: string } | null }> {
+async function callDbApi<T = unknown>(payload: DbPayload): Promise<{ data: T; error: { message: string } | null }> {
   try {
     const res = await fetch("/api/db", {
       method: "POST",
@@ -91,11 +79,7 @@ async function callDbApi<T = unknown>(
     if (!res.ok || json.error) {
       return {
         data: null as T,
-        error: {
-          message:
-            json?.error?.message ||
-            (typeof json?.error === "string" ? json.error : `HTTP ${res.status}`),
-        },
+        error: { message: json?.error?.message || json?.error || `HTTP ${res.status}` },
       };
     }
     return { data: json.data as T, error: null };
@@ -107,9 +91,7 @@ async function callDbApi<T = unknown>(
   }
 }
 
-class NeonQueryBuilder<T = Record<string, unknown>>
-  implements PromiseLike<{ data: T; error: { message: string } | null }>
-{
+class NeonQueryBuilder<T = Record<string, unknown>> implements PromiseLike<{ data: T; error: { message: string } | null }> {
   private payload: DbPayload;
 
   constructor(table: string) {
@@ -123,7 +105,11 @@ class NeonQueryBuilder<T = Record<string, unknown>>
   }
 
   select(columns = "*") {
-    this.payload.select = columns;
+    if (this.payload.action === "select") {
+      this.payload.select = columns;
+    } else {
+      this.payload.select = columns;
+    }
     return this;
   }
 
@@ -139,10 +125,7 @@ class NeonQueryBuilder<T = Record<string, unknown>>
     return this;
   }
 
-  upsert(
-    values: Record<string, unknown> | Record<string, unknown>[],
-    options?: { onConflict?: string }
-  ) {
+  upsert(values: Record<string, unknown> | Record<string, unknown>[], options?: { onConflict?: string }) {
     this.payload.action = "upsert";
     this.payload.values = values;
     if (options?.onConflict) {
@@ -231,62 +214,48 @@ class NeonQueryBuilder<T = Record<string, unknown>>
     return this;
   }
 
-  then<
-    TResult1 = { data: T; error: { message: string } | null },
-    TResult2 = never,
-  >(
-    onfulfilled?:
-      | ((value: { data: T; error: { message: string } | null }) =>
-          | TResult1
-          | PromiseLike<TResult1>)
-      | null,
-    onrejected?:
-      | ((reason: unknown) => TResult2 | PromiseLike<TResult2>)
-      | null
+  then<TResult1 = { data: T; error: { message: string } | null }, TResult2 = never>(
+    onfulfilled?: ((value: { data: T; error: { message: string } | null }) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
   ): Promise<TResult1 | TResult2> {
     return callDbApi<T>(this.payload).then(onfulfilled, onrejected);
   }
 }
 
 export const supabase = {
-  from: <T = Record<string, unknown>>(table: string) =>
-    new NeonQueryBuilder<T>(table),
+  from: <T = Record<string, unknown>>(table: string) => new NeonQueryBuilder<T>(table),
   auth: {
-    signInWithPassword: async ({
+    signInWithPassword: async ({ email, password }: { email: string; password: string }) => {
+      const { data, error } = await callDbApi<{ user: NeonUser }>({ action: "login", email, password });
+      if (error || !data?.user) {
+        return { data: { user: null, session: null }, error: error ?? { message: "Credenciales inválidas" } };
+      }
+      storeUser(data.user);
+      const session = { user: data.user };
+      notifyAuth("SIGNED_IN", session);
+      return { data: { user: data.user, session }, error: null };
+    },
+    signUp: async ({
       email,
       password,
+      options,
     }: {
       email: string;
       password: string;
+      options?: { data?: { full_name?: string; seudonimo?: string } };
     }) => {
-      const res = await callDbApi<NeonSession | null>({
-        table: "users",
-        action: "login",
+      const { data, error } = await callDbApi<{ user: NeonUser }>({
+        action: "register",
         email,
         password,
+        display_name: options?.data?.full_name ?? "",
+        seudonimo: options?.data?.seudonimo ?? "",
       });
-
-      if (res.error || !res.data?.user) {
-        return {
-          data: { user: null, session: null },
-          error: { message: res.error?.message || "Credenciales inválidas" },
-        };
+      if (error || !data?.user) {
+        return { data: { user: null, session: null }, error: error ?? { message: "No se pudo crear la cuenta" } };
       }
-
-      writeStoredSession(res.data);
-      notifyAuth("SIGNED_IN", res.data);
-
-      return {
-        data: { user: res.data.user, session: res.data },
-        error: null,
-      };
+      return { data: { user: data.user, session: null }, error: null };
     },
-    resetPasswordForEmail: async () => ({
-      data: {},
-      error: {
-        message: "Recuperación de clave no configurada en este entorno.",
-      },
-    }),
     onAuthStateChange: (callback: AuthCallback) => {
       authListeners.add(callback);
       return {
@@ -300,15 +269,15 @@ export const supabase = {
       };
     },
     getSession: async () => {
-      const session = readStoredSession();
-      return { data: { session }, error: null };
+      const user = readStoredUser();
+      return { data: { session: user ? { user } : null }, error: null };
     },
-    getUser: async () => {
-      const session = readStoredSession();
-      return { data: { user: session?.user ?? null }, error: null };
-    },
+    getUser: async () => ({
+      data: { user: readStoredUser() },
+      error: null,
+    }),
     signOut: async () => {
-      writeStoredSession(null);
+      storeUser(null);
       notifyAuth("SIGNED_OUT", null);
       return { error: null };
     },
