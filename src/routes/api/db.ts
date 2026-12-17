@@ -37,7 +37,14 @@ interface OrderBy {
 
 interface DbRequestBody {
   table?: string;
-  action?: "select" | "insert" | "update" | "delete" | "upsert" | "login" | "register";
+  action?:
+    | "select"
+    | "insert"
+    | "update"
+    | "delete"
+    | "upsert"
+    | "login"
+    | "register";
   select?: string;
   filters?: FilterOp[];
   order?: OrderBy[];
@@ -426,7 +433,7 @@ async function handleDbRequest(request: Request): Promise<Response> {
           400
         );
       }
-      const cols = Object.keys(rows[0]);
+      const cols = Array.from(new Set(rows.flatMap((r) => Object.keys(r))));
       const colIdents = cols.map(quoteIdent).join(", ");
       const valueTuples = rows.map((row) => {
         const placeholders = cols.map((c) => {
