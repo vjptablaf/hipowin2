@@ -1,4 +1,3 @@
-
 import { Pool } from "pg";
 
 declare global {
@@ -38,7 +37,7 @@ interface OrderBy {
 
 interface DbRequestBody {
   table?: string;
-  action?: "select" | "insert" | "update" | "delete" | "upsert" | "login";
+  action?: "select" | "insert" | "update" | "delete" | "upsert" | "login" | "register";
   select?: string;
   filters?: FilterOp[];
   order?: OrderBy[];
@@ -49,6 +48,8 @@ interface DbRequestBody {
   onConflict?: string;
   email?: string;
   password?: string;
+  display_name?: string;
+  seudonimo?: string;
 }
 
 const IDENTIFIER_REGEX = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
@@ -157,23 +158,30 @@ function buildOrderClause(order: OrderBy[] = []): string {
   return ` ORDER BY ${parts.join(", ")}`;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export default async function handler(req: any, res: any) {
-  if (req.method !== "POST") {
-    return res
-      .status(405)
-      .json({ data: null, error: { message: "Method not allowed" } });
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+async function handleDbRequest(request: Request): Promise<Response> {
+  if (request.method !== "POST") {
+    return jsonResponse(
+      { data: null, error: { message: "Method not allowed" } },
+      405
+    );
   }
 
   if (!process.env.DATABASE_URL) {
-    return res
-      .status(500)
-      .json({ data: null, error: { message: "DATABASE_URL is not set" } });
+    return jsonResponse(
+      { data: null, error: { message: "DATABASE_URL is not set" } },
+      500
+    );
   }
 
   try {
-    const body: DbRequestBody =
-      typeof req.body === "string" ? JSON.parse(req.body) : req.body ?? {};
+    const body = (await request.json()) as DbRequestBody;
     const {
       table,
       action = "select",
@@ -185,7 +193,115 @@ export default async function handler(req: any, res: any) {
       maybeSingle,
       values,
       onConflict,
-    } = body;
+    } = body ?? {};
+
+    if (action === "register") {
+      const email =
+        typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      const password = typeof body.password === "string" ? body.password : "";
+      const displayName =
+        typeof body.display_name === "string" && body.display_name.trim()
+          ? body.display_name.trim()
+          : email.split("@")[0];
+      const seudonimo =
+        typeof body.seudonimo === "string" && body.seudonimo.trim()
+          ? body.seudonimo.trim()
+          : displayName;
+
+      if (!email || !password || password.length < 6) {
+        return jsonResponse(
+          {
+            data: null,
+            error: { message: "Correo y clave (mínimo 6 caracteres) requeridos" },
+          },
+          400
+        );
+      }
+
+      const existing = await pool.query(
+        `SELECT id FROM public.users WHERE LOWER(email) = $1 LIMIT 1`,
+        [email]
+      );
+      if (existing.rows.length > 0) {
+        return jsonResponse(
+          { data: null, error: { message: "Ese correo ya está registrado" } },
+          409
+        );
+      }
+
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+
+        const insertedUser = await client.query(
+          `
+          INSERT INTO public.users (email, password_hash, activo)
+          VALUES ($1, crypt($2, gen_salt('bf')), true)
+          RETURNING id, email
+          `,
+          [email, password]
+        );
+        const newUser = insertedUser.rows[0];
+
+        await client.query(
+          `
+          INSERT INTO public.profiles (
+            id,
+            email,
+            display_name,
+            seudonimo,
+            balance,
+            max_tablas,
+            remate_sin_saldo,
+            win,
+            tabla,
+            remate,
+            dupleta,
+            apostar,
+            dividendos,
+            resultados,
+            retrospectos,
+            cargar
+          )
+          VALUES ($1, $2, $3, $4, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 0)
+          ON CONFLICT (id) DO NOTHING
+          `,
+          [newUser.id, newUser.email, displayName, seudonimo]
+        );
+
+        await client.query(
+          `
+          INSERT INTO public.user_roles (id, user_id, role)
+          VALUES (gen_random_uuid(), $1, 'jugador'::app_role)
+          ON CONFLICT DO NOTHING
+          `,
+          [newUser.id]
+        );
+
+        await client.query("COMMIT");
+
+        return jsonResponse(
+          {
+            data: {
+              user: {
+                id: newUser.id,
+                email: newUser.email,
+                role: "jugador",
+                display_name: displayName,
+                seudonimo,
+              },
+            },
+            error: null,
+          },
+          201
+        );
+      } catch (txErr) {
+        await client.query("ROLLBACK");
+        throw txErr;
+      } finally {
+        client.release();
+      }
+    }
 
     if (action === "login") {
       const email =
@@ -193,10 +309,10 @@ export default async function handler(req: any, res: any) {
       const password = typeof body.password === "string" ? body.password : "";
 
       if (!email || !password) {
-        return res.status(400).json({
-          data: null,
-          error: { message: "Correo y clave requeridos" },
-        });
+        return jsonResponse(
+          { data: null, error: { message: "Correo y clave requeridos" } },
+          400
+        );
       }
 
       const authQuery = await pool.query(
@@ -210,7 +326,18 @@ export default async function handler(req: any, res: any) {
           ur.role
         FROM public.users u
         LEFT JOIN public.profiles p ON p.id = u.id
-        LEFT JOIN public.user_roles ur ON ur.user_id = u.id
+        LEFT JOIN LATERAL (
+          SELECT role
+          FROM public.user_roles r
+          WHERE r.user_id = u.id
+          ORDER BY CASE r.role::text
+            WHEN 'superadmin' THEN 1
+            WHEN 'admin' THEN 2
+            WHEN 'banquero' THEN 3
+            ELSE 4
+          END
+          LIMIT 1
+        ) ur ON TRUE
         WHERE LOWER(u.email) = $1
           AND u.password_hash IS NOT NULL
           AND u.password_hash = crypt($2, u.password_hash)
@@ -221,37 +348,41 @@ export default async function handler(req: any, res: any) {
 
       const userRow = authQuery.rows[0];
       if (!userRow) {
-        return res.status(401).json({
-          data: null,
-          error: { message: "Correo o clave incorrectos" },
-        });
+        return jsonResponse(
+          { data: null, error: { message: "Correo o clave incorrectos" } },
+          401
+        );
       }
 
       if (userRow.activo === false) {
-        return res.status(403).json({
-          data: null,
-          error: { message: "Usuario inactivo" },
-        });
+        return jsonResponse(
+          { data: null, error: { message: "Usuario inactivo" } },
+          403
+        );
       }
 
-      return res.status(200).json({
-        data: {
-          user: {
-            id: userRow.id,
-            email: userRow.email,
-            role: userRow.role ?? "jugador",
-            display_name: userRow.display_name ?? null,
-            seudonimo: userRow.seudonimo ?? null,
+      return jsonResponse(
+        {
+          data: {
+            user: {
+              id: userRow.id,
+              email: userRow.email,
+              role: userRow.role ?? "jugador",
+              display_name: userRow.display_name ?? null,
+              seudonimo: userRow.seudonimo ?? null,
+            },
           },
+          error: null,
         },
-        error: null,
-      });
+        200
+      );
     }
 
     if (!table) {
-      return res
-        .status(400)
-        .json({ data: null, error: { message: "Table is required" } });
+      return jsonResponse(
+        { data: null, error: { message: "Table is required" } },
+        400
+      );
     }
 
     const tableIdent = quoteIdent(table);
@@ -270,9 +401,10 @@ export default async function handler(req: any, res: any) {
     } else if (action === "insert") {
       const rows = Array.isArray(values) ? values : values ? [values] : [];
       if (rows.length === 0) {
-        return res
-          .status(400)
-          .json({ data: null, error: { message: "No values provided for insert" } });
+        return jsonResponse(
+          { data: null, error: { message: "No values provided for insert" } },
+          400
+        );
       }
       const cols = Object.keys(rows[0]);
       const colIdents = cols.map(quoteIdent).join(", ");
@@ -289,9 +421,10 @@ export default async function handler(req: any, res: any) {
     } else if (action === "upsert") {
       const rows = Array.isArray(values) ? values : values ? [values] : [];
       if (rows.length === 0) {
-        return res
-          .status(400)
-          .json({ data: null, error: { message: "No values provided for upsert" } });
+        return jsonResponse(
+          { data: null, error: { message: "No values provided for upsert" } },
+          400
+        );
       }
       const cols = Object.keys(rows[0]);
       const colIdents = cols.map(quoteIdent).join(", ");
@@ -321,9 +454,10 @@ export default async function handler(req: any, res: any) {
           )}`;
     } else if (action === "update") {
       if (!values || Array.isArray(values) || Object.keys(values).length === 0) {
-        return res
-          .status(400)
-          .json({ data: null, error: { message: "No values provided for update" } });
+        return jsonResponse(
+          { data: null, error: { message: "No values provided for update" } },
+          400
+        );
       }
       const setClauses = Object.entries(values).map(([k, v]) => {
         params.push(v);
@@ -337,36 +471,42 @@ export default async function handler(req: any, res: any) {
       sql += buildWhereClause(filters, params);
       sql += ` RETURNING ${parseSelectColumns(select)}`;
     } else {
-      return res.status(400).json({
-        data: null,
-        error: { message: `Unsupported action: ${action}` },
-      });
+      return jsonResponse(
+        { data: null, error: { message: `Unsupported action: ${action}` } },
+        400
+      );
     }
 
     const result = await pool.query(sql, params);
 
     if (single) {
       if (result.rows.length === 0) {
-        return res
-          .status(200)
-          .json({ data: null, error: { message: "Row not found" } });
+        return jsonResponse(
+          { data: null, error: { message: "Row not found" } },
+          200
+        );
       }
-      return res.status(200).json({ data: result.rows[0], error: null });
+      return jsonResponse({ data: result.rows[0], error: null }, 200);
     }
 
     if (maybeSingle) {
-      return res
-        .status(200)
-        .json({ data: result.rows[0] ?? null, error: null });
+      return jsonResponse({ data: result.rows[0] ?? null, error: null }, 200);
     }
 
-    return res.status(200).json({ data: result.rows, error: null });
+    return jsonResponse({ data: result.rows, error: null }, 200);
   } catch (err) {
-    return res.status(500).json({
-      data: null,
-      error: {
-        message: err instanceof Error ? err.message : "Database query failed",
+    return jsonResponse(
+      {
+        data: null,
+        error: {
+          message: err instanceof Error ? err.message : "Database query failed",
+        },
       },
-    });
+      500
+    );
   }
+}
+
+export async function POST({ request }: { request: Request }) {
+  return handleDbRequest(request);
 }
