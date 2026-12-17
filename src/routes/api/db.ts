@@ -1,3 +1,4 @@
+import { createFileRoute } from "@tanstack/react-router";
 import { Pool } from "pg";
 
 declare global {
@@ -6,7 +7,7 @@ declare global {
 }
 
 const pool =
-  global.__neonPool ??
+  globalThis.__neonPool ??
   new Pool({
     connectionString: process.env.DATABASE_URL,
     ssl: process.env.DATABASE_URL?.includes("localhost")
@@ -14,8 +15,8 @@ const pool =
       : { rejectUnauthorized: false },
   });
 
-if (!global.__neonPool) {
-  global.__neonPool = pool;
+if (!globalThis.__neonPool) {
+  globalThis.__neonPool = pool;
 }
 
 type FilterOp =
@@ -514,6 +515,11 @@ async function handleDbRequest(request: Request): Promise<Response> {
   }
 }
 
-export async function POST({ request }: { request: Request }) {
-  return handleDbRequest(request);
-}
+// Ruta de servidor de TanStack Start: POST /api/db
+export const Route = createFileRoute("/api/db")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => handleDbRequest(request),
+    },
+  },
+});
