@@ -2,7 +2,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Calendar, Flame, Lock, Save, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, Calendar, Flame, Lock, Save, ShieldCheck, SlidersHorizontal, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/neonClient";
 import { Button } from "@/components/ui/button";
@@ -30,26 +30,131 @@ function todayISO() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+type ProfileFlags = {
+  win: boolean;
+  tabla: boolean;
+  remate: boolean;
+  dupleta: boolean;
+};
+
+function toBool(v: unknown): boolean {
+  return v === 1 || v === true || String(v).trim() === "1";
+}
+
+function syncModalidadesCache(userId: string, flags: ProfileFlags) {
+  const win = flags.win ? 1 : 0;
+  const tabla = flags.tabla ? 1 : 0;
+  const remate = flags.remate ? 1 : 0;
+  const dupleta = flags.dupleta ? 1 : 0;
+  const tieneWinOTabla = win === 1 || tabla === 1;
+  const tieneAlguna = win === 1 || tabla === 1 || remate === 1 || dupleta === 1;
+
+  const payload = JSON.stringify({
+    userId,
+    win,
+    tabla,
+    remate,
+    dupleta,
+    apostar: tieneWinOTabla ? 1 : 0,
+    dividendos: tieneWinOTabla ? 1 : 0,
+    resultados: tieneAlguna ? 1 : 0,
+    retrospectos: tieneAlguna ? 1 : 0,
+    cargar: tieneAlguna ? 1 : 0,
+  });
+
+  try {
+    sessionStorage.setItem("hipico_active_modalidades", payload);
+    localStorage.setItem("hipico_active_modalidades", payload);
+  } catch {
+    // ignorar errores de storage
+  }
+}
+
 function ConfigurarDisponiblePage() {
   const qc = useQueryClient();
 
   const [fecha, setFecha] = useState<string>(() => todayISO());
   const [selectedHip, setSelectedHip] = useState<string>("");
   const [selectedCarrera, setSelectedCarrera] = useState<number | null>(null);
+  const [validaTablaFija, setValidaTablaFija] = useState<boolean>(false);
   const [validaRemate, setValidaRemate] = useState<boolean>(false);
+
+  const [profileFlags, setProfileFlags] = useState<ProfileFlags>({
+    win: false,
+    tabla: false,
+    remate: false,
+    dupleta: false,
+  });
+
+  const { data: authProfile, isLoading: loadingProfile } = useQuery({
+    queryKey: ["cfg-profile-flags"],
+    queryFn: async () => {
+      const { data: authData, error: authErr } = await supabase.auth.getUser();
+      if (authErr || !authData?.user) return null;
+      const uid = authData.user.id;
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, win, tabla, remate, dupleta")
+        .eq("id", uid)
+        .maybeSingle();
+      if (error) throw error;
+      return { uid, data };
+    },
+  });
+
+  useEffect(() => {
+    if (!authProfile?.data) return;
+    setProfileFlags({
+      win: toBool(authProfile.data.win),
+      tabla: toBool(authProfile.data.tabla),
+      remate: toBool(authProfile.data.remate),
+      dupleta: toBool(authProfile.data.dupleta),
+    });
+  }, [authProfile]);
+
+  const toggleProfileFlagMutation = useMutation({
+    mutationFn: async ({ field, value }: { field: keyof ProfileFlags; value: boolean }) => {
+      const uid = authProfile?.uid;
+      if (!uid) throw new Error("Usuario no autenticado.");
+
+      const nextFlags: ProfileFlags = { ...profileFlags, [field]: value };
+      const { error } = await supabase
+        .from("profiles")
+        .update({ [field]: value ? 1 : 0 })
+        .eq("id", uid);
+      if (error) throw error;
+
+      syncModalidadesCache(uid, nextFlags);
+      return { field, value, nextFlags };
+    },
+    onSuccess: ({ field, value, nextFlags }) => {
+      setProfileFlags(nextFlags);
+      const labels: Record<keyof ProfileFlags, string> = {
+        win: "Vender / Ganadores",
+        tabla: "Tabla Fija",
+        remate: "Remate",
+        dupleta: "Dupleta",
+      };
+      toast.success(`${labels[field]} ${value ? "activado" : "desactivado"} en profiles.`);
+      void qc.invalidateQueries({ queryKey: ["cfg-profile-flags"] });
+      void qc.invalidateQueries({ queryKey: ["monitorear-user-modalidades"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
 
   useEffect(() => {
     setSelectedHip("");
     setSelectedCarrera(null);
+    setValidaTablaFija(false);
     setValidaRemate(false);
   }, [fecha]);
 
   useEffect(() => {
     setSelectedCarrera(null);
+    setValidaTablaFija(false);
     setValidaRemate(false);
   }, [selectedHip]);
 
-  // 2. Hipódromos que tienen carreras en `programa` para la fecha seleccionada
   const { data: hipodromos = [], isLoading: loadingHip } = useQuery({
     queryKey: ["cfg-hipodromos-fecha", fecha],
     queryFn: async () => {
@@ -74,7 +179,6 @@ function ConfigurarDisponiblePage() {
     },
   });
 
-  // 3. Carreras del hipódromo y fecha seleccionados
   const { data: carreras = [], isLoading: loadingCarreras } = useQuery({
     enabled: !!selectedHip,
     queryKey: ["cfg-carreras", selectedHip, fecha],
@@ -120,11 +224,9 @@ function ConfigurarDisponiblePage() {
       setValidaRemate(false);
       return;
     }
-    const v = carreraActual.valida_remate;
-    setValidaRemate(v === 1 || v === true || String(v) === "1");
+    setValidaRemate(toBool(carreraActual.valida_remate));
   }, [carreraActual?.idprog, carreraActual?.valida_remate]);
 
-  // 4. Caballos inscritos en detprog para la carrera seleccionada
   const { data: caballos = [], isLoading: loadingCaballos } = useQuery({
     enabled: !!selectedHip && selectedCarrera !== null,
     queryKey: ["cfg-caballos-detprog", selectedHip, fecha, selectedCarrera],
@@ -138,6 +240,88 @@ function ConfigurarDisponiblePage() {
       if (error) throw error;
       return (data ?? []).sort((a: any, b: any) => Number(a.nroejem) - Number(b.nroejem));
     },
+  });
+
+  const hipActual = hipodromos.find((h: any) => String(h.idhip).trim() === selectedHip.trim());
+  const nomHip = hipActual?.nomhip?.trim() || selectedHip;
+
+  const cargarTablaFijaMutation = useMutation({
+    mutationFn: async () => {
+      if (!selectedHip || selectedCarrera === null) {
+        throw new Error("Selecciona fecha, hipódromo y carrera primero.");
+      }
+      if (caballos.length === 0) {
+        throw new Error("Esta carrera no tiene ejemplares en detprog para cargar a Tabla Fija.");
+      }
+
+      const { data: authData, error: authErr } = await supabase.auth.getUser();
+      if (authErr || !authData?.user) {
+        throw new Error("Usuario no autenticado o sesión expirada.");
+      }
+      const adminUserId = authData.user.id;
+      const nroCarrera = Number(selectedCarrera);
+      const track = nomHip;
+      const horac = carreraActual?.hora || "12:00";
+      const closeAt = new Date(`${fecha}T${horac}:00-04:00`).toISOString();
+
+      const { data: exRace } = await supabase
+        .from("races")
+        .select("id")
+        .eq("owner_id", adminUserId)
+        .eq("track", track)
+        .eq("race_date", fecha)
+        .eq("race_number", nroCarrera)
+        .maybeSingle();
+
+      let raceId: string;
+      if (exRace) {
+        raceId = exRace.id;
+        const { error: uErr } = await supabase
+          .from("races")
+          .update({ close_at: closeAt, premio_tabla: 1000 })
+          .eq("id", raceId);
+        if (uErr) throw uErr;
+
+        const { error: dErr } = await supabase.from("horses").delete().eq("race_id", raceId);
+        if (dErr) {
+          throw new Error("La carrera de Tabla Fija ya tiene jugadas; no se pueden reemplazar los caballos.");
+        }
+      } else {
+        const { data: nr, error: rErr } = await supabase
+          .from("races")
+          .insert({
+            owner_id: adminUserId,
+            track,
+            race_number: nroCarrera,
+            race_date: fecha,
+            status: "open",
+            close_at: closeAt,
+            premio_tabla: 1000,
+          })
+          .select("id")
+          .single();
+        if (rErr) throw rErr;
+        raceId = nr.id;
+      }
+
+      const horseRows = caballos.map((e: any) => ({
+        race_id: raceId,
+        number: parseInt(String(e.nroejem ?? "0"), 10) || 0,
+        name: String(e.nombreeje ?? "").trim(),
+        retired: Boolean(e.ret_ok),
+      }));
+
+      const { error: hErr } = await supabase.from("horses").insert(horseRows);
+      if (hErr) throw hErr;
+
+      return { count: horseRows.length };
+    },
+    onSuccess: ({ count }) => {
+      toast.success(`Tabla Fija cargada (${count} ejemplares en races/horses).`);
+      void qc.invalidateQueries({ queryKey: ["races"] });
+      void qc.invalidateQueries({ queryKey: ["horses"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const cargarRemateMutation = useMutation({
@@ -210,9 +394,6 @@ function ConfigurarDisponiblePage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
-  const hipActual = hipodromos.find((h: any) => String(h.idhip).trim() === selectedHip.trim());
-  const nomHip = hipActual?.nomhip?.trim() || selectedHip;
-
   return (
     <main className="min-h-screen bg-black text-[#00ff66] font-mono px-3 sm:px-5 pb-20">
       <div className="mx-auto max-w-6xl space-y-6 pt-6">
@@ -227,6 +408,66 @@ function ConfigurarDisponiblePage() {
             <SlidersHorizontal className="h-6 w-6 text-amber-400" /> Configurar Disponible / Remate
           </h1>
         </div>
+
+        {/* ARRIBA DE LA FECHA: CHECKS DE MODALIDADES EN PROFILES */}
+        <section className="rounded-2xl border border-[#00ff66]/40 bg-[#060a08] p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-black uppercase tracking-wider text-[#00ff66] flex items-center gap-1.5">
+              <ShieldCheck className="h-4 w-4" /> Modalidades habilitadas en profiles
+            </span>
+            {loadingProfile && <span className="text-xs text-slate-400 animate-pulse">Cargando...</span>}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="flex items-center justify-between rounded-xl border border-zinc-800 bg-black px-4 py-3">
+              <Label htmlFor="flag-win" className="cursor-pointer text-xs font-black uppercase text-white">
+                Vender / Ganadores
+              </Label>
+              <Switch
+                id="flag-win"
+                checked={profileFlags.win}
+                disabled={toggleProfileFlagMutation.isPending}
+                onCheckedChange={(v) => toggleProfileFlagMutation.mutate({ field: "win", value: v })}
+              />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-zinc-800 bg-black px-4 py-3">
+              <Label htmlFor="flag-tabla" className="cursor-pointer text-xs font-black uppercase text-white">
+                Tabla Fija
+              </Label>
+              <Switch
+                id="flag-tabla"
+                checked={profileFlags.tabla}
+                disabled={toggleProfileFlagMutation.isPending}
+                onCheckedChange={(v) => toggleProfileFlagMutation.mutate({ field: "tabla", value: v })}
+              />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-zinc-800 bg-black px-4 py-3">
+              <Label htmlFor="flag-remate" className="cursor-pointer text-xs font-black uppercase text-white">
+                Remate
+              </Label>
+              <Switch
+                id="flag-remate"
+                checked={profileFlags.remate}
+                disabled={toggleProfileFlagMutation.isPending}
+                onCheckedChange={(v) => toggleProfileFlagMutation.mutate({ field: "remate", value: v })}
+              />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-zinc-800 bg-black px-4 py-3">
+              <Label htmlFor="flag-dupleta" className="cursor-pointer text-xs font-black uppercase text-white">
+                Dupleta
+              </Label>
+              <Switch
+                id="flag-dupleta"
+                checked={profileFlags.dupleta}
+                disabled={toggleProfileFlagMutation.isPending}
+                onCheckedChange={(v) => toggleProfileFlagMutation.mutate({ field: "dupleta", value: v })}
+              />
+            </div>
+          </div>
+        </section>
 
         {/* 1. FECHA */}
         <section className="rounded-2xl border border-amber-500/40 bg-[#060a08] p-5">
@@ -345,10 +586,10 @@ function ConfigurarDisponiblePage() {
           </section>
         )}
 
-        {/* 4. CABALLOS DE LA CARRERA + MARCAR Y CARGAR REMATE */}
+        {/* 4. CABALLOS + MARCAR Y CARGAR TABLA FIJA / REMATE */}
         {selectedHip && selectedCarrera !== null && (
           <section className="rounded-2xl border-2 border-[#00ff66] bg-[#060a08] p-4 sm:p-6 space-y-5 shadow-[0_0_30px_rgba(0,255,102,0.2)]">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#00ff66]/30 pb-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#00ff66]/30 pb-4">
               <div>
                 <h2 className="text-lg sm:text-xl font-black text-white">
                   🐎 {selectedCarrera}ª CARRERA — <span className="text-[#00ff66]">{nomHip}</span>
@@ -358,25 +599,48 @@ function ConfigurarDisponiblePage() {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/50 bg-black px-4 py-3">
-                <Flame className="h-5 w-5 text-amber-400 shrink-0" />
-                <Label htmlFor="valida-remate-carrera" className="cursor-pointer font-black text-sm text-white">
-                  Válida para el remate
-                </Label>
-                <Switch
-                  id="valida-remate-carrera"
-                  checked={validaRemate}
-                  onCheckedChange={setValidaRemate}
-                />
-                <Button
-                  type="button"
-                  onClick={() => cargarRemateMutation.mutate()}
-                  disabled={cargarRemateMutation.isPending || caballos.length === 0}
-                  className="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs uppercase h-9 px-4"
-                >
-                  <Save className="h-4 w-4 mr-1.5" />
-                  {cargarRemateMutation.isPending ? "Cargando..." : "Cargar Remate"}
-                </Button>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#00ff66]/50 bg-black px-4 py-3">
+                  <Trophy className="h-5 w-5 text-[#00ff66] shrink-0" />
+                  <Label htmlFor="valida-tf-carrera" className="cursor-pointer font-black text-sm text-white">
+                    Válida para tabla fija
+                  </Label>
+                  <Switch
+                    id="valida-tf-carrera"
+                    checked={validaTablaFija}
+                    onCheckedChange={setValidaTablaFija}
+                  />
+                  <Button
+                    type="button"
+                    onClick={() => cargarTablaFijaMutation.mutate()}
+                    disabled={!validaTablaFija || cargarTablaFijaMutation.isPending || caballos.length === 0}
+                    className="bg-[#00ff66] hover:bg-[#00e65c] text-black font-black text-xs uppercase h-9 px-4"
+                  >
+                    <Save className="h-4 w-4 mr-1.5" />
+                    {cargarTablaFijaMutation.isPending ? "Cargando..." : "Cargar Tabla Fija"}
+                  </Button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/50 bg-black px-4 py-3">
+                  <Flame className="h-5 w-5 text-amber-400 shrink-0" />
+                  <Label htmlFor="valida-remate-carrera" className="cursor-pointer font-black text-sm text-white">
+                    Válida para el remate
+                  </Label>
+                  <Switch
+                    id="valida-remate-carrera"
+                    checked={validaRemate}
+                    onCheckedChange={setValidaRemate}
+                  />
+                  <Button
+                    type="button"
+                    onClick={() => cargarRemateMutation.mutate()}
+                    disabled={cargarRemateMutation.isPending || caballos.length === 0}
+                    className="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs uppercase h-9 px-4"
+                  >
+                    <Save className="h-4 w-4 mr-1.5" />
+                    {cargarRemateMutation.isPending ? "Cargando..." : "Cargar Remate"}
+                  </Button>
+                </div>
               </div>
             </div>
 
