@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { neon, Pool } from "@neondatabase/serverless";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 type FilterOp =
   | { kind: "eq"; column: string; value: unknown }
@@ -155,13 +156,69 @@ function jsonResponse(payload: unknown, status = 200): Response {
   });
 }
 
+// ===== Sesión firmada =====
+// Al iniciar sesión el servidor entrega un token firmado con el ID del usuario.
+// En cada petición se verifica y ese ID se pasa a la base como auth.uid(),
+// para que las reglas de la base (admin / superadmin) reconozcan al usuario.
+const SESSION_DAYS = 7;
+
+function sessionKey(): string {
+  return process.env["SESSION_SECRET"] || process.env["DATABASE_URL"] || "";
+}
+
+function signSession(userId: string): string {
+  const exp = Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000;
+  const body = Buffer.from(JSON.stringify({ sub: userId, exp })).toString("base64url");
+  const sig = createHmac("sha256", sessionKey()).update(body).digest("base64url");
+  return `${body}.${sig}`;
+}
+
+function verifySession(token: string | null): string | null {
+  if (!token || !sessionKey()) return null;
+  const [body, sig] = token.split(".");
+  if (!body || !sig) return null;
+  const expected = createHmac("sha256", sessionKey()).update(body).digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(body, "base64url").toString()) as { sub?: string; exp?: number };
+    if (!data.sub || !data.exp || data.exp < Date.now()) return null;
+    return /^[0-9a-f-]{36}$/i.test(data.sub) ? data.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+async function runOn(
+  url: string,
+  sql: string,
+  params: unknown[],
+  userId: string | null,
+  extraSettings: Record<string, string> = {}
+): Promise<Record<string, unknown>[]> {
+  const sqlClient = neon(url);
+  const settings: Record<string, string> = { ...extraSettings };
+  if (userId) settings["request.jwt.claim.sub"] = userId;
+  const keys = Object.keys(settings);
+  if (keys.length === 0) {
+    const rows = (await sqlClient(sql, params)) as Record<string, unknown>[];
+    return Array.isArray(rows) ? rows : [];
+  }
+  const setters = keys.map((k) =>
+    sqlClient(`SELECT set_config($1, $2, true)`, [k, settings[k]])
+  );
+  const results = (await sqlClient.transaction([...setters, sqlClient(sql, params)])) as unknown[];
+  const rows = results[results.length - 1] as Record<string, unknown>[];
+  return Array.isArray(rows) ? rows : [];
+}
+
 async function runQuery(
   sql: string,
-  params: unknown[] = []
+  params: unknown[] = [],
+  userId: string | null = null
 ): Promise<{ rows: Record<string, unknown>[] }> {
-  const sqlClient = neon(process.env.DATABASE_URL!);
-  const rows = (await sqlClient(sql, params)) as Record<string, unknown>[];
-  return { rows: Array.isArray(rows) ? rows : [] };
+  return { rows: await runOn(process.env.DATABASE_URL!, sql, params, userId) };
 }
 
 // ===== Espejo: copia las escrituras de la carga de programa en una segunda base =====
@@ -177,14 +234,22 @@ const MIRROR_TABLES: Record<string, string[]> = {
 // Columnas con secuencia (serial) que hay que mantener al día en la base espejo.
 const MIRROR_SERIALS: Record<string, string> = { programa: "idprog", detprog: "id" };
 
-async function runMirror(sql: string, params: unknown[] = []): Promise<void> {
-  const sqlClient = neon(process.env["DATABASE_URL_ESPEJO"]!);
-  await sqlClient(sql, params);
+async function runMirror(
+  sql: string,
+  params: unknown[],
+  mirrorUserId: string | null
+): Promise<void> {
+  // En la espejo solo se copia lo que la principal ya aceptó, así que se
+  // marca como operación autorizada para que sus reglas no la bloqueen.
+  await runOn(process.env["DATABASE_URL_ESPEJO"]!, sql, params, mirrorUserId, {
+    "app.remate_operacion": "on",
+  });
 }
 
 async function mirrorUpsertRows(
   table: string,
-  rows: Record<string, unknown>[]
+  rows: Record<string, unknown>[],
+  userId: string | null
 ): Promise<void> {
   if (rows.length === 0) return;
   const pk = MIRROR_TABLES[table] ?? ["id"];
@@ -207,13 +272,14 @@ async function mirrorUpsertRows(
           .map((c) => `${quoteIdent(c)} = EXCLUDED.${quoteIdent(c)}`)
           .join(", ")}`
       : `ON CONFLICT (${conflict}) DO NOTHING`);
-  await runMirror(sql, params);
+  await runMirror(sql, params, userId);
 
   const serial = MIRROR_SERIALS[table];
   if (serial && cols.includes(serial)) {
     await runMirror(
       `SELECT setval(pg_get_serial_sequence($1, $2), GREATEST((SELECT COALESCE(MAX(${quoteIdent(serial)}), 1) FROM ${quoteIdent(table)}), 1))`,
-      [`public.${table}`, serial]
+      [`public.${table}`, serial],
+      userId
     );
   }
 }
@@ -251,6 +317,8 @@ async function handleDbRequest(request: Request): Promise<Response> {
       500
     );
   }
+
+  const sessionUserId = verifySession(request.headers.get("x-session-token"));
 
   try {
     const body = (await request.json()) as DbRequestBody;
@@ -363,6 +431,7 @@ async function handleDbRequest(request: Request): Promise<Response> {
                 display_name: displayName,
                 seudonimo,
               },
+              token: signSession(newUser.id),
             },
             error: null,
           },
@@ -455,6 +524,7 @@ async function handleDbRequest(request: Request): Promise<Response> {
               display_name: userRow.display_name ?? null,
               seudonimo: userRow.seudonimo ?? null,
             },
+            token: signSession(userRow.id),
           },
           error: null,
         },
@@ -564,7 +634,7 @@ async function handleDbRequest(request: Request): Promise<Response> {
       );
     }
 
-    const primary = await runQuery(sql, params);
+    const primary = await runQuery(sql, params, sessionUserId);
     const result = { rows: mirrorOn ? projectRows(primary.rows, select) : primary.rows };
 
     if (mirrorOn) {
@@ -572,9 +642,12 @@ async function handleDbRequest(request: Request): Promise<Response> {
         if (action === "delete") {
           const mParams: unknown[] = [];
           const mSql = `DELETE FROM ${tableIdent}` + buildWhereClause(filters, mParams);
-          await runMirror(mSql, mParams);
+          await runMirror(mSql, mParams, sessionUserId);
+        } else if (action === "update") {
+          // Mismo UPDATE que en la principal (los IDs son iguales en las dos bases).
+          await runMirror(sql, params, sessionUserId);
         } else {
-          await mirrorUpsertRows(table, primary.rows);
+          await mirrorUpsertRows(table, primary.rows, sessionUserId);
         }
       } catch (mirrorErr) {
         // La base principal ya guardó; solo se registra el fallo de la copia.
