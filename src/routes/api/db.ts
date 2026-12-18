@@ -160,7 +160,7 @@ async function runQuery(
   params: unknown[] = []
 ): Promise<{ rows: Record<string, unknown>[] }> {
   const sqlClient = neon(process.env.DATABASE_URL!);
-  const rows = (await sqlClient.query(sql, params)) as Record<string, unknown>[];
+  const rows = (await sqlClient(sql, params)) as Record<string, unknown>[];
   return { rows: Array.isArray(rows) ? rows : [] };
 }
 
