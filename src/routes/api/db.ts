@@ -164,6 +164,79 @@ async function runQuery(
   return { rows: Array.isArray(rows) ? rows : [] };
 }
 
+// ===== Espejo: copia las escrituras de la carga de programa en una segunda base =====
+// Configura en Vercel la variable DATABASE_URL_ESPEJO con la cadena de la segunda base.
+// Clave primaria de cada tabla que se copia.
+const MIRROR_TABLES: Record<string, string[]> = {
+  programa: ["idprog", "idhip", "carrera"],
+  detprog: ["id"],
+  races: ["id"],
+  horses: ["id"],
+  remates: ["id"],
+};
+// Columnas con secuencia (serial) que hay que mantener al día en la base espejo.
+const MIRROR_SERIALS: Record<string, string> = { programa: "idprog", detprog: "id" };
+
+async function runMirror(sql: string, params: unknown[] = []): Promise<void> {
+  const sqlClient = neon(process.env["DATABASE_URL_ESPEJO"]!);
+  await sqlClient(sql, params);
+}
+
+async function mirrorUpsertRows(
+  table: string,
+  rows: Record<string, unknown>[]
+): Promise<void> {
+  if (rows.length === 0) return;
+  const pk = MIRROR_TABLES[table] ?? ["id"];
+  const cols = Array.from(new Set(rows.flatMap((r) => Object.keys(r))));
+  const params: unknown[] = [];
+  const tuples = rows.map((row) => {
+    const ph = cols.map((c) => {
+      const v = row[c];
+      params.push(v !== null && typeof v === "object" && !(v instanceof Date) && !Array.isArray(v) ? JSON.stringify(v) : v ?? null);
+      return `$${params.length}`;
+    });
+    return `(${ph.join(", ")})`;
+  });
+  const updateCols = cols.filter((c) => !pk.includes(c));
+  const conflict = pk.map(quoteIdent).join(", ");
+  const sql =
+    `INSERT INTO ${quoteIdent(table)} (${cols.map(quoteIdent).join(", ")}) VALUES ${tuples.join(", ")} ` +
+    (updateCols.length
+      ? `ON CONFLICT (${conflict}) DO UPDATE SET ${updateCols
+          .map((c) => `${quoteIdent(c)} = EXCLUDED.${quoteIdent(c)}`)
+          .join(", ")}`
+      : `ON CONFLICT (${conflict}) DO NOTHING`);
+  await runMirror(sql, params);
+
+  const serial = MIRROR_SERIALS[table];
+  if (serial && cols.includes(serial)) {
+    await runMirror(
+      `SELECT setval(pg_get_serial_sequence($1, $2), GREATEST((SELECT COALESCE(MAX(${quoteIdent(serial)}), 1) FROM ${quoteIdent(table)}), 1))`,
+      [`public.${table}`, serial]
+    );
+  }
+}
+
+// Devuelve solo las columnas pedidas en "select" (la base principal devuelve todas para poder copiarlas).
+function projectRows(
+  rows: Record<string, unknown>[],
+  selectStr?: string
+): Record<string, unknown>[] {
+  if (!selectStr || selectStr.trim() === "*") return rows;
+  const parts = selectStr.split(",").map((s) => s.trim()).filter(Boolean);
+  if (parts.length === 0 || parts.includes("*")) return rows;
+  return rows.map((row) => {
+    const out: Record<string, unknown> = {};
+    for (const part of parts) {
+      const m = part.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*([a-zA-Z_][a-zA-Z0-9_]*)$/);
+      if (m && m[1] && m[2]) out[m[1]] = row[m[2]];
+      else out[part] = row[part];
+    }
+    return out;
+  });
+}
+
 async function handleDbRequest(request: Request): Promise<Response> {
   if (request.method !== "POST") {
     return jsonResponse(
@@ -400,6 +473,13 @@ async function handleDbRequest(request: Request): Promise<Response> {
     const params: unknown[] = [];
     let sql = "";
 
+    const mirrorOn =
+      !!process.env["DATABASE_URL_ESPEJO"] &&
+      Object.prototype.hasOwnProperty.call(MIRROR_TABLES, table) &&
+      ["insert", "upsert", "update", "delete"].includes(action);
+    // Si se copia a la base espejo, la principal devuelve la fila completa.
+    const returningCols = mirrorOn ? "*" : parseSelectColumns(select);
+
     if (action === "select") {
       const cols = parseSelectColumns(select);
       sql = `SELECT ${cols} FROM ${tableIdent}`;
@@ -428,7 +508,7 @@ async function handleDbRequest(request: Request): Promise<Response> {
       });
       sql = `INSERT INTO ${tableIdent} (${colIdents}) VALUES ${valueTuples.join(
         ", "
-      )} RETURNING ${parseSelectColumns(select)}`;
+      )} RETURNING ${returningCols}`;
     } else if (action === "upsert") {
       const rows = Array.isArray(values) ? values : values ? [values] : [];
       if (rows.length === 0) {
@@ -455,14 +535,10 @@ async function handleDbRequest(request: Request): Promise<Response> {
       sql = updateCols
         ? `INSERT INTO ${tableIdent} (${colIdents}) VALUES ${valueTuples.join(
             ", "
-          )} ON CONFLICT (${conflictCol}) DO UPDATE SET ${updateCols} RETURNING ${parseSelectColumns(
-            select
-          )}`
+          )} ON CONFLICT (${conflictCol}) DO UPDATE SET ${updateCols} RETURNING ${returningCols}`
         : `INSERT INTO ${tableIdent} (${colIdents}) VALUES ${valueTuples.join(
             ", "
-          )} ON CONFLICT (${conflictCol}) DO NOTHING RETURNING ${parseSelectColumns(
-            select
-          )}`;
+          )} ON CONFLICT (${conflictCol}) DO NOTHING RETURNING ${returningCols}`;
     } else if (action === "update") {
       if (!values || Array.isArray(values) || Object.keys(values).length === 0) {
         return jsonResponse(
@@ -476,11 +552,11 @@ async function handleDbRequest(request: Request): Promise<Response> {
       });
       sql = `UPDATE ${tableIdent} SET ${setClauses.join(", ")}`;
       sql += buildWhereClause(filters, params);
-      sql += ` RETURNING ${parseSelectColumns(select)}`;
+      sql += ` RETURNING ${returningCols}`;
     } else if (action === "delete") {
       sql = `DELETE FROM ${tableIdent}`;
       sql += buildWhereClause(filters, params);
-      sql += ` RETURNING ${parseSelectColumns(select)}`;
+      sql += ` RETURNING ${returningCols}`;
     } else {
       return jsonResponse(
         { data: null, error: { message: `Unsupported action: ${action}` } },
@@ -488,7 +564,26 @@ async function handleDbRequest(request: Request): Promise<Response> {
       );
     }
 
-    const result = await runQuery(sql, params);
+    const primary = await runQuery(sql, params);
+    const result = { rows: mirrorOn ? projectRows(primary.rows, select) : primary.rows };
+
+    if (mirrorOn) {
+      try {
+        if (action === "delete") {
+          const mParams: unknown[] = [];
+          const mSql = `DELETE FROM ${tableIdent}` + buildWhereClause(filters, mParams);
+          await runMirror(mSql, mParams);
+        } else {
+          await mirrorUpsertRows(table, primary.rows);
+        }
+      } catch (mirrorErr) {
+        // La base principal ya guardó; solo se registra el fallo de la copia.
+        console.error(
+          `[espejo] ${action} ${table}:`,
+          mirrorErr instanceof Error ? mirrorErr.message : mirrorErr
+        );
+      }
+    }
 
     if (single) {
       if (result.rows.length === 0) {
