@@ -30,7 +30,10 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signin" | "forgot">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
+  const [fullName, setFullName] = useState("");
+  const [seudonimo, setSeudonimo] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -130,6 +133,28 @@ function AuthPage() {
         } else {
           navigate({ to: "/apuestas-hipicas" as any });
         }
+      } else if (mode === "signup") {
+        if (password !== confirmPassword) {
+          throw new Error("Las claves no coinciden");
+        }
+        const { error: signUpError } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { data: { full_name: fullName.trim(), seudonimo: seudonimo.trim() } },
+        });
+        if (signUpError) throw signUpError;
+
+        toast.success("Cuenta creada. Entrando…");
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) {
+          setMode("signin");
+          throw error;
+        }
+        if (data.user) {
+          await handleRoleRedirect(data.user.id);
+        } else {
+          navigate({ to: "/apuestas-hipicas" as any });
+        }
       } else if (mode === "forgot") {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/auth`,
@@ -174,18 +199,52 @@ function AuthPage() {
         </Link>
 
         <h1 className="text-3xl sm:text-4xl font-black text-white">
-          {mode === "forgot" ? "Recuperar clave" : "Entrar"}
+          {mode === "forgot" ? "Recuperar clave" : mode === "signup" ? "Crear cuenta" : "Entrar"}
         </h1>
         <p className="mt-1.5 text-xs sm:text-sm text-zinc-400">
           {mode === "forgot"
             ? "Ingresa tu correo para enviarte las instrucciones."
-            : ""}
+            : mode === "signup"
+              ? "Regístrate como jugador para ver la Tabla Fija."
+              : ""}
         </p>
 
         <form
           onSubmit={onSubmit}
           className="mt-6 space-y-4 rounded-2xl border border-[#00ff66]/30 bg-[#060a08] p-5 sm:p-6 shadow-[0_0_25px_rgba(0,255,102,0.08)]"
         >
+          {mode === "signup" && (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="fullName" className="text-xs font-bold text-[#00ff66] uppercase tracking-wider block">
+                  Nombre
+                </Label>
+                <Input
+                  id="fullName"
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Tu nombre"
+                  className="h-12 bg-black border-[#00ff66]/40 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="seudonimo" className="text-xs font-bold text-[#00ff66] uppercase tracking-wider block">
+                  Seudónimo
+                </Label>
+                <Input
+                  id="seudonimo"
+                  type="text"
+                  value={seudonimo}
+                  onChange={(e) => setSeudonimo(e.target.value)}
+                  placeholder="Opcional"
+                  className="h-12 bg-black border-[#00ff66]/40 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl text-sm"
+                />
+              </div>
+            </>
+          )}
+
           <div className="space-y-1.5">
             <Label htmlFor="email" className="text-xs font-bold text-[#00ff66] uppercase tracking-wider block">
               Correo
@@ -207,13 +266,15 @@ function AuthPage() {
                 <Label htmlFor="password" className="text-xs font-bold text-[#00ff66] uppercase tracking-wider block">
                   Clave
                 </Label>
-                <button
-                  type="button"
-                  onClick={() => setMode("forgot")}
-                  className="text-xs text-zinc-400 underline hover:text-[#00ff66] transition-colors"
-                >
-                  ¿Olvidaste tu clave?
-                </button>
+                {mode === "signin" && (
+                  <button
+                    type="button"
+                    onClick={() => setMode("forgot")}
+                    className="text-xs text-zinc-400 underline hover:text-[#00ff66] transition-colors"
+                  >
+                    ¿Olvidaste tu clave?
+                  </button>
+                )}
               </div>
               <div className="relative">
                 <Input
@@ -242,14 +303,36 @@ function AuthPage() {
             </div>
           )}
 
+          {mode === "signup" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="confirmPassword" className="text-xs font-bold text-[#00ff66] uppercase tracking-wider block">
+                Repetir clave
+              </Label>
+              <Input
+                id="confirmPassword"
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={6}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="••••••"
+                className="h-12 bg-black border-[#00ff66]/40 text-white placeholder:text-zinc-600 focus:border-[#00ff66] focus:ring-1 focus:ring-[#00ff66] rounded-xl text-sm"
+              />
+            </div>
+          )}
+
           <Button
             type="submit"
             className="w-full h-12 mt-2 bg-[#00ff66] text-black font-black text-sm uppercase tracking-wider hover:bg-[#00e65c] active:scale-[0.98] transition-all rounded-xl shadow-[0_0_20px_rgba(0,255,102,0.35)]"
             disabled={loading}
           >
-            {mode === "signin"
-              ? "Entrar"
-              : "Enviar correo de recuperación"}
+            {loading
+              ? "Procesando…"
+              : mode === "signin"
+                ? "Entrar"
+                : mode === "signup"
+                  ? "Crear cuenta"
+                  : "Enviar correo de recuperación"}
           </Button>
 
           {mode !== "forgot" && (
@@ -261,6 +344,32 @@ function AuthPage() {
             >
               Continuar con Google
             </Button>
+          )}
+
+          {mode === "signin" && (
+            <div className="text-center pt-2 text-xs text-zinc-400">
+              ¿No tienes cuenta?{" "}
+              <button
+                type="button"
+                className="underline text-[#00ff66] hover:text-white transition-colors font-bold"
+                onClick={() => setMode("signup")}
+              >
+                Crear cuenta
+              </button>
+            </div>
+          )}
+
+          {mode === "signup" && (
+            <div className="text-center pt-2 text-xs text-zinc-400">
+              ¿Ya tienes cuenta?{" "}
+              <button
+                type="button"
+                className="underline text-[#00ff66] hover:text-white transition-colors font-bold"
+                onClick={() => setMode("signin")}
+              >
+                Entrar
+              </button>
+            </div>
           )}
 
           {mode === "forgot" && (
