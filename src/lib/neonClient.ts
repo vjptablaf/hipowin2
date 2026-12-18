@@ -38,6 +38,7 @@ export interface NeonUser {
   role: string;
   display_name: string | null;
   seudonimo: string | null;
+  token?: string | undefined;
 }
 
 const SESSION_KEY = "neon_session_user";
@@ -46,7 +47,13 @@ function readStoredUser(): NeonUser | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(SESSION_KEY);
-    return raw ? (JSON.parse(raw) as NeonUser) : null;
+    const user = raw ? (JSON.parse(raw) as NeonUser) : null;
+    // Sesiones antiguas sin token: se pide iniciar sesión de nuevo.
+    if (user && !user.token) {
+      window.localStorage.removeItem(SESSION_KEY);
+      return null;
+    }
+    return user;
   } catch {
     return null;
   }
@@ -72,7 +79,10 @@ async function callDbApi<T = unknown>(payload: DbPayload): Promise<{ data: T; er
   try {
     const res = await fetch("/api/db", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(readStoredUser()?.token ? { "x-session-token": readStoredUser()!.token! } : {}),
+      },
       body: JSON.stringify(payload),
     });
     const json = await res.json();
@@ -226,10 +236,11 @@ export const supabase = {
   from: <T = Record<string, unknown>>(table: string) => new NeonQueryBuilder<T>(table),
   auth: {
     signInWithPassword: async ({ email, password }: { email: string; password: string }) => {
-      const { data, error } = await callDbApi<{ user: NeonUser }>({ action: "login", email, password });
+      const { data, error } = await callDbApi<{ user: NeonUser; token?: string }>({ action: "login", email, password });
       if (error || !data?.user) {
         return { data: { user: null, session: null }, error: error ?? { message: "Credenciales inválidas" } };
       }
+      data.user = { ...data.user, token: data.token };
       storeUser(data.user);
       const session = { user: data.user };
       notifyAuth("SIGNED_IN", session);
