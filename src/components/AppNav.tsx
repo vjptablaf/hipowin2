@@ -7,6 +7,7 @@ import {
   Ticket,
   Flame,
   Coins,
+  SlidersHorizontal,
 } from "lucide-react";
 import { supabase } from "@/lib/neonClient";
 import { roleLabel, useSession, type AppRole } from "@/hooks/useSession";
@@ -194,6 +195,7 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
     flags.remate === 1 ||
     flags.dupleta === 1;
 
+  const showConfigurar = isAdmin;
   const showMonitorear = isSuperAdmin || ((isAdmin || isBanquero) && tieneModalidadBaseActiva);
   const showDupleta = isSuperAdmin || ((isAdmin || isBanquero) && flags.dupleta === 1);
   const showApostar = isSuperAdmin || ((isAdmin || isBanquero) && flags.apostar === 1);
@@ -207,6 +209,7 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
   const tieneAlgunAccesoRapido =
     !isJugador &&
     (isSuperAdmin ||
+      showConfigurar ||
       ((isAdmin || isBanquero) &&
         (showMonitorear ||
           showDupleta ||
@@ -279,6 +282,16 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
           </div>
 
           <div className="flex flex-wrap gap-2">
+            {showConfigurar && (
+              <Link
+                to="/configurar-disponible"
+                className="h-10 px-3.5 rounded-xl border border-[#00ff66]/50 bg-[#060a08] text-[#00ff66] hover:bg-[#00ff66]/15 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_0_10px_rgba(0,255,102,0.12)]"
+              >
+                <SlidersHorizontal className="h-4 w-4 text-[#00ff66]" />
+                CONFIGURAR
+              </Link>
+            )}
+
             {showApostar && (
               <Link
                 to="/apuestas-hipicas"
