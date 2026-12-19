@@ -221,8 +221,31 @@ async function runQuery(
   return { rows: await runOn(process.env.DATABASE_URL!, sql, params, userId) };
 }
 
-// ===== Espejo: copia las escrituras de la carga de programa en una segunda base =====
-// Configura en Vercel la variable DATABASE_URL_ESPEJO con la cadena de la segunda base.
+// ===== Espejo: copia las escrituras de la carga de programa en otras bases =====
+// En Vercel, DATABASE_URL_ESPEJO puede tener una o varias cadenas de conexión,
+// separadas por coma, espacio o salto de línea. También se aceptan variables
+// adicionales DATABASE_URL_ESPEJO_1, DATABASE_URL_ESPEJO_2, ... (opcional).
+function mirrorUrls(): string[] {
+  const raw: string[] = [];
+  for (const [k, v] of Object.entries(process.env)) {
+    if (!v) continue;
+    if (k === "DATABASE_URL_ESPEJO" || /^DATABASE_URL_ESPEJO_\d+$/.test(k)) raw.push(v);
+  }
+  const list = raw
+    .flatMap((v) => v.split(/[\s,;]+/))
+    .map((u) => u.trim())
+    .filter((u) => /^postgres(ql)?:\/\//.test(u));
+  const primary = process.env.DATABASE_URL ?? "";
+  return Array.from(new Set(list)).filter((u) => u !== primary);
+}
+
+function mirrorName(url: string): string {
+  try {
+    return new URL(url).hostname.split(".")[0] ?? "espejo";
+  } catch {
+    return "espejo";
+  }
+}
 // Clave primaria de cada tabla que se copia.
 const MIRROR_TABLES: Record<string, string[]> = {
   programa: ["idprog", "idhip", "carrera"],
@@ -235,18 +258,20 @@ const MIRROR_TABLES: Record<string, string[]> = {
 const MIRROR_SERIALS: Record<string, string> = { programa: "idprog", detprog: "id" };
 
 async function runMirror(
+  mirrorUrl: string,
   sql: string,
   params: unknown[],
   mirrorUserId: string | null
 ): Promise<void> {
   // En la espejo solo se copia lo que la principal ya aceptó, así que se
   // marca como operación autorizada para que sus reglas no la bloqueen.
-  await runOn(process.env["DATABASE_URL_ESPEJO"]!, sql, params, mirrorUserId, {
+  await runOn(mirrorUrl, sql, params, mirrorUserId, {
     "app.remate_operacion": "on",
   });
 }
 
 async function mirrorUpsertRows(
+  mirrorUrl: string,
   table: string,
   rows: Record<string, unknown>[],
   userId: string | null
@@ -272,11 +297,12 @@ async function mirrorUpsertRows(
           .map((c) => `${quoteIdent(c)} = EXCLUDED.${quoteIdent(c)}`)
           .join(", ")}`
       : `ON CONFLICT (${conflict}) DO NOTHING`);
-  await runMirror(sql, params, userId);
+  await runMirror(mirrorUrl, sql, params, userId);
 
   const serial = MIRROR_SERIALS[table];
   if (serial && cols.includes(serial)) {
     await runMirror(
+      mirrorUrl,
       `SELECT setval(pg_get_serial_sequence($1, $2), GREATEST((SELECT COALESCE(MAX(${quoteIdent(serial)}), 1) FROM ${quoteIdent(table)}), 1))`,
       [`public.${table}`, serial],
       userId
@@ -543,8 +569,9 @@ async function handleDbRequest(request: Request): Promise<Response> {
     const params: unknown[] = [];
     let sql = "";
 
+    const mirrors = mirrorUrls();
     const mirrorOn =
-      !!process.env["DATABASE_URL_ESPEJO"] &&
+      mirrors.length > 0 &&
       Object.prototype.hasOwnProperty.call(MIRROR_TABLES, table) &&
       ["insert", "upsert", "update", "delete"].includes(action);
     // Si se copia a la base espejo, la principal devuelve la fila completa.
@@ -638,24 +665,30 @@ async function handleDbRequest(request: Request): Promise<Response> {
     const result = { rows: mirrorOn ? projectRows(primary.rows, select) : primary.rows };
 
     if (mirrorOn) {
-      try {
-        if (action === "delete") {
-          const mParams: unknown[] = [];
-          const mSql = `DELETE FROM ${tableIdent}` + buildWhereClause(filters, mParams);
-          await runMirror(mSql, mParams, sessionUserId);
-        } else if (action === "update") {
-          // Mismo UPDATE que en la principal (los IDs son iguales en las dos bases).
-          await runMirror(sql, params, sessionUserId);
-        } else {
-          await mirrorUpsertRows(table, primary.rows, sessionUserId);
+      // Copia en todas las bases espejo a la vez. Si una falla, las demás
+      // siguen y la principal ya quedó guardada; el fallo se registra en logs.
+      const outcomes = await Promise.allSettled(
+        mirrors.map(async (mUrl) => {
+          if (action === "delete") {
+            const mParams: unknown[] = [];
+            const mSql = `DELETE FROM ${tableIdent}` + buildWhereClause(filters, mParams);
+            await runMirror(mUrl, mSql, mParams, sessionUserId);
+          } else if (action === "update") {
+            // Mismo UPDATE que en la principal (los IDs son iguales en todas las bases).
+            await runMirror(mUrl, sql, params, sessionUserId);
+          } else {
+            await mirrorUpsertRows(mUrl, table, primary.rows, sessionUserId);
+          }
+        })
+      );
+      outcomes.forEach((o, i) => {
+        if (o.status === "rejected") {
+          console.error(
+            `[espejo ${mirrorName(mirrors[i]!)}] ${action} ${table}:`,
+            o.reason instanceof Error ? o.reason.message : o.reason
+          );
         }
-      } catch (mirrorErr) {
-        // La base principal ya guardó; solo se registra el fallo de la copia.
-        console.error(
-          `[espejo] ${action} ${table}:`,
-          mirrorErr instanceof Error ? mirrorErr.message : mirrorErr
-        );
-      }
+      });
     }
 
     if (single) {
