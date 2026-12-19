@@ -254,13 +254,10 @@ function MonitorearPage() {
 
   const nomHipodromo = hipodromoActual?.nomhip?.trim() || selectedHip;
 
-  const activeNavCount = [puedeWin, puedeTabla, puedeRemate].filter(Boolean).length;
   const navColsClass =
-    activeNavCount >= 3
-      ? "sm:grid-cols-4"
-      : activeNavCount === 2
+    puedeTabla && puedeRemate
       ? "sm:grid-cols-3"
-      : activeNavCount === 1
+      : puedeTabla || puedeRemate
       ? "sm:grid-cols-2"
       : "sm:grid-cols-1";
 
@@ -276,7 +273,7 @@ function MonitorearPage() {
       </div>
 
       <div className="mx-auto max-w-6xl space-y-6">
-        {/* BOTONES DE NAVEGACIÓN CONDICIONADOS POR PROFILE.WIN, PROFILE.TABLA Y PROFILE.REMATE */}
+        {/* BOTONES DE NAVEGACIÓN CONDICIONADOS POR PROFILE.TABLA Y PROFILE.REMATE */}
         <div className={`grid grid-cols-1 ${navColsClass} gap-3`}>
           <Link
             to="/admin"
@@ -285,16 +282,6 @@ function MonitorearPage() {
             <ArrowLeft className="h-4 w-4" />
             <span className="uppercase tracking-wide">VOLVER</span>
           </Link>
-
-          {puedeWin && (
-            <Link
-              to="/apuestas-hipicas"
-              className="h-12 px-4 rounded-xl border-2 border-amber-400 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(251,191,36,0.25)] transition-all"
-            >
-              <TicketIcon className="h-5 w-5 text-amber-300" />
-              <span className="uppercase tracking-wide">🏆 MONITOREAR GANADORES</span>
-            </Link>
-          )}
 
           {puedeTabla && (
             <Link
