@@ -616,60 +616,15 @@ function CaballoRowEditor({
     }
 
     try {
-      const { data: horseMatch } = await supabase
-        .from("horses")
-        .select("id")
-        .eq("number", Number(caballo.nroejem))
-        .maybeSingle();
-
-      if (horseMatch) {
-        const { error: rpcError } = await supabase.rpc(
-          "retirar_caballo_y_procesar_todo",
-          {
-            p_horse_id: horseMatch.id,
-          }
-        );
-        if (rpcError) throw rpcError;
-      } else {
-        const { error: detErr } = await supabase
-          .from("detprog")
-          .update({ ret_ok: true })
-          .eq("id", caballo.id);
-        if (detErr) throw detErr;
-
-        const { data: apuestasRet } = await supabase
-          .from("apuestas_win")
-          .select("id, user_id, monto, status")
-          .eq("idhip", selectedHip.trim())
-          .eq("fecha", fecha)
-          .eq("carrera", selectedCarrera)
-          .eq("nroejem", String(caballo.nroejem).trim());
-
-        if (apuestasRet && apuestasRet.length > 0) {
-          for (const ap of apuestasRet) {
-            if (ap.status !== "cancelled" && ap.status !== "retirado") {
-              await supabase
-                .from("apuestas_win")
-                .update({ status: "cancelled", monto_pagar: 0 })
-                .eq("id", ap.id);
-
-              const { data: profileData } = await supabase
-                .from("profiles")
-                .select("balance")
-                .eq("id", ap.user_id)
-                .maybeSingle();
-
-              const saldoActual = Number(profileData?.balance ?? 0);
-              const nuevoSaldo = saldoActual + Number(ap.monto ?? 0);
-
-              await supabase
-                .from("profiles")
-                .update({ balance: nuevoSaldo })
-                .eq("id", ap.user_id);
-            }
-          }
-        }
-      }
+      // Marca el ejemplar como retirado. En cada base (principal y espejos)
+      // el trigger trg_retiro_detprog_reembolso anula sus jugadas pendientes
+      // y devuelve el monto al saldo de cada jugador. /api/db copia este
+      // cambio a todas las bases espejo.
+      const { error: detErr } = await supabase
+        .from("detprog")
+        .update({ ret_ok: true })
+        .eq("id", caballo.id);
+      if (detErr) throw detErr;
 
       setRetOk(true);
       toast.success(
