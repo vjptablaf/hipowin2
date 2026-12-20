@@ -473,100 +473,45 @@ function AdminResultadosPage() {
         } catch (_) {}
       }
 
-      if (isReversion) {
-        const { error: errRev } = await supabase.rpc("revertir_y_procesar_premios_win", {
-          p_idhip: cleanHip, p_fecha: fecha, p_carrera: numCarrera, p_nuevo_cabgan: g1, p_nuevo_divgan: finalWin,
+      // LIQUIDAR WIN / PLACE / SHOW en la base principal y en todas las espejo.
+      // La función liquidar_resultado_carrera de cada base: si la carrera ya
+      // estaba confirmada revierte lo pagado; marca ganadores/perdedores,
+      // abona premios al saldo de los jugadores de esa base y confirma la carrera.
+      {
+        const limpiarNro = (n: any) => String(n || "").trim().replace(/^0+/, "");
+        const esTipo1 = tipoHipodromo === 1;
+        const pPlace = esTipo1
+          ? [
+              { nro: limpiarNro(pGanador), div: Number(camposAdicionales.divpla) || 0 },
+              { nro: limpiarNro(extras.segundo), div: Number(camposAdicionales.divpla2) || 0 },
+            ].filter((x) => x.nro)
+          : [];
+        const pShow = esTipo1
+          ? [
+              { nro: limpiarNro(pGanador), div: Number(camposAdicionales.divshow) || 0 },
+              { nro: limpiarNro(extras.segundo), div: Number(camposAdicionales.divshow2) || 0 },
+              { nro: limpiarNro(extras.tercero), div: Number(camposAdicionales.divshow3_final) || 0 },
+            ].filter((x) => x.nro)
+          : [];
+
+        const { data: resLiq, error: errLiq } = await supabase.rpc("liquidar_resultado_carrera", {
+          p_idhip: cleanHip,
+          p_fecha: fecha,
+          p_carrera: numCarrera,
+          p_cabgan: g1,
+          p_divgan: finalWin,
+          p_place: pPlace,
+          p_show: pShow,
         });
-        if (errRev) throw new Error(`Error en la reversión: ${errRev.message}`);
-      } else {
-        const { error: errProgUpdate } = await supabase.from("programa").update({
-          ...camposAdicionales, div_oficial: rawDiv, regla_dividendo: reglaCompleta, cabgan: g1, divgan: finalWin, conf_ok: true, bloquea_ok: true,
-        }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera);
+        if (errLiq) throw new Error(`Error al liquidar la carrera: ${errLiq.message}`);
 
-        if (errProgUpdate) throw new Error(`Error al actualizar programa: ${errProgUpdate.message}`);
-
-        // 1. LIQUIDAR WIN
-        const { data: resPremios } = await supabase.rpc("procesar_premios_win", {
-          p_idhip: cleanHip, p_fecha: fecha, p_carrera: numCarrera, p_cabgan: g1, p_divgan: finalWin,
-        });
-
-        if (!resPremios) {
-          await supabase.from("apuestas_win").update({ status: "perdedor", monto_pagar: 0.0, divgan: finalWin }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).in("tipo_jugada", ["win", "ganador"]).neq("nroejem", g1);
-
-          const { data: ganadoresApu } = await supabase.from("apuestas_win").select("id, user_id, monto").eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).in("tipo_jugada", ["win", "ganador"]).eq("nroejem", g1);
-
-          if (ganadoresApu) {
-            for (const t of ganadoresApu) {
-              const premio = Number((((Number(t.monto) || 0) / divisor) * finalWin).toFixed(2));
-              await supabase.from("apuestas_win").update({ status: "ganador", monto_pagar: premio, divgan: finalWin }).eq("id", t.id);
-              if (t.user_id && premio > 0) {
-                const { data: prof } = await supabase.from("profiles").select("balance").eq("id", t.user_id).maybeSingle();
-                await supabase.from("profiles").update({ balance: Number(prof?.balance || 0) + premio }).eq("id", t.user_id);
-              }
-            }
-          }
-        }
+        const r: any = resLiq || {};
+        setLogs((prev) => [
+          ...prev,
+          `> 💰 WIN: ${r.tickets_win ?? 0} tickets ganadores${r.reversion ? " (con reversión previa)" : ""}.`,
+          ...(esTipo1 ? [`> 🎯 PLACE y SHOW liquidados: ${r.tickets_place_show ?? 0} tickets ganadores abonados en saldo.`] : []),
+        ]);
       }
-
-        // 2. LIQUIDAR PLACE Y SHOW (INTERNACIONAL TIPO 1) - EXHAUSTIVO PARA Cada PUESTO
-        if (tipoHipodromo === 1) {
-          const mapaGPS = [
-            { nro: pGanador, divP: camposAdicionales.divpla, divS: camposAdicionales.divshow },
-            { nro: extras.segundo, divP: camposAdicionales.divpla2, divS: camposAdicionales.divshow2 },
-            { nro: extras.tercero, divP: 0, divS: camposAdicionales.divshow3_final },
-          ];
-
-          let countGPS = 0;
-          // Marcar perdedores UNA sola vez: PLACE paga 1ro y 2do; SHOW paga 1ro, 2do y 3ro
-          const limpiarNro = (n: any) => String(n || "").trim().replace(/^0+/, "");
-          const nrosPlace = [pGanador, extras.segundo].map(limpiarNro).filter(Boolean);
-          const nrosShow = [pGanador, extras.segundo, extras.tercero].map(limpiarNro).filter(Boolean);
-          await supabase.from("apuestas_win").update({ status: "perdedor", monto_pagar: 0.0 }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).or("tipo_jugada.ilike.place,modalidad.ilike.place").not("nroejem", "in", `(${nrosPlace.flatMap(n => [n, n.padStart(2, "0")]).join(",")})`);
-          await supabase.from("apuestas_win").update({ status: "perdedor", monto_pagar: 0.0 }).eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).or("tipo_jugada.ilike.show,modalidad.ilike.show").not("nroejem", "in", `(${nrosShow.flatMap(n => [n, n.padStart(2, "0")]).join(",")})`);
-          for (const item of mapaGPS) {
-            if (!item.nro) continue;
-            const nClean = String(item.nro).trim().replace(/^0+/, "");
-
-            // PLACE
-            if (item.divP && Number(item.divP) > 0) {
-              const divPVal = Number(item.divP);
-
-              const { data: apuPlace } = await supabase.from("apuestas_win").select("id, user_id, monto").eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).or("tipo_jugada.ilike.place,modalidad.ilike.place").in("nroejem", [nClean, nClean.padStart(2, "0")]);
-
-              if (apuPlace) {
-                for (const ap of apuPlace) {
-                  const premioP = Number((((Number(ap.monto) || 0) / divisor) * divPVal).toFixed(2));
-                  await supabase.from("apuestas_win").update({ status: "ganador", monto_pagar: premioP }).eq("id", ap.id);
-                  if (ap.user_id && premioP > 0) {
-                    const { data: prof } = await supabase.from("profiles").select("balance").eq("id", ap.user_id).maybeSingle();
-                    await supabase.from("profiles").update({ balance: Number(prof?.balance || 0) + premioP }).eq("id", ap.user_id);
-                  }
-                  countGPS++;
-                }
-              }
-            }
-
-            // SHOW
-            if (item.divS && Number(item.divS) > 0) {
-              const divSVal = Number(item.divS);
-
-              const { data: apuShow } = await supabase.from("apuestas_win").select("id, user_id, monto").eq("idhip", cleanHip).eq("fecha", fecha).eq("carrera", numCarrera).or("tipo_jugada.ilike.show,modalidad.ilike.show").in("nroejem", [nClean, nClean.padStart(2, "0")]);
-
-              if (apuShow) {
-                for (const ap of apuShow) {
-                  const premioS = Number((((Number(ap.monto) || 0) / divisor) * divSVal).toFixed(2));
-                  await supabase.from("apuestas_win").update({ status: "ganador", monto_pagar: premioS }).eq("id", ap.id);
-                  if (ap.user_id && premioS > 0) {
-                    const { data: prof } = await supabase.from("profiles").select("balance").eq("id", ap.user_id).maybeSingle();
-                    await supabase.from("profiles").update({ balance: Number(prof?.balance || 0) + premioS }).eq("id", ap.user_id);
-                  }
-                  countGPS++;
-                }
-              }
-            }
-          }
-          setLogs((prev) => [...prev, `> 🎯 PLACE y SHOW liquidados: ${countGPS} tickets ganadores abonados en saldo.`]);
-        }
 
       // DETPROG: guardar dividendos OFICIALES por caballo (DIVGAN, DIVPLACE, DIVSHOW)
       {
