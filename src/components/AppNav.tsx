@@ -8,6 +8,7 @@ import {
   Flame,
   Coins,
   SlidersHorizontal,
+  ClipboardCheck,
 } from "lucide-react";
 import { supabase } from "@/lib/neonClient";
 import { roleLabel, useSession, type AppRole } from "@/hooks/useSession";
@@ -202,7 +203,7 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
   const showRemates = isSuperAdmin || ((isAdmin || isBanquero) && flags.remate === 1);
   const showCerrarRemate = isSuperAdmin || (isAdmin && flags.remate === 1);
   const showDividendos = isSuperAdmin || ((isAdmin || isBanquero) && flags.dividendos === 1);
-  const showResultados = false;
+  const showResultados = isSuperAdmin;
   const showRetrospectos = false;
   const showCargarPrograma = false;
 
@@ -331,9 +332,20 @@ export function AppNav({ title, subtitle }: { title: string; subtitle?: string }
                 DIVIDENDOS
               </Link>
             )}
+
+            {showResultados && (
+              <Link
+                to="/resultados"
+                className="h-10 px-3.5 rounded-xl border border-cyan-500/40 bg-[#060a08] text-white hover:border-cyan-400 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_0_10px_rgba(34,211,238,0.12)]"
+              >
+                <ClipboardCheck className="h-4 w-4 text-cyan-400" />
+                RESULTADOS
+              </Link>
+            )}
           </div>
         </div>
       )}
     </header>
   );
 }
+```[cite: 5]
